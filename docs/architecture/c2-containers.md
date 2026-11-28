@@ -118,8 +118,9 @@ nine aspects sit in `DJANGO_BY_DEFAULT`, but the default is **conditional on the
 engine address and a token** - without both, every aspect resolves to Supabase.
 
 So the Supabase implementations are still compiled in and still reachable, and `supabase-kt` is still
-declared in `app/build.gradle.kts`. [[0044-django-is-the-engine]] says Supabase retires and it has
-not finished retiring. Do not write "Supabase is gone" into a doc or a comment while
+declared in `app/build.gradle.kts`. [[0044-django-is-the-engine]] said Supabase retires; Kevin
+overruled that on 2026-11-28 ("we have no plans to retire Supabase"), so Supabase stays and there is
+no retirement to finish. Do not write "Supabase is gone" into a doc or a comment while
 `SupabaseEventsBackend` and its siblings still exist
 (`ls app/src/main/java/com/kevin/legion/backend/Supabase*Backend.kt`).
 
