@@ -20,6 +20,7 @@ stranger. `README.md` at the repo root is the public face; this is the working r
 | [[c3-data\|Architecture: data]] | Room, the entity roster, the controllers, sync |
 | [[adr-index\|Decisions (ADRs)]] | What is binding right now, and what superseded what |
 | [[glossary]] | The vocabulary, with pointers to where each term is actually defined |
+| [[sprint-process\|Process: sprints]] | How work is planned in two-week sprints, and the current sprint |
 
 ## What is NOT here, and where it lives instead
 
