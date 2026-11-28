@@ -16,7 +16,11 @@ over HTTPS JSON.** Django owns the schema and its migrations, runs the section 4
 stores media, and runs the scheduled worker. It is the only writer to Postgres. The Android app is a
 device limb: voice, OBD, wake word, and a Room replica as a read cache. A server-rendered web app is
 the second adult's limb, installable on an iPhone. A future device (a home robot) is another limb
-with another device token. Supabase retires.
+with another device token. ~~Supabase retires.~~
+**OVERRULED 2026-11-28 by Kevin:** *"we have no plans to retire Supabase."* Supabase stays. The
+"Supabase retires" line above, decision 6's "now also no Supabase" and the supabase-kt consequence
+below no longer hold; do not plan work whose purpose is retiring Supabase. The rest of this ADR
+stands.
 
 Kevin, 2026-09-05: *"im thinking we copy instagram right, django with 2 native apps reading it"*,
 and to the shape above, *"yeah i think thats the way to go."*
@@ -53,7 +57,8 @@ it, and rules live once, in the server.
 5. **Clone-and-run is restated, not relaxed** ([[0003-clone-and-run]]): clone, `docker compose up`,
    make two users, point the app at the URL. Nothing Kevin-hosted is needed; the household hosts its
    own, on a home box or a rented one (`.scratch/django-engine/issues/07-where-it-runs.md`).
-6. **No Firestore, no broker, no hosted key**: unchanged, and now also no Supabase.
+6. **No Firestore, no broker, no hosted key**: unchanged. ~~And now also no Supabase.~~ (Overruled
+   2026-11-28: Supabase stays.)
 
 ## Consequences
 
@@ -61,7 +66,8 @@ it, and rules live once, in the server.
   superseded. [[0042-business-rules-live-in-postgres]] is amended: one migration owner is now
   Django; the "must hold for every writer" rules stay in SQL because that is where they are safest,
   not because there is a second writer.
-- supabase-kt leaves the Android build; Ktor and kotlinx-serialization stay. Realtime becomes a
+- ~~supabase-kt leaves the Android build;~~ (overruled 2026-11-28: Supabase stays) Ktor and
+  kotlinx-serialization stay. Realtime becomes a
   poll: foreground, after every write, every 60 s.
 - The twelve `*Backend` Kotlin interfaces are unchanged; their implementations change. That seam is
   why this is a swap and not a rewrite.
