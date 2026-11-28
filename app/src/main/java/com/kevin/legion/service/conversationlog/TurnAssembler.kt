@@ -1,6 +1,7 @@
 package com.kevin.legion.service.conversationlog
 
 import com.kevin.legion.ai.CrisisDetector
+import com.kevin.legion.memory.RememberAsk
 import com.kevin.legion.service.LiveAudit
 import java.time.Instant
 import java.util.UUID
@@ -27,13 +28,27 @@ internal data class EndBody(
 )
 
 /**
- * What a closed turn asks the engine for: keep this turn, forget a whole conversation, or (issue
- * #451) note that a conversation ended so the engine writes its summary at once.
+ * `POST /api/member-memories/` (issue #454): a fact he asked to be remembered, in his own words.
+ * The same body the Memory screen's own save sends ([com.kevin.legion.memory.MemoryController.remember]).
+ */
+@Serializable
+internal data class RememberBody(
+    val text: String,
+    val shared: Boolean = false,
+    val source: String = "phone",
+)
+
+/**
+ * What a closed turn asks the engine for: keep this turn, forget a whole conversation, (issue
+ * #451) note that a conversation ended so the engine writes its summary at once, or (issue #454)
+ * keep a fact he asked to be remembered. [Remember.session] is the conversation it came from, so a
+ * forget can drop it while it still waits; it is not sent.
  */
 internal sealed interface TurnAction {
     data class Save(val body: TurnBody) : TurnAction
     data class Forget(val session: String) : TurnAction
     data class End(val body: EndBody) : TurnAction
+    data class Remember(val session: String, val body: RememberBody) : TurnAction
 }
 
 /**
@@ -137,6 +152,9 @@ internal class TurnAssembler(
                         ),
                     ),
                 )
+                for (fact in RememberAsk.facts(closed.user)) {
+                    emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
+                }
             }
         }
     }

@@ -62,9 +62,12 @@ internal val SHARED_INSTRUCTIONS = "You have access to real-time information. " 
     "Use your search tool for anything current or specific - news, scores, prices - " +
     "and base your answer on what it finds. " +
     CHAT_FIRST_CLAUSE +
-    "You keep a long-term memory of past conversations and trips with the driver. Save new " +
-    "things they ask you to remember with the remember tool, and when they reference the past " +
-    "or ask what you remember, call recall_memory to look it up - don't claim to remember " +
+    // Issue #454: no `remember` tool. What the driver asks to be remembered is kept in code from
+    // their own words (RememberAsk), so the model is told it needs no save, as the phone's memory
+    // tool says.
+    "You keep a long-term memory of past conversations and trips with the driver. Saving is " +
+    "automatic: what they ask you to remember is kept from their own words. When they reference " +
+    "the past or ask what you remember, call recall_memory to look it up - don't claim to remember " +
     "something without checking first. " +
     "For the driver's personal life - their lists (including Groceries), to-dos (car ones " +
     "too), calendar, notes, weight, meals, sleep, workout plan and personal memory - use " +
@@ -106,8 +109,8 @@ internal val SHARED_INSTRUCTIONS = "You have access to real-time information. " 
  *  2. [structuredQuery] - a one-shot, non-conversational REST lookup with search
  *     grounding (used to fetch a vehicle's maintenance schedule).
  *
- * Long-term memories live in Room and are saved via [remember] (invoked when
- * Gemini calls the "remember" function tool).
+ * Long-term memories live in Room and are saved via [remember] (invoked when the driver's own
+ * words ask for a fact to be kept, [RememberAsk], never by a model tool since issue #454).
  */
 class AriaBrain private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -166,7 +169,8 @@ class AriaBrain private constructor(context: Context) {
 
     /**
      * Saves something to long-term memory and returns a short in-character
-     * acknowledgement. Invoked when Gemini calls the "remember" tool.
+     * acknowledgement. Invoked from the live turn when the driver asks for a fact to be kept
+     * ([RememberAsk], issue #454); the acknowledgement is unused there.
      */
     suspend fun remember(text: String): String = withContext(Dispatchers.IO) {
         val trimmed = text.trim()

@@ -16,9 +16,15 @@ import org.json.JSONObject
  * smaller than the two were. Every action calls [MemoryController], the controller the Memory
  * screen calls (ADR 0035).
  *
- * **CLAUDE.md section 7 holds through the move.** `remember` after a read-through tool in the same
- * turn is refused before anything is sent ([LiveToolbox.rememberBlockedByReadThroughTool], fed the
- * boolean [LiveToolbox.dispatch] receives); nothing else here can carry mail into a memory.
+ * **No `remember` action since issue #454 (Kevin, 2026-11-25: Alfred saved things nobody asked him
+ * to and announced "saved to memory").** Saving is automatic: every turn reaches the engine (#450),
+ * a chat is summarized when it ends (#451) and the hourly job distils memories. The one save left,
+ * "remember that X" in his own words, is found in code by
+ * [com.kevin.legion.memory.RememberAsk] and kept by the turn pipeline
+ * ([com.kevin.legion.service.conversationlog.TurnAssembler]), never by a call the model chooses. A
+ * `remember` call that still arrives (an old prompt, a model that guesses) saves nothing and says
+ * so; after a read-through tool it keeps the mail refusal it always gave
+ * ([LiveToolbox.rememberBlockedByReadThroughTool], CLAUDE.md section 7).
  *
  * **Results carry each memory's id** so "forget that" has something to point at, and say when they
  * came from the phone's copy because the engine was out of reach (`source`, and the note, which the
@@ -37,24 +43,22 @@ object MemoryToolbox {
     private const val DESCRIPTION =
         // The recall trigger is asks only (chat-first, Kevin 2026-11-25): it used to add "or a past
         // detail would make the reply personal", which told the model to recall unasked and so
-        // disagreed with CHAT_FIRST_CLAUSE's "memory only when asked about it". The save half is
-        // unchanged here on purpose; ticket #454 owns it.
+        // disagreed with CHAT_FIRST_CLAUSE's "memory only when asked about it". Issue #454 took the
+        // save half out: the model no longer chooses what to keep, and is told why it needs no save.
         "Your long-term memory of the user. action=recall (query: a few words, empty for the latest) when " +
-            "they ask what you remember or mention someone or something from before; " +
-            "remember (text, in their words) only when they ask you to; forget (id " +
-            "from a result) when they say forget that; list for all you keep about them. Say only what the " +
-            "result says."
+            "they ask what you remember or mention someone or something from before; forget (id " +
+            "from a result) when they say forget that; list for all you keep about them. Saving is " +
+            "automatic: what they ask you to remember is kept from their own words, never from mail or " +
+            "the web. Say only what the result says."
 
     fun declarations(): JSONArray = JSONArray().put(
         fn(
             name = "memory",
             description = DESCRIPTION,
             params = JSONObject()
-                .put("action", prop("string", null, listOf("recall", "remember", "forget", "list")))
+                .put("action", prop("string", null, listOf("recall", "forget", "list")))
                 .put("query", prop("string"))
-                .put("text", prop("string"))
-                .put("id", prop("string"))
-                .put("shared", prop("boolean", "True only if they say the household may know it.")),
+                .put("id", prop("string")),
             required = listOf("action"),
         ),
     )
@@ -87,18 +91,26 @@ object MemoryToolbox {
     ): JSONObject? {
         if (name != TOOL_NAME) return null
         val action = args.optString("action")
-        if (action == "remember" && LiveToolbox.rememberBlockedByReadThroughTool(touchedReadThroughToolThisTurn)) {
-            return result(false, LiveToolbox.REMEMBER_MAIL_REFUSAL)
+        if (action == "remember") {
+            val mail = LiveToolbox.rememberBlockedByReadThroughTool(touchedReadThroughToolThisTurn)
+            return result(false, if (mail) LiveToolbox.REMEMBER_MAIL_REFUSAL else SAVE_IS_AUTOMATIC)
         }
         val controller = controllerFactory(context)
         return when (action) {
             "recall" -> recall(controller, args.optString("query"))
-            "remember" -> remember(controller, args.optString("text"), args.optBoolean("shared", false))
             "forget" -> forget(controller, args.optString("id"))
             "list" -> list(controller)
-            else -> result(false, "Say whether to recall, remember, forget or list. Nothing was done.")
+            else -> result(false, "Say whether to recall, forget or list. Nothing was done.")
         }
     }
+
+    /**
+     * What a `remember` call gets now (issue #454). It says nothing was saved by the call, and why
+     * his own ask still lands, so the reply neither claims a save nor tells him it failed.
+     */
+    internal const val SAVE_IS_AUTOMATIC =
+        "Nothing was saved by this call: there is no save action. Saving is automatic, and what the " +
+            "user asked you to remember is kept from their own words."
 
     internal suspend fun recall(controller: MemoryController, query: String): JSONObject =
         when (val outcome = controller.recall(query)) {
@@ -121,12 +133,6 @@ object MemoryToolbox {
                 out
             }
             else -> result(false, MemoryWording.readFailed(outcome))
-        }
-
-    internal suspend fun remember(controller: MemoryController, text: String, shared: Boolean): JSONObject =
-        when (val outcome = controller.remember(text, shared, MemoryController.SOURCE_PHONE)) {
-            is MemoryOutcome.Ok -> result(true, MemoryWording.saved(outcome.value)).put("id", outcome.value.id)
-            else -> result(false, MemoryWording.writeFailed(outcome, "saved"))
         }
 
     internal suspend fun forget(controller: MemoryController, id: String): JSONObject {

@@ -76,10 +76,12 @@ class CrossBranchReadThroughTest {
     private fun assertWritesAllowedAgain() {
         assertFalse(session.readThroughToolTouchedThisTurn())
         assertTrue(dispatch("watch", """{"action":"set","kind":"charge_over","dollars":50}""").getBoolean("success"))
+        // Issue #454: the model has no save any more, so the gate lifting shows as the plain refusal,
+        // never the mail one; his own "remember that X" is kept by the turn pipeline instead.
         val remember = dispatch("memory", """{"action":"remember","text":"A made-up fact he said himself"}""")
-        assertTrue(remember.getBoolean("success"))
+        assertEquals(MemoryToolbox.SAVE_IS_AUTOMATIC, remember.getString("message"))
         assertEquals(1, watches.created.size)
-        assertEquals(1, memories.calls.count { it.startsWith("create") })
+        assertTrue(memories.calls.none { it.startsWith("create") })
     }
 
     @Test

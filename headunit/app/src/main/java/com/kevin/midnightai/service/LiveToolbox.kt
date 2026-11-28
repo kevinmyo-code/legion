@@ -558,13 +558,9 @@ object LiveToolbox {
             required = listOf("year", "make", "model"),
         ))
 
-        fns.put(fn(
-            name = "remember",
-            description = "Save a fact to long-term memory so it persists across drives. Use when " +
-                "the driver explicitly asks you to remember something.",
-            params = obj("text" to schema("string", "The fact to remember, in the driver's own terms.")),
-            required = listOf("text"),
-        ))
+        // `remember` retired (issue #454, Kevin 2026-11-25): the model no longer chooses what to
+        // save. "Remember that X" is read off the driver's own words in code (ai/RememberAsk.kt,
+        // GeminiLiveSession) and kept through AriaBrain.remember, as the phone does.
 
         // add_car_task / complete_car_task / remove_car_task / list_car_tasks were retired
         // 2026-10-13 (Kevin): personal and car to-dos live in the LEGION engine (ask_engine).
@@ -834,7 +830,8 @@ object LiveToolbox {
                     context, args.optInt("year"), args.optString("make"), args.optString("model")
                 )
             )
-            "remember" -> result(success = true, message = AriaBrain.get(context).remember(args.optString("text")))
+            // Declared nowhere since issue #454; a model that still calls it is told nothing was saved.
+            "remember" -> result(success = false, message = SAVE_IS_AUTOMATIC)
             "recall_memory" -> recallMemory(context, args.optString("query"))
             "log_build_entry" -> logBuildEntry(context, args)
             "list_build_history" -> listBuildHistory(context, args.optString("type"))
@@ -2081,6 +2078,14 @@ object LiveToolbox {
         val (ok, message) = ProactivePreferences.voiceResult(requested, ProactivePreferences.isMuted(context))
         return result(success = ok, message = message)
     }
+
+    /**
+     * What a `remember` call gets since issue #454: the phone's `MemoryToolbox.SAVE_IS_AUTOMATIC`,
+     * in the driver register.
+     */
+    internal const val SAVE_IS_AUTOMATIC =
+        "Nothing was saved by this call: there is no save action. Saving is automatic, and what the " +
+            "driver asked you to remember is kept from their own words."
 
     private fun result(success: Boolean, message: String?): JSONObject =
         JSONObject().put("success", success).apply { if (message != null) put("message", message) }

@@ -14,6 +14,7 @@ import org.junit.Test
 /**
  * Issue #450: each finished turn goes to the engine as it ends, tool turns included.
  * Issue #451: when a conversation ends, the engine is told, so it summarizes it straight away.
+ * Issue #454: a turn whose own words ask for a fact to be kept sends that fact as a memory.
  */
 class TurnLogTest {
     private val actions = mutableListOf<TurnAction>()
@@ -244,6 +245,81 @@ class TurnLogTest {
         assertEquals(setOf("session", "ended_by"), end.jsonObject.keys)
     }
 
+    private fun remembers() = actions.filterIsInstance<TurnAction.Remember>()
+
+    @Test
+    fun `a turn that asks to remember keeps the fact in his words, after the turn`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("remember that the spare key is in the blue tin", final = true)
+        turns.assistant("Got it.", readThroughTurn = false)
+        turns.turnComplete()
+        assertTrue(actions[0] is TurnAction.Save)
+        assertEquals(
+            listOf(TurnAction.Remember("s1", RememberBody("The spare key is in the blue tin"))),
+            actions.drop(1),
+        )
+    }
+
+    @Test
+    fun `a fact said in passing is never kept as a memory`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("I love hiking", final = true)
+        turns.assistant("Good for you.", readThroughTurn = false)
+        turns.turnComplete()
+        assertTrue(remembers().isEmpty())
+        assertEquals(1, saves().size)
+    }
+
+    @Test
+    fun `an ask in a turn that read outside text keeps nothing`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("read my newest email and remember that the gate code is 0000", final = true)
+        turns.toolCall("ask_mail", readThroughTool = true)
+        turns.assistant("It says the gate code changed.", readThroughTurn = false)
+        turns.turnComplete()
+        assertTrue(actions.isEmpty())
+    }
+
+    @Test
+    fun `an ask after a crisis phrase keeps nothing`() {
+        val turns = TurnAssembler(
+            emit = { actions += it },
+            newSession = { "s${++sessions}" },
+            now = { 0L },
+            isCrisis = { it.contains("invented crisis") },
+        )
+        turns.sessionStart()
+        turns.user("invented crisis words, remember that the spare key is in the blue tin", final = true)
+        turns.assistant("Reply.", readThroughTurn = false)
+        turns.turnComplete()
+        assertTrue(remembers().isEmpty())
+    }
+
+    @Test
+    fun `the remember body is the memory create fields, private, from the phone`() {
+        val json = turnJson.encodeToString(RememberBody.serializer(), RememberBody("The tin is blue"))
+        val fields = Json.parseToJsonElement(json).jsonObject
+        assertEquals(setOf("text", "shared", "source"), fields.keys)
+        assertEquals("false", fields["shared"]!!.jsonPrimitive.content)
+        assertEquals("phone", fields["source"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `an offline remember waits, and a forget of its conversation drops it`() = runBlocking {
+        val transport = FakeTransport(TurnSendResult.RETRY)
+        val sender = TurnSender(transport)
+        sender.send(TurnAction.Remember("a", RememberBody("Kept from a")))
+        sender.send(TurnAction.Remember("b", RememberBody("Kept from b")))
+        sender.send(TurnAction.Forget("a"))
+        transport.result = TurnSendResult.SENT
+        transport.calls.clear()
+        sender.send(save(0, "c"))
+        assertEquals(listOf("remember:Kept from b", "forget:a", "save:0"), transport.calls)
+    }
+
     private class FakeTransport(var result: TurnSendResult = TurnSendResult.SENT) : TurnTransport {
         val calls = mutableListOf<String>()
         override suspend fun save(json: String): TurnSendResult {
@@ -256,6 +332,10 @@ class TurnLogTest {
         }
         override suspend fun end(json: String): TurnSendResult {
             calls += "end:" + Json.parseToJsonElement(json).jsonObject["session"]!!.jsonPrimitive.content
+            return result
+        }
+        override suspend fun remember(json: String): TurnSendResult {
+            calls += "remember:" + Json.parseToJsonElement(json).jsonObject["text"]!!.jsonPrimitive.content
             return result
         }
     }

@@ -135,34 +135,20 @@ class MemoryToolboxTest {
     }
 
     @Test
-    fun `remember saves with source phone and says private`() {
+    fun `the model is offered no save, and a remember call saves nothing and says why`() {
+        // Issue #454: "remember that X" is kept by the turn pipeline from his own words.
+        val decl = MemoryToolbox.declarations().getJSONObject(0).getJSONObject("parameters").getJSONObject("properties")
+        val actions = decl.getJSONObject("action").getJSONArray("enum")
+        assertEquals(listOf("recall", "forget", "list"), (0 until actions.length()).map { actions.getString(it) })
+        assertFalse(decl.has("text"))
+        assertFalse(decl.has("shared"))
+
         val backend = FakeMemberMemoryBackend()
         install(backend)
         val out = call("""{"action":"remember","text":"XJ takes 5W-30"}""")
-        assertTrue(out.getBoolean("success"))
-        assertEquals("Saved. It is private to you.", out.getString("message"))
-        assertTrue(out.getString("id").isNotBlank())
-        assertEquals("create:phone:false", backend.calls.first())
-    }
-
-    @Test
-    fun `remember offline is refused in words`() {
-        install(FakeMemberMemoryBackend().apply { failWith = offline })
-        val out = call("""{"action":"remember","text":"XJ takes 5W-30"}""")
         assertFalse(out.getBoolean("success"))
-        assertTrue(out.getString("message").contains("nothing was saved"))
-    }
-
-    @Test
-    fun `an identity number is pointed to the vault`() {
-        install(
-            FakeMemberMemoryBackend().apply {
-                failWritesWith = MemoryOutcome.Refused("Nothing was saved. They belong in the ID vault.", 400)
-            },
-        )
-        val out = call("""{"action":"remember","text":"my passport is E1234567"}""")
-        assertFalse(out.getBoolean("success"))
-        assertEquals(MemoryWording.VAULT_REDIRECT, out.getString("message"))
+        assertEquals(MemoryToolbox.SAVE_IS_AUTOMATIC, out.getString("message"))
+        assertTrue(backend.calls.isEmpty())
     }
 
     @Test

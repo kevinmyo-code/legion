@@ -16,6 +16,9 @@ internal interface TurnTransport {
 
     /** Issue #451: a conversation ended; the engine summarizes it before it answers. */
     suspend fun end(json: String): TurnSendResult
+
+    /** Issue #454: a fact he asked to be remembered becomes one of his memories. */
+    suspend fun remember(json: String): TurnSendResult
 }
 
 /**
@@ -40,7 +43,8 @@ internal class TurnSender(
         if (action is TurnAction.Forget) {
             pending.removeAll {
                 (it is TurnAction.Save && it.body.session == action.session) ||
-                    (it is TurnAction.End && it.body.session == action.session)
+                    (it is TurnAction.End && it.body.session == action.session) ||
+                    (it is TurnAction.Remember && it.session == action.session)
             }
         }
         pending.addLast(action)
@@ -54,6 +58,8 @@ internal class TurnSender(
                 is TurnAction.Save -> transport.save(turnJson.encodeToString(TurnBody.serializer(), head.body))
                 is TurnAction.Forget -> transport.forget(head.session)
                 is TurnAction.End -> transport.end(turnJson.encodeToString(EndBody.serializer(), head.body))
+                is TurnAction.Remember ->
+                    transport.remember(turnJson.encodeToString(RememberBody.serializer(), head.body))
             }
             if (result == TurnSendResult.RETRY) return
             pending.removeFirst()
@@ -76,12 +82,15 @@ internal class EngineTurnTransport(private val http: EngineHttp) : TurnTransport
 
     override suspend fun end(json: String): TurnSendResult = classify(http.post(END_PATH, json))
 
+    override suspend fun remember(json: String): TurnSendResult = classify(http.post(MEMORIES_PATH, json))
+
     private fun classify(result: Result<*>): TurnSendResult =
         result.fold(onSuccess = { TurnSendResult.SENT }, onFailure = { resultOf(it) })
 
     companion object {
         const val PATH = "/api/member-memories/turns"
         const val END_PATH = "/api/member-memories/turns/end"
+        const val MEMORIES_PATH = "/api/member-memories/"
         private const val UNAUTHORIZED = 401
         private const val TIMEOUT = 408
         private const val TOO_MANY = 429

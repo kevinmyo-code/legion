@@ -97,7 +97,7 @@
 {"say": "open the example news site", "covers": "browser"}
 {"say": "ask Claude to tidy the notes folder on my laptop", "covers": "claude_session"}
 {"say": "is there an update for the app", "covers": "app_update", "action": "update_check"}
-{"say": "remember that my locker code is on the blue card", "covers": "memory"}
+{"say": "what do you remember about my locker code", "covers": "memory"}
 {"say": "show me my passport", "covers": "show_vault_item"}
 {"say": "set a timer for ten minutes", "covers": "clock"}
 {"say": "wake me up at 6:30", "covers": "clock"}
