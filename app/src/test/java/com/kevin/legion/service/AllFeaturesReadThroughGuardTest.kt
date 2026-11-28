@@ -100,8 +100,11 @@ class AllFeaturesReadThroughGuardTest {
         "workflow start" to ("claude_session" to """{"action":"workflow","request":"tidy my downloads"}"""),
         "proposal yes" to ("manage_item" to """{"action":"add","item":"call the dentist"}"""),
         "proposal no" to ("manage_item" to """{"action":"remove","item":"renew the registration by November 20"}"""),
-        "memory save" to ("memory" to """{"action":"remember","text":"A made-up fact from outside text"}"""),
     )
+
+    // Issue #454: the model has no memory save any more, in any turn. A `remember` call that still
+    // arrives is refused with the mail refusal in a marked turn and the plain one in a clean turn.
+    private val memorySave = """{"action":"remember","text":"A made-up fact from outside text"}"""
 
     private fun assertEveryWriteRefused(source: String) {
         assertTrue("$source: the turn is marked", session.readThroughToolTouchedThisTurn())
@@ -114,6 +117,7 @@ class AllFeaturesReadThroughGuardTest {
         assertTrue("$source: no workflow or task queued", claude.created.isEmpty() && claude.runs.isEmpty())
         assertTrue("$source: no proposal tracked", loops.tracked.isEmpty())
         assertTrue("$source: no proposal dismissed", loops.dismissed.isEmpty())
+        assertEquals(LiveToolbox.REMEMBER_MAIL_REFUSAL, dispatch("memory", memorySave).getString("message"))
         assertTrue("$source: no memory written", memories.calls.none { it.startsWith("create") })
     }
 
@@ -128,7 +132,8 @@ class AllFeaturesReadThroughGuardTest {
         assertEquals(1, claude.created.size)
         assertEquals(listOf("p1" to null), loops.tracked)
         assertEquals(listOf("p2"), loops.dismissed)
-        assertEquals(1, memories.calls.count { it.startsWith("create") })
+        assertEquals(MemoryToolbox.SAVE_IS_AUTOMATIC, dispatch("memory", memorySave).getString("message"))
+        assertTrue("$source: no memory written by a model call", memories.calls.none { it.startsWith("create") })
     }
 
     private fun toolCall(name: String) {

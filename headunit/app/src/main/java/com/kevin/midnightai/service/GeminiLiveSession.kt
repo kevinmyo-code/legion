@@ -19,10 +19,12 @@ import android.util.Base64
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.kevin.midnightai.BuildConfig
+import com.kevin.midnightai.ai.AriaBrain
 import com.kevin.midnightai.ai.CompanionProfile
 import com.kevin.midnightai.ai.CrisisDetector
 import com.kevin.midnightai.ai.CrisisMemoryGate
 import com.kevin.midnightai.ai.GeminiKeyProvider
+import com.kevin.midnightai.ai.RememberAsk
 import com.kevin.midnightai.diag.ConvoAudit
 import com.kevin.midnightai.diag.ConvoLatency
 import com.kevin.midnightai.diag.ConvoSessionGate
@@ -878,11 +880,16 @@ class GeminiLiveSession(
      * nothing to remember). Writing one would hand the distress to the consolidation
      * pass and from there to `recallMemories`, which is the replay the crisis
      * teardown exists to stop, with a drive's life instead of a minute's.
+     *
+     * **"Remember that X" is kept here too (issue #454).** The model has no `remember` tool any
+     * more; a turn whose own words ask for a fact to be kept ([RememberAsk]) saves it through
+     * [AriaBrain.remember], past the same crisis gate, as the phone's turn pipeline does.
      */
     private fun captureEpisodicTurn(driverText: String, companionText: String) {
+        if (!CrisisMemoryGate.recordsTurn(driverText, closed.get())) return
+        keepAskedFacts(driverText)
         val sessionId = episodicSessionId
         if (sessionId.isBlank()) return
-        if (!CrisisMemoryGate.recordsTurn(driverText, closed.get())) return
         io.launch {
             try {
                 val dao = CarDatabase.getDatabase(appContext).episodicTurnDao()
@@ -900,6 +907,20 @@ class GeminiLiveSession(
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "episodic turn capture failed: ${e.message}")
+            }
+        }
+    }
+
+    /** Issue #454: the facts the driver's own words asked to be kept, saved off the live turn. */
+    private fun keepAskedFacts(driverText: String) {
+        val facts = RememberAsk.facts(driverText)
+        if (facts.isEmpty()) return
+        io.launch {
+            try {
+                val brain = AriaBrain.get(appContext)
+                for (fact in facts) brain.remember(fact)
+            } catch (e: Exception) {
+                Log.w(TAG, "asked-to-remember save failed: ${e::class.simpleName}")
             }
         }
     }

@@ -17,7 +17,9 @@ import kotlinx.coroutines.launch
  *
  * Rides the same switch as the conversation record ([ConversationLog.keepAndSend], "Keep the
  * conversation log"): off sends no turn and no end (issue #451). A forget is always sent, so a crisis conversation is
- * removed whatever the switch says now. Not initialised means silent: JVM tests and anything
+ * removed whatever the switch says now. So is a fact he asked to be remembered (issue #454): the
+ * switch is about the conversation record, and "remember that X" is his own ask, which the retired
+ * `remember` tool honoured whatever the switch said. Not initialised means silent: JVM tests and anything
  * before `MidnightApplication.onCreate` submit into nothing.
  */
 object TurnLog {
@@ -45,7 +47,8 @@ object TurnLog {
 
     internal fun submit(action: TurnAction) {
         val channel = queue ?: return
-        if (action !is TurnAction.Forget && !ConversationLog.keepAndSend) return
+        val alwaysSent = action is TurnAction.Forget || action is TurnAction.Remember
+        if (!alwaysSent && !ConversationLog.keepAndSend) return
         channel.trySend(action)
     }
 }

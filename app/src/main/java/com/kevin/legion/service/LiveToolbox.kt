@@ -1067,11 +1067,9 @@ object LiveToolbox {
             // never left to the generic "Unknown tool" branch, so a model that still calls it by
             // name is told in words what replaced it and that nothing happened. Its read twin,
             // recall_memory, kept the same shim until Kevin ruled it deleted (shrink pass,
-            // 2026-11-22): declared nowhere, it gets the plain unknown-tool answer.
-            "remember" -> result(
-                success = false,
-                message = "Nothing was saved: remember is now the memory tool with action=remember.",
-            )
+            // 2026-11-22): declared nowhere, it gets the plain unknown-tool answer. Since issue #454
+            // the model has no save at all, so it is told what the `memory` tool tells it.
+            "remember" -> result(success = false, message = MemoryToolbox.SAVE_IS_AUTOMATIC)
             // Absorbed the retired add_car_task/complete_car_task/remove_car_task/list_car_tasks
             // (ticket 10) - car items are now just items on the list named "Car".
             // remove reaches calendar entries too, asked first (2026-11-22, EventRemoval).
@@ -1187,7 +1185,8 @@ object LiveToolbox {
     private val MUTATING_TOOLS = setOf(
         "clear_codes", "set_reminder", "tag_place", "rename_place", "forget_place", "set_odometer", "log_service",
         "log_past_service", "set_maintenance_interval", "register_vehicle",
-        // memory-and-vault ticket 09: `memory` replaced `remember`; remember and forget write.
+        // memory-and-vault ticket 09: `memory` replaced `remember`; forget writes (issue #454 took
+        // the model's save out).
         "memory",
         // "manage_grocery" removed (one-today ticket 10 slice B, 2026-09-05) - its dispatch branch
         // no longer writes anything, only returns the retirement message.
