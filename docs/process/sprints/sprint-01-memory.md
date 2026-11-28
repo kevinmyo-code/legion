@@ -23,13 +23,14 @@ of it reaches Kevin until the engine is deployed.
 |---|---|---|
 | #489 | Let Alfred and Moose search past chats (summaries first, then that chat's turns) | Kevin put it in this sprint, 2026-11-28 |
 | #315 | memory-and-vault 14: acceptance run | Proves the memory work on the phone |
+| #493 | Engine deploy: ship the memory work to Cloud Run | The goal is not met until the engine is deployed |
 | #272 | memory-and-vault 07: hybrid recall, embeddings | Recall quality; stretch if time allows |
 
-## Steps the goal needs that have no ticket
+## The engine deploy (#493)
 
-- **Engine deploy.** The memory work above only reaches Alfred and Moose once the engine is
-  deployed. Blocked 2026-11-28: the live Cloud Run revision does not match the one on record, and
-  Kevin is getting the revision details from his laptop. The deploy needs his word.
+The memory work above only reaches Alfred and Moose once the engine is deployed. Blocked
+2026-11-28: the live Cloud Run revision does not match the one on record, and Kevin is getting the
+revision details from his laptop. The deploy needs his word.
 
 ## Left out on purpose
 
