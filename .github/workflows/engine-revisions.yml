@@ -1,0 +1,88 @@
+# Engine revisions, READ ONLY: which image each recent Cloud Run revision of the engine runs.
+#
+# Why: a ship pins the live revision and the commit it runs (ship.yml's expect_live_rev and
+# live_code). A revision deployed from outside GitHub carries no legion-commit label, so its code
+# can only be told from its image digest and its creation time. This lists, for the newest
+# revisions of the `legion` service: name, creation time, image digest, the legion-commit label
+# (empty when deployed outside ship.yml) and its traffic share; and the image the `legion-worker`
+# job runs.
+#
+# It changes nothing: only `gcloud run ... describe/list`. The Google login works only in the
+# `production` environment, so the job waits for the owner's one approval tap like ship.yml's
+# deploy job. Output goes to the run summary (names, times, digests and labels only; no env).
+name: Engine revisions (read only)
+run-name: "Engine revisions (read only), newest ${{ inputs.limit }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "How many of the newest revisions to list (1 to 30)"
+        required: true
+        default: "12"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-revisions
+  cancel-in-progress: false
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    environment: production   # the Google login only works here; the owner's one tap
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Input
+        env:
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          [[ "$LIMIT" =~ ^[0-9]{1,2}$ ]] && [ "$LIMIT" -ge 1 ] && [ "$LIMIT" -le 30 ] \
+            || { echo "::error::limit must be a number from 1 to 30"; exit 1; }
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SHIP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: List revisions (read only)
+        env:
+          LIMIT: ${{ inputs.limit }}
+          PROJECT: ${{ vars.GCP_PROJECT }}
+          REGION: us-south1
+          SERVICE: legion
+          JOB: legion-worker
+        run: |
+          set -euo pipefail
+          [ -n "$PROJECT" ] || { echo "::error::repo var GCP_PROJECT is not set"; exit 1; }
+          G=(--project "$PROJECT" --region "$REGION")
+          {
+            echo "## Engine revisions (read only)"
+            echo
+            echo "Service \`$SERVICE\`, newest $LIMIT. An empty legion-commit means it was deployed outside ship.yml."
+            echo
+            echo '```'
+            gcloud run revisions list --service "$SERVICE" "${G[@]}" --limit "$LIMIT" \
+              --sort-by='~metadata.creationTimestamp' \
+              --format='table(metadata.name, metadata.creationTimestamp, status.imageDigest, metadata.labels.legion-commit:label=LEGION_COMMIT)'
+            echo '```'
+            echo
+            echo "Traffic now:"
+            echo '```'
+            gcloud run services describe "$SERVICE" "${G[@]}" \
+              --format='yaml(status.traffic)'
+            echo '```'
+            echo
+            echo "Job \`$JOB\` image:"
+            echo '```'
+            gcloud run jobs describe "$JOB" "${G[@]}" \
+              --format='value(spec.template.spec.template.spec.containers[0].image)'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
