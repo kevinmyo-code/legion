@@ -49,7 +49,6 @@ Open tickets whose blockers are all resolved.
 | [[.scratch/daily-loops/map\|daily-loops]] | [[01-remove-receipt-path\|01]] | build | Remove the receipt-photo path |
 | [[.scratch/daily-loops/map\|daily-loops]] | [[06-location-reminders\|06]] | build | Location reminders |
 | [[.scratch/dev-aspect/map\|dev-aspect]] | [[06-the-azure-devops-sync\|06]] | build | The Azure DevOps read-through client |
-| [[.scratch/django-engine/map\|django-engine]] | [[17-conversation-audit-uploads-are-dead\|17]] | build | Conversation-audit uploads have been failing since the tenancy migration |
 | [[.scratch/drive-ui/map\|drive-ui]] | [[02-measure-the-bus\|02]] | task | Measure the real round trip on Kevin's car |
 | [[.scratch/drive-ui/map\|drive-ui]] | [[12-what-the-drive-screen-is-for\|12]] | grilling | What the driving screen is FOR, now that gauges are out |
 | [[.scratch/engine-brain/map\|engine-brain]] | [[01-measure\|01]] | build | Measure: the engine hop, Gemini from the engine, SSE through Cloud Run, Postgres, cold start, warm at wake |
@@ -177,6 +176,7 @@ Code exists and the suite is green. Nothing here has been used on the phone.
 | [[.scratch/daily-loops/map\|daily-loops]] | [[05-leave-by\|05]] | build | Leave-by: notification and Alfred says it |
 | [[.scratch/django-engine/map\|django-engine]] | [[01-server-skeleton\|01]] | build | Server skeleton: Django, Postgres, compose, two users, one token per device |
 | [[.scratch/django-engine/map\|django-engine]] | [[03-the-gate-in-python\|03]] | build | The section 4 gate in Python: same payload, same verdicts, same corpus |
+| [[.scratch/django-engine/map\|django-engine]] | [[17-conversation-audit-uploads-are-dead\|17]] | build | Conversation-audit uploads have been failing since the tenancy migration |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[01-mode-home-leave\|01]] | build | Build: mode state, Home A, Leave flow, tile, settings row |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[02-hold-digest-people\|02]] | build | Build: notification hold, digest, people picker, DND policy |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[03-call-screening\|03]] | build | Build: call screening |

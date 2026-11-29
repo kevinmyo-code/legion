@@ -93,7 +93,13 @@ class CompanionMemory(models.Model):
 class ConversationAudit(models.Model):
     """No `provenance`, no `updated_at`, no `deleted_at`, no `origin_guid` -
     confirmed absent from the live schema. A raw turn-by-turn audit log,
-    append-only like `ObdSample` in `legacy/models/fleet.py`."""
+    append-only like `ObdSample` in `legacy/models/fleet.py`.
+
+    `client_uuid` is the row's identity, minted by the phone
+    (`supabase/migrations/20260906000100_conversation_audit_client_uuid.sql`).
+    NULL only on rows written before 2026-09-06; those are the rows the
+    `(device_id, local_id)` key still governs, through a partial index. Written
+    only by `POST /api/memory/conversation_audit/batch/` (#162)."""
 
     id = models.UUIDField(primary_key=True)
     device_id = models.TextField()
@@ -107,6 +113,7 @@ class ConversationAudit(models.Model):
     vehicle_id = models.TextField()
     recorded_at = models.DateTimeField()
     created_at = models.DateTimeField()
+    client_uuid = models.TextField(null=True)
 
     household = household_field()
 
@@ -114,5 +121,6 @@ class ConversationAudit(models.Model):
         managed = False
         db_table = "conversation_audit"
         constraints = [
+            household_unique("conversation_audit", "client_uuid"),
             household_unique("conversation_audit", "device_id", "local_id"),
         ]

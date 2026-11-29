@@ -92,9 +92,10 @@ merely looked like its output. Running the real thing means the suite proves
 the migration; `tests/test_tenancy.py` holds the hand-written expectation
 (`REKEYED`, `UNTOUCHED`) so the planner is not checked only against itself.
 
-**Three tenant tables are still absent from this mirror entirely** -
-`conversation_audit`, `item_lists` and `list_items`. Nothing has ever written
-to them through this server, so nothing here has ever needed them. `goals`
+**Two tenant tables are still absent from this mirror entirely** -
+`item_lists` and `list_items`. Nothing has ever written to them through this
+server, so nothing here has ever needed them. (`conversation_audit` joined
+the mirror with its batch upload route, #162.) `goals`
 joined the mirror with the fat-loss map: the engine's energy estimate and
 weight trend read the active `bodyweight_lbs` goal (`body_coach/`).
 `tests/test_tenancy.TABLES_ABSENT_FROM_THE_TEST_MIRROR` names them and
@@ -1161,6 +1162,39 @@ create table if not exists public.obd_samples (
 
 create unique index if not exists obd_samples_natural_key_idx
     on public.obd_samples (vehicle_id, pid, recorded_at);
+
+-- conversation_audit. The phone's turn-by-turn audit log, append-only like
+-- obd_samples, in its PRE-tenancy shape so household/tenancy_sql.py re-keys it
+-- exactly as it re-keyed the live table: the four supabase/migrations files
+-- that touch it (20260829000100, 20260829000300 lowercase kinds,
+-- 20260906000100 client_uuid, 20260907000100 total index) folded into one.
+-- Both unique indexes are kept, because they are the whole mechanism of
+-- `POST /api/memory/conversation_audit/batch/`: `conversation_audit_client_uuid_idx`
+-- becomes `(household_id, client_uuid)` and is the batch's `on conflict`
+-- target, and `conversation_audit_device_row_idx` is the partial key on the
+-- pre-UUID rows that a new row must not collide with.
+create table if not exists public.conversation_audit (
+    id            uuid        primary key default gen_random_uuid(),
+    device_id     text        not null check (length(trim(device_id)) > 0),
+    local_id      bigint      not null,
+    turn_seq      bigint      not null,
+    kind          text        not null check (kind in ('user', 'companion', 'tool_result')),
+    tool_name     text        not null default '',
+    args          text        not null default '',
+    content       text        not null,
+    redacted      boolean     not null default false,
+    vehicle_id    text        not null default '',
+    recorded_at   timestamptz not null,
+    created_at    timestamptz not null default now(),
+    client_uuid   text
+);
+
+create unique index if not exists conversation_audit_client_uuid_idx
+    on public.conversation_audit (client_uuid);
+
+create unique index if not exists conversation_audit_device_row_idx
+    on public.conversation_audit (device_id, local_id)
+    where client_uuid is null;
 
 -- ============================================================================
 -- updated_at on the eleven tables that have the column. `obd_samples` is

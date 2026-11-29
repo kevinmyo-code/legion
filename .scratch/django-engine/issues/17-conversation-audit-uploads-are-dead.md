@@ -3,12 +3,12 @@ map: django-engine
 ticket: "17"
 title: "Conversation-audit uploads have been failing since the tenancy migration"
 type: build
-status: open
-status-detail: ""
+status: built
+status-detail: "Engine route plus phone client on dev (#162); owes a run on the phone after the next phone and engine releases"
 blockers: []
 blocked-by: []
 open-blockers: 0
-ready: true
+ready: false
 tags: [ticket]
 ---
 
@@ -131,3 +131,21 @@ Whoever takes this ticket decides which is true, and says so in words rather tha
   leave a path that compiles, is reachable from a settings toggle, and cannot work.
 
 Leaving it undecided is the option that produces a confusing bug report in three months.
+
+## Built 2026-11-29 (GitHub #162)
+
+Took the ticket's own fix, not the stopgap. `POST /api/memory/conversation_audit/batch/` and
+`GET .../count/` on the engine (`server/api/conversation_audit.py`), idempotent on
+`(household_id, client_uuid)` with the household from the device token; `DjangoConversationAuditBackend`
+behind the existing interface; `ConversationAuditReconcile.maybeAutoRun` now takes its backend from
+`EngineBackends.conversationAuditBackend()` on the `memory` aspect's transport rather than building
+the Supabase one directly. It rides on `memory` instead of a tenth aspect: the model already lives
+in `legacy/models/memory.py` and nothing needs it toggled alone. The queued rows go up on the first
+run after both releases: the `_v2` watermark never moved past a failed batch.
+
+The engine counts a row already held under its `client_uuid` as accepted (`held`), so a batch that
+half-landed before a dropped response no longer re-offers forever.
+
+Not decided here, and still owed: whether the dormant `Supabase*Backend` fallback is real or dead
+(the section above). Kevin ruled 2026-11-28 that Supabase stays, which keeps the question open
+rather than answering it.

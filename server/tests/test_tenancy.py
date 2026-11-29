@@ -36,7 +36,7 @@ one fewer case.
 
 ## What is deliberately NOT covered, and why
 
-`conversation_audit`, `item_lists` and `list_items` carry the column
+`item_lists` and `list_items` carry the column
 but have no route and no rows in the test database - they are not in
 `tests/legacy_test_schema.py`'s mirror at all, because nothing has ever
 written to them through this server. `TABLES_ABSENT_FROM_THE_TEST_MIRROR`
@@ -79,12 +79,11 @@ pytestmark = pytest.mark.django_db
 
 EPOCH = "1970-01-01T00:00:00Z"
 
-# See this module's own doc comment. Three tenant tables with no route, no
-# writer and no rows anywhere in this suite. (`goals` joined the mirror with the
+# See this module's own doc comment. Two tenant tables with no route, no
+# writer and no rows anywhere in this suite (`conversation_audit` joined the
+# mirror with its batch route, #162). (`goals` joined the mirror with the
 # fat-loss map: `body_coach/` reads the weight goal.)
-TABLES_ABSENT_FROM_THE_TEST_MIRROR = frozenset(
-    {"conversation_audit", "item_lists", "list_items"}
-)
+TABLES_ABSENT_FROM_THE_TEST_MIRROR = frozenset({"item_lists", "list_items"})
 
 
 # =============================================================================

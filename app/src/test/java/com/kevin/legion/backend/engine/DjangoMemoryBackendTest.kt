@@ -27,8 +27,8 @@ import org.robolectric.RuntimeEnvironment
  * `405 {"detail":"Nothing was deleted. memory_audit is append-only: ..."}`.
  *
  * `conversation_audit` is a different interface entirely
- * ([com.kevin.legion.backend.ConversationAuditBackend], with its own reconcile) and is neither
- * routed by the engine's `memory` aspect nor touched here.
+ * ([com.kevin.legion.backend.ConversationAuditBackend], with its own reconcile). It rides on the
+ * `memory` aspect's transport since #162 and is tested in `DjangoConversationAuditBackendTest`.
  */
 @RunWith(RobolectricTestRunner::class)
 class DjangoMemoryBackendTest {

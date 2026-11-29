@@ -4,8 +4,9 @@ import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.ConversationAuditDao
+import com.kevin.legion.backend.engine.DjangoConversationAuditBackend
+import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.engine.DeviceId
-import io.github.jan.supabase.SupabaseClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -283,26 +284,35 @@ object ConversationAuditReconcile {
         lastAutoRunAt = atMs
     }
 
-    /** The synchronous half of [maybeAutoRun] - same throttle-floor-plus-configuration gate as
-     *  [ObdSampleReconcile.autoRunGate], extracted for the identical reason: a directly assertable
-     *  return value for [ConversationAuditReconcileTest], with [lastAutoRunAt] reserved here,
-     *  before [maybeAutoRun] launches anything async. */
-    internal fun autoRunGate(context: Context, now: Long = System.currentTimeMillis()): SupabaseClient? {
-        if (isThrottled(now)) return null
-        val app = context.applicationContext
-        val client = SupabaseClientProvider.get(app) ?: return null
-        lastAutoRunAt = now
-        return client
+    /** Where [maybeAutoRun] will upload, decided synchronously. [onEngine] is true when the
+     *  backend is the engine's, which authenticates with the device token and so needs no
+     *  Supabase sign-in check. */
+    internal data class AutoRunTarget(val backend: ConversationAuditBackend, val onEngine: Boolean)
+
+    /** The synchronous half of [maybeAutoRun] - the throttle floor plus "is there anywhere to
+     *  upload to", with [lastAutoRunAt] reserved here before anything async launches, so
+     *  [ConversationAuditReconcileTest] can assert it directly.
+     *
+     *  **The backend comes from [EngineBackends.conversationAuditBackend], on the memory aspect's
+     *  transport (#162).** This used to build `SupabaseConversationAuditBackend` straight from the
+     *  Supabase client, with no transport check, which left it the one writer still on Supabase
+     *  after the tenancy migration made every Supabase write fail (no `household_id`, and a conflict
+     *  target that no longer matched the re-keyed index). On the engine, the queued rows go up on
+     *  the next run: the watermark never moved past a failed batch. */
+    internal fun autoRunGate(
+        context: Context,
+        now: Long = System.currentTimeMillis(),
+        backends: EngineBackends = EngineBackends(context.applicationContext),
+    ): AutoRunTarget? {
+        val backend = if (isThrottled(now)) null else backends.conversationAuditBackend()
+        if (backend != null) lastAutoRunAt = now
+        return backend?.let { AutoRunTarget(it, onEngine = it is DjangoConversationAuditBackend) }
     }
 
-    /** The async half of [maybeAutoRun] - same shape and same reason as
-     *  [ObdSampleReconcile.runIfSignedIn]: resolves who is signed in via
-     *  [SupabaseAuth.resolveSignedInUserId], runs [run] if anyone is, and reports via
-     *  [MidnightEvents], extracted so [ConversationAuditReconcileTest] can drive the "signed out"
-     *  and "signed in" branches directly against a fake [SupabaseAuth] gatewayProvider. */
-    internal suspend fun runIfSignedIn(context: Context, backend: ConversationAuditBackend, auth: SupabaseAuth) {
+    /** Runs [run] and reports it via [MidnightEvents]. The engine path calls this directly; the
+     *  Supabase path goes through [runIfSignedIn] first. */
+    internal suspend fun runAndReport(context: Context, backend: ConversationAuditBackend) {
         try {
-            if (auth.resolveSignedInUserId() == null) return
             val report = run(context, backend).getOrThrow()
             MidnightEvents.conversationAuditAutoReconcileSucceeded(
                 report.uploaded,
@@ -314,19 +324,37 @@ object ConversationAuditReconcile {
         }
     }
 
+    /** The Supabase half of [maybeAutoRun]: resolves who is signed in via
+     *  [SupabaseAuth.resolveSignedInUserId] and runs [runAndReport] if anyone is. Extracted so
+     *  [ConversationAuditReconcileTest] can drive the "signed out" and "signed in" branches directly
+     *  against a fake [SupabaseAuth] gatewayProvider. */
+    internal suspend fun runIfSignedIn(context: Context, backend: ConversationAuditBackend, auth: SupabaseAuth) {
+        val signedIn = try {
+            auth.resolveSignedInUserId() != null
+        } catch (e: Exception) {
+            MidnightEvents.conversationAuditAutoReconcileFailed(e)
+            return
+        }
+        if (signedIn) runAndReport(context, backend)
+    }
+
     /**
      * `MainActivity.onResume`'s hook - `conversation_audit` had 78 rows never uploaded because
      * this reconcile's only production caller before this ticket was a Settings row nobody had
      * wired up to run automatically. No-ops silently, with a logged breadcrumb rather than a
-     * dialog or a crash, when Supabase is not configured or nobody is signed in - see
-     * [autoRunGate]/[runIfSignedIn] for the two halves this delegates to. Fire-and-forget on
+     * dialog or a crash, when there is nowhere to upload to or (on Supabase) nobody is signed in -
+     * see [autoRunGate]/[runIfSignedIn] for the halves this delegates to. Fire-and-forget on
      * [autoRunScope]; never suspends the caller.
      */
     fun maybeAutoRun(context: Context) {
-        val client = autoRunGate(context) ?: return
+        val target = autoRunGate(context) ?: return
         val app = context.applicationContext
         autoRunScope.launch {
-            runIfSignedIn(app, SupabaseConversationAuditBackend(client), SupabaseAuth(app))
+            if (target.onEngine) {
+                runAndReport(app, target.backend)
+            } else {
+                runIfSignedIn(app, target.backend, SupabaseAuth(app))
+            }
         }
     }
 }

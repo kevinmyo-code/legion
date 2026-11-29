@@ -66,6 +66,10 @@ interface ConversationAuditBackend {
      * A re-post of an already-present row is still a free no-op (it simply does not count), which
      * under a client-minted UUID is correct: the same `client_uuid` genuinely is the same row, so a
      * batch replayed after an interrupted run can never double-count.
+     *
+     * The engine's implementation (#162) counts a row the household already holds under its
+     * `client_uuid` as accepted, because it is that row; see
+     * [com.kevin.legion.backend.engine.DjangoConversationAuditBackend].
      */
     suspend fun uploadConversationAuditBatch(batch: List<ConversationAuditUpload>): Result<Int>
 

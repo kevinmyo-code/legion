@@ -316,8 +316,9 @@ class ConversationAuditReconcileTest {
     // --- ConversationAuditReconcile.maybeAutoRun's two guard halves --------------------------
 
     @Test
-    fun `autoRunGate returns null when Supabase is not configured`() {
-        // clearState's SupabaseConfig.clear(context) already left this unconfigured.
+    fun `autoRunGate returns null when neither the engine nor Supabase is configured`() {
+        // clearState's SupabaseConfig.clear(context) already left Supabase unconfigured, and no
+        // engine address was ever saved, so the memory aspect has nowhere to upload to.
         assertNull(ConversationAuditReconcile.autoRunGate(context))
     }
 
