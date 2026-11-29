@@ -118,6 +118,13 @@ class AriaBrain private constructor(context: Context) {
     private val memoryDao = CarDatabase.getDatabase(context).memoryDao()
     private val companionMemoryDao = CarDatabase.getDatabase(context).companionMemoryDao()
     private val episodicTurnDao = CarDatabase.getDatabase(context).episodicTurnDao()
+    // Issue #272: hybrid recall. The explicit-"remember" table has no vector column, so its
+    // vectors are kept here for the process, keyed by text, at most RECALL_SCAN of them.
+    private val embedder = MemoryEmbedder()
+    private val legacyVectors = object : LinkedHashMap<String, FloatArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?) =
+            size > RECALL_SCAN
+    }
     private val geocoder by lazy { Geocoder(appContext, Locale.getDefault()) }
 
     // buildSystemInstruction is called at the start of every session, and both
@@ -318,13 +325,25 @@ class AriaBrain private constructor(context: Context) {
 
             val now = com.kevin.midnightai.time.TrustedClock.nowMs()
             val candidates = legacy.map { Candidate.Legacy(it) } + companion.map { Candidate.Companion(it) }
-            // With real search terms, require actual keyword overlap first (recency/importance
-            // alone are always > 0, so scoring without this pre-filter would let the composite
-            // score surface a recent-but-unrelated memory for an unmatched query - the old
-            // grep-only behaviour's ".filter { it.second > 0 }" guarantee, preserved here).
-            val relevant = if (terms.isEmpty()) candidates else candidates.filter { relevance(it, terms) > 0.0 }
+            // Issue #272: the query's meaning joins its words, the way Alfred's engine recall does.
+            // No key or no answer in time leaves it null, and relevance is the lexical share.
+            val queryVector = if (terms.isEmpty() || candidates.isEmpty()) null
+                else embedder.embedQuery(query)
+            val vectors = if (queryVector == null) emptyMap() else vectorsFor(candidates)
+            val relevanceOf = candidates.associateWith { c ->
+                HybridRecall.relevance(
+                    relevance(c, terms),
+                    vectors[c]?.let { v -> queryVector?.let { HybridRecall.cosine(it, v) } },
+                )
+            }
+            // With real search terms, require actual keyword overlap OR a meaning match first
+            // (recency/importance alone are always > 0, so scoring without this pre-filter would
+            // let the composite score surface a recent-but-unrelated memory for an unmatched
+            // query - the old grep-only behaviour's ".filter { it.second > 0 }" guarantee,
+            // preserved here).
+            val relevant = if (terms.isEmpty()) candidates else candidates.filter { relevanceOf.getValue(it) > 0.0 }
             val chosen = relevant
-                .sortedByDescending { score(it, terms, now) }
+                .sortedByDescending { score(it, relevanceOf.getValue(it), now) }
                 .take(limit)
 
             // Rehearsal: recalling a companion_memories row refreshes its recency,
@@ -357,20 +376,53 @@ class AriaBrain private constructor(context: Context) {
      * [relevanceFraction] is keyword-overlap / term-count today; ticket 04/layer-5 wiring is
      * designed to swap ONLY this term for embedding cosine similarity later, unchanged otherwise.
      */
-    private fun score(c: Candidate, terms: List<String>, nowMs: Long): Double {
+    private fun score(c: Candidate, relevance: Double, nowMs: Long): Double {
         val hoursSinceAccess = (nowMs - c.lastAccessedAt).coerceAtLeast(0L) / 3_600_000.0
         val recencyDecay = Math.pow(RECENCY_DECAY_PER_HOUR, hoursSinceAccess)
         val importanceFraction = c.importance / 10.0
         return RECENCY_WEIGHT * recencyDecay + IMPORTANCE_WEIGHT * importanceFraction +
-            RELEVANCE_WEIGHT * relevance(c, terms)
+            RELEVANCE_WEIGHT * relevance
+    }
+
+    /**
+     * Issue #272: each candidate's vector. A companion row's is read from its columns; a legacy
+     * row's from [legacyVectors]. Rows with none are embedded in one batch call and kept (the
+     * companion row in Room), so each is embedded once. A failed call leaves them lexical.
+     */
+    private suspend fun vectorsFor(candidates: List<Candidate>): Map<Candidate, FloatArray> {
+        val out = HashMap<Candidate, FloatArray>()
+        val missing = ArrayList<Candidate>()
+        for (c in candidates) {
+            val known = when (c) {
+                is Candidate.Companion -> HybridRecall.decode(c.memory.embeddingVector, c.memory.embeddingModel)
+                is Candidate.Legacy -> synchronized(legacyVectors) { legacyVectors[c.entry.text] }
+            }
+            if (known != null) out[c] = known else if (c.text.isNotBlank()) missing.add(c)
+        }
+        if (missing.isEmpty()) return out
+        // One call at most per recall, so a first recall over a large table is bounded too; the
+        // rest are embedded by the recalls that follow.
+        val batch = missing.take(HybridRecall.BATCH_SIZE)
+        val fresh = embedder.embedDocuments(batch.map { it.text }) ?: return out
+        for ((c, vector) in batch.zip(fresh)) {
+            if (vector == null) continue
+            out[c] = vector
+            when (c) {
+                is Candidate.Companion -> companionMemoryDao.setEmbedding(
+                    c.memory.id, c.memory.text, HybridRecall.encode(vector), HybridRecall.MODEL_TAG,
+                )
+                is Candidate.Legacy -> synchronized(legacyVectors) { legacyVectors[c.entry.text] = vector }
+            }
+        }
+        return out
     }
 
     /**
      * Keyword-overlap fraction (matched terms / total terms), 1.0 for a term-less
      * query (nothing to be relevant TO, so it shouldn't zero out the score). This
      * is the term [score] weights AND the hard gate [recallMemories] applies before
-     * ranking - ticket 04/layer-5 wiring swaps only this function's body for
-     * embedding cosine similarity later.
+     * ranking - issue #272 blends it with the meaning share
+     * ([HybridRecall.relevance]) rather than replacing it, so words stay the fallback.
      */
     private fun relevance(c: Candidate, terms: List<String>): Double {
         if (terms.isEmpty()) return 1.0

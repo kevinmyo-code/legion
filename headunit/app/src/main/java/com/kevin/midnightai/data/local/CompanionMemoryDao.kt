@@ -18,6 +18,13 @@ interface CompanionMemoryDao {
     suspend fun bySource(vehicleId: String, source: String): List<CompanionMemory>
 
     /** Refreshes recency on recall (mirrors the old MemoryEntry.touch()) - ticket 03's decay input. */
+    /**
+     * Issue #272: stores a row's embedding for hybrid recall ([com.kevin.midnightai.ai.HybridRecall]).
+     * Filters on the text the vector was made from, so a row whose text changed meanwhile keeps none.
+     */
+    @Query("UPDATE companion_memories SET embeddingVector = :vector, embeddingModel = :model WHERE id = :id AND text = :text")
+    suspend fun setEmbedding(id: Long, text: String, vector: String, model: String)
+
     @Query("UPDATE companion_memories SET lastAccessedAt = :ts WHERE id = :id")
     suspend fun touch(id: Long, ts: Long)
 
