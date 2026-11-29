@@ -222,6 +222,9 @@ RECRUITER_DENIED: dict[str, str] = {
     "api.memory.MemoryViewSet": _MEMORY,
     "api.memory.CompanionMemoryViewSet": _MEMORY,
     "api.memory.MemoryAuditViewSet": _MEMORY,
+    # the phone's turn-by-turn audit log (#162): what Alfred said and was told
+    "api.conversation_audit.ConversationAuditBatchView": _MEMORY,
+    "api.conversation_audit.ConversationAuditCountView": _MEMORY,
     # memory v2 (ADR 0075) and the ID vault (ADR 0076)
     "member_memory.views.MemoryListCreateView": _MEMORY,
     "member_memory.views.MemoryDetailView": _MEMORY,

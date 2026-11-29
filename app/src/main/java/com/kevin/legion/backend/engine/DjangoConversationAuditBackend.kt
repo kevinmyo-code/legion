@@ -15,9 +15,9 @@ private const val CONVERSATION_AUDIT_COUNT_PATH = CONVERSATION_AUDIT_ROOT + "cou
  *  1000 (`api/conversation_audit.py`'s `CONVERSATION_AUDIT_BATCH_MAX`) and refuses more whole. */
 internal const val CONVERSATION_AUDIT_CHUNK_ROWS = 200
 
-/** Characters of encoded JSON per request, kept well under Django's default 2.5 MB request-body
- *  limit (`DATA_UPLOAD_MAX_MEMORY_SIZE`). A tool result row can be long, so a row count alone
- *  does not bound a request. A single row over this budget still goes, alone. */
+/** Characters of row text per request. A tool result row can be long, so a row count alone does
+ *  not bound a request's size; this keeps each one modest for a phone on a weak connection and for
+ *  whatever proxy sits in front of the engine. A single row over this budget still goes, alone. */
 internal const val CONVERSATION_AUDIT_CHUNK_CHARS = 1_000_000
 
 /**
@@ -125,12 +125,13 @@ internal data class DjangoConversationAuditWrite(
      *  push the real encoded size a little past this, which the budget's headroom absorbs. */
     fun approximateChars(): Int =
         deviceId.length + clientUuid.length + kind.length + toolName.length + args.length +
-            content.length + vehicleId.length + ROW_OVERHEAD_CHARS
-
-    private companion object {
-        const val ROW_OVERHEAD_CHARS = 256
-    }
+            content.length + vehicleId.length + CONVERSATION_AUDIT_ROW_OVERHEAD_CHARS
 }
+
+/** [DjangoConversationAuditWrite.approximateChars]'s allowance for keys and the short fields. Top
+ *  level, not in the class's companion: the serialization plugin puts `serializer()` on that
+ *  companion, so a private one would hide it. */
+private const val CONVERSATION_AUDIT_ROW_OVERHEAD_CHARS = 256
 
 /** `POST .../batch/`'s reply, `openapi.yaml`'s `ConversationAuditBatchResult`. */
 @Serializable

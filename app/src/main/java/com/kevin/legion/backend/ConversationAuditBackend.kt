@@ -63,13 +63,16 @@ interface ConversationAuditBackend {
      * makes that failure arithmetically impossible to mistake for an upload, whatever the key later
      * becomes - which is why it is a count and not a boolean.
      *
-     * A re-post of an already-present row is still a free no-op (it simply does not count), which
-     * under a client-minted UUID is correct: the same `client_uuid` genuinely is the same row, so a
-     * batch replayed after an interrupted run can never double-count.
-     *
-     * The engine's implementation (#162) counts a row the household already holds under its
-     * `client_uuid` as accepted, because it is that row; see
-     * [com.kevin.legion.backend.engine.DjangoConversationAuditBackend].
+     * **What "accepted" means differs by implementation, and both are safe for the watermark.**
+     * [SupabaseConversationAuditBackend] counts only rows the request INSERTED, so a re-posted row
+     * is a free no-op that does not count. The engine's
+     * [com.kevin.legion.backend.engine.DjangoConversationAuditBackend] (#162) counts every row the
+     * household now HOLDS under its `client_uuid`, re-posts included: under a client-minted UUID
+     * the same `client_uuid` genuinely is the same row, so it is confirmed present, and counting it
+     * is what stops a batch that half-landed before a dropped response from re-offering forever.
+     * The 2026-09-03 failure cannot hide behind either: that collision was on `(device_id,
+     * local_id)`, which no longer decides anything, and a row with a NEW uuid is held only once it
+     * is written.
      */
     suspend fun uploadConversationAuditBatch(batch: List<ConversationAuditUpload>): Result<Int>
 

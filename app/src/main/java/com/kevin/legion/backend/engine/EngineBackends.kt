@@ -186,16 +186,6 @@ class EngineBackends(
     }
 
     /**
-     * The GATED ledger backend (`statements`, `ledger_transactions`) for whatever transport
-     * `ledger` is set to, or null. Same "Now" semantics as [bodyBackend].
-     *
-     * **Two backends share the `ledger` aspect key, deliberately.** This one and
-     * [ledgerConfigBackend] cover the two halves the SERVER splits the aspect into - read-only
-     * gated tables versus full-CRUD config - and they must never disagree about which transport
-     * ledger is on, which is exactly what asking the same [EngineTransport] once per call
-     * guarantees.
-     */
-    /**
      * `conversation_audit`'s upload (#162). Not an aspect of its own: it rides on [ASPECT_MEMORY],
      * whose engine model file (`server/legacy/models/memory.py`) it already lives in, so it flips
      * with memory rather than being the one write path no toggle reaches. Until 2026-11-29
@@ -207,6 +197,16 @@ class EngineBackends(
         Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoConversationAuditBackend(it) }
     }
 
+    /**
+     * The GATED ledger backend (`statements`, `ledger_transactions`) for whatever transport
+     * `ledger` is set to, or null. Same "Now" semantics as [bodyBackend].
+     *
+     * **Two backends share the `ledger` aspect key, deliberately.** This one and
+     * [ledgerConfigBackend] cover the two halves the SERVER splits the aspect into - read-only
+     * gated tables versus full-CRUD config - and they must never disagree about which transport
+     * ledger is on, which is exactly what asking the same [EngineTransport] once per call
+     * guarantees.
+     */
     fun ledgerBackend(): LedgerBackend? = when (transport.transportFor(ASPECT_LEDGER)) {
         Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseLedgerBackend(it) }
         Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoLedgerBackend(it) }

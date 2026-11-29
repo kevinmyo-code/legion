@@ -146,6 +146,10 @@ run after both releases: the `_v2` watermark never moved past a failed batch.
 The engine counts a row already held under its `client_uuid` as accepted (`held`), so a batch that
 half-landed before a dropped response no longer re-offers forever.
 
-Not decided here, and still owed: whether the dormant `Supabase*Backend` fallback is real or dead
-(the section above). Kevin ruled 2026-11-28 that Supabase stays, which keeps the question open
-rather than answering it.
+Deferred, with its follow-up named: whether the dormant `Supabase*Backend` fallback is real or
+dead (the section above) is Kevin's call, raised to him in the #162 report on 2026-11-29. His
+2026-11-28 ruling that Supabase stays keeps the question open rather than answering it.
+
+Also owed: a run on the phone after the next phone and engine releases, confirming the queued rows
+reach the engine (Setup's audit line should drop to 0 waiting). A row the engine refuses (for
+example a NUL character in `content`) still holds the whole queue, as it did on Supabase.

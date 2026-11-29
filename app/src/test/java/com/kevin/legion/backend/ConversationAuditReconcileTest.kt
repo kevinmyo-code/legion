@@ -1,5 +1,8 @@
 package com.kevin.legion.backend
 
+import com.kevin.legion.backend.engine.DjangoConversationAuditBackend
+import com.kevin.legion.backend.engine.EngineBackends
+import com.kevin.legion.backend.engine.EngineTestSupport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.ConversationAudit
 import com.kevin.legion.data.local.READ_THROUGH_REDACTED
@@ -320,6 +323,19 @@ class ConversationAuditReconcileTest {
         // clearState's SupabaseConfig.clear(context) already left Supabase unconfigured, and no
         // engine address was ever saved, so the memory aspect has nowhere to upload to.
         assertNull(ConversationAuditReconcile.autoRunGate(context))
+    }
+
+    /** #162: with a signed-in engine the memory aspect defaults to Django, so the upload goes to
+     *  the engine and skips the Supabase sign-in check. This is the routing the fix is about. */
+    @Test
+    fun `autoRunGate picks the engine backend when the engine is signed in`() {
+        ConversationAuditReconcile.setLastAutoRunAtForTest(0L)
+        val backends = EngineBackends(context, EngineTestSupport.signedInConfig(context))
+
+        val target = ConversationAuditReconcile.autoRunGate(context, now = 10_000_000_000L, backends = backends)
+
+        assertTrue(target?.backend is DjangoConversationAuditBackend)
+        assertTrue(target!!.onEngine)
     }
 
     /** Same "drive the pure predicate, not the client-building gate" reasoning as

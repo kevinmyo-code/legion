@@ -129,7 +129,10 @@ object ConversationAuditReconcile {
      * @param uploaded rows the SERVER reported accepting this run. Deliberately NOT the batch size
      *   attempted, which is what this counted until 2026-09-06 and what let it report 142 rows
      *   uploaded on three consecutive days that uploaded nothing. Diverges from
-     *   [ObdSampleReconcile.Report.uploaded]'s attempted-count convention on purpose.
+     *   [ObdSampleReconcile.Report.uploaded]'s attempted-count convention on purpose. On the
+     *   engine (#162) "accepted" means the server confirms it HOLDS the row under its
+     *   `client_uuid`, a re-post after a reset included, so there this can exceed what the run
+     *   newly wrote; [serverCountAfter] is the number that says what the server has in total.
      * @param serverCountAfter the server's `conversation_audit` row count after this run, via
      *   [ConversationAuditBackend.countConversationAudit]'s HEAD-only request - same "cheap enough
      *   to report, too expensive to diff against" posture [ObdSampleReconcile.Report.serverCountAfter]
@@ -145,6 +148,7 @@ object ConversationAuditReconcile {
          * a row with that [com.kevin.legion.data.local.ConversationAudit.clientUuid], which under a
          * client-minted UUID key genuinely IS the same row (an interrupted earlier run, most
          * likely) - so it is not an error, but it is the number whose silence caused this ticket.
+         * On the engine backend a held row counts as accepted, so there this stays 0 on success.
          * Reported separately from [uploaded] rather than folded into it, because the old code
          * added the batch SIZE to [uploaded] and thereby reported 142 rows uploaded on a run that
          * wrote none of them.

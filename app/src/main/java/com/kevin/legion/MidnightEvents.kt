@@ -264,6 +264,9 @@ object MidnightEvents {
      * see [com.kevin.legion.backend.ConversationAuditBackend.uploadConversationAuditBatch]. The
      * "never skips a row, only batches and resumes" claim the old comment made here was true of
      * the CODE and false of the outcome; a skipped row is exactly what [notAccepted] counts.
+     * On the engine backend (#162) [uploaded] counts rows the server confirms it holds, re-posts
+     * included, so a replay after a cursor reset logs the batch with [notAccepted] 0 while
+     * [serverCountAfter] stays put: the rows were already there, not lost.
      */
     fun conversationAuditAutoReconcileSucceeded(uploaded: Int, serverCountAfter: Long, notAccepted: Int) = safe {
         Log.d(
