@@ -32,7 +32,7 @@ from django.utils import timezone
 from claude_session.tokens import FENCE_LISTED, FENCE_UNBOUND, worker_fence
 from household.models import is_recruiter
 from household.tenancy import household_of, visible
-from member_memory import scoring
+from member_memory import embeddings, scoring
 from member_memory.models import (
     DECAY_CLASSES,
     DECAY_DURABLE,
@@ -197,6 +197,8 @@ def create(
                 superseded_at=Now(), updated_at=Now()
             )
     row.refresh_from_db()
+    # Hybrid recall (#272): best effort and capped short; the hourly sweep fills a miss.
+    embeddings.fill_one(row)
     return row
 
 
@@ -214,8 +216,15 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if row.member_id != request.user.pk:
         raise MemoryRefused(EDIT_REFUSAL, status=403)
     fields = []
+    text_changed = False
     if "text" in changes:
-        row.text = _clean_text(changes["text"])
+        text = _clean_text(changes["text"])
+        if text != row.text:
+            # The old vector describes the old words: drop it with them (#272).
+            row.embedding, row.embedding_model = None, None
+            fields.extend(["embedding", "embedding_model"])
+            text_changed = True
+        row.text = text
         fields.append("text")
     if "kind" in changes:
         _check_choice("kind", changes["kind"], KINDS)
@@ -238,6 +247,8 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if fields:
         row.updated_at = timezone.now()
         row.save(update_fields=[*fields, "updated_at"])
+    if text_changed:
+        embeddings.fill_one(row)
     return row
 
 
@@ -306,7 +317,14 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
         .order_by("-created_at")[: scoring.SCAN_MAX]
     )
     now = timezone.now()
-    best = scoring.score_rows(rows, query or "", now)[:limit]
+    # Hybrid recall (#272): the query's meaning joins its words when it has any words to match.
+    # No key or no answer within the short budget gives None, and recall stays lexical.
+    query_vector = None
+    if rows and scoring.terms(query or ""):
+        query_vector = embeddings.embed_query(
+            query, household=household_of(request), user=request.user
+        )
+    best = scoring.score_rows(rows, query or "", now, query_vector=query_vector)[:limit]
     if best:
         MemberMemory.objects.filter(pk__in=[s.memory.pk for s in best]).update(
             last_recalled_at=now, recall_count=F("recall_count") + 1

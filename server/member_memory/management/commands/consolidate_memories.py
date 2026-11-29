@@ -10,6 +10,10 @@ so each run leaves an `ingest_runs` row and `/api/freshness` says when memory wa
 Issue #451: each run also summarizes the conversations whose end never reached the engine (the app
 was killed mid-chat), once their turns have been quiet for `summaries.IDLE_MINUTES`. A summary that
 fails is tried on a later run; it never fails the memory run.
+
+Issue #272: each run then embeds the household's live memories that have no vector yet
+(`member_memory.embeddings.sweep`), so hybrid recall can match them by meaning. A failed sweep is
+tried on the next run; it never fails the memory run either.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from django.core.management.base import BaseCommand
 from ingest.jobs import run_for_households
 from ingest.models import Outcome, Source
 from ingest.statements import gemini_key
-from member_memory import consolidate, summaries
+from member_memory import consolidate, embeddings, summaries
 
 
 class Command(BaseCommand):
@@ -45,6 +49,14 @@ class Command(BaseCommand):
             self.stdout.write(report.sentence())
             if key:
                 self.stdout.write(summaries.sweep(household=run.household, key=key).sentence())
+                # #272: embed what this run (and the review, and any write whose own embedding
+                # missed) left without a vector. Never fails the memory run.
+                try:
+                    self.stdout.write(
+                        embeddings.sweep(household=run.household, key=key).sentence()
+                    )
+                except Exception:  # noqa: BLE001 - recall falls back to words meanwhile
+                    self.stdout.write("Memory embeddings: the sweep did not finish this run.")
             run.rows_written = report.written
             run.rows_unchanged = report.skipped
             if report.no_key:

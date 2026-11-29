@@ -1,0 +1,304 @@
+"""Hybrid recall (#272, memory-and-vault ticket 07): a memory is found by its meaning as well as its
+words, and recall falls back to words alone when there is no key or the model does not answer.
+
+No test reaches Google: `tests/conftest.py` makes every embedding call fail as unreachable, and
+the tests here hand in `FakeEmbedder`, which gives texts about the same thing the same direction.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+
+import pytest
+from django.core.management import call_command
+
+from ingest.drive import Response
+from llm.models import LlmUsage
+from member_memory import embeddings, scoring
+from member_memory.models import SOURCE_CONSOLIDATION, MemberMemory
+
+URL = "/api/member-memories/"
+KEY = "test-gemini-key"
+
+# Each concept is one axis; a text points along every concept it mentions.
+CONCEPTS = [
+    ("gym", "work out", "workout", "exercise", "lift"),
+    ("sister", "sibling"),
+    ("jeep", "car", "drive"),
+    ("coffee", "latte", "espresso"),
+]
+
+
+def _vector(text: str) -> list[float]:
+    lowered = text.lower()
+    values = [0.0] * embeddings.DIMENSIONS
+    for axis, words in enumerate(CONCEPTS):
+        if any(word in lowered for word in words):
+            values[axis] = 1.0
+    # A small shared component, so unrelated texts are not exactly orthogonal.
+    values[-1] = 0.1
+    return values
+
+
+class FakeEmbedder:
+    """A four-argument transport answering embedContent and batchEmbedContents like Google."""
+
+    def __init__(self, status: int = 200):
+        self.status = status
+        self.calls: list[tuple[str, list[str]]] = []
+
+    def __call__(self, method, url, headers, body, **kwargs):
+        assert headers["x-goog-api-key"] == KEY
+        payload = json.loads(body)
+        if url == embeddings.BATCH_URL:
+            texts = [r["content"]["parts"][0]["text"] for r in payload["requests"]]
+            assert all(
+                r["output_dimensionality"] == embeddings.DIMENSIONS for r in payload["requests"]
+            )
+            answer = {"embeddings": [{"values": _vector(t)} for t in texts]}
+        else:
+            assert url == embeddings.EMBED_URL
+            texts = [payload["content"]["parts"][0]["text"]]
+            answer = {"embedding": {"values": _vector(texts[0])}}
+        self.calls.append((url, texts))
+        if self.status != 200:
+            return Response(self.status, {}, b"{}")
+        return Response(200, {}, json.dumps(answer).encode())
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    embedder = FakeEmbedder()
+    monkeypatch.setenv("LEGION_GEMINI_KEY", KEY)
+    monkeypatch.setattr(embeddings, "_transport", embedder)
+    return embedder
+
+
+def _save(client, text, **fields):
+    response = client.post(URL, {"text": text, **fields}, format="json")
+    assert response.status_code == 201, response.data
+    return response.data
+
+
+def _recall(client, query):
+    response = client.post(f"{URL}recall", {"query": query}, format="json")
+    assert response.status_code == 200, response.data
+    return [row["text"] for row in response.data["results"]]
+
+
+# =============================================================================
+# The ticket's two checks
+# =============================================================================
+
+
+def test_a_paraphrase_recalls_a_memory_the_words_miss(auth_client, fake):
+    _save(auth_client, "Kevin's gym is on Main Street")
+    _save(auth_client, "Kevin's sister lives in Austin")
+    # No word of the query is in the memory: lexical recall finds nothing here.
+    assert (
+        scoring.relevance(
+            scoring.terms("where do I usually work out"), "Kevin's gym is on Main Street"
+        )
+        == 0
+    )
+    assert _recall(auth_client, "where do I usually work out") == ["Kevin's gym is on Main Street"]
+
+
+def test_with_no_key_recall_is_lexical(auth_client, fake, monkeypatch):
+    _save(auth_client, "Kevin's gym is on Main Street")
+    monkeypatch.delenv("LEGION_GEMINI_KEY")
+    before = len(fake.calls)
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+    assert len(fake.calls) == before  # nothing was sent
+
+
+def test_when_the_model_fails_recall_is_lexical(auth_client, fake):
+    _save(auth_client, "Kevin's gym is on Main Street")
+    fake.status = 503
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+
+
+def test_with_no_network_at_all_a_memory_is_still_saved_and_recalled_by_its_words(
+    auth_client, monkeypatch
+):
+    # conftest's offline transport: every call fails as unreachable.
+    monkeypatch.setenv("LEGION_GEMINI_KEY", KEY)
+    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    row = MemberMemory.objects.get(pk=saved["id"])
+    assert row.embedding is None and row.embedding_model is None
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+
+
+# =============================================================================
+# The gate and the blend
+# =============================================================================
+
+
+def test_an_unrelated_memory_does_not_pass_the_gate_on_meaning(auth_client, fake):
+    _save(auth_client, "Kevin's sister lives in Austin")
+    _save(auth_client, "Kevin drinks a latte every morning")
+    assert _recall(auth_client, "where do I usually work out") == []
+
+
+def test_words_and_meaning_together_rank_a_memory_once(auth_client, fake):
+    _save(auth_client, "Kevin's gym is on Main Street")
+    _save(auth_client, "Kevin lifts on Mondays")
+    found = _recall(auth_client, "gym schedule")
+    assert sorted(found) == ["Kevin lifts on Mondays", "Kevin's gym is on Main Street"]
+    assert len(found) == len(set(found))
+
+
+def test_semantic_maps_the_cosine_between_floor_and_full():
+    assert scoring.semantic(None) == 0.0
+    assert scoring.semantic(scoring.SEMANTIC_FLOOR) == 0.0
+    assert scoring.semantic(scoring.SEMANTIC_FULL) == 1.0
+    assert scoring.semantic(1.0) == 1.0
+    middle = (scoring.SEMANTIC_FLOOR + scoring.SEMANTIC_FULL) / 2
+    assert scoring.semantic(middle) == pytest.approx(0.5)
+
+
+def test_a_vector_from_another_model_is_never_compared(auth_client, fake):
+    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    MemberMemory.objects.filter(pk=saved["id"]).update(embedding_model="gemini-embedding-001:768")
+    assert _recall(auth_client, "where do I usually work out") == []
+
+
+def test_an_empty_query_sends_nothing_to_google(auth_client, fake):
+    _save(auth_client, "Kevin's gym is on Main Street")
+    before = len(fake.calls)
+    assert _recall(auth_client, "") == ["Kevin's gym is on Main Street"]
+    assert len(fake.calls) == before
+
+
+# =============================================================================
+# Embedding on write, the sweep and the backfill
+# =============================================================================
+
+
+def test_a_memory_is_embedded_when_it_is_saved(auth_client, fake):
+    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    row = MemberMemory.objects.get(pk=saved["id"])
+    assert row.embedding_model == embeddings.MODEL_TAG
+    vector = embeddings.row_vector(row)
+    assert vector is not None and len(vector) == embeddings.DIMENSIONS
+    assert sum(v * v for v in vector) == pytest.approx(1.0, abs=1e-5)
+    url, texts = fake.calls[-1]
+    assert url == embeddings.BATCH_URL
+    assert texts == ["title: none | text: Kevin's gym is on Main Street"]
+    # The vector never goes to a client.
+    assert "embedding" not in saved and "embedding_model" not in saved
+
+
+def test_changing_the_text_re_embeds_it(auth_client, fake):
+    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    response = auth_client.patch(
+        f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
+    )
+    assert response.status_code == 200, response.data
+    assert _recall(auth_client, "espresso habit") == ["Kevin drinks a latte every morning"]
+    assert _recall(auth_client, "where do I usually work out") == []
+
+
+def test_a_failed_re_embed_drops_the_old_vector(auth_client, fake):
+    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    fake.status = 503
+    auth_client.patch(
+        f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
+    )
+    row = MemberMemory.objects.get(pk=saved["id"])
+    assert row.embedding is None and row.embedding_model is None
+
+
+def test_the_sweep_embeds_live_memories_the_other_writers_left_empty(
+    household_user, household_a, fake
+):
+    user, household = household_user, household_a
+    live = MemberMemory.objects.create(
+        household=household,
+        member=user,
+        owner_user=user,
+        text="Kevin's jeep is a 1998 XJ",
+        source=SOURCE_CONSOLIDATION,
+    )
+    old = MemberMemory.objects.create(
+        household=household,
+        member=user,
+        owner_user=user,
+        text="Kevin's jeep is red",
+        source=SOURCE_CONSOLIDATION,
+    )
+    MemberMemory.objects.filter(pk=old.pk).update(superseded_at=live.created_at)
+    report = embeddings.sweep(household=household)
+    assert (report.missing, report.embedded) == (1, 1)
+    live.refresh_from_db()
+    old.refresh_from_db()
+    assert live.embedding_model == embeddings.MODEL_TAG
+    assert old.embedding is None
+    assert embeddings.sweep(household=household).sentence() == (
+        "Memory embeddings: every live memory is embedded."
+    )
+
+
+def test_the_backfill_command_prints_counts_never_a_memory(household_user, household_a, fake):
+    household = household_a
+    MemberMemory.objects.create(
+        household=household,
+        member=household_user,
+        owner_user=household_user,
+        text="Kevin's sister lives in Austin",
+        source=SOURCE_CONSOLIDATION,
+    )
+    out = io.StringIO()
+    call_command("embed_memories", stdout=out)
+    said = out.getvalue()
+    assert "embedded 1 of 1" in said
+    assert "Austin" not in said and "sister" not in said
+
+
+def test_the_backfill_with_no_key_embeds_nothing_and_says_so(household_user, monkeypatch):
+    monkeypatch.delenv("LEGION_GEMINI_KEY", raising=False)
+    out = io.StringIO()
+    call_command("embed_memories", stdout=out)
+    assert "no Gemini key" in out.getvalue()
+
+
+def test_a_model_change_leaves_rows_for_the_sweep(auth_client, fake, monkeypatch):
+    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    monkeypatch.setattr(embeddings, "MODEL_TAG", "gemini-embedding-3:768")
+    row = MemberMemory.objects.get(pk=saved["id"])
+    assert embeddings.row_vector(row) is None
+    report = embeddings.sweep()
+    assert (report.missing, report.embedded) == (1, 1)
+
+
+# =============================================================================
+# Cost and privacy
+# =============================================================================
+
+
+def test_every_embedding_call_is_counted_as_usage(auth_client, fake):
+    _save(auth_client, "Kevin's gym is on Main Street")
+    _recall(auth_client, "where do I usually work out")
+    rows = list(LlmUsage.objects.filter(feature=embeddings.FEATURE).order_by("pk"))
+    assert len(rows) == 2
+    assert all(r.model == embeddings.MODEL for r in rows)
+    assert all(r.cost_estimate_micro_usd and r.cost_estimate_micro_usd > 0 for r in rows)
+
+
+def test_the_query_goes_to_google_with_the_search_prefix(auth_client, fake):
+    _save(auth_client, "Kevin's gym is on Main Street")
+    _recall(auth_client, "where do I usually work out")
+    url, texts = fake.calls[-1]
+    assert url == embeddings.EMBED_URL
+    assert texts == ["task: search result | query: where do I usually work out"]
+
+
+def test_pack_and_unpack_round_trip():
+    vector = embeddings._unit([3.0, 4.0])
+    assert list(embeddings.unpack(embeddings.pack(vector))) == pytest.approx([0.6, 0.8])
+    assert embeddings.unpack(b"") is None
+    assert embeddings.unpack(b"abc") is None
+    assert embeddings._unit([0.0, 0.0]) is None

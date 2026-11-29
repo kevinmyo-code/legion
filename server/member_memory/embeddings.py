@@ -1,0 +1,370 @@
+"""Hybrid recall's embeddings (#272, memory-and-vault ticket 07, map decision A's next step).
+
+Recall used to match words only, so "where do I work out" missed "Kevin's gym is on Main Street".
+Each memory now also carries an embedding of its text, and recall compares the query's embedding
+with it (`scoring.semantic`). Words stay the fallback: with no key, a failed call, or a row not yet
+embedded, recall is exactly the lexical recall it was.
+
+**The model.** `gemini-embedding-2` on the household's own `LEGION_GEMINI_KEY`, the key the
+engine already uses for consolidation and summaries, at 768 dimensions (one of the model's
+recommended sizes; it normalises truncated vectors itself, and `_unit` normalises again so a
+change there cannot skew a score). The model takes no `task_type`; the embeddings page (read
+2026-11-29) asks for a prefix instead: `task: search result | query: ...` for a query and
+`title: none | text: ...` for a stored memory.
+
+**Cost, an ESTIMATE.** $0.20 per million input tokens (repo research note
+`.scratch/hands-and-senses/research/16-vault-retrieval.md`, traced 2026-08-16). A memory is at
+most 500 characters, about 125 tokens; a spoken query about 15. A thousand new memories and
+three thousand recalls in a month come to about 170,000 tokens, roughly three and a half cents.
+Each call is an `llm_usage` row (`feature` `memory_embed`) with that estimate, so the Usage
+screen shows the real figure.
+
+**Storage.** `member_memories.embedding` holds the vector as packed little-endian float32 (3 KB
+at 768 dimensions) and `embedding_model` the tag `gemini-embedding-2:768`. A vector is only ever
+compared with a query embedded under the same tag; a model or size change leaves every row
+"not embedded" until the sweep re-embeds it. No pgvector: the CI cluster has none (ADR 0075),
+and one member's store, `scoring.SCAN_MAX` rows at most, is a few milliseconds of Python.
+
+**When a row is embedded.** On write through `service.create` and on a text change through
+`service.update`, best effort and capped short, so a slow call costs a "remember that" at most
+`WRITE_TIMEOUT_SECONDS`. Every other writer (the consolidation job, the memory review, the
+one-time import) leaves the column empty, and `sweep` fills it: the hourly `consolidate_memories`
+run calls it for each household, and `manage.py embed_memories` runs it on demand (the backfill
+for rows written before this ticket).
+
+**What is sent to Google.** Only the memory's own text, or the query, with the prefix. Nothing is
+logged: a failure records its type, never the text or the key, and the key goes in a header.
+
+`_transport` is replaced in every test (`tests/conftest.py`), so no test reaches Google.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import logging
+import math
+import operator
+import sys
+import urllib.error
+import urllib.request
+from array import array
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from ingest.drive import _OPENER, Response, Transport
+from ingest.statements import gemini_key
+from legion import deadline
+
+logger = logging.getLogger(__name__)
+
+MODEL = "gemini-embedding-2"
+DIMENSIONS = 768
+MODEL_TAG = f"{MODEL}:{DIMENSIONS}"
+_BASE = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}"
+EMBED_URL = f"{_BASE}:embedContent"
+BATCH_URL = f"{_BASE}:batchEmbedContents"
+FEATURE = "memory_embed"
+
+# A recall is on a voice turn: the query's embedding gets this long, then recall goes lexical.
+QUERY_TIMEOUT_SECONDS = 2.0
+# A "remember that" waits at most this for its row's embedding; the sweep catches a miss.
+WRITE_TIMEOUT_SECONDS = 3.0
+# The sweep is a job, not a request.
+SWEEP_TIMEOUT_SECONDS = 30.0
+# Texts per batchEmbedContents call, and rows per household per sweep.
+BATCH_SIZE = 100
+SWEEP_LIMIT = 1000
+
+# $0.20 / 1M input tokens is 0.2 micro-dollars a token; tokens are estimated at four characters.
+MICRO_USD_PER_TOKEN = 0.2
+CHARS_PER_TOKEN = 4
+
+
+def query_text(query: str) -> str:
+    return f"task: search result | query: {query}"
+
+
+def document_text(text: str) -> str:
+    return f"title: none | text: {text}"
+
+
+def _transport(
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    body: bytes | None,
+    timeout: float = QUERY_TIMEOUT_SECONDS,
+) -> Response:
+    request = urllib.request.Request(url, data=body, method=method, headers=headers)
+    # `deadline.cap`: inside a tool, never longer than the time the tool has left.
+    with _OPENER.open(request, timeout=deadline.cap(timeout)) as reply:
+        return Response(reply.status, dict(reply.headers.items()), reply.read())
+
+
+# --- vectors ----------------------------------------------------------------------------------
+
+
+def _unit(values: Sequence[float]) -> array | None:
+    vector = array("f", (float(v) for v in values))
+    norm = math.sqrt(sum(v * v for v in vector))
+    if not norm or not math.isfinite(norm):
+        return None
+    return array("f", (v / norm for v in vector))
+
+
+def pack(vector: array) -> bytes:
+    if sys.byteorder != "little":
+        vector = array("f", vector)
+        vector.byteswap()
+    return vector.tobytes()
+
+
+def unpack(raw) -> array | None:
+    if raw is None:
+        return None
+    data = bytes(raw)
+    if not data or len(data) % 4:
+        return None
+    vector = array("f")
+    vector.frombytes(data)
+    if sys.byteorder != "little":
+        vector.byteswap()
+    return vector
+
+
+def cosine(a: array, b: array) -> float:
+    """Both are unit vectors, so the dot product is the cosine. 0.0 when the sizes differ."""
+    if len(a) != len(b):
+        return 0.0
+    return sum(map(operator.mul, a, b))
+
+
+def row_vector(row) -> array | None:
+    """The row's vector, only when it was made under the current model tag."""
+    if getattr(row, "embedding_model", None) != MODEL_TAG:
+        return None
+    vector = unpack(getattr(row, "embedding", None))
+    return vector if vector is not None and len(vector) == DIMENSIONS else None
+
+
+# --- calls ------------------------------------------------------------------------------------
+
+
+def _tokens(texts: Sequence[str]) -> int:
+    return sum(-(-len(t) // CHARS_PER_TOKEN) for t in texts)
+
+
+def _record(household, user, texts: Sequence[str]) -> None:
+    from llm.client import record
+
+    tokens = _tokens(texts)
+    record(
+        household=household,
+        user=user,
+        feature=FEATURE,
+        model=MODEL,
+        usage={"prompt_tokens": tokens, "total_tokens": tokens},
+        cost_estimate_micro_usd=math.ceil(tokens * MICRO_USD_PER_TOKEN),
+    )
+
+
+def _values(item) -> list | None:
+    if not isinstance(item, dict):
+        return None
+    values = item.get("values")
+    if (
+        isinstance(values, list)
+        and values
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in values)
+    ):
+        return values
+    return None
+
+
+def _post(url: str, body: dict, *, key: str, timeout: float, transport: Transport | None):
+    # A test hands in its own four-argument transport; the real one also takes the timeout.
+    send = transport or functools.partial(_transport, timeout=timeout)
+    try:
+        response = send(
+            "POST",
+            url,
+            {"Content-Type": "application/json", "x-goog-api-key": key},
+            json.dumps(body).encode(),
+        )
+    except (TimeoutError, urllib.error.URLError, ConnectionError, OSError) as exc:
+        logger.warning("memory embed: no answer (%s)", type(exc).__name__)
+        return None
+    if response.status != 200:
+        logger.warning("memory embed: HTTP %s", response.status)
+        return None
+    try:
+        payload = response.json()
+    except (ValueError, UnicodeDecodeError):
+        logger.warning("memory embed: unreadable answer")
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def embed_query(
+    query: str,
+    *,
+    household=None,
+    user=None,
+    key: str | None = None,
+    transport: Transport | None = None,
+) -> array | None:
+    """The query's unit vector, or None (no key, no answer, or an answer that is not one)."""
+    query = " ".join((query or "").split())
+    key = key if key is not None else gemini_key()
+    if not query or not key:
+        return None
+    text = query_text(query)
+    payload = _post(
+        EMBED_URL,
+        {
+            "model": f"models/{MODEL}",
+            "content": {"parts": [{"text": text}]},
+            "output_dimensionality": DIMENSIONS,
+        },
+        key=key,
+        timeout=QUERY_TIMEOUT_SECONDS,
+        transport=transport,
+    )
+    if payload is None:
+        return None
+    _record(household, user, [text])
+    # embedContent answers `{"embedding": {...}}`; newer SDK pages show `embeddings: [...]`.
+    items = payload.get("embeddings")
+    item = payload.get("embedding") or (items[0] if isinstance(items, list) and items else None)
+    values = _values(item)
+    if values is None or len(values) != DIMENSIONS:
+        logger.warning("memory embed: the answer carried no %d-number vector", DIMENSIONS)
+        return None
+    return _unit(values)
+
+
+def embed_documents(
+    texts: Sequence[str],
+    *,
+    household=None,
+    key: str,
+    timeout: float = SWEEP_TIMEOUT_SECONDS,
+    transport: Transport | None = None,
+) -> list[array | None] | None:
+    """One unit vector per text, in order (None for one that came back unusable), or None when
+    the call failed as a whole."""
+    out: list[array | None] = []
+    for start in range(0, len(texts), BATCH_SIZE):
+        chunk = [document_text(t) for t in texts[start : start + BATCH_SIZE]]
+        payload = _post(
+            BATCH_URL,
+            {
+                "requests": [
+                    {
+                        "model": f"models/{MODEL}",
+                        "content": {"parts": [{"text": text}]},
+                        "output_dimensionality": DIMENSIONS,
+                    }
+                    for text in chunk
+                ]
+            },
+            key=key,
+            timeout=timeout,
+            transport=transport,
+        )
+        if payload is None:
+            return None if not out else out + [None] * (len(texts) - len(out))
+        _record(household, None, chunk)
+        items = payload.get("embeddings")
+        items = items if isinstance(items, list) else []
+        if len(items) != len(chunk):
+            logger.warning("memory embed: %d vectors for %d texts", len(items), len(chunk))
+            items = [None] * len(chunk)
+        for item in items:
+            values = _values(item)
+            out.append(_unit(values) if values and len(values) == DIMENSIONS else None)
+    return out
+
+
+# --- filling rows -----------------------------------------------------------------------------
+
+
+def fill(rows, *, key: str | None = None, timeout: float = SWEEP_TIMEOUT_SECONDS, transport=None):
+    """Embeds `rows` and stores each vector, returning how many were stored. A row whose text
+    changed since it was read is left for the next sweep (the update filters on the old text).
+    Never raises for a model failure: nothing is stored then."""
+    from member_memory.models import MemberMemory
+
+    rows = [r for r in rows if r.text]
+    key = key if key is not None else gemini_key()
+    if not rows or not key:
+        return 0
+    vectors = embed_documents(
+        [r.text for r in rows],
+        household=rows[0].household_id and rows[0].household,
+        key=key,
+        timeout=timeout,
+        transport=transport,
+    )
+    if vectors is None:
+        return 0
+    stored = 0
+    for row, vector in zip(rows, vectors, strict=True):
+        if vector is None:
+            continue
+        raw = pack(vector)
+        stored += MemberMemory.objects.filter(pk=row.pk, text=row.text).update(
+            embedding=raw, embedding_model=MODEL_TAG
+        )
+        row.embedding, row.embedding_model = raw, MODEL_TAG
+    return stored
+
+
+def fill_one(row, *, transport=None) -> bool:
+    """Best effort on a write: True when the row now has its vector."""
+    try:
+        return fill([row], timeout=WRITE_TIMEOUT_SECONDS, transport=transport) == 1
+    except Exception:  # noqa: BLE001 - a write never fails because its embedding did
+        logger.warning("memory embed: the write's embedding was not stored", exc_info=True)
+        return False
+
+
+@dataclass(frozen=True)
+class SweepReport:
+    missing: int
+    embedded: int
+    no_key: bool = False
+
+    def sentence(self) -> str:
+        if self.no_key:
+            return "Memory embeddings: no Gemini key on this server, so nothing was embedded."
+        if not self.missing:
+            return "Memory embeddings: every live memory is embedded."
+        left = self.missing - self.embedded
+        said = f"Memory embeddings: embedded {self.embedded} of {self.missing} live memories"
+        return said + (f"; {left} left for the next run." if left else ".")
+
+
+def sweep(*, household=None, key: str | None = None, limit: int = SWEEP_LIMIT, transport=None):
+    """Embeds live memories with no vector under the current model tag, newest first."""
+    from django.db.models import Q
+
+    from member_memory.models import MemberMemory
+
+    key = key if key is not None else gemini_key()
+    rows = MemberMemory.objects.filter(superseded_at__isnull=True).filter(
+        Q(embedding_model__isnull=True) | ~Q(embedding_model=MODEL_TAG) | Q(embedding__isnull=True)
+    )
+    if household is not None:
+        rows = rows.filter(household=household)
+    rows = list(rows.order_by("-created_at", "-pk").defer("embedding")[: max(0, limit)])
+    if not key:
+        return SweepReport(missing=len(rows), embedded=0, no_key=True)
+    embedded = 0
+    by_household: dict = {}
+    for row in rows:
+        by_household.setdefault(row.household_id, []).append(row)
+    for group in by_household.values():
+        embedded += fill(group, key=key, transport=transport)
+    return SweepReport(missing=len(rows), embedded=embedded)
