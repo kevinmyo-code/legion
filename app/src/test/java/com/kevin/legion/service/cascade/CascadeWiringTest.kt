@@ -447,7 +447,7 @@ class CascadeWiringTest {
 
     // #473 F3: a chat turn keeps the full instruction, so the model can still name a personal tool.
     @Test
-    fun `a tool the turn was not sent is refused before anything is logged, announced or run`() {
+    fun `a tool the turn was not sent is refused in the loop and again in the executor`() {
         val s = session()
         val exec = bodyOf(s, "executorFor")
         val refuse = exec.indexOf("ToolGate.refusal(name, offered)")
@@ -460,6 +460,8 @@ class CascadeWiringTest {
         assertTrue("the phone loop runs only what this turn was sent", answer.contains("executorFor(record, seq, ToolGate.offered(p))"))
         assertTrue("the engine chose its own tools", answer.contains("executorFor(record, seq, null)"))
         assertEquals("three executors, each with its set", 3, Regex("executorFor\\(record, seq, ").findAll(answer).count())
+        val loop = bodyOf(s, "newTextLoop")
+        assertTrue("every loop, a draft's too, refuses an undeclared call before its holding line", loop.contains("undeclared = { name, offered ->") && loop.contains("ToolGate.refusal(name, offered)"))
         assertTrue("a draft keeps the set it was started with", bodyOf(stripComments(File(sourceRoot(), "service/cascade/Speculation.kt").readText()), "start").contains("offered = ToolGate.offered(prefix)"))
     }
 

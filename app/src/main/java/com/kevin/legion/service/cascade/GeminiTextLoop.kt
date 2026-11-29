@@ -10,6 +10,7 @@ import com.kevin.legion.service.TextChatEngine
 import com.kevin.legion.service.TextFailure
 import com.kevin.legion.service.TextToolExecutor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -71,6 +72,12 @@ class GeminiTextLoop(
      * through is said by code after its round ([Listener.onCodeLine], 2026-11-19); null, none is.
      */
     private val writeFact: WriteFacts? = null,
+    /**
+     * #473 F3: the result for a call to a tool this round's prefix did not declare ([offered] is the set
+     * it did), or null to run it. A refused call is answered with that result and nothing else: no
+     * holding line, no read-through mark, no executor. Null: every call reaches the executor.
+     */
+    private val undeclared: ((name: String, offered: Set<String>) -> JSONObject?)? = null,
 ) {
     interface Listener {
         /** Spoken text, as it streams. */
@@ -391,10 +398,22 @@ class GeminiTextLoop(
             // A draft waits here for its turn to be confirmed: no tool is announced or run on a guess.
             hold?.invoke()
             contents.put(turn.modelContent())
-            listener.onToolCalls(calls.map { it.name })
-            listener.onToolsStarting(calls.map { it.name to it.args })
+            val offered = undeclared?.let { ToolGate.offered(prefix) }
+            val refused = calls.associateWith { call -> offered?.let { undeclared?.invoke(call.name, it) } }
+            val live = calls.filter { refused[it] == null }
+            if (live.isNotEmpty()) {
+                listener.onToolCalls(live.map { it.name })
+                listener.onToolsStarting(live.map { it.name to it.args })
+            }
             val ran = coroutineScope {
-                calls.map { call -> async { runOne(call, executor, listener, state) } }.awaitAll()
+                calls.map { call ->
+                    val no = refused[call]
+                    if (no != null) {
+                        CompletableDeferred(Ran(AgentProtocol.ToolResult(call.name, call.id, no), null))
+                    } else {
+                        async { runOne(call, executor, listener, state) }
+                    }
+                }.awaitAll()
             }
             sayWrites(ran, state, listener)
             state.closingMayDrop = ClosingRound.dropsText(ran.map { ClosingRound.Call(it.fact, it.result.response) })

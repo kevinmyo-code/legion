@@ -3523,6 +3523,13 @@ internal class CascadeSession(
         toolTimeoutMs = { TOOL_BACKSTOP_MS },
         // Every write that went through is said by code from its result (2026-11-19).
         writeFact = ScriptedLines::factOf,
+        // A tool the turn was not sent is refused before any line, mark or run (#473 F3). A Live-only
+        // tool is never sent here and keeps the executor's own refusal, which says where it works.
+        undeclared = { name, offered ->
+            ToolGate.refusal(name, offered)?.takeIf { name !in CascadeRules.LIVE_ONLY_TOOLS }?.also {
+                LiveLatency.log(LiveLatency.TAG, "tool_refused why=not_offered tool=$name n=${offered.size}")
+            }
+        },
         meter = { model, usage ->
             meter(model, usage)
             sink(CallUsage.of(kind, model, usage))
