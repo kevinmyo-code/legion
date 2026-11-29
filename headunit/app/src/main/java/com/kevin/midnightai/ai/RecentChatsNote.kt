@@ -50,11 +50,15 @@ object RecentChatsNote {
     private val STAMP = DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
     private const val ELLIPSIS = "..."
 
-    /** The driver's last few lines of a raw session, oldest first, clipped. */
-    fun driverLines(turns: List<EpisodicTurn>): List<String> =
+    /**
+     * The driver's last [count] lines of a raw session, oldest first, clipped. The store keeps
+     * [PastChatsSearch.STORED_LINES] of them so a past chat can be opened (issue #489); the note
+     * carries the last [LAST_CHAT_LINES].
+     */
+    fun driverLines(turns: List<EpisodicTurn>, count: Int = LAST_CHAT_LINES): List<String> =
         turns.sortedBy { it.timestamp }
             .filter { it.role == EpisodicTurn.Role.DRIVER && it.text.isNotBlank() }
-            .takeLast(LAST_CHAT_LINES)
+            .takeLast(count)
             .map { clip(it.text, LINE_MAX_CHARS) }
 
     /**
@@ -78,7 +82,7 @@ object RecentChatsNote {
         }
         if (last != null) {
             sb.append(" The last conversation ended at ${stamp(last.endedAtMs, zone)}; the driver's last words in it: ")
-            sb.append(last.driverLines.joinToString(" / ") { "Driver: $it" })
+            sb.append(last.driverLines.takeLast(LAST_CHAT_LINES).joinToString(" / ") { "Driver: $it" })
         }
         return clip(sb.toString(), NOTE_MAX_CHARS)
     }
@@ -102,7 +106,8 @@ object RecentChatsNote {
 
 /**
  * Where [RecentChatsNote]'s finished chats are kept: the last [KEEP] of them, in this unit's own
- * preferences, none older than [RecentChatsNote.SUMMARY_LOOKBACK_MS]. Written by
+ * preferences, none older than [STORE_LOOKBACK_MS]. The note reads the last week of them; the
+ * `search_past_chats` tool ([PastChatsSearch], issue #489) searches them all. Written by
  * [MemoryConsolidator] just before it deletes a chat's raw turns; cleared by every memory reset
  * ([CompanionReset]), since it is part of what the companion remembers.
  */
@@ -120,7 +125,9 @@ class RecentChatStore(private val prefs: SharedPreferences, private val now: () 
     }
 
     companion object {
-        const val KEEP = 4
+        /** Issue #489: was 4, enough for the note alone; search needs weeks of chats. */
+        const val KEEP = 60
+        const val STORE_LOOKBACK_MS = 90 * 24 * 3_600_000L
         private const val PREFS = "recent_chats"
         private const val KEY = "chats"
 
@@ -154,7 +161,7 @@ class RecentChatStore(private val prefs: SharedPreferences, private val now: () 
                     summary = if (o.isNull("summary")) null else o.optString("summary"),
                     driverLines = (0 until (lines?.length() ?: 0)).map { lines!!.optString(it) },
                 )
-            }.filter { nowMs - it.endedAtMs <= RecentChatsNote.SUMMARY_LOOKBACK_MS }
+            }.filter { nowMs - it.endedAtMs <= STORE_LOOKBACK_MS }
         }
     }
 }

@@ -68,7 +68,8 @@ internal val SHARED_INSTRUCTIONS = "You have access to real-time information. " 
     "You keep a long-term memory of past conversations and trips with the driver. Saving is " +
     "automatic: what they ask you to remember is kept from their own words. When they reference " +
     "the past or ask what you remember, call recall_memory to look it up - don't claim to remember " +
-    "something without checking first. " +
+    "something without checking first. For what you talked about in an earlier conversation " +
+    "(today, on a day, or about a topic), call search_past_chats, and say only what it returns. " +
     "For the driver's personal life - their lists (including Groceries), to-dos (car ones " +
     "too), calendar, notes, weight, meals, sleep, workout plan and personal memory - use " +
     "ask_engine. It reads and writes the driver's own LEGION engine, so never say you can't " +
@@ -427,20 +428,34 @@ class AriaBrain private constructor(context: Context) {
      */
     private suspend fun buildRecentChatsNote(): String? {
         val vehicleId = ActiveVehicle.current(appContext)
-        val raw = episodicTurnDao.latestForVehicle(vehicleId, RAW_TURNS_READ)
-        val newestSession = raw.firstOrNull()?.sessionId
-        val pending = newestSession?.let { session ->
-            val turns = raw.filter { it.sessionId == session }
-            RecentChat(vehicleId, turns.maxOf { it.timestamp }, null, RecentChatsNote.driverLines(turns))
-                .takeUnless { CrisisMemoryGate.forgetsSession(turns) }
-        }
         return RecentChatsNote.note(
             stored = RecentChatStore.forContext(appContext).read(),
-            pending = pending,
+            pending = pendingChat(vehicleId, RecentChatsNote.LAST_CHAT_LINES),
             vehicleId = vehicleId,
             nowMs = com.kevin.midnightai.time.TrustedClock.nowMs(),
             zone = com.kevin.midnightai.time.TrustedClock.zone(),
         )
+    }
+
+    /**
+     * Issue #489: the chats search_past_chats may search for the active car: every stored chat,
+     * plus the newest one not yet consolidated (never a crisis chat). Local reads only.
+     */
+    suspend fun pastChats(): Pair<String, List<RecentChat>> = withContext(Dispatchers.IO) {
+        val vehicleId = ActiveVehicle.current(appContext)
+        val stored = RecentChatStore.forContext(appContext).read()
+        val pending = runCatching { pendingChat(vehicleId, PastChatsSearch.STORED_LINES) }.getOrNull()
+            ?.takeIf { p -> stored.none { it.vehicleId == p.vehicleId && it.endedAtMs == p.endedAtMs } }
+        vehicleId to (stored + listOfNotNull(pending))
+    }
+
+    /** The newest raw session, not yet consolidated, as a chat with no summary; null for none or a crisis chat. */
+    private suspend fun pendingChat(vehicleId: String, lines: Int): RecentChat? {
+        val raw = episodicTurnDao.latestForVehicle(vehicleId, RAW_TURNS_READ)
+        val session = raw.firstOrNull()?.sessionId ?: return null
+        val turns = raw.filter { it.sessionId == session }
+        if (CrisisMemoryGate.forgetsSession(turns)) return null
+        return RecentChat(vehicleId, turns.maxOf { it.timestamp }, null, RecentChatsNote.driverLines(turns, lines))
     }
 
     private fun formatMemory(c: Candidate): String {

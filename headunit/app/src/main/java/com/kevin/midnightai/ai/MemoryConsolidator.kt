@@ -96,7 +96,7 @@ object MemoryConsolidator {
                     vehicleId = vehicleId,
                     endedAtMs = turns.maxOf { it.timestamp },
                     summary = distilled.summary?.takeUnless(CrisisDetector::detect),
-                    driverLines = RecentChatsNote.driverLines(turns),
+                    driverLines = RecentChatsNote.driverLines(turns, PastChatsSearch.STORED_LINES),
                 ),
             )
             turnDao.deleteSession(sessionId)
