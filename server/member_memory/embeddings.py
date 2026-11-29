@@ -92,7 +92,7 @@ MIN_CALL_SECONDS = 0.3
 # network costs one recall its wait, not every recall (blind review, 2026-11-29).
 COOLDOWN_SECONDS = 300.0
 # A save waits at most this for its row's embedding, after its commit; the sweep catches a miss.
-WRITE_TIMEOUT_SECONDS = 3.0
+WRITE_TIMEOUT_SECONDS = 1.5
 # Texts per batchEmbedContents call, and rows per household per sweep.
 BATCH_SIZE = 100
 SWEEP_LIMIT = 1000
@@ -319,6 +319,8 @@ def embed_query(
     values = _values(item)
     if values is None or len(values) != DIMENSIONS:
         logger.warning("memory embed: the answer carried no %d-number vector", DIMENSIONS)
+        # Paid for and useless: pause, so a model that answers this way is not paid every recall.
+        _trip()
         return None
     return _unit(values)
 
@@ -342,7 +344,13 @@ def embed_documents(
         if payload is None:
             return None if not out else out + [None] * (len(texts) - len(out))
         _record(household, None, chunk)
-        out.extend(_batch_vectors(payload, len(chunk)))
+        vectors = _batch_vectors(payload, len(chunk))
+        out.extend(vectors)
+        if not any(v is not None for v in vectors):
+            # Paid for and useless: pause, and send no more chunks, so a model that answers this
+            # way costs one batch, not every row every hour (blind review, 2026-11-29).
+            _trip()
+            return out + [None] * (len(texts) - len(out))
     return out
 
 
@@ -440,12 +448,17 @@ def _embed_saved(pk, text, household_id, *, transport=None) -> bool:
             logger.warning("memory embed: the save's embedding took over %.1fs", seconds)
             _trip()
             return False
+        except Exception as exc:  # noqa: BLE001 - the call itself failed: a network matter
+            logger.warning("memory embed: the save's call failed (%s)", type(exc).__name__)
+            _trip()
+            return False
         if payload is None:
             return False
         household = Household.objects.filter(pk=household_id).first() if household_id else None
         _record(household, None, chunk)
         (vector,) = _batch_vectors(payload, 1)
         if vector is None:
+            _trip()  # paid for and useless, as in `embed_documents`
             return False
         return bool(
             MemberMemory.objects.filter(pk=pk, text=text).update(
@@ -453,9 +466,9 @@ def _embed_saved(pk, text, household_id, *, transport=None) -> bool:
             )
         )
     except Exception as exc:  # noqa: BLE001 - a save never fails because its embedding did
-        # The type only: a database error's text can quote the row, and so the memory.
+        # The type only: a database error's text can quote the row, and so the memory. Not a
+        # network failure, so no cooldown: recall's own calls are unaffected.
         logger.warning("memory embed: the save's embedding was not stored (%s)", type(exc).__name__)
-        _trip()
         return False
 
 
@@ -495,5 +508,7 @@ def sweep(*, household=None, key: str | None = None, limit: int = SWEEP_LIMIT, t
     for row in rows:
         by_household.setdefault(row.household_id, []).append(row)
     for group in by_household.values():
+        if cooling_down():
+            break  # the model failed or answered uselessly: the next hourly run tries again
         embedded += fill(group, key=key, transport=transport)
     return SweepReport(missing=len(rows), embedded=embedded)

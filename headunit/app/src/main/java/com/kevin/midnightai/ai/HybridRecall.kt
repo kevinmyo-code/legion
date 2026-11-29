@@ -173,6 +173,9 @@ class MemoryEmbedder(
         for (chunk in texts.chunked(HybridRecall.BATCH_SIZE)) {
             val answer = post(HybridRecall.BATCH_URL, HybridRecall.batchBody(chunk), BATCH_TIMEOUT_MS)
             val vectors = answer?.let { HybridRecall.parseBatch(it, chunk.size) }
+                // Paid for and useless (say, the wrong size): treated as a failure, so a model
+                // answering this way costs one batch, not every row on every pass.
+                ?.takeIf { batch -> batch.any { it != null } }
             if (vectors == null) {
                 trip()
                 if (out.isEmpty()) return null

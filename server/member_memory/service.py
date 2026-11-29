@@ -321,7 +321,19 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
     # Hybrid recall (#272): the query's meaning joins its words when it has any words to match.
     # No key or no answer within the short budget gives None, and recall stays lexical.
     query_vector = None
-    if rows and scoring.terms(query or ""):
+    # Only worth a call when some scanned row has a vector to compare with (not so right after a
+    # deploy before the backfill, or after a model change).
+    if (
+        rows
+        and scoring.terms(query or "")
+        and embeddings.gemini_key()
+        and not embeddings.cooling_down()
+        and MemberMemory.objects.filter(
+            pk__in=[r.pk for r in rows], embedding_model=embeddings.MODEL_TAG
+        )
+        .exclude(embedding__isnull=True)
+        .exists()
+    ):
         try:
             query_vector = embeddings.embed_query(
                 query, household=household_of(request), user=request.user

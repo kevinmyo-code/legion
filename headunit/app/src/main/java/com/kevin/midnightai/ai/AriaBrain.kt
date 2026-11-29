@@ -353,9 +353,10 @@ class AriaBrain private constructor(context: Context) {
             val candidates = legacy.map { Candidate.Legacy(it) } + companion.map { Candidate.Companion(it) }
             // Issue #272: the query's meaning joins its words, the way Alfred's engine recall does.
             // No key or no answer in time leaves it null, and relevance is the lexical share.
-            val queryVector = if (terms.isEmpty() || candidates.isEmpty()) null
-                else embedder.embedQuery(query)
-            val vectors = if (queryVector == null) emptyMap() else storedVectors(candidates)
+            // Only worth a call when some candidate has a vector to compare with (not so before
+            // the first fill after a restart); the read itself never calls the network.
+            val vectors = if (terms.isEmpty() || candidates.isEmpty()) emptyMap() else storedVectors(candidates)
+            val queryVector = if (vectors.isEmpty()) null else embedder.embedQuery(query)
             val relevanceOf = candidates.associateWith { c ->
                 HybridRecall.relevance(
                     relevance(c, terms),

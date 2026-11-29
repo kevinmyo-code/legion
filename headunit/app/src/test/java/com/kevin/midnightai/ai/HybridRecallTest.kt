@@ -148,6 +148,34 @@ class HybridRecallTest {
     }
 
     @Test
+    fun `a batch of vectors of the wrong size is a failure and starts the cooldown`() = runTest {
+        var calls = 0
+        val short: suspend (String, JSONObject, Int) -> String? = { _, body, _ ->
+            calls++
+            val n = body.getJSONArray("requests").length()
+            JSONObject().put(
+                "embeddings",
+                JSONArray().apply { repeat(n) { put(JSONObject().put("values", JSONArray(listOf(0.1, 0.2)))) } },
+            ).toString()
+        }
+        val embedder = MemoryEmbedder(transport = short, hasKey = { true }, nowMs = { 5L })
+        val texts = List(HybridRecall.BATCH_SIZE + 5) { "memory number $it" }
+        assertNull(embedder.embedDocuments(texts))
+        assertEquals(1, calls)
+        assertTrue(embedder.coolingDown())
+    }
+
+    @Test
+    fun `a query vector of the wrong size starts the cooldown`() = runTest {
+        val short: suspend (String, JSONObject, Int) -> String? = { _, _, _ ->
+            JSONObject().put("embedding", JSONObject().put("values", JSONArray(listOf(0.1, 0.2)))).toString()
+        }
+        val embedder = MemoryEmbedder(transport = short, hasKey = { true }, nowMs = { 5L })
+        assertNull(embedder.embedQuery("where do I work out"))
+        assertTrue(embedder.coolingDown())
+    }
+
+    @Test
     fun `a cosine that is not a number counts as no meaning`() {
         assertEquals(0.0, HybridRecall.semantic(Double.NaN), 0.0)
         assertEquals(0.0, HybridRecall.semantic(Double.POSITIVE_INFINITY), 0.0)

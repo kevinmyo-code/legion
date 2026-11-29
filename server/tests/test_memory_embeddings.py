@@ -516,3 +516,71 @@ def test_a_recall_that_goes_lexical_never_loads_the_vectors(auth_client, fake, m
 def test_a_cosine_that_is_not_a_number_counts_as_no_meaning():
     assert scoring.semantic(float("nan")) == 0.0
     assert scoring.semantic(float("inf")) == 0.0
+
+
+# =============================================================================
+# Review 3 (2026-11-29): a useless answer is not paid for again and again
+# =============================================================================
+
+
+class Useless(FakeEmbedder):
+    """Answers 200 with vectors of the wrong size, as a model ignoring output_dimensionality."""
+
+    def __call__(self, method, url, headers, body, **kwargs):
+        response = super().__call__(method, url, headers, body)
+        payload = json.loads(response.body)
+        for item in payload.get("embeddings", []) + [payload.get("embedding") or {}]:
+            if "values" in item:
+                item["values"] = item["values"][:10]
+        return Response(200, {}, json.dumps(payload).encode())
+
+
+def test_a_useless_batch_answer_stops_the_sweep_and_pauses(
+    household_user, household_a, fake, monkeypatch
+):
+    useless = Useless()
+    monkeypatch.setattr(embeddings, "_transport", useless)
+    for n in range(embeddings.BATCH_SIZE + 5):
+        MemberMemory.objects.create(
+            household=household_a,
+            member=household_user,
+            owner_user=household_user,
+            text=f"memory number {n}",
+            source=SOURCE_CONSOLIDATION,
+        )
+    report = embeddings.sweep()
+    assert report.embedded == 0
+    assert len(useless.calls) == 1  # one batch, not every chunk
+    assert embeddings.cooling_down()
+    assert embeddings.sweep().embedded == 0
+    assert len(useless.calls) == 1  # paused: the next run sends nothing
+
+
+def test_a_useless_query_answer_pauses_recall(auth_client, fake, monkeypatch):
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    useless = Useless()
+    monkeypatch.setattr(embeddings, "_transport", useless)
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert len(useless.calls) == 1
+    assert embeddings.cooling_down()
+
+
+def test_no_query_call_while_no_scanned_memory_has_a_vector(auth_client, fake):
+    _save(auth_client, "Kevin's gym is on Main Street")  # never swept
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+    assert fake.calls == []
+
+
+def test_a_database_error_after_a_save_does_not_pause_recall(
+    auth_client, fake, monkeypatch, django_capture_on_commit_callbacks
+):
+    from django.db.utils import OperationalError
+
+    def broken(*args, **kwargs):
+        raise OperationalError("no database")
+
+    monkeypatch.setattr(embeddings, "_batch_vectors", broken)
+    with django_capture_on_commit_callbacks(execute=True):
+        _save(auth_client, "Kevin's gym is on Main Street")
+    assert not embeddings.cooling_down()
