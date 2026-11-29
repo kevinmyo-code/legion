@@ -12540,6 +12540,80 @@ paths:
               schema:
                 $ref: '#/components/schemas/Detail'
           description: No such row. Nothing was changed.
+  /api/memory/conversation_audit/batch/:
+    post:
+      operationId: api_memory_conversation_audit_batch_create
+      description: |-
+        `POST /api/memory/conversation_audit/batch/` -
+        `ConversationAuditBackend.uploadConversationAuditBatch` on the engine.
+
+        Idempotent on `(household_id, client_uuid)`: a re-posted batch writes
+        nothing and answers 200 with `inserted: 0` and `held` equal to the batch.
+        There is no PUT, PATCH or DELETE: an audit trail with rows edited or
+        removed is not an audit trail.
+      tags:
+      - memory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConversationAuditUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConversationAuditUpload'
+          multipart/form-data:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConversationAuditUpload'
+        required: true
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationAuditBatchResult'
+          description: At least one row was written.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationAuditBatchResult'
+          description: 'Nothing was written, and that is a normal answer: every row
+            was already held under the same `client_uuid`, or the batch was empty.'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Nothing was written. The body was not a JSON array, a row was
+            malformed, the batch was over the size cap, or the database refused it.
+  /api/memory/conversation_audit/count/:
+    get:
+      operationId: api_memory_conversation_audit_count
+      description: |-
+        `GET /api/memory/conversation_audit/count/` -
+        `ConversationAuditBackend.countConversationAudit`. This household's rows,
+        one integer, no rows downloaded.
+      tags:
+      - memory
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationAuditCount'
+          description: ''
   /api/memory/memories/:
     get:
       operationId: api_memory_memories_list
@@ -19053,6 +19127,97 @@ components:
       - text
       - updated_at
       - vehicle_id
+    ConversationAuditBatchResult:
+      type: object
+      properties:
+        received:
+          type: integer
+          description: How many rows were in the request body.
+        inserted:
+          type: integer
+          description: How many rows this request wrote.
+        already_present:
+          type: integer
+          description: 'How many rows this household already held under the same `client_uuid`.
+            Not an error: the phone mints that uuid once per turn, so it is the same
+            row, re-posted after an interrupted upload.'
+        duplicates_in_batch:
+          type: integer
+          description: Rows that repeated an earlier row's `client_uuid` in the same
+            body; the first was kept.
+        held:
+          type: integer
+          description: '`inserted + already_present`: rows of this batch the server
+            now holds. What the phone advances its upload watermark by.'
+      required:
+      - already_present
+      - duplicates_in_batch
+      - held
+      - inserted
+      - received
+    ConversationAuditCount:
+      type: object
+      properties:
+        count:
+          type: integer
+          description: How many `conversation_audit` rows this household has.
+      required:
+      - count
+    ConversationAuditUpload:
+      type: object
+      description: |-
+        One row in a `POST .../batch/` body - the phone's
+        `ConversationAuditUpload`, field for field. A plain `Serializer` because
+        the insert is one raw statement with a named conflict target (see
+        `ConversationAuditBatchView`).
+      properties:
+        device_id:
+          type: string
+          maxLength: 200
+        local_id:
+          type: integer
+        client_uuid:
+          type: string
+          maxLength: 100
+        turn_seq:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/ConversationAuditUploadKindEnum'
+        tool_name:
+          type: string
+          default: ''
+        args:
+          type: string
+          default: ''
+        content:
+          type: string
+        redacted:
+          type: boolean
+          default: false
+        vehicle_id:
+          type: string
+          default: ''
+        recorded_at:
+          type: string
+          format: date-time
+      required:
+      - client_uuid
+      - content
+      - device_id
+      - kind
+      - local_id
+      - recorded_at
+      - turn_seq
+    ConversationAuditUploadKindEnum:
+      enum:
+      - user
+      - companion
+      - tool_result
+      type: string
+      description: |-
+        * `user` - user
+        * `companion` - companion
+        * `tool_result` - tool_result
     ConversationUpload:
       type: object
       properties:
