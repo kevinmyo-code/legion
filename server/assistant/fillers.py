@@ -86,6 +86,7 @@ FILLERS: dict[str, tuple[bool, tuple[str, ...]]] = {
     # memory
     "recall_memory": (False, _MEMORY),
     "list_memories": (False, _MEMORY),
+    "search_past_chats": (False, _MEMORY),
 }
 
 # Deliberately silent: writes (quick, and a line before the result would read as a claim) and the

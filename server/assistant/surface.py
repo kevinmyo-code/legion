@@ -181,6 +181,7 @@ RECRUITER_EXCLUDED: dict[str, str] = {
     "list_memories": RECRUITER_DENIED["member_memory.views.MemoryListCreateView"],
     "remember": RECRUITER_DENIED["member_memory.views.MemoryListCreateView"],
     "forget_memory": RECRUITER_DENIED["member_memory.views.MemoryDetailView"],
+    "search_past_chats": RECRUITER_DENIED["member_memory.turn_views.ConversationSummariesView"],
     # The body coach (fat-loss ticket 08): the body aspect is not part of the demo, the visit's
     # REST fence's own reason, and its routes refuse a recruiter a second time.
     **{

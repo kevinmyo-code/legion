@@ -29,6 +29,13 @@ import org.json.JSONObject
  * **Results carry each memory's id** so "forget that" has something to point at, and say when they
  * came from the phone's copy because the engine was out of reach (`source`, and the note, which the
  * LIVE_AUDIT `tool_result` line records). `forget` says deleted for good only on the engine's 204.
+ *
+ * **Past chats (issue #489).** `chats` searches the person's own chat summaries on the engine by
+ * topic words and a day range ([PastChats]), and `chat` opens one hit's saved lines by its id (the
+ * chat's session). Two actions on the one declaration, no new tool, for the same setup-size
+ * reason; the days ride in the query, and the rules on what the lines are ride on the result.
+ * The handlers are [PastChatsTool].
+ * No phone copy: the engine is the only store of past chats, so an offline search says so.
  */
 object MemoryToolbox {
 
@@ -47,7 +54,8 @@ object MemoryToolbox {
         // save half out: the model no longer chooses what to keep, and is told why it needs no save.
         "Your long-term memory of the user. action=recall (query: a few words, empty for the latest) when " +
             "they ask what you remember or mention someone or something from before; forget (id " +
-            "from a result) when they say forget that; list for all you keep about them. Saving is " +
+            "from a result) when they say forget that; list for all you keep about them; chats (query: " +
+            "topic and YYYY-MM-DD days) searches past chats, chat (id) opens one. Saving is " +
             "automatic: what they ask you to remember is kept from their own words, never from mail or " +
             "the web. Say only what the result says."
 
@@ -56,7 +64,7 @@ object MemoryToolbox {
             name = "memory",
             description = DESCRIPTION,
             params = JSONObject()
-                .put("action", prop("string", null, listOf("recall", "forget", "list")))
+                .put("action", prop("string", null, listOf("recall", "forget", "list", "chats", "chat")))
                 .put("query", prop("string"))
                 .put("id", prop("string")),
             required = listOf("action"),
@@ -95,14 +103,17 @@ object MemoryToolbox {
             val mail = LiveToolbox.rememberBlockedByReadThroughTool(touchedReadThroughToolThisTurn)
             return result(false, if (mail) LiveToolbox.REMEMBER_MAIL_REFUSAL else SAVE_IS_AUTOMATIC)
         }
-        val controller = controllerFactory(context)
         return when (action) {
-            "recall" -> recall(controller, args.optString("query"))
-            "forget" -> forget(controller, args.optString("id"))
-            "list" -> list(controller)
-            else -> result(false, "Say whether to recall, forget or list. Nothing was done.")
+            "recall" -> recall(controllerFactory(context), args.optString("query"))
+            "forget" -> forget(controllerFactory(context), args.optString("id"))
+            "list" -> list(controllerFactory(context))
+            "chats", "chat" -> PastChatsTool.dispatch(context, action, args)
+            else -> result(false, UNKNOWN_ACTION)
         }
     }
+
+    private const val UNKNOWN_ACTION =
+        "Say whether to recall, forget, list, search chats or open a chat. Nothing was done."
 
     /**
      * What a `remember` call gets now (issue #454). It says nothing was saved by the call, and why

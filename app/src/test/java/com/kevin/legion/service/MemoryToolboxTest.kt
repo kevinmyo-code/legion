@@ -139,7 +139,11 @@ class MemoryToolboxTest {
         // Issue #454: "remember that X" is kept by the turn pipeline from his own words.
         val decl = MemoryToolbox.declarations().getJSONObject(0).getJSONObject("parameters").getJSONObject("properties")
         val actions = decl.getJSONObject("action").getJSONArray("enum")
-        assertEquals(listOf("recall", "forget", "list"), (0 until actions.length()).map { actions.getString(it) })
+        // Issue #489 added the two past-chat reads; still no save.
+        assertEquals(
+            listOf("recall", "forget", "list", "chats", "chat"),
+            (0 until actions.length()).map { actions.getString(it) },
+        )
         assertFalse(decl.has("text"))
         assertFalse(decl.has("shared"))
 

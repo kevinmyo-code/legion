@@ -5,6 +5,7 @@ import android.content.Intent
 import com.kevin.midnightai.MidnightEvents
 import com.kevin.midnightai.ai.AgentResult
 import com.kevin.midnightai.ai.AriaBrain
+import com.kevin.midnightai.ai.PastChatsSearch
 import com.kevin.midnightai.ai.CompanionIdentity
 import com.kevin.midnightai.ai.SubAgent
 import com.kevin.midnightai.ai.CompanionProfile
@@ -576,6 +577,21 @@ object LiveToolbox {
         ))
 
         fns.put(fn(
+            name = "search_past_chats",
+            description = "Search your past conversations with the driver, beyond the two in your " +
+                "notes. Use when they ask what you talked about, today, on a day or about a topic. " +
+                "Returns each chat's id, when it ended, a summary and the driver's own words. Pass id " +
+                "to open one chat for more of what the driver said in it.",
+            params = obj(
+                "query" to schema("string", "Topic words, e.g. 'brakes' or 'Tahoe trip'. Leave empty for the newest chats."),
+                "since" to schema("string", "First day to search, YYYY-MM-DD, worked out from today's date. Optional."),
+                "until" to schema("string", "Last day to search, YYYY-MM-DD, inclusive. Optional."),
+                "id" to schema("string", "A chat id from an earlier search, to open that chat."),
+            ),
+            required = listOf(),
+        ))
+
+        fns.put(fn(
             name = "log_build_entry",
             description = "Log something on the car's build sheet / spend ledger - a mod, part, " +
                 "repair, consumable, or general purchase for the car. Use when the driver says they " +
@@ -833,6 +849,7 @@ object LiveToolbox {
             // Declared nowhere since issue #454; a model that still calls it is told nothing was saved.
             "remember" -> result(success = false, message = SAVE_IS_AUTOMATIC)
             "recall_memory" -> recallMemory(context, args.optString("query"))
+            "search_past_chats" -> searchPastChats(context, args)
             "log_build_entry" -> logBuildEntry(context, args)
             "list_build_history" -> listBuildHistory(context, args.optString("type"))
             "get_spend" -> getSpend(context, args.optString("category"))
@@ -944,6 +961,22 @@ object LiveToolbox {
         val arr = JSONArray()
         for (m in memories) arr.put(m)
         return JSONObject().put("success", true).put("count", memories.size).put("memories", arr)
+    }
+
+    /** Issue #489: search this car's past chats, or open one by its id ([PastChatsSearch]). */
+    private suspend fun searchPastChats(context: Context, args: JSONObject): JSONObject {
+        val (vehicleId, chats) = AriaBrain.get(context).pastChats()
+        val zone = com.kevin.midnightai.time.TrustedClock.zone()
+        val id = args.optString("id").trim()
+        if (id.isNotEmpty()) return PastChatsSearch.openResult(chats, vehicleId, id, zone)
+        return PastChatsSearch.searchResult(
+            chats,
+            vehicleId,
+            query = args.optString("query"),
+            since = args.optString("since"),
+            until = args.optString("until"),
+            zone = zone,
+        )
     }
 
     // --- Build sheet / spend ledger -------------------------------------

@@ -155,8 +155,9 @@ def test_the_allowlist_is_the_member_surface_less_list_tables_and_the_brief():
     """Ticket 13 (ADR 0069): writes over the household's own rows are in; the
     registry tools out are the one that names body and memory tables, the
     daily brief (procedures ticket 15), which the visit's routes refuse too, and
-    memory v2's four (ADR 0075: a member's memory is not part of the demo)."""
-    memory = {"recall_memory", "list_memories", "remember", "forget_memory"}
+    memory v2's four (ADR 0075: a member's memory is not part of the demo), and the search of a
+    member's past chats (issue #489)."""
+    memory = {"recall_memory", "list_memories", "remember", "forget_memory", "search_past_chats"}
     # The body coach (fat-loss ticket 08): the body aspect is not part of the demo (ruling 3).
     body = {
         "get_energy_estimate", "get_weight_trend", "list_saved_meals", "set_body_profile",

@@ -1,5 +1,5 @@
 name: generalist
-version: 11
+version: 12
 # Every registry tool the web assistant has today (assistant.surface.WEB_TOOL_NAMES), plus the
 # engine twins of the phone's day reads and (ticket 03) of its goal, pending-transaction, advice
 # and why-did-you-say-that tools. The aspect-engine records twins retired 2026-11-24.
@@ -56,6 +56,7 @@ tools:
     # Backlog intake: read back by code, saved only on a yes in a later turn (`guards`).
     - add_backlog_idea
     - recall_memory
+    - search_past_chats
     - list_memories
     - remember
     - forget_memory

@@ -7,13 +7,16 @@ delete, as forgetting a memory is). Authentication is the API default; every rou
 member's turns are never in an answer.
 
 `POST /turns/end` says a conversation ended (issue #451): the engine writes its summary at once and
-`GET /summaries` lists the caller's own newest ones.
+`GET /summaries` lists the caller's own newest ones, or searches them by topic and date with `q`,
+`since` and `until` (issue #489, `member_memory.past_chats`).
 
 A turn that is not kept is a 200 with `kept: false` and the reason in words, never an error: the
 client must not retry it. Nothing here logs turn text.
 """
 
 from __future__ import annotations
+
+from datetime import UTC
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
@@ -22,7 +25,8 @@ from rest_framework.views import APIView
 
 from api.schema import DetailSerializer
 from household.tenancy import household_of
-from member_memory import summaries, turns
+from household.timezones import zone_named
+from member_memory import past_chats, summaries, turns
 from member_memory.models import (
     SUMMARY_ENDED_BY,
     SUMMARY_ENDED_CLOSED,
@@ -218,6 +222,9 @@ class SummarySerializer(serializers.Serializer):
     turns_read = serializers.IntegerField()
     started_at = serializers.DateTimeField()
     ended_at = serializers.DateTimeField()
+    matched_words = serializers.IntegerField(
+        required=False, help_text="In a search only: how many of the topic words it holds."
+    )
 
 
 class SummaryListSerializer(serializers.Serializer):
@@ -291,11 +298,41 @@ class ConversationSummariesView(APIView):
             OpenApiParameter(
                 "limit",
                 int,
-                description=f"Default {SUMMARIES_LIMIT_DEFAULT}, max {SUMMARIES_LIMIT_MAX}.",
+                description=(
+                    f"Default {SUMMARIES_LIMIT_DEFAULT}, max {SUMMARIES_LIMIT_MAX}; a search "
+                    f"returns at most {past_chats.SEARCH_LIMIT_MAX}."
+                ),
+            ),
+            OpenApiParameter(
+                "q",
+                str,
+                description=(
+                    "Issue #489: topic words to search the summaries for, best match first. "
+                    "Words like 'last week' are not topics; pass the dates as since and until."
+                ),
+            ),
+            OpenApiParameter(
+                "since",
+                str,
+                description=(
+                    "Only chats still going on at or after this: an ISO time with its offset, or "
+                    "a day (YYYY-MM-DD) in the household's time zone."
+                ),
+            ),
+            OpenApiParameter(
+                "until",
+                str,
+                description=(
+                    "Only chats that started before this: an ISO time, or a day (YYYY-MM-DD), "
+                    "which then means the end of that day."
+                ),
             ),
         ],
-        responses={200: SummaryListSerializer, 403: DetailSerializer},
-        description="The caller's own conversation summaries, the most recently ended first.",
+        responses={200: SummaryListSerializer, 400: DetailSerializer, 403: DetailSerializer},
+        description=(
+            "The caller's own conversation summaries, the most recently ended first. With q, "
+            "since or until it is a search (issue #489): the best match first, then the newest."
+        ),
     )
     def get(self, request):
         refused = _refused(request)
@@ -306,5 +343,19 @@ class ConversationSummariesView(APIView):
         except ValueError:
             limit = SUMMARIES_LIMIT_DEFAULT
         limit = max(1, min(limit, SUMMARIES_LIMIT_MAX))
-        rows = turns.own_summaries(request).order_by("-ended_at")[:limit]
-        return Response({"results": [summaries.as_dict(row) for row in rows]})
+        query = (request.query_params.get("q") or "").strip()
+        raw_since = request.query_params.get("since")
+        raw_until = request.query_params.get("until")
+        if not (query or raw_since or raw_until):
+            rows = turns.own_summaries(request).order_by("-ended_at")[:limit]
+            return Response({"results": [summaries.as_dict(row) for row in rows]})
+        zone = zone_named(getattr(household_of(request), "timezone", None)) or UTC
+        try:
+            since = past_chats.bound(raw_since, zone, end=False)
+            until = past_chats.bound(raw_until, zone, end=True)
+        except ValueError as exc:
+            return Response(
+                {"detail": f"Nothing was searched. {exc}"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        hits = past_chats.search(request, query=query, since=since, until=until, limit=limit)
+        return Response({"results": [past_chats.as_hit_dict(hit) for hit in hits]})

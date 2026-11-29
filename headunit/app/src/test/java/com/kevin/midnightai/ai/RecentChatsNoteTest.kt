@@ -93,7 +93,8 @@ class RecentChatsNoteTest {
     fun `the store round-trips and drops what is past the lookback`() {
         val kept = RecentChat(CAR, NOW - MIN, null, listOf("a", "b"))
         val summed = RecentChat(CAR, NOW - HOUR, "sum", emptyList())
-        val stale = RecentChat(CAR, NOW - 8 * HOUR * 24, "stale", emptyList())
+        // Issue #489: the store keeps 90 days for search; the note still reads one week.
+        val stale = RecentChat(CAR, NOW - 91 * HOUR * 24, "stale", emptyList())
         val raw = RecentChatStore.encode(listOf(kept, summed, stale))
         assertEquals(listOf(kept, summed), RecentChatStore.decode(raw, NOW))
         assertEquals(emptyList<RecentChat>(), RecentChatStore.decode("not json", NOW))

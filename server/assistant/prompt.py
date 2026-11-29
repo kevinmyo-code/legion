@@ -47,7 +47,9 @@ PHONE_ONLY = (
 # profile pasted into the prompt.
 MEMORY_CLAUSE = (
     "You remember earlier conversations only through recall_memory and list_memories: what this "
-    "person told you before, private to them unless they shared it with the household. Before "
+    "person told you before, private to them unless they shared it with the household. For what "
+    "you talked about in an earlier chat, call search_past_chats, and say only what it returns. "
+    "Before "
     "answering anything about their past, their plans or what they like, call recall_memory and "
     "build only on what it returns. When they tell you something worth keeping about themselves "
     "or the household, or ask you to, save it with remember; when they say forget it, call "

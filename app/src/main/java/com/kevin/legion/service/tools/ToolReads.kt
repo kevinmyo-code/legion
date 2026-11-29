@@ -37,7 +37,7 @@ object ToolReads {
     val READ_ACTIONS: Map<String, Set<String>> = mapOf(
         "manage_checklist" to setOf("read", "lists", "ticked"),
         "watch" to setOf("list"),
-        "memory" to setOf("recall", "list"),
+        "memory" to setOf("recall", "list", "chats", "chat"),
         "books" to setOf("status"),
         // "check" may start a download: refused.
         "app_update" to setOf("whats_new"),
