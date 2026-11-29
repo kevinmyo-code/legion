@@ -25,12 +25,16 @@ compared with a query embedded under the same tag; a model or size change leaves
 "not embedded" until the sweep re-embeds it. No pgvector: the CI cluster has none (ADR 0075),
 and one member's store, `scoring.SCAN_MAX` rows at most, is a few milliseconds of Python.
 
-**When a row is embedded.** Never inside a write: a "remember that" runs in a tool's database
-transaction, and a slow network there would hold it open and could roll the memory back (blind
-review, 2026-11-29). Every writer leaves the column empty (a text change empties it), and `sweep`
-fills it: the hourly `consolidate_memories` run calls it for each household, and
-`manage.py embed_memories` runs it on demand (the backfill for rows written before this ticket).
-So a new memory is found by its words at once and by its meaning from the next hourly run.
+**When a row is embedded.** A save through `service.create`, or a text change through
+`service.update`, is embedded once its transaction has committed (`embed_on_commit`), never inside
+it: a "remember that" runs in a tool's database transaction, and a slow network there could roll
+the memory back (blind review, 2026-11-29). That call has a hard total of
+`WRITE_TIMEOUT_SECONDS`, inside a tool never more than the time the tool has left less
+`DEADLINE_MARGIN_SECONDS`, and is skipped while cooling down; a miss costs nothing but the vector.
+Every other writer (the consolidation job, the memory review, the one-time import) leaves the
+column empty, and `sweep` fills it and any miss: the hourly `consolidate_memories` run calls it for
+each household, and `manage.py embed_memories` runs it on demand (the backfill for rows written
+before this ticket).
 
 **The query's wait is a hard total.** The call runs on a small thread pool and recall waits at
 most `QUERY_TIMEOUT_SECONDS` (less inside a tool's deadline) for it, DNS included, then goes
@@ -87,6 +91,8 @@ MIN_CALL_SECONDS = 0.3
 # After a call fails or overruns, recall skips the query embedding for this long, so a bad
 # network costs one recall its wait, not every recall (blind review, 2026-11-29).
 COOLDOWN_SECONDS = 300.0
+# A save waits at most this for its row's embedding, after its commit; the sweep catches a miss.
+WRITE_TIMEOUT_SECONDS = 3.0
 # Texts per batchEmbedContents call, and rows per household per sweep.
 BATCH_SIZE = 100
 SWEEP_LIMIT = 1000
@@ -331,32 +337,38 @@ def embed_documents(
     for start in range(0, len(texts), BATCH_SIZE):
         chunk = [document_text(t) for t in texts[start : start + BATCH_SIZE]]
         payload = _post(
-            BATCH_URL,
-            {
-                "requests": [
-                    {
-                        "model": f"models/{MODEL}",
-                        "content": {"parts": [{"text": text}]},
-                        "output_dimensionality": DIMENSIONS,
-                    }
-                    for text in chunk
-                ]
-            },
-            key=key,
-            timeout=timeout,
-            transport=transport,
+            BATCH_URL, _batch_body(chunk), key=key, timeout=timeout, transport=transport
         )
         if payload is None:
             return None if not out else out + [None] * (len(texts) - len(out))
         _record(household, None, chunk)
-        items = payload.get("embeddings")
-        items = items if isinstance(items, list) else []
-        if len(items) != len(chunk):
-            logger.warning("memory embed: %d vectors for %d texts", len(items), len(chunk))
-            items = [None] * len(chunk)
-        for item in items:
-            values = _values(item)
-            out.append(_unit(values) if values and len(values) == DIMENSIONS else None)
+        out.extend(_batch_vectors(payload, len(chunk)))
+    return out
+
+
+def _batch_body(chunk: Sequence[str]) -> dict:
+    return {
+        "requests": [
+            {
+                "model": f"models/{MODEL}",
+                "content": {"parts": [{"text": text}]},
+                "output_dimensionality": DIMENSIONS,
+            }
+            for text in chunk
+        ]
+    }
+
+
+def _batch_vectors(payload: dict, count: int) -> list[array | None]:
+    items = payload.get("embeddings")
+    items = items if isinstance(items, list) else []
+    if len(items) != count:
+        logger.warning("memory embed: %d vectors for %d texts", len(items), count)
+        items = [None] * count
+    out: list[array | None] = []
+    for item in items:
+        values = _values(item)
+        out.append(_unit(values) if values and len(values) == DIMENSIONS else None)
     return out
 
 
@@ -392,6 +404,59 @@ def fill(rows, *, key: str | None = None, timeout: float = SWEEP_TIMEOUT_SECONDS
         )
         row.embedding, row.embedding_model = raw, MODEL_TAG
     return stored
+
+
+def embed_on_commit(row, *, transport=None) -> None:
+    """Embeds a saved row once the transaction it was written in commits (at once when there is
+    none). The memory is already stored by then: this can cost the caller at most its wait, never
+    the memory."""
+    from django.db import transaction
+
+    pk, text, household_id = row.pk, row.text, row.household_id
+    transaction.on_commit(lambda: _embed_saved(pk, text, household_id, transport=transport))
+
+
+def _embed_saved(pk, text, household_id, *, transport=None) -> bool:
+    """The after-commit call: True when the row now has its vector. Never raises."""
+    try:
+        from household.models import Household
+        from member_memory.models import MemberMemory
+
+        key = gemini_key()
+        if not text or not key or cooling_down():
+            return False
+        seconds = budget(WRITE_TIMEOUT_SECONDS)
+        if seconds is None:
+            return False  # no time left in this tool: the hourly sweep embeds it
+        chunk = [document_text(text)]
+        # Only the network runs in the pool; the database stays on this thread.
+        future = _QUERY_POOL.submit(
+            _post, BATCH_URL, _batch_body(chunk), key=key, timeout=seconds, transport=transport
+        )
+        try:
+            payload = future.result(timeout=seconds + 0.25)
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            logger.warning("memory embed: the save's embedding took over %.1fs", seconds)
+            _trip()
+            return False
+        if payload is None:
+            return False
+        household = Household.objects.filter(pk=household_id).first() if household_id else None
+        _record(household, None, chunk)
+        (vector,) = _batch_vectors(payload, 1)
+        if vector is None:
+            return False
+        return bool(
+            MemberMemory.objects.filter(pk=pk, text=text).update(
+                embedding=pack(vector), embedding_model=MODEL_TAG
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - a save never fails because its embedding did
+        # The type only: a database error's text can quote the row, and so the memory.
+        logger.warning("memory embed: the save's embedding was not stored (%s)", type(exc).__name__)
+        _trip()
+        return False
 
 
 @dataclass(frozen=True)

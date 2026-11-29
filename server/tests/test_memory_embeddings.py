@@ -185,15 +185,19 @@ def test_an_empty_query_sends_nothing_to_google(auth_client, fake):
 # =============================================================================
 
 
-def test_a_save_makes_no_network_call_and_the_sweep_embeds_it(auth_client, fake):
-    saved = _save(auth_client, "Kevin's gym is on Main Street")
-    # A "remember that" runs inside a database transaction: nothing is sent from there.
-    assert fake.calls == []
+def test_a_save_is_embedded_after_its_commit_never_inside_it(
+    auth_client, fake, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks() as callbacks:
+        saved = _save(auth_client, "Kevin's gym is on Main Street")
+        # A "remember that" runs inside a database transaction: nothing is sent from there.
+        assert fake.calls == []
     row = MemberMemory.objects.get(pk=saved["id"])
     assert row.embedding is None
     # Found by its words straight away.
     assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
-    embeddings.sweep()
+    for callback in callbacks:
+        callback()
     row.refresh_from_db()
     assert row.embedding_model == embeddings.MODEL_TAG
     vector = embeddings.row_vector(row)
@@ -204,27 +208,83 @@ def test_a_save_makes_no_network_call_and_the_sweep_embeds_it(auth_client, fake)
     assert texts == ["title: none | text: Kevin's gym is on Main Street"]
     # The vector never goes to a client.
     assert "embedding" not in saved and "embedding_model" not in saved
+    assert _recall(auth_client, "where do I usually work out") == ["Kevin's gym is on Main Street"]
 
 
-def test_changing_the_text_re_embeds_it(auth_client, fake):
+def test_a_failed_embed_after_a_save_keeps_the_memory(
+    auth_client, fake, django_capture_on_commit_callbacks
+):
+    fake.status = 503
+    with django_capture_on_commit_callbacks(execute=True):
+        saved = _save(auth_client, "Kevin's gym is on Main Street")
+    row = MemberMemory.objects.get(pk=saved["id"])
+    assert row.text == "Kevin's gym is on Main Street" and row.embedding is None
+    assert embeddings.cooling_down()
+
+
+def test_a_slow_embed_after_a_save_is_abandoned_within_its_budget(
+    auth_client, fake, monkeypatch, django_capture_on_commit_callbacks
+):
+    import threading
+    import time
+
+    release = threading.Event()
+
+    def slow(method, url, headers, body, **kwargs):
+        release.wait(5)
+        return fake(method, url, headers, body)
+
+    monkeypatch.setattr(embeddings, "_transport", slow)
+    monkeypatch.setattr(embeddings, "WRITE_TIMEOUT_SECONDS", 0.3)
+    started = time.monotonic()
+    try:
+        with django_capture_on_commit_callbacks(execute=True):
+            saved = _save(auth_client, "Kevin's gym is on Main Street")
+        assert time.monotonic() - started < 3
+        assert MemberMemory.objects.get(pk=saved["id"]).embedding is None
+    finally:
+        release.set()
+
+
+def test_a_save_whose_transaction_rolls_back_sends_nothing(household_user, household_a, fake):
+    from django.db import transaction
+
+    from member_memory.models import SOURCE_CONSOLIDATION as SOURCE
+
+    with pytest.raises(RuntimeError), transaction.atomic():
+        row = MemberMemory.objects.create(
+            household=household_a,
+            member=household_user,
+            owner_user=household_user,
+            text="Kevin's gym is on Main Street",
+            source=SOURCE,
+        )
+        embeddings.embed_on_commit(row)
+        raise RuntimeError("rolled back")
+    assert fake.calls == []
+
+
+def test_changing_the_text_re_embeds_it(auth_client, fake, django_capture_on_commit_callbacks):
     saved = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
-    response = auth_client.patch(
-        f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
-    )
+    with django_capture_on_commit_callbacks(execute=True):
+        response = auth_client.patch(
+            f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
+        )
     assert response.status_code == 200, response.data
-    # The old vector went with the old words: until the sweep, the gym is not found by meaning.
-    assert _recall(auth_client, "where do I usually work out") == []
-    embeddings.sweep()
     assert _recall(auth_client, "espresso habit") == ["Kevin drinks a latte every morning"]
     assert _recall(auth_client, "where do I usually work out") == []
 
 
-def test_a_failed_re_embed_drops_the_old_vector(auth_client, fake):
+def test_a_failed_re_embed_drops_the_old_vector(
+    auth_client, fake, django_capture_on_commit_callbacks
+):
     saved = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     fake.status = 503
-    auth_client.patch(
-        f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
-    )
+    with django_capture_on_commit_callbacks(execute=True):
+        auth_client.patch(
+            f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
+        )
+    embeddings.reset_cooldown()
     embeddings.sweep()
     row = MemberMemory.objects.get(pk=saved["id"])
     assert row.embedding is None and row.embedding_model is None

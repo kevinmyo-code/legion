@@ -197,7 +197,8 @@ def create(
                 superseded_at=Now(), updated_at=Now()
             )
     row.refresh_from_db()
-    # Hybrid recall (#272): no embedding here; the hourly sweep embeds the new row.
+    # Hybrid recall (#272): after the commit, never inside it; the hourly sweep catches a miss.
+    embeddings.embed_on_commit(row)
     return row
 
 
@@ -215,13 +216,14 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if row.member_id != request.user.pk:
         raise MemoryRefused(EDIT_REFUSAL, status=403)
     fields = []
+    text_changed = False
     if "text" in changes:
         text = _clean_text(changes["text"])
         if text != row.text:
-            # The old vector describes the old words: drop it with them (#272). The hourly sweep
-            # embeds the new ones.
+            # The old vector describes the old words: drop it with them (#272).
             row.embedding, row.embedding_model = None, None
             fields.extend(["embedding", "embedding_model"])
+            text_changed = True
         row.text = text
         fields.append("text")
     if "kind" in changes:
@@ -245,6 +247,8 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if fields:
         row.updated_at = timezone.now()
         row.save(update_fields=[*fields, "updated_at"])
+    if text_changed:
+        embeddings.embed_on_commit(row)  # after the commit, as on create
     return row
 
 
