@@ -58,7 +58,6 @@ from __future__ import annotations
 
 import concurrent.futures
 import functools
-import http.client
 import json
 import logging
 import math
@@ -96,6 +95,10 @@ MIN_CALL_SECONDS = 0.3
 # After a call fails or overruns, recall skips the query embedding for this long, so a bad
 # network costs one recall its wait, not every recall (blind review, 2026-11-29).
 COOLDOWN_SECONDS = 300.0
+# A row whose own vector came back unusable, inside an otherwise good answer, is marked with this
+# tag (and no vector) so the sweep does not send it again every hour. A text change clears the
+# tag, and a model change makes it stale, so either is tried again (blind review, 2026-11-29).
+UNUSABLE_TAG = f"unusable:{MODEL_TAG}"
 # A save waits at most this for its row's embedding, after its commit; the sweep catches a miss.
 WRITE_TIMEOUT_SECONDS = 1.5
 # Texts per batchEmbedContents call, and rows per household per sweep.
@@ -255,14 +258,8 @@ def _post(url: str, body: dict, *, key: str, timeout: float, transport: Transpor
             {"Content-Type": "application/json", "x-goog-api-key": key},
             json.dumps(body).encode(),
         )
-    except (
-        TimeoutError,
-        urllib.error.URLError,
-        ConnectionError,
-        OSError,
-        http.client.HTTPException,
-        ValueError,
-    ) as exc:
+    except Exception as exc:  # noqa: BLE001 - whatever the transport raised, there is no answer
+        # (TimeoutError, URLError, OSError, http.client.HTTPException and anything else.)
         logger.warning("memory embed: no answer (%s)", type(exc).__name__)
         _trip()
         return None
@@ -276,7 +273,12 @@ def _post(url: str, body: dict, *, key: str, timeout: float, transport: Transpor
         logger.warning("memory embed: unreadable answer")
         _trip()
         return None
-    return payload if isinstance(payload, dict) else None
+    if not isinstance(payload, dict):
+        # A 200 that is a list or null: paid for and useless, so pause as for any failure.
+        logger.warning("memory embed: the answer was not an object")
+        _trip()
+        return None
+    return payload
 
 
 def embed_query(
@@ -393,31 +395,41 @@ def _batch_vectors(payload: dict, count: int) -> list[array | None]:
 def fill(rows, *, key: str | None = None, timeout: float = SWEEP_TIMEOUT_SECONDS, transport=None):
     """Embeds `rows` and stores each vector, returning how many were stored. A row whose text
     changed since it was read is left for the next sweep (the update filters on the old text).
-    Never raises for a model failure: nothing is stored then."""
+    Never raises for a model failure: nothing is stored then, and no more batches are sent.
+
+    A row whose own vector is unusable in an otherwise good answer gets `UNUSABLE_TAG`, so it is
+    not sent again every hour; a call that failed, or an answer with no usable vector at all
+    (`embed_documents` pauses then), marks nothing, since the fault is not the row's."""
     from member_memory.models import MemberMemory
 
     rows = [r for r in rows if r.text]
     key = key if key is not None else gemini_key()
     if not rows or not key:
         return 0
-    vectors = embed_documents(
-        [r.text for r in rows],
-        household=rows[0].household_id and rows[0].household,
-        key=key,
-        timeout=timeout,
-        transport=transport,
-    )
-    if vectors is None:
-        return 0
     stored = 0
-    for row, vector in zip(rows, vectors, strict=True):
-        if vector is None:
-            continue
-        raw = pack(vector)
-        stored += MemberMemory.objects.filter(pk=row.pk, text=row.text).update(
-            embedding=raw, embedding_model=MODEL_TAG
+    for start in range(0, len(rows), BATCH_SIZE):
+        chunk = rows[start : start + BATCH_SIZE]
+        vectors = embed_documents(
+            [r.text for r in chunk],
+            household=chunk[0].household_id and chunk[0].household,
+            key=key,
+            timeout=timeout,
+            transport=transport,
         )
-        row.embedding, row.embedding_model = raw, MODEL_TAG
+        if vectors is None or not any(v is not None for v in vectors):
+            break
+        for row, vector in zip(chunk, vectors, strict=True):
+            if vector is None:
+                MemberMemory.objects.filter(pk=row.pk, text=row.text).update(
+                    embedding=None, embedding_model=UNUSABLE_TAG
+                )
+                row.embedding, row.embedding_model = None, UNUSABLE_TAG
+                continue
+            raw = pack(vector)
+            stored += MemberMemory.objects.filter(pk=row.pk, text=row.text).update(
+                embedding=raw, embedding_model=MODEL_TAG
+            )
+            row.embedding, row.embedding_model = raw, MODEL_TAG
     return stored
 
 
@@ -507,8 +519,11 @@ def sweep(*, household=None, key: str | None = None, limit: int = SWEEP_LIMIT, t
     if not enabled():
         return SweepReport(missing=0, embedded=0, off=True)
     key = key if key is not None else gemini_key()
+    # Not embedded under the current tag, and not already found unusable under it.
     rows = MemberMemory.objects.filter(superseded_at__isnull=True).filter(
-        Q(embedding_model__isnull=True) | ~Q(embedding_model=MODEL_TAG) | Q(embedding__isnull=True)
+        Q(embedding_model__isnull=True)
+        | ~Q(embedding_model__in=[MODEL_TAG, UNUSABLE_TAG])
+        | Q(embedding_model=MODEL_TAG, embedding__isnull=True)
     )
     if household is not None:
         rows = rows.filter(household=household)

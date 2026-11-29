@@ -25,5 +25,12 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, limit, **options):
-        report = embeddings.sweep(limit=max(1, limit))
+        try:
+            report = embeddings.sweep(limit=max(1, limit))
+        except Exception as exc:  # noqa: BLE001 - counts only, never a traceback quoting a row
+            self.stdout.write(
+                f"Memory embeddings: the backfill stopped ({type(exc).__name__}); "
+                "run it again, or the hourly run carries on."
+            )
+            return
         self.stdout.write(report.sentence())

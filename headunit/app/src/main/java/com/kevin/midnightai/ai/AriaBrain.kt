@@ -131,6 +131,16 @@ class AriaBrain private constructor(context: Context) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?) =
             size > RECALL_SCAN
     }
+    // Texts whose own vector came back unusable inside an otherwise good answer: not sent again
+    // in this process, so one bad row does not cost a call on every recall (blind review,
+    // 2026-11-29). The engine marks such a row the same way (`UNUSABLE_TAG`).
+    private val unusableTexts = object : LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) =
+            size > 2 * RECALL_SCAN
+    }
+
+    private fun unusable(text: String) = synchronized(unusableTexts) { unusableTexts.containsKey(text) }
+
     // One fill at a time; asks while one runs collapse into one more pass after it.
     private val fillRequests = Channel<Unit>(Channel.CONFLATED)
 
@@ -421,7 +431,7 @@ class AriaBrain private constructor(context: Context) {
         var missing = false
         for (c in candidates) {
             val known = vectorOf(c)
-            if (known != null) out[c] = known else if (c.text.isNotBlank()) missing = true
+            if (known != null) out[c] = known else if (c.text.isNotBlank() && !unusable(c.text)) missing = true
         }
         if (missing) requestEmbeddings()
         return out
@@ -447,12 +457,17 @@ class AriaBrain private constructor(context: Context) {
         val vehicleId = ActiveVehicle.current(appContext)
         val rows = (memoryDao.getRecent(RECALL_SCAN).map { Candidate.Legacy(it) } +
             companionMemoryDao.getRecent(vehicleId, RECALL_SCAN).map { Candidate.Companion(it) })
-            .filter { it.text.isNotBlank() && vectorOf(it) == null }
+            .filter { it.text.isNotBlank() && vectorOf(it) == null && !unusable(it.text) }
             .take(HybridRecall.BATCH_SIZE)
         if (rows.isEmpty()) return
         val fresh = embedder.embedDocuments(rows.map { it.text }) ?: return
         for ((c, vector) in rows.zip(fresh)) {
-            if (vector == null) continue
+            // One batch (at most BATCH_SIZE rows) whose answer had a usable vector: a null here is
+            // this row's own, never a failed call, so it is not tried again in this process.
+            if (vector == null) {
+                synchronized(unusableTexts) { unusableTexts[c.text] = true }
+                continue
+            }
             when (c) {
                 is Candidate.Companion -> companionMemoryDao.setEmbedding(
                     c.memory.id, c.memory.text, HybridRecall.encode(vector), HybridRecall.MODEL_TAG,
@@ -461,7 +476,7 @@ class AriaBrain private constructor(context: Context) {
             }
         }
         // More than one batch was missing (a first start with many rows): carry on next pass.
-        if (rows.size == HybridRecall.BATCH_SIZE && fresh.none { it == null }) requestEmbeddings()
+        if (rows.size == HybridRecall.BATCH_SIZE) requestEmbeddings()
     }
 
     /**
