@@ -29,9 +29,16 @@ object FollowUpWindow {
     /** The window after [lastLine], the last thing the assistant said (null: none). */
     fun windowAfter(lastLine: String?): Long = if (isQuestion(lastLine)) QUESTION_WINDOW_MS else WINDOW_MS
 
-    /** [line] asks something: it ends in `?` or `？`, a closing quote or bracket after it aside. */
-    fun isQuestion(line: String?): Boolean =
-        line?.trimEnd { it.isWhitespace() || it in "\"')]”’»" }?.lastOrNull()?.let { it == '?' || it == '？' } == true
+    /** Question marks: ASCII, full-width (Chinese, Japanese) and Arabic. */
+    private const val QUESTION_MARKS = "?？؟"
+
+    /**
+     * [line] asks something: a question mark ([QUESTION_MARKS]) anywhere in it. The one rule for the
+     * longer window and for the tool gate's open offer ([com.kevin.legion.service.cascade.ToolGate.offerOpen],
+     * #473 F2). Anywhere, not only at the end: "Want it on the calendar? It's at ten." still waits for
+     * his answer; a wrong yes costs four seconds of open mic, a wrong no cuts off his answer.
+     */
+    fun isQuestion(line: String?): Boolean = line?.any { it in QUESTION_MARKS } == true
 
     /**
      * 2026-10-27, Kevin: "the conversation sometimes ends randomly while im still talking". The

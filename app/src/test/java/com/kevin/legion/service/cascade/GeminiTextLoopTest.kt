@@ -399,6 +399,32 @@ class GeminiTextLoopTest {
         assertEquals(1, t.bodies[0].getJSONArray("tools").getJSONObject(1).getJSONArray("functionDeclarations").length())
     }
 
+    // #473 F3: a call to a tool the round was not sent never reaches a holding line, a mark or the executor.
+    @Test
+    fun `a tool the prefix did not declare is refused before any announcement or run`() = runBlocking<Unit> {
+        val chat = CascadePrefix("model-x", "Invented instruction.", JSONArray().put(JSONObject().put("name", "get_weather")))
+        val t = Scripted(ok(callEv("add_item", "get_weather")), ok(textEv("Sunny.")))
+        val ran = mutableListOf<String>()
+        val exec = TextToolExecutor { name, _, _ -> ran.add(name); JSONObject().put("success", true) }
+        val heard = Collect()
+        val gated = GeminiTextLoop(
+            transport = t, cache = null, isMutating = { name, _ -> name == "add_item" }, isReadThrough = CascadeRules::isReadThrough,
+            undeclared = { name, offered -> ToolGate.refusal(name, offered) },
+        )
+        val r = gated.answer(chat, contents, exec, heard)
+        assertNull(r.failure)
+        assertEquals("only the declared tool ran", listOf("get_weather"), ran)
+        assertEquals("only the declared tool was announced", listOf(listOf("get_weather")), heard.calls)
+        val results = t.bodies[1].getJSONArray("contents").let { it.getJSONObject(it.length() - 1) }.getJSONArray("parts")
+        val refused = (0 until results.length()).map { results.getJSONObject(it).getJSONObject("functionResponse") }.first { it.getString("name") == "add_item" }
+        assertTrue("the model is told nothing happened", refused.toString().contains("nothing was read or changed"))
+        // Without the gate (as in every other loop) the executor still sees every call.
+        ran.clear()
+        val t2 = Scripted(ok(callEv("add_item")), ok(textEv("Done.")))
+        loop(t2).answer(chat, contents, exec, Collect())
+        assertEquals(listOf("add_item"), ran)
+    }
+
     @Test
     fun `a cache not ready yet means inline now, never a wait`() = runBlocking<Unit> {
         val gate = CompletableDeferred<Unit>()

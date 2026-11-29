@@ -185,7 +185,12 @@ internal class SpeculativeAnswer(
             else -> null
         }
 
+    /** The tool names the draft was sent ([ToolGate.offered]): all it may run once adopted (#473). */
+    @Volatile var offered: Set<String>? = null
+        private set
+
     fun start(prefix: CascadePrefix, contents: JSONArray) {
+        offered = ToolGate.offered(prefix)
         job = scope.async {
             val r = loop.answer(
                 prefix,

@@ -306,7 +306,7 @@ class CascadeWiringTest {
         for (check in listOf("CrisisDetector.detect(heard)", "endsConversation(stt.text)", "heard.isBlank()")) {
             assertTrue("$check must come before a draft is taken", run.indexOf(check) in 0 until take)
         }
-        assertTrue(bodyOf(s, "answerTurn").contains("drafted?.adopt(executorFor(record, seq), listenerFor(record, reply))"))
+        assertTrue(bodyOf(s, "answerTurn").contains("it.adopt(executorFor(record, seq, it.offered), listenerFor(record, reply))"))
         // The draft path never speaks and never reaches a tool runner: both come only with adopt().
         for (name in listOf("onMaybeEnd", "startDraftAnswer", "watchCloudSilence", "startCloudDraft", "onPartialText")) {
             val body = bodyOf(s, name)
@@ -443,6 +443,26 @@ class CascadeWiringTest {
         assertTrue(exec.indexOf("claimWrite(record, name)") in 0 until exec.indexOf("runDated("))
         assertTrue(bodyOf(s, "runDated").contains("host.runTool("))
         assertTrue(bodyOf(s, "claimWrite").contains("record.writeCalled = true"))
+    }
+
+    // #473 F3: a chat turn keeps the full instruction, so the model can still name a personal tool.
+    @Test
+    fun `a tool the turn was not sent is refused in the loop and again in the executor`() {
+        val s = session()
+        val exec = bodyOf(s, "executorFor")
+        val refuse = exec.indexOf("ToolGate.refusal(name, offered)")
+        assertTrue("the executor checks the offered set", refuse >= 0)
+        for (after in listOf("claimWrite(record, name)", "audit.toolCall(", "followUpEventAsync(", "runDated(")) {
+            assertTrue("$after must come after the refusal", exec.indexOf(after) > refuse)
+        }
+        val answer = bodyOf(s, "answerTurn")
+        assertTrue("a draft runs only what it was sent", answer.contains("executorFor(record, seq, it.offered)"))
+        assertTrue("the phone loop runs only what this turn was sent", answer.contains("executorFor(record, seq, ToolGate.offered(p))"))
+        assertTrue("the engine chose its own tools", answer.contains("executorFor(record, seq, null)"))
+        assertEquals("three executors, each with its set", 3, Regex("executorFor\\(record, seq, ").findAll(answer).count())
+        val loop = bodyOf(s, "newTextLoop")
+        assertTrue("every loop, a draft's too, refuses an undeclared call before its holding line", loop.contains("undeclared = { name, offered ->") && loop.contains("ToolGate.refusal(name, offered)"))
+        assertTrue("a draft keeps the set it was started with", bodyOf(stripComments(File(sourceRoot(), "service/cascade/Speculation.kt").readText()), "start").contains("offered = ToolGate.offered(prefix)"))
     }
 
     // Review of 206a8898: a resume taking the turn over and a write starting in it are decided under one
