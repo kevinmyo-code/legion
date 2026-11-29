@@ -335,7 +335,8 @@ class FollowUpWindowTest {
         assertEquals(FollowUpWindow.WINDOW_MS, FollowUpWindow.windowAfter(null))
         // #473 F2: the Arabic mark, and a question with more said after it.
         assertEquals(FollowUpWindow.QUESTION_WINDOW_MS, FollowUpWindow.windowAfter("هل أضيفه؟"))
-        assertEquals(FollowUpWindow.QUESTION_WINDOW_MS, FollowUpWindow.windowAfter("Want it on the calendar? It's at ten."))
+        val asksThenTells = "Want it on the calendar? It's at ten."
+        assertEquals(FollowUpWindow.QUESTION_WINDOW_MS, FollowUpWindow.windowAfter(asksThenTells))
         assertEquals(8_000L, FollowUpWindow.WINDOW_MS)
     }
 }
