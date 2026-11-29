@@ -89,6 +89,8 @@ object MemoryConsolidator {
                     lastAccessedAt = now,
                 ))
             }
+            // Issue #272: embed the new rows now, in the background, so recall finds them by meaning.
+            if (distilled.memories.isNotEmpty()) AriaBrain.get(context).requestEmbeddings()
             if (ConversationState.isBusy) continue // don't delete turns a live convo might still need
             // Issue #452: what the next chat is told about this one, kept before its raw turns go.
             RecentChatStore.forContext(context).record(

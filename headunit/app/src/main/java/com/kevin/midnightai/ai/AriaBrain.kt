@@ -16,7 +16,11 @@ import com.kevin.midnightai.media.NowPlayingController
 import com.kevin.midnightai.media.SpotifyVoiceLogic
 import com.kevin.midnightai.vehicle.ObdBluetoothManager
 import com.kevin.midnightai.vehicle.VehicleController
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -118,6 +122,43 @@ class AriaBrain private constructor(context: Context) {
     private val memoryDao = CarDatabase.getDatabase(context).memoryDao()
     private val companionMemoryDao = CarDatabase.getDatabase(context).companionMemoryDao()
     private val episodicTurnDao = CarDatabase.getDatabase(context).episodicTurnDao()
+    // Issue #272: hybrid recall. The explicit-"remember" table has no vector column, so its
+    // vectors are kept here for the process, keyed by text, at most RECALL_SCAN of them; the
+    // fill below rebuilds them at start-up and after every new memory.
+    private val embedder = MemoryEmbedder()
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val legacyVectors = object : LinkedHashMap<String, FloatArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?) =
+            size > RECALL_SCAN
+    }
+    // Texts whose own vector came back unusable inside an otherwise good answer: not sent again
+    // in this process, so one bad row does not cost a call on every recall (blind review,
+    // 2026-11-29). The engine marks such a row the same way (`UNUSABLE_TAG`).
+    private val unusableTexts = object : LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) =
+            size > 2 * RECALL_SCAN
+    }
+
+    private fun unusable(text: String) = synchronized(unusableTexts) { unusableTexts.containsKey(text) }
+
+    // One fill at a time; asks while one runs collapse into one more pass after it.
+    private val fillRequests = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        backgroundScope.launch {
+            while (true) {
+                fillRequests.receive()
+                try {
+                    fillMissingVectors()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "memory embed: background fill failed (${e.javaClass.simpleName})")
+                }
+            }
+        }
+        requestEmbeddings() // the legacy vectors are gone after a restart
+    }
     private val geocoder by lazy { Geocoder(appContext, Locale.getDefault()) }
 
     // buildSystemInstruction is called at the start of every session, and both
@@ -184,6 +225,8 @@ class AriaBrain private constructor(context: Context) {
             memoryDao.touch(existing.id, com.kevin.midnightai.time.TrustedClock.nowMs())
         } else {
             memoryDao.insert(MemoryEntry(text = trimmed, timestamp = com.kevin.midnightai.time.TrustedClock.nowMs()))
+            // Issue #272: embedded now, off this turn, so the next recall finds it by meaning too.
+            requestEmbeddings()
         }
         // The memory list just changed; force the next base instruction to rebuild.
         baseCache = null
@@ -318,13 +361,26 @@ class AriaBrain private constructor(context: Context) {
 
             val now = com.kevin.midnightai.time.TrustedClock.nowMs()
             val candidates = legacy.map { Candidate.Legacy(it) } + companion.map { Candidate.Companion(it) }
-            // With real search terms, require actual keyword overlap first (recency/importance
-            // alone are always > 0, so scoring without this pre-filter would let the composite
-            // score surface a recent-but-unrelated memory for an unmatched query - the old
-            // grep-only behaviour's ".filter { it.second > 0 }" guarantee, preserved here).
-            val relevant = if (terms.isEmpty()) candidates else candidates.filter { relevance(it, terms) > 0.0 }
+            // Issue #272: the query's meaning joins its words, the way Alfred's engine recall does.
+            // No key or no answer in time leaves it null, and relevance is the lexical share.
+            // Only worth a call when some candidate has a vector to compare with (not so before
+            // the first fill after a restart); the read itself never calls the network.
+            val vectors = if (terms.isEmpty() || candidates.isEmpty()) emptyMap() else storedVectors(candidates)
+            val queryVector = if (vectors.isEmpty()) null else embedder.embedQuery(query)
+            val relevanceOf = candidates.associateWith { c ->
+                HybridRecall.relevance(
+                    relevance(c, terms),
+                    vectors[c]?.let { v -> queryVector?.let { HybridRecall.cosine(it, v) } },
+                )
+            }
+            // With real search terms, require actual keyword overlap OR a meaning match first
+            // (recency/importance alone are always > 0, so scoring without this pre-filter would
+            // let the composite score surface a recent-but-unrelated memory for an unmatched
+            // query - the old grep-only behaviour's ".filter { it.second > 0 }" guarantee,
+            // preserved here).
+            val relevant = if (terms.isEmpty()) candidates else candidates.filter { relevanceOf.getValue(it) > 0.0 }
             val chosen = relevant
-                .sortedByDescending { score(it, terms, now) }
+                .sortedByDescending { score(it, relevanceOf.getValue(it), now) }
                 .take(limit)
 
             // Rehearsal: recalling a companion_memories row refreshes its recency,
@@ -351,26 +407,84 @@ class AriaBrain private constructor(context: Context) {
     }
 
     /**
-     * `w_recency * recencyDecay + w_importance * (importance/10) + w_relevance * relevanceFraction`.
+     * `w_recency * recencyDecay + w_importance * (importance/10) + w_relevance * relevance`.
      * Equal weights (Generative Agents' own documented default) - a car companion has no data yet to
      * justify tuning away from that, and hand-tuned weights here would be guessing, not designing.
-     * [relevanceFraction] is keyword-overlap / term-count today; ticket 04/layer-5 wiring is
-     * designed to swap ONLY this term for embedding cosine similarity later, unchanged otherwise.
+     * [relevance] is [HybridRecall.relevance]: the larger of the keyword-overlap share and the
+     * embedding meaning share (issue #272), the one term that changed; the weights did not.
      */
-    private fun score(c: Candidate, terms: List<String>, nowMs: Long): Double {
+    private fun score(c: Candidate, relevance: Double, nowMs: Long): Double {
         val hoursSinceAccess = (nowMs - c.lastAccessedAt).coerceAtLeast(0L) / 3_600_000.0
         val recencyDecay = Math.pow(RECENCY_DECAY_PER_HOUR, hoursSinceAccess)
         val importanceFraction = c.importance / 10.0
         return RECENCY_WEIGHT * recencyDecay + IMPORTANCE_WEIGHT * importanceFraction +
-            RELEVANCE_WEIGHT * relevance(c, terms)
+            RELEVANCE_WEIGHT * relevance
+    }
+
+    /**
+     * Issue #272: each candidate's stored vector (a companion row's columns, a legacy row's entry
+     * in [legacyVectors]). Never calls the network: when any row has none it asks for a fill, so
+     * this recall scores that row by words and a later one by meaning too.
+     */
+    private fun storedVectors(candidates: List<Candidate>): Map<Candidate, FloatArray> {
+        val out = HashMap<Candidate, FloatArray>()
+        var missing = false
+        for (c in candidates) {
+            val known = vectorOf(c)
+            if (known != null) out[c] = known else if (c.text.isNotBlank() && !unusable(c.text)) missing = true
+        }
+        if (missing) requestEmbeddings()
+        return out
+    }
+
+    private fun vectorOf(c: Candidate): FloatArray? = when (c) {
+        is Candidate.Companion -> HybridRecall.decode(c.memory.embeddingVector, c.memory.embeddingModel)
+        is Candidate.Legacy -> synchronized(legacyVectors) { legacyVectors[c.entry.text] }
+    }
+
+    /**
+     * Asks for the recall window's rows without a vector to be embedded in the background: after a
+     * new memory ([remember], [MemoryConsolidator]), at start-up, and when a recall meets one.
+     * Returns at once; while the embedder is cooling down after a failure nothing is sent.
+     */
+    fun requestEmbeddings() {
+        fillRequests.trySend(Unit)
+    }
+
+    /** One pass: the same rows recall reads, one batch call for those with no vector. */
+    private suspend fun fillMissingVectors() {
+        if (embedder.coolingDown()) return
+        val vehicleId = ActiveVehicle.current(appContext)
+        val rows = (memoryDao.getRecent(RECALL_SCAN).map { Candidate.Legacy(it) } +
+            companionMemoryDao.getRecent(vehicleId, RECALL_SCAN).map { Candidate.Companion(it) })
+            .filter { it.text.isNotBlank() && vectorOf(it) == null && !unusable(it.text) }
+            .take(HybridRecall.BATCH_SIZE)
+        if (rows.isEmpty()) return
+        val fresh = embedder.embedDocuments(rows.map { it.text }) ?: return
+        for ((c, vector) in rows.zip(fresh)) {
+            // One batch (at most BATCH_SIZE rows) whose answer had a usable vector: a null here is
+            // this row's own, never a failed call, so it is not tried again in this process.
+            if (vector == null) {
+                synchronized(unusableTexts) { unusableTexts[c.text] = true }
+                continue
+            }
+            when (c) {
+                is Candidate.Companion -> companionMemoryDao.setEmbedding(
+                    c.memory.id, c.memory.text, HybridRecall.encode(vector), HybridRecall.MODEL_TAG,
+                )
+                is Candidate.Legacy -> synchronized(legacyVectors) { legacyVectors[c.entry.text] = vector }
+            }
+        }
+        // More than one batch was missing (a first start with many rows): carry on next pass.
+        if (rows.size == HybridRecall.BATCH_SIZE) requestEmbeddings()
     }
 
     /**
      * Keyword-overlap fraction (matched terms / total terms), 1.0 for a term-less
      * query (nothing to be relevant TO, so it shouldn't zero out the score). This
      * is the term [score] weights AND the hard gate [recallMemories] applies before
-     * ranking - ticket 04/layer-5 wiring swaps only this function's body for
-     * embedding cosine similarity later.
+     * ranking - issue #272 blends it with the meaning share
+     * ([HybridRecall.relevance]) rather than replacing it, so words stay the fallback.
      */
     private fun relevance(c: Candidate, terms: List<String>): Double {
         if (terms.isEmpty()) return 1.0

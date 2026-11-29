@@ -32,7 +32,7 @@ from django.utils import timezone
 from claude_session.tokens import FENCE_LISTED, FENCE_UNBOUND, worker_fence
 from household.models import is_recruiter
 from household.tenancy import household_of, visible
-from member_memory import scoring
+from member_memory import embeddings, scoring
 from member_memory.models import (
     DECAY_CLASSES,
     DECAY_DURABLE,
@@ -197,6 +197,8 @@ def create(
                 superseded_at=Now(), updated_at=Now()
             )
     row.refresh_from_db()
+    # Hybrid recall (#272): after the commit, never inside it; the hourly sweep catches a miss.
+    embeddings.embed_on_commit(row)
     return row
 
 
@@ -214,8 +216,15 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if row.member_id != request.user.pk:
         raise MemoryRefused(EDIT_REFUSAL, status=403)
     fields = []
+    text_changed = False
     if "text" in changes:
-        row.text = _clean_text(changes["text"])
+        text = _clean_text(changes["text"])
+        if text != row.text:
+            # The old vector describes the old words: drop it with them (#272).
+            row.embedding, row.embedding_model = None, None
+            fields.extend(["embedding", "embedding_model"])
+            text_changed = True
+        row.text = text
         fields.append("text")
     if "kind" in changes:
         _check_choice("kind", changes["kind"], KINDS)
@@ -238,6 +247,8 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if fields:
         row.updated_at = timezone.now()
         row.save(update_fields=[*fields, "updated_at"])
+    if text_changed:
+        embeddings.embed_on_commit(row)  # after the commit, as on create
     return row
 
 
@@ -303,10 +314,43 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
     rows = list(
         readable(request)
         .filter(superseded_at__isnull=True)
+        .defer("embedding")
         .order_by("-created_at")[: scoring.SCAN_MAX]
     )
     now = timezone.now()
-    best = scoring.score_rows(rows, query or "", now)[:limit]
+    # Hybrid recall (#272): the query's meaning joins its words when it has any words to match.
+    # No key or no answer within the short budget gives None, and recall stays lexical.
+    query_vector = None
+    # Only worth a call when some scanned row has a vector to compare with (not so right after a
+    # deploy before the backfill, or after a model change).
+    if (
+        rows
+        and scoring.terms(query or "")
+        and embeddings.gemini_key()
+        and embeddings.enabled()
+        and not embeddings.cooling_down()
+        and MemberMemory.objects.filter(
+            pk__in=[r.pk for r in rows], embedding_model=embeddings.MODEL_TAG
+        )
+        .exclude(embedding__isnull=True)
+        .exists()
+    ):
+        try:
+            query_vector = embeddings.embed_query(
+                query, household=household_of(request), user=request.user
+            )
+        except Exception:  # noqa: BLE001 - recall never fails because its embedding did
+            query_vector = None
+    if query_vector is not None:
+        # Only now are the vectors read: a recall that goes lexical never loads them.
+        stored = dict(
+            MemberMemory.objects.filter(
+                pk__in=[r.pk for r in rows], embedding_model=embeddings.MODEL_TAG
+            ).values_list("pk", "embedding")
+        )
+        for r in rows:
+            r.embedding = stored.get(r.pk)
+    best = scoring.score_rows(rows, query or "", now, query_vector=query_vector)[:limit]
     if best:
         MemberMemory.objects.filter(pk__in=[s.memory.pk for s in best]).update(
             last_recalled_at=now, recall_count=F("recall_count") + 1

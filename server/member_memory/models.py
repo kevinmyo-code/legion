@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import uuid
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models.functions import Now
 
@@ -89,6 +90,13 @@ IMPORTANCE_MIN, IMPORTANCE_MAX = 1, 10
 IMPORTANCE_DEFAULT = 5
 
 
+class RealField(models.FloatField):
+    """Postgres `real` (float4): an embedding needs no more than float32, at half the room."""
+
+    def db_type(self, connection):
+        return "real"
+
+
 class MemberMemory(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
@@ -126,6 +134,12 @@ class MemberMemory(models.Model):
     retired_reason = models.TextField(null=True, blank=True)
     # Idempotency for the one-time import (`phone:<store>:<origin_guid>`).
     origin_key = models.TextField(null=True, blank=True)
+    # Hybrid recall (#272, `member_memory/embeddings.py`): the text's embedding as `real[]` (the
+    # ticket's column), and the model and size that made it (`gemini-embedding-2:768`). A vector
+    # is only compared with one from the same model tag; a row with none, or an older tag, is
+    # recalled by its words alone until the embed sweep fills it. Never sent to a client.
+    embedding = ArrayField(RealField(), null=True, blank=True, editable=False)
+    embedding_model = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
 

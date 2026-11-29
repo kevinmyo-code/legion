@@ -20,11 +20,19 @@ Memory v2 keeps all of that and changes one thing: **the decay rate depends on t
 Last access is `last_recalled_at`, falling back to `created_at` (the phone's `lastAccessedAt = 0`
 rule). Recall rehearses what it returns (`service.recall`), as the phone does.
 
-Lexical only in v1 (map decision A). Embeddings join the relevance term in ticket 07.
+**Hybrid relevance (#272, ticket 07).** When recall has the query's embedding and a row has its
+own (`member_memory/embeddings.py`), the relevance term is the larger of the lexical share and
+`semantic(cosine)`, and the gate passes a row on either: so "where do I work out" finds "Kevin's
+gym is on Main Street". `semantic` maps a cosine at or under `SEMANTIC_FLOOR` to 0 (the row fails
+the gate on meaning) and one at or over `SEMANTIC_FULL` to 1, linearly between. Both bounds are
+ESTIMATES, not measurements: no recall has been run against the live store yet, and the floor is
+set high on purpose, because a loose match that passes the gate is spoken as a memory. Without the
+query's vector, or for a row with none, relevance is the lexical share exactly as before.
 """
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -42,6 +50,10 @@ EPISODIC_DECAY_PER_HOUR = 0.99
 RECENCY_WEIGHT = 1.0
 IMPORTANCE_WEIGHT = 1.0
 RELEVANCE_WEIGHT = 1.0
+
+# Hybrid relevance's cosine bounds (#272). Estimates; see the module note.
+SEMANTIC_FLOOR = 0.65
+SEMANTIC_FULL = 0.85
 
 _SPLIT = re.compile(r"[^a-z0-9]+")
 # The phone's list (`AriaBrain.kt:913-917`) in spirit: function words and the words people use to
@@ -74,6 +86,13 @@ def relevance(query_terms: list[str], text: str) -> float:
     return sum(1 for term in query_terms if term in lowered) / len(query_terms)
 
 
+def semantic(cosine: float | None) -> float:
+    """A cosine as a relevance share: 0 at or under the floor, 1 at or over full."""
+    if cosine is None or not math.isfinite(cosine) or cosine <= SEMANTIC_FLOOR:
+        return 0.0
+    return min(1.0, (cosine - SEMANTIC_FLOOR) / (SEMANTIC_FULL - SEMANTIC_FLOOR))
+
+
 def recency(decay_class: str, last_access: datetime, now: datetime) -> float:
     hours = max(0.0, (now - last_access).total_seconds() / 3600.0)
     rate = DECAY_PER_HOUR.get(decay_class, EPISODIC_DECAY_PER_HOUR)
@@ -85,14 +104,27 @@ class Scored:
     memory: object
     score: float
     relevance: float
+    # The meaning share alone (0.0 when either side had no vector), for tests and tuning.
+    semantic: float = 0.0
 
 
-def score_rows(rows, query: str, now: datetime) -> list[Scored]:
-    """Every row that passes the relevance gate, best first. Ties go to the newer row."""
+def score_rows(rows, query: str, now: datetime, query_vector=None) -> list[Scored]:
+    """Every row that passes the relevance gate, best first. Ties go to the newer row.
+
+    `query_vector`, the query's unit embedding, turns on hybrid relevance (#272)."""
+    from member_memory import embeddings
+
     query_terms = terms(query or "")
+    use_meaning = bool(query_terms) and query_vector is not None
     scored = []
     for row in rows:
-        rel = relevance(query_terms, row.text)
+        lexical = relevance(query_terms, row.text)
+        meaning = 0.0
+        if use_meaning:
+            vector = embeddings.row_vector(row)
+            if vector is not None:
+                meaning = semantic(embeddings.cosine(query_vector, vector))
+        rel = max(lexical, meaning)
         if query_terms and rel <= 0:
             continue
         last = row.last_recalled_at or row.created_at
@@ -101,6 +133,6 @@ def score_rows(rows, query: str, now: datetime) -> list[Scored]:
             + IMPORTANCE_WEIGHT * (row.importance / 10.0)
             + RELEVANCE_WEIGHT * rel
         )
-        scored.append(Scored(row, value, rel))
+        scored.append(Scored(row, value, rel, meaning))
     scored.sort(key=lambda s: (s.score, s.memory.created_at), reverse=True)
     return scored

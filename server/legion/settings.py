@@ -725,6 +725,16 @@ LEGION_MCP = os.environ.get("LEGION_MCP", "").strip().lower() in {
     "on",
 }
 
+# Hybrid recall (#272): on by default (it does nothing without LEGION_GEMINI_KEY). "off" stops
+# every memory embedding call and leaves recall word-only, without taking the key from
+# consolidation and summaries.
+LEGION_MEMORY_EMBEDDINGS = os.environ.get("LEGION_MEMORY_EMBEDDINGS", "").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+    "off",
+}
+
 # ADR 0057 (Kevin, 2026-10-09): the bank's own transaction feed, through the
 # household's OWN Plaid team. Optional: with either key unset the bank
 # connection says it is not set up, and `manage.py plaid_sync` records

@@ -681,6 +681,23 @@ def _no_consolidation_model(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_memory_embeddings(monkeypatch):
+    """No test reaches Google from hybrid recall (#272): every embedding call fails as
+    unreachable, so recall is lexical, unless a test hands in a fake embedder
+    (`tests/test_memory_embeddings.py`)."""
+    from member_memory import embeddings
+
+    def _offline(method, url, headers, body, **kwargs):
+        raise OSError("tests do not reach Google")
+
+    monkeypatch.setattr(embeddings, "_transport", _offline)
+    # A failure trips the cooldown; one test's failure must not change the next test's recall.
+    embeddings.reset_cooldown()
+    yield
+    embeddings.reset_cooldown()
+
+
+@pytest.fixture(autouse=True)
 def _no_web_search(monkeypatch):
     """No test reaches Google: `web_search`'s one call fails as unreachable
     unless a test hands it a transport (`tests/test_web_search.py`)."""
