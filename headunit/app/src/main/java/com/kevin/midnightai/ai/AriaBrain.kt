@@ -16,7 +16,10 @@ import com.kevin.midnightai.media.NowPlayingController
 import com.kevin.midnightai.media.SpotifyVoiceLogic
 import com.kevin.midnightai.vehicle.ObdBluetoothManager
 import com.kevin.midnightai.vehicle.VehicleController
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -121,6 +124,8 @@ class AriaBrain private constructor(context: Context) {
     // Issue #272: hybrid recall. The explicit-"remember" table has no vector column, so its
     // vectors are kept here for the process, keyed by text, at most RECALL_SCAN of them.
     private val embedder = MemoryEmbedder()
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val embedding = java.util.concurrent.atomic.AtomicBoolean(false)
     private val legacyVectors = object : LinkedHashMap<String, FloatArray>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?) =
             size > RECALL_SCAN
@@ -329,7 +334,7 @@ class AriaBrain private constructor(context: Context) {
             // No key or no answer in time leaves it null, and relevance is the lexical share.
             val queryVector = if (terms.isEmpty() || candidates.isEmpty()) null
                 else embedder.embedQuery(query)
-            val vectors = if (queryVector == null) emptyMap() else vectorsFor(candidates)
+            val vectors = if (queryVector == null) emptyMap() else storedVectors(candidates)
             val relevanceOf = candidates.associateWith { c ->
                 HybridRecall.relevance(
                     relevance(c, terms),
@@ -385,11 +390,11 @@ class AriaBrain private constructor(context: Context) {
     }
 
     /**
-     * Issue #272: each candidate's vector. A companion row's is read from its columns; a legacy
-     * row's from [legacyVectors]. Rows with none are embedded in one batch call and kept (the
-     * companion row in Room), so each is embedded once. A failed call leaves them lexical.
+     * Issue #272: each candidate's stored vector (a companion row's columns, a legacy row's entry
+     * in [legacyVectors]). Never calls the network: rows with none are handed to
+     * [embedInBackground], so this recall scores them by words and the next by meaning too.
      */
-    private suspend fun vectorsFor(candidates: List<Candidate>): Map<Candidate, FloatArray> {
+    private fun storedVectors(candidates: List<Candidate>): Map<Candidate, FloatArray> {
         val out = HashMap<Candidate, FloatArray>()
         val missing = ArrayList<Candidate>()
         for (c in candidates) {
@@ -399,22 +404,31 @@ class AriaBrain private constructor(context: Context) {
             }
             if (known != null) out[c] = known else if (c.text.isNotBlank()) missing.add(c)
         }
-        if (missing.isEmpty()) return out
-        // One call at most per recall, so a first recall over a large table is bounded too; the
-        // rest are embedded by the recalls that follow.
-        val batch = missing.take(HybridRecall.BATCH_SIZE)
-        val fresh = embedder.embedDocuments(batch.map { it.text }) ?: return out
-        for ((c, vector) in batch.zip(fresh)) {
-            if (vector == null) continue
-            out[c] = vector
-            when (c) {
-                is Candidate.Companion -> companionMemoryDao.setEmbedding(
-                    c.memory.id, c.memory.text, HybridRecall.encode(vector), HybridRecall.MODEL_TAG,
-                )
-                is Candidate.Legacy -> synchronized(legacyVectors) { legacyVectors[c.entry.text] = vector }
+        if (missing.isNotEmpty()) embedInBackground(missing.take(HybridRecall.BATCH_SIZE))
+        return out
+    }
+
+    /** One batch call off the voice turn; one at a time, so back-to-back recalls don't pile up. */
+    private fun embedInBackground(rows: List<Candidate>) {
+        if (!embedding.compareAndSet(false, true)) return
+        backgroundScope.launch {
+            try {
+                val fresh = embedder.embedDocuments(rows.map { it.text }) ?: return@launch
+                for ((c, vector) in rows.zip(fresh)) {
+                    if (vector == null) continue
+                    when (c) {
+                        is Candidate.Companion -> companionMemoryDao.setEmbedding(
+                            c.memory.id, c.memory.text, HybridRecall.encode(vector), HybridRecall.MODEL_TAG,
+                        )
+                        is Candidate.Legacy -> synchronized(legacyVectors) { legacyVectors[c.entry.text] = vector }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "memory embed: background fill failed (${e.javaClass.simpleName})")
+            } finally {
+                embedding.set(false)
             }
         }
-        return out
     }
 
     /**

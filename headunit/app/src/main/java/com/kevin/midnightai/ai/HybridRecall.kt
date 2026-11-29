@@ -1,8 +1,10 @@
 package com.kevin.midnightai.ai
 
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,9 +28,12 @@ import kotlin.math.sqrt
  *   gate is spoken as a memory.
  * - A [com.kevin.midnightai.data.local.CompanionMemory] row keeps its vector in `embeddingVector`
  *   (comma-joined floats) with `embeddingModel` = [MODEL_TAG]; a vector under any other tag is
- *   never compared. Rows are embedded when recall first meets them without one, in one batch call.
- *   The older explicit-"remember" table has no vector column, so its vectors live in memory for
- *   the process ([AriaBrain]'s cache) and are re-embedded after a restart.
+ *   never compared. Recall never waits on a row's embedding: rows it meets without one are
+ *   embedded in the background after it answers (one batch call, [BATCH_SIZE] rows at most), so
+ *   the next recall can match them by meaning. The older explicit-"remember" table has no vector
+ *   column, so its vectors live in memory for the process ([AriaBrain]'s cache) and are
+ *   re-embedded the same way after a restart. The query's own embedding waits at most
+ *   [MemoryEmbedder.QUERY_TIMEOUT_MS] in all.
  * - Words stay the fallback: no key, no answer within the budget, or a row with no vector, and the
  *   score is the lexical one exactly as before.
  *
@@ -162,11 +167,16 @@ class MemoryEmbedder(
         return out
     }
 
+    /**
+     * The wait is a hard total, [timeoutMs], DNS included. A blocking socket call cannot be
+     * cancelled (`LiveSessionController`'s B3 note), so the real POST runs in [ioScope] and only
+     * the await is timed: on a timeout the caller goes on lexically and the abandoned call ends
+     * by its own socket timeouts.
+     */
     private suspend fun post(url: String, body: JSONObject, timeoutMs: Int): String? {
-        transport?.let { return it(url, body, timeoutMs) }
-        return withContext(Dispatchers.IO) {
-            withTimeoutOrNull(timeoutMs.toLong() + 500) { postOnce(url, body, timeoutMs) }
-        }
+        transport?.let { seam -> return withTimeoutOrNull(timeoutMs.toLong()) { seam(url, body, timeoutMs) } }
+        val call = ioScope.async { postOnce(url, body, timeoutMs) }
+        return withTimeoutOrNull(timeoutMs.toLong()) { call.await() }
     }
 
     private fun postOnce(url: String, body: JSONObject, timeoutMs: Int): String? {
@@ -197,9 +207,10 @@ class MemoryEmbedder(
 
     companion object {
         private const val TAG = "MemoryEmbedder"
-        /** A recall is on a voice turn: the query gets this long, then recall goes lexical. */
+        /** A recall is on a voice turn: the query gets this long in all, then recall goes lexical. */
         const val QUERY_TIMEOUT_MS = 2_000
-        /** Embedding rows recall met without a vector; a miss leaves them for the next recall. */
-        const val BATCH_TIMEOUT_MS = 4_000
+        /** Embedding rows, off the voice turn (in the background after a recall). */
+        const val BATCH_TIMEOUT_MS = 15_000
+        private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

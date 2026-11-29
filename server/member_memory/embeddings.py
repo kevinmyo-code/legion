@@ -27,10 +27,15 @@ and one member's store, `scoring.SCAN_MAX` rows at most, is a few milliseconds o
 
 **When a row is embedded.** On write through `service.create` and on a text change through
 `service.update`, best effort and capped short, so a slow call costs a "remember that" at most
-`WRITE_TIMEOUT_SECONDS`. Every other writer (the consolidation job, the memory review, the
-one-time import) leaves the column empty, and `sweep` fills it: the hourly `consolidate_memories`
-run calls it for each household, and `manage.py embed_memories` runs it on demand (the backfill
-for rows written before this ticket).
+`WRITE_TIMEOUT_SECONDS`, and inside a tool never more than the time the tool has left less
+`DEADLINE_MARGIN_SECONDS` (with less than that left it is skipped). Every other writer (the
+consolidation job, the memory review, the one-time import) leaves the column empty, and `sweep`
+fills it: the hourly `consolidate_memories` run calls it for each household, and
+`manage.py embed_memories` runs it on demand (the backfill for rows written before this ticket).
+
+**The query's wait is a hard total.** The call runs on a small thread pool and recall waits at
+most `QUERY_TIMEOUT_SECONDS` (less inside a tool's deadline) for it, DNS included, then goes
+lexical; any failure at all, of any type, is the lexical recall it was.
 
 **What is sent to Google.** Only the memory's own text, or the query, with the prefix. Nothing is
 logged: a failure records its type, never the text or the key, and the key goes in a header.
@@ -40,7 +45,9 @@ logged: a failure records its type, never the text or the key, and the key goes 
 
 from __future__ import annotations
 
+import concurrent.futures
 import functools
+import http.client
 import json
 import logging
 import math
@@ -72,6 +79,10 @@ QUERY_TIMEOUT_SECONDS = 2.0
 WRITE_TIMEOUT_SECONDS = 3.0
 # The sweep is a job, not a request.
 SWEEP_TIMEOUT_SECONDS = 30.0
+# Inside a tool's deadline (`legion.deadline`), an embedding call leaves at least this much of the
+# time for the database work after it, and is not started with less than `MIN_CALL_SECONDS`.
+DEADLINE_MARGIN_SECONDS = 1.5
+MIN_CALL_SECONDS = 0.3
 # Texts per batchEmbedContents call, and rows per household per sweep.
 BATCH_SIZE = 100
 SWEEP_LIMIT = 1000
@@ -100,6 +111,20 @@ def _transport(
     # `deadline.cap`: inside a tool, never longer than the time the tool has left.
     with _OPENER.open(request, timeout=deadline.cap(timeout)) as reply:
         return Response(reply.status, dict(reply.headers.items()), reply.read())
+
+
+def budget(timeout: float) -> float | None:
+    """The seconds an embedding call may take here, or None when there is no time for one: the
+    caller's own timeout, less the margin the tool's remaining work needs."""
+    left = deadline.remaining()
+    if left is not None:
+        timeout = min(timeout, left - DEADLINE_MARGIN_SECONDS)
+    return timeout if timeout >= MIN_CALL_SECONDS else None
+
+
+# The query call runs here so its wait is a hard total, DNS included: a socket timeout bounds each
+# read, not the name lookup. A call that overruns is abandoned to finish on its own.
+_QUERY_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="memembed")
 
 
 # --- vectors ----------------------------------------------------------------------------------
@@ -192,7 +217,14 @@ def _post(url: str, body: dict, *, key: str, timeout: float, transport: Transpor
             {"Content-Type": "application/json", "x-goog-api-key": key},
             json.dumps(body).encode(),
         )
-    except (TimeoutError, urllib.error.URLError, ConnectionError, OSError) as exc:
+    except (
+        TimeoutError,
+        urllib.error.URLError,
+        ConnectionError,
+        OSError,
+        http.client.HTTPException,
+        ValueError,
+    ) as exc:
         logger.warning("memory embed: no answer (%s)", type(exc).__name__)
         return None
     if response.status != 200:
@@ -219,18 +251,26 @@ def embed_query(
     key = key if key is not None else gemini_key()
     if not query or not key:
         return None
+    seconds = budget(QUERY_TIMEOUT_SECONDS)
+    if seconds is None:
+        return None
     text = query_text(query)
-    payload = _post(
-        EMBED_URL,
-        {
-            "model": f"models/{MODEL}",
-            "content": {"parts": [{"text": text}]},
-            "output_dimensionality": DIMENSIONS,
-        },
-        key=key,
-        timeout=QUERY_TIMEOUT_SECONDS,
-        transport=transport,
+    body = {
+        "model": f"models/{MODEL}",
+        "content": {"parts": [{"text": text}]},
+        "output_dimensionality": DIMENSIONS,
+    }
+    future = _QUERY_POOL.submit(
+        _post, EMBED_URL, body, key=key, timeout=seconds, transport=transport
     )
+    try:
+        payload = future.result(timeout=seconds + 0.25)
+    except concurrent.futures.TimeoutError:
+        logger.warning("memory embed: no answer within %.1fs", seconds)
+        return None
+    except Exception as exc:  # noqa: BLE001 - recall goes lexical, whatever went wrong
+        logger.warning("memory embed: the query call failed (%s)", type(exc).__name__)
+        return None
     if payload is None:
         return None
     _record(household, user, [text])
@@ -323,10 +363,16 @@ def fill(rows, *, key: str | None = None, timeout: float = SWEEP_TIMEOUT_SECONDS
 
 def fill_one(row, *, transport=None) -> bool:
     """Best effort on a write: True when the row now has its vector."""
+    seconds = budget(WRITE_TIMEOUT_SECONDS)
+    if seconds is None:
+        return False  # no time left in this tool: the hourly sweep embeds it
     try:
-        return fill([row], timeout=WRITE_TIMEOUT_SECONDS, transport=transport) == 1
-    except Exception:  # noqa: BLE001 - a write never fails because its embedding did
-        logger.warning("memory embed: the write's embedding was not stored", exc_info=True)
+        return fill([row], timeout=seconds, transport=transport) == 1
+    except Exception as exc:  # noqa: BLE001 - a write never fails because its embedding did
+        # The type only: a database error's text can quote the row, and so the memory.
+        logger.warning(
+            "memory embed: the write's embedding was not stored (%s)", type(exc).__name__
+        )
         return False
 
 

@@ -321,9 +321,12 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
     # No key or no answer within the short budget gives None, and recall stays lexical.
     query_vector = None
     if rows and scoring.terms(query or ""):
-        query_vector = embeddings.embed_query(
-            query, household=household_of(request), user=request.user
-        )
+        try:
+            query_vector = embeddings.embed_query(
+                query, household=household_of(request), user=request.user
+            )
+        except Exception:  # noqa: BLE001 - recall never fails because its embedding did
+            query_vector = None
     best = scoring.score_rows(rows, query or "", now, query_vector=query_vector)[:limit]
     if best:
         MemberMemory.objects.filter(pk__in=[s.memory.pk for s in best]).update(

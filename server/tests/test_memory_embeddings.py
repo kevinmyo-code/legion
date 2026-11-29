@@ -302,3 +302,82 @@ def test_pack_and_unpack_round_trip():
     assert embeddings.unpack(b"") is None
     assert embeddings.unpack(b"abc") is None
     assert embeddings._unit([0.0, 0.0]) is None
+
+
+# =============================================================================
+# Blind review 2026-11-29: a failed call never costs the recall; the deadline keeps its margin
+# =============================================================================
+
+
+def test_a_broken_answer_stream_falls_back_to_words(auth_client, fake, monkeypatch):
+    import http.client
+
+    _save(auth_client, "Kevin's gym is on Main Street")
+
+    def broken(method, url, headers, body, **kwargs):
+        raise http.client.IncompleteRead(b"{")
+
+    monkeypatch.setattr(embeddings, "_transport", broken)
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+
+
+def test_any_unexpected_failure_falls_back_to_words(auth_client, fake, monkeypatch):
+    _save(auth_client, "Kevin's gym is on Main Street")
+
+    def strange(method, url, headers, body, **kwargs):
+        raise RuntimeError("something nobody planned for")
+
+    monkeypatch.setattr(embeddings, "_transport", strange)
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+
+
+def test_a_slow_answer_is_abandoned_within_the_budget(auth_client, fake, monkeypatch):
+    import threading
+    import time
+
+    _save(auth_client, "Kevin's gym is on Main Street")
+    release = threading.Event()
+
+    def slow(method, url, headers, body, **kwargs):
+        release.wait(5)
+        return fake(method, url, headers, body)
+
+    monkeypatch.setattr(embeddings, "_transport", slow)
+    monkeypatch.setattr(embeddings, "QUERY_TIMEOUT_SECONDS", 0.5)
+    started = time.monotonic()
+    try:
+        assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+        assert time.monotonic() - started < 3
+    finally:
+        release.set()
+
+
+def test_with_too_little_time_left_no_call_is_started():
+    from legion import deadline
+
+    with deadline.within(embeddings.DEADLINE_MARGIN_SECONDS + 0.1):
+        assert embeddings.budget(embeddings.QUERY_TIMEOUT_SECONDS) is None
+    with deadline.within(10):
+        assert (
+            embeddings.budget(embeddings.QUERY_TIMEOUT_SECONDS) == embeddings.QUERY_TIMEOUT_SECONDS
+        )
+    assert embeddings.budget(embeddings.WRITE_TIMEOUT_SECONDS) == embeddings.WRITE_TIMEOUT_SECONDS
+
+
+def test_the_engine_tool_recalls_by_meaning_inside_its_deadline(household_user, fake, settings):
+    from tests.test_engine_mcp import call, client_with
+
+    settings.LEGION_MCP = True
+    client = client_with(household_user)
+    is_error, text, _ = call(client, "remember", {"text": "Kevin's gym is on Main Street"})
+    if is_error:
+        # `remember` may be retired as a model tool (#454); write it the REST way instead.
+        from tests.conftest import _client_for
+
+        _save(_client_for(household_user), "Kevin's gym is on Main Street")
+    is_error, text, structured = call(
+        client, "recall_memory", {"query": "where do I usually work out"}
+    )
+    assert not is_error, text
+    assert [row["text"] for row in structured["memories"]] == ["Kevin's gym is on Main Street"]

@@ -1,5 +1,8 @@
 package com.kevin.midnightai.ai
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -84,6 +87,19 @@ class HybridRecallTest {
         val embedder = MemoryEmbedder(transport = { _, _, _ -> null }, hasKey = { true })
         assertNull(embedder.embedQuery("where do I work out"))
         assertNull(embedder.embedDocuments(listOf("Kevin's gym is on Main Street")))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a slow answer is abandoned at the query budget and recall goes lexical`() = runTest {
+        val slow: suspend (String, JSONObject, Int) -> String? = { url, body, timeout ->
+            delay(60_000)
+            fake(url, body, timeout)
+        }
+        val embedder = MemoryEmbedder(transport = slow, hasKey = { true })
+        val started = currentTime
+        assertNull(embedder.embedQuery("where do I work out"))
+        assertTrue(currentTime - started <= MemoryEmbedder.QUERY_TIMEOUT_MS)
     }
 
     @Test
