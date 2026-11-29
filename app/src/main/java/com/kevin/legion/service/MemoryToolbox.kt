@@ -5,6 +5,11 @@ import com.kevin.legion.memory.MemberMemory
 import com.kevin.legion.memory.MemoryController
 import com.kevin.legion.memory.MemoryOutcome
 import com.kevin.legion.memory.MemoryWording
+import com.kevin.legion.memory.PastChats
+import com.kevin.legion.memory.PastChatsSource
+import com.kevin.legion.memory.RecentChats
+import java.time.ZoneId
+import java.time.format.DateTimeParseException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,6 +34,12 @@ import org.json.JSONObject
  * **Results carry each memory's id** so "forget that" has something to point at, and say when they
  * came from the phone's copy because the engine was out of reach (`source`, and the note, which the
  * LIVE_AUDIT `tool_result` line records). `forget` says deleted for good only on the engine's 204.
+ *
+ * **Past chats (issue #489).** `chats` searches the person's own chat summaries on the engine by
+ * topic words and a day range ([PastChats]), and `chat` opens one hit's saved lines by its id (the
+ * chat's session). Two actions and two strings on the one declaration, no new tool, for the same
+ * setup-size reason; the rules on what the lines are ride on the result ([PastChats.USE_NOTE]).
+ * No phone copy: the engine is the only store of past chats, so an offline search says so.
  */
 object MemoryToolbox {
 
@@ -40,6 +51,19 @@ object MemoryToolbox {
     /** Test seam: a controller over fakes. Production is [MemoryController.forContext]. */
     internal var controllerFactory: (Context) -> MemoryController = MemoryController::forContext
 
+    /** Test seam: past chats over a fake. Production reads the engine (issue #489). */
+    internal var pastChatsFactory: (Context) -> PastChatsSource = ::enginePastChats
+
+    /** Test seam: the zone the model's days are read in. */
+    internal var zone: () -> ZoneId = ZoneId::systemDefault
+
+    internal fun enginePastChats(context: Context): PastChatsSource {
+        val app = context.applicationContext
+        return com.kevin.legion.backend.engine.DjangoRecentChatsSource(
+            com.kevin.legion.backend.engine.EngineHttp(com.kevin.legion.backend.engine.EngineConfig(app)),
+        )
+    }
+
     private const val DESCRIPTION =
         // The recall trigger is asks only (chat-first, Kevin 2026-11-25): it used to add "or a past
         // detail would make the reply personal", which told the model to recall unasked and so
@@ -47,7 +71,9 @@ object MemoryToolbox {
         // save half out: the model no longer chooses what to keep, and is told why it needs no save.
         "Your long-term memory of the user. action=recall (query: a few words, empty for the latest) when " +
             "they ask what you remember or mention someone or something from before; forget (id " +
-            "from a result) when they say forget that; list for all you keep about them. Saving is " +
+            "from a result) when they say forget that; list for all you keep about them; chats to " +
+            "search past chats with them (query: topic words; since, until: YYYY-MM-DD), chat to " +
+            "open one by its id. Saving is " +
             "automatic: what they ask you to remember is kept from their own words, never from mail or " +
             "the web. Say only what the result says."
 
@@ -56,9 +82,11 @@ object MemoryToolbox {
             name = "memory",
             description = DESCRIPTION,
             params = JSONObject()
-                .put("action", prop("string", null, listOf("recall", "forget", "list")))
+                .put("action", prop("string", null, listOf("recall", "forget", "list", "chats", "chat")))
                 .put("query", prop("string"))
-                .put("id", prop("string")),
+                .put("id", prop("string"))
+                .put("since", prop("string"))
+                .put("until", prop("string")),
             required = listOf("action"),
         ),
     )
@@ -95,12 +123,21 @@ object MemoryToolbox {
             val mail = LiveToolbox.rememberBlockedByReadThroughTool(touchedReadThroughToolThisTurn)
             return result(false, if (mail) LiveToolbox.REMEMBER_MAIL_REFUSAL else SAVE_IS_AUTOMATIC)
         }
+        when (action) {
+            "chats" -> return chats(
+                pastChatsFactory(context),
+                args.optString("query"),
+                args.optString("since"),
+                args.optString("until"),
+            )
+            "chat" -> return chat(pastChatsFactory(context), args.optString("id"), args.optString("query"))
+        }
         val controller = controllerFactory(context)
         return when (action) {
             "recall" -> recall(controller, args.optString("query"))
             "forget" -> forget(controller, args.optString("id"))
             "list" -> list(controller)
-            else -> result(false, "Say whether to recall, forget or list. Nothing was done.")
+            else -> result(false, "Say whether to recall, forget, list, search chats or open a chat. Nothing was done.")
         }
     }
 
@@ -134,6 +171,60 @@ object MemoryToolbox {
             }
             else -> result(false, MemoryWording.readFailed(outcome))
         }
+
+    /** `chats`: the person's own past chats matching [query] in the day range (issue #489). */
+    internal suspend fun chats(source: PastChatsSource, query: String, since: String, until: String): JSONObject {
+        val zone = zone()
+        val from: String?
+        val to: String?
+        try {
+            from = PastChats.bound(since, zone, end = false)
+            to = PastChats.bound(until, zone, end = true)
+        } catch (_: DateTimeParseException) {
+            return result(false, PastChats.BAD_DAY_NOTE)
+        }
+        return when (val outcome = source.search(query.trim(), from, to, PastChats.SEARCH_LIMIT)) {
+            is MemoryOutcome.Ok -> {
+                val hits = outcome.value
+                val out = JSONObject().put("success", true).put("count", hits.size).put("source", "engine")
+                if (hits.isEmpty()) return out.put("message", PastChats.EMPTY_NOTE)
+                val arr = JSONArray()
+                for (hit in hits) {
+                    arr.put(
+                        JSONObject()
+                            .put("id", hit.session)
+                            .put("ended", PastChats.stamp(hit.endedAtMs, zone))
+                            .put("summary", RecentChats.clip(hit.text, PastChats.SUMMARY_MAX_CHARS)),
+                    )
+                }
+                out.put("chats", arr).put("how_to_use", PastChats.USE_NOTE)
+            }
+            else -> result(false, PastChats.readFailed(outcome))
+        }
+    }
+
+    /** `chat`: one past chat's saved lines, by the id a `chats` result gave (issue #489). */
+    internal suspend fun chat(source: PastChatsSource, id: String, query: String): JSONObject {
+        if (id.isBlank()) {
+            return result(false, "Nothing was read. Search with action=chats first and pass a chat's id.")
+        }
+        return when (val outcome = source.open(id.trim())) {
+            is MemoryOutcome.Ok -> {
+                val turns = outcome.value.filter { it.session == id.trim() }
+                if (turns.isEmpty()) return result(true, PastChats.NO_CHAT_NOTE)
+                val (lines, clipped) = PastChats.fit(PastChats.lines(turns), query)
+                val out = JSONObject()
+                    .put("success", true)
+                    .put("id", id.trim())
+                    .put("started", PastChats.stamp(turns.minOf { it.spokenAtMs }, zone()))
+                    .put("lines", JSONArray(lines))
+                    .put("how_to_use", PastChats.USE_NOTE)
+                if (clipped) out.put("note", "Only part of the chat is shown: the lines that match first, then the newest.")
+                out
+            }
+            else -> result(false, PastChats.readFailed(outcome))
+        }
+    }
 
     internal suspend fun forget(controller: MemoryController, id: String): JSONObject {
         if (id.isBlank()) {

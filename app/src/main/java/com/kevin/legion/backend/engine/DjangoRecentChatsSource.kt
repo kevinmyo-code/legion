@@ -3,6 +3,7 @@ package com.kevin.legion.backend.engine
 import com.kevin.legion.memory.ChatSummary
 import com.kevin.legion.memory.ChatTurn
 import com.kevin.legion.memory.MemoryOutcome
+import com.kevin.legion.memory.PastChatsSource
 import com.kevin.legion.memory.RecentChatsSource
 import java.time.OffsetDateTime
 import kotlinx.serialization.SerialName
@@ -54,8 +55,12 @@ internal fun decodeTurns(body: String): List<ChatTurn> =
  * phone's sign-in. Both routes read through `visible()` and the caller's own rows only, so another
  * member's chats never reach this phone. Any failure is null: the note is then left out, and the
  * chat starts without it.
+ *
+ * It is also the `memory` tool's [PastChatsSource] (issue #489): the same summaries route searched
+ * by topic and day range, and the turns route for one chat. Those keep the failure as a
+ * [MemoryOutcome], so the tool can say why nothing was read.
  */
-class DjangoRecentChatsSource(private val http: EngineHttp) : RecentChatsSource {
+class DjangoRecentChatsSource(private val http: EngineHttp) : RecentChatsSource, PastChatsSource {
     override suspend fun summaries(limit: Int): List<ChatSummary>? =
         (memoryOutcome(http.get(SUMMARIES_PATH, mapOf("limit" to limit.toString())), ::decodeSummaries)
             as? MemoryOutcome.Ok)?.value
@@ -63,4 +68,30 @@ class DjangoRecentChatsSource(private val http: EngineHttp) : RecentChatsSource 
     override suspend fun turns(limit: Int): List<ChatTurn>? =
         (memoryOutcome(http.get(TURNS_PATH, mapOf("limit" to limit.toString())), ::decodeTurns)
             as? MemoryOutcome.Ok)?.value
+
+    override suspend fun search(
+        query: String,
+        since: String?,
+        until: String?,
+        limit: Int,
+    ): MemoryOutcome<List<ChatSummary>> {
+        val params = buildMap {
+            put("limit", limit.toString())
+            if (query.isNotBlank()) put("q", query)
+            since?.let { put("since", it) }
+            until?.let { put("until", it) }
+        }
+        return memoryOutcome(http.get(SUMMARIES_PATH, params), ::decodeSummaries)
+    }
+
+    override suspend fun open(session: String): MemoryOutcome<List<ChatTurn>> =
+        memoryOutcome(
+            http.get(TURNS_PATH, mapOf("session" to session, "limit" to OPEN_TURNS_MAX.toString())),
+            ::decodeTurns,
+        )
+
+    private companion object {
+        /** The turns route's own maximum (`member_memory/turns.RECENT_LIMIT_MAX`). */
+        const val OPEN_TURNS_MAX = 200
+    }
 }
