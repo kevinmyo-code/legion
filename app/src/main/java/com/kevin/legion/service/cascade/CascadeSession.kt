@@ -1986,16 +1986,16 @@ internal class CascadeSession(
         var outcome: ReplySpeaker.Outcome = ReplySpeaker.Outcome.Interrupted
         try {
             // A confirmed draft replays what it held (text, marks) and only now may run its tools.
-            val result = drafted?.adopt(executorFor(record, seq), listenerFor(record, reply))
+            // Each executor runs only the tools its call was sent (#473): a draft's own set, the phone's set
+            // for this turn, and no phone-side limit on an engine turn (the engine chose its tools, #472).
+            val result = drafted?.let { it.adopt(executorFor(record, seq, it.offered), listenerFor(record, reply)) }
                 ?: engineStart?.let {
-                    brain?.answer(it, record.engineUtt, executorFor(record, seq), listenerFor(record, reply))
+                    brain?.answer(it, record.engineUtt, executorFor(record, seq, null), listenerFor(record, reply))
                 }
-                ?: textLoop!!.answer(
-                    sent ?: checkNotNull(pfx),
-                    turnContentsFor(heard),
-                    executorFor(record, seq),
-                    listenerFor(record, reply),
-                )
+                ?: (sent ?: checkNotNull(pfx)).let { p ->
+                    val tools = executorFor(record, seq, ToolGate.offered(p))
+                    textLoop!!.answer(p, turnContentsFor(heard), tools, listenerFor(record, reply))
+                }
             if (brain?.takeCrisis() == true) {
                 reply.interrupt()
                 shutdown("crisis")
@@ -2678,11 +2678,22 @@ internal class CascadeSession(
         return mayRun
     }
 
-    private fun executorFor(record: TurnRecord, seq: Long) = TextToolExecutor { name, args, readThrough ->
+    /** [offered]: the tool names this turn was sent ([ToolGate.refusal]); null when the phone chose none. */
+    private fun executorFor(
+        record: TurnRecord,
+        seq: Long,
+        offered: Set<String>?,
+    ) = TextToolExecutor { name, args, readThrough ->
         // A check-in line calls no tool (its prompt says so); one asked for never runs, and the line drops.
         if (record.holdLine) {
             LiveLatency.log(LiveLatency.TAG, "check_in tool_refused tool=$name")
             return@TextToolExecutor JSONObject().put("success", false).put("message", "No tool for this line.")
+        }
+        // A tool this turn was not sent never runs, whatever its name (#473 F3). A Live-only tool is never
+        // sent here and keeps its own refusal below, which tells him where it does work.
+        ToolGate.refusal(name, offered)?.takeIf { name !in CascadeRules.LIVE_ONLY_TOOLS }?.let {
+            LiveLatency.log(LiveLatency.TAG, "tool_refused why=not_offered tool=$name n=${offered?.size}")
+            return@TextToolExecutor it
         }
         // Before anything can run: his next words must never carry a write into a second run. Decided
         // with the resume's takeover under one lock (review of 206a8898); the write itself runs outside it.

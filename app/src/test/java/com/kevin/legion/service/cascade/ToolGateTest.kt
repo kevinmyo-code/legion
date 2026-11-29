@@ -101,6 +101,22 @@ class ToolGateTest {
         assertEquals(ToolGate.Set.FULL, set("hey Jarvis, how are you", companion = null))
     }
 
+    // #473 F1: a companion named for a day or a part of one.
+    @Test
+    fun `a day-word companion name is not stripped off a day`() {
+        listOf("Friday morning", "friday morning?", "hey Friday morning", "Friday night", "Friday evening").forEach {
+            assertEquals(it, ToolGate.Set.FULL, set(it, companion = "Friday"))
+        }
+        assertEquals(ToolGate.Set.FULL, set("Morning", companion = "Morning"))
+        assertEquals(ToolGate.Set.FULL, set("Sunday night", companion = "Sunday"))
+        // Punctuation after the name marks it as the call: the greeting behind it is still small talk.
+        assertEquals(ToolGate.Set.CHAT, set("Friday, good morning", companion = "Friday"))
+        assertEquals(ToolGate.Set.CHAT, set("hey Friday, thanks", companion = "Friday"))
+        assertEquals(ToolGate.Set.CHAT, set("Friday. Good night!", companion = "Friday"))
+        // Any other name is stripped as before.
+        assertEquals(ToolGate.Set.CHAT, set("Jarvis good morning", companion = "Jarvis"))
+    }
+
     @Test
     fun `punctuation case and curly apostrophes do not change the verdict`() {
         assertEquals(ToolGate.Set.CHAT, set("HOW’S IT GOING?!"))
@@ -184,6 +200,33 @@ class ToolGateTest {
         listOf("want me to", "should I", "shall I", "would you like", "do you want", "I can", "let me know").forEach {
             assertTrue(it, ToolGate.offerOpen("Right, $it do that."))
         }
+    }
+
+    // #473 F2: one question rule with the follow-up window, in every script's question mark.
+    @Test
+    fun `a question in any script keeps the next turn full`() {
+        listOf("明天要提醒吗？", "هل أضيفه إلى التقويم؟", "Want it on the calendar? It's at ten.").forEach {
+            assertTrue(it, ToolGate.offerOpen(it))
+            assertTrue(it, com.kevin.legion.service.FollowUpWindow.isQuestion(it))
+            assertEquals(it, ToolGate.Set.FULL, after(it, "thanks"))
+        }
+    }
+
+    // #473 F3: what the executor runs is what the turn was sent.
+    @Test
+    fun `a tool the turn was not sent is refused in words`() {
+        val decls = JSONArray().put(JSONObject().put("name", "end_conversation")).put(JSONObject().put("name", "day"))
+        val full = CascadePrefix("model-x", "Invented instruction.", decls)
+        val chat = ToolGate.offered(ToolGate.chatPrefix(full))
+        assertEquals(setOf("end_conversation"), chat)
+        assertEquals(setOf("end_conversation", "day"), ToolGate.offered(full))
+        assertEquals(null, ToolGate.refusal("end_conversation", chat))
+        assertEquals(null, ToolGate.refusal("day", ToolGate.offered(full)))
+        assertEquals("no phone-side set: not the phone's to refuse", null, ToolGate.refusal("day", null))
+        val refused = ToolGate.refusal("day", chat)!!
+        assertEquals(false, refused.getBoolean("success"))
+        assertTrue("says what did not happen", refused.getString("message").contains("nothing was read or changed"))
+        assertTrue(ToolGate.refusal("anything", emptySet()) != null)
     }
 
     @Test
