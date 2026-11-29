@@ -5265,6 +5265,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory/conversation_audit/batch/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description `POST /api/memory/conversation_audit/batch/` -
+         *     `ConversationAuditBackend.uploadConversationAuditBatch` on the engine.
+         *
+         *     Idempotent on `(household_id, client_uuid)`: a re-posted batch writes
+         *     nothing and answers 200 with `inserted: 0` and `held` equal to the batch.
+         *     There is no PUT, PATCH or DELETE: an audit trail with rows edited or
+         *     removed is not an audit trail.
+         */
+        post: operations["api_memory_conversation_audit_batch_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/conversation_audit/count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description `GET /api/memory/conversation_audit/count/` -
+         *     `ConversationAuditBackend.countConversationAudit`. This household's rows,
+         *     one integer, no rows downloaded.
+         */
+        get: operations["api_memory_conversation_audit_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory/memories/": {
         parameters: {
             query?: never;
@@ -8121,6 +8167,53 @@ export interface components {
             readonly deleted_at: string | null;
             origin_guid: string;
         };
+        ConversationAuditBatchResult: {
+            /** @description How many rows were in the request body. */
+            received: number;
+            /** @description How many rows this request wrote. */
+            inserted: number;
+            /** @description How many rows this household already held under the same `client_uuid`. Not an error: the phone mints that uuid once per turn, so it is the same row, re-posted after an interrupted upload. */
+            already_present: number;
+            /** @description Rows that repeated an earlier row's `client_uuid` in the same body; the first was kept. */
+            duplicates_in_batch: number;
+            /** @description `inserted + already_present`: rows of this batch the server now holds. What the phone advances its upload watermark by. */
+            held: number;
+        };
+        ConversationAuditCount: {
+            /** @description How many `conversation_audit` rows this household has. */
+            count: number;
+        };
+        /**
+         * @description One row in a `POST .../batch/` body - the phone's
+         *     `ConversationAuditUpload`, field for field. A plain `Serializer` because
+         *     the insert is one raw statement with a named conflict target (see
+         *     `ConversationAuditBatchView`).
+         */
+        ConversationAuditUpload: {
+            device_id: string;
+            local_id: number;
+            client_uuid: string;
+            turn_seq: number;
+            kind: components["schemas"]["ConversationAuditUploadKindEnum"];
+            /** @default  */
+            tool_name: string;
+            /** @default  */
+            args: string;
+            content: string;
+            /** @default false */
+            redacted: boolean;
+            /** @default  */
+            vehicle_id: string;
+            /** Format: date-time */
+            recorded_at: string;
+        };
+        /**
+         * @description * `user` - user
+         *     * `companion` - companion
+         *     * `tool_result` - tool_result
+         * @enum {string}
+         */
+        ConversationAuditUploadKindEnum: "user" | "companion" | "tool_result";
         ConversationUpload: {
             /**
              * Format: uuid
@@ -24648,6 +24741,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_memory_conversation_audit_batch_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationAuditUpload"][];
+                "application/x-www-form-urlencoded": components["schemas"]["ConversationAuditUpload"][];
+                "multipart/form-data": components["schemas"]["ConversationAuditUpload"][];
+            };
+        };
+        responses: {
+            /** @description Nothing was written, and that is a normal answer: every row was already held under the same `client_uuid`, or the batch was empty. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationAuditBatchResult"];
+                };
+            };
+            /** @description At least one row was written. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationAuditBatchResult"];
+                };
+            };
+            /** @description Nothing was written. The body was not a JSON array, a row was malformed, the batch was over the size cap, or the database refused it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_memory_conversation_audit_count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationAuditCount"];
                 };
             };
         };
