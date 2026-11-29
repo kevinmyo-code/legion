@@ -377,8 +377,9 @@ def test_the_query_goes_to_google_with_the_search_prefix(auth_client, fake):
 def test_pack_and_unpack_round_trip():
     vector = embeddings._unit([3.0, 4.0])
     assert list(embeddings.unpack(embeddings.pack(vector))) == pytest.approx([0.6, 0.8])
-    assert embeddings.unpack(b"") is None
-    assert embeddings.unpack(b"abc") is None
+    assert embeddings.unpack([]) is None
+    assert embeddings.unpack(None) is None
+    assert embeddings.unpack(["not a number"]) is None
     assert embeddings._unit([0.0, 0.0]) is None
 
 
@@ -584,3 +585,70 @@ def test_a_database_error_after_a_save_does_not_pause_recall(
     with django_capture_on_commit_callbacks(execute=True):
         _save(auth_client, "Kevin's gym is on Main Street")
     assert not embeddings.cooling_down()
+
+
+# =============================================================================
+# Review at 34e0de9 from the audit thread: storage, an off switch, visibility, the hourly run
+# =============================================================================
+
+
+def test_the_vector_is_stored_as_real_array(auth_client, fake):
+    from django.db import connection
+
+    saved = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT pg_typeof(embedding)::text, array_length(embedding, 1) "
+            "FROM public.member_memories WHERE id = %s",
+            [saved["id"]],
+        )
+        assert cur.fetchone() == ("real[]", embeddings.DIMENSIONS)
+
+
+def test_switched_off_nothing_is_sent_and_recall_is_lexical(
+    auth_client, fake, settings, django_capture_on_commit_callbacks
+):
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    settings.LEGION_MEMORY_EMBEDDINGS = False
+    before = len(fake.calls)
+    with django_capture_on_commit_callbacks(execute=True):
+        _save(auth_client, "Kevin drinks a latte every morning")
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+    report = embeddings.sweep()
+    assert report.off and "switched off" in report.sentence()
+    assert len(fake.calls) == before
+
+
+def test_meaning_never_reaches_another_members_private_memory(auth_client, household_a, fake):
+    from tests.conftest import _client_for, _member
+
+    mia = _member(household_a, "mia-embed@example.com")
+    _save(_client_for(mia), "Mia's gym is on Oak Street")
+    embeddings.sweep()
+    assert MemberMemory.objects.get(member=mia).embedding_model == embeddings.MODEL_TAG
+    # Kevin's recall by meaning finds nothing of Mia's private memory.
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert _recall(_client_for(mia), "where do I usually work out") == [
+        "Mia's gym is on Oak Street"
+    ]
+
+
+def test_a_failed_sweep_never_fails_the_hourly_memory_run(
+    household_user, household_a, fake, monkeypatch
+):
+    from member_memory import consolidate
+    from member_memory.models import MemoryConsolidation
+    from tests.test_member_memory_consolidate import FakeModel, _log
+
+    _log(household_a, household_user)
+    monkeypatch.setattr(consolidate, "_transport", FakeModel())
+
+    def broken(**kwargs):
+        raise RuntimeError("sweep broke")
+
+    monkeypatch.setattr(embeddings, "sweep", broken)
+    out = io.StringIO()
+    call_command("consolidate_memories", stdout=out)
+    assert "Memory embeddings: the sweep did not finish this run." in out.getvalue()
+    assert MemoryConsolidation.objects.get().outcome == "done"

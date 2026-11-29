@@ -19,11 +19,17 @@ three thousand recalls in a month come to about 170,000 tokens, roughly three an
 Each call is an `llm_usage` row (`feature` `memory_embed`) with that estimate, so the Usage
 screen shows the real figure.
 
-**Storage.** `member_memories.embedding` holds the vector as packed little-endian float32 (3 KB
+**Storage.** `member_memories.embedding` holds the vector as `real[]` (the ticket's column, 3 KB
 at 768 dimensions) and `embedding_model` the tag `gemini-embedding-2:768`. A vector is only ever
 compared with a query embedded under the same tag; a model or size change leaves every row
-"not embedded" until the sweep re-embeds it. No pgvector: the CI cluster has none (ADR 0075),
-and one member's store, `scoring.SCAN_MAX` rows at most, is a few milliseconds of Python.
+"not embedded" until the sweep re-embeds it. No pgvector: the ticket adds it only where the
+database offers the `vector` extension, and neither the deploy's stock `postgres:16` nor the CI
+cluster does (ADR 0075); one member's store, `scoring.SCAN_MAX` rows at most, is a few
+milliseconds of Python.
+
+**The off switch.** `LEGION_MEMORY_EMBEDDINGS=off` stops every embedding call (recall, saves, the
+sweep) and leaves recall lexical, without taking the Gemini key from consolidation and summaries.
+On by default: with no key it does nothing anyway.
 
 **When a row is embedded.** A save through `service.create`, or a text change through
 `service.update`, is embedded once its transaction has committed (`embed_on_commit`), never inside
@@ -57,7 +63,6 @@ import json
 import logging
 import math
 import operator
-import sys
 import threading
 import time
 import urllib.error
@@ -132,6 +137,13 @@ def budget(timeout: float) -> float | None:
     return timeout if timeout >= MIN_CALL_SECONDS else None
 
 
+def enabled() -> bool:
+    """False when the operator switched embeddings off (`LEGION_MEMORY_EMBEDDINGS`)."""
+    from django.conf import settings
+
+    return getattr(settings, "LEGION_MEMORY_EMBEDDINGS", True)
+
+
 _cooldown_until = 0.0
 _cooldown_lock = threading.Lock()
 
@@ -169,24 +181,19 @@ def _unit(values: Sequence[float]) -> array | None:
     return array("f", (v / norm for v in vector))
 
 
-def pack(vector: array) -> bytes:
-    if sys.byteorder != "little":
-        vector = array("f", vector)
-        vector.byteswap()
-    return vector.tobytes()
+def pack(vector: array) -> list[float]:
+    """The column's value (`real[]`)."""
+    return [float(v) for v in vector]
 
 
 def unpack(raw) -> array | None:
-    if raw is None:
+    """A stored `real[]` as a vector, or None when it is empty or not numbers."""
+    if not raw:
         return None
-    data = bytes(raw)
-    if not data or len(data) % 4:
+    try:
+        return array("f", (float(v) for v in raw))
+    except (TypeError, ValueError):
         return None
-    vector = array("f")
-    vector.frombytes(data)
-    if sys.byteorder != "little":
-        vector.byteswap()
-    return vector
 
 
 def cosine(a: array, b: array) -> float:
@@ -283,7 +290,7 @@ def embed_query(
     """The query's unit vector, or None (no key, no answer, or an answer that is not one)."""
     query = " ".join((query or "").split())
     key = key if key is not None else gemini_key()
-    if not query or not key:
+    if not query or not key or not enabled():
         return None
     if cooling_down():
         return None
@@ -431,7 +438,7 @@ def _embed_saved(pk, text, household_id, *, transport=None) -> bool:
         from member_memory.models import MemberMemory
 
         key = gemini_key()
-        if not text or not key or cooling_down():
+        if not text or not key or not enabled() or cooling_down():
             return False
         seconds = budget(WRITE_TIMEOUT_SECONDS)
         if seconds is None:
@@ -477,8 +484,11 @@ class SweepReport:
     missing: int
     embedded: int
     no_key: bool = False
+    off: bool = False
 
     def sentence(self) -> str:
+        if self.off:
+            return "Memory embeddings: switched off on this server, so nothing was embedded."
         if self.no_key:
             return "Memory embeddings: no Gemini key on this server, so nothing was embedded."
         if not self.missing:
@@ -494,6 +504,8 @@ def sweep(*, household=None, key: str | None = None, limit: int = SWEEP_LIMIT, t
 
     from member_memory.models import MemberMemory
 
+    if not enabled():
+        return SweepReport(missing=0, embedded=0, off=True)
     key = key if key is not None else gemini_key()
     rows = MemberMemory.objects.filter(superseded_at__isnull=True).filter(
         Q(embedding_model__isnull=True) | ~Q(embedding_model=MODEL_TAG) | Q(embedding__isnull=True)

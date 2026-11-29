@@ -327,6 +327,7 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
         rows
         and scoring.terms(query or "")
         and embeddings.gemini_key()
+        and embeddings.enabled()
         and not embeddings.cooling_down()
         and MemberMemory.objects.filter(
             pk__in=[r.pk for r in rows], embedding_model=embeddings.MODEL_TAG

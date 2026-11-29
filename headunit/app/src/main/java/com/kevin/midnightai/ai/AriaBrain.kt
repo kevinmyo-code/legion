@@ -397,11 +397,11 @@ class AriaBrain private constructor(context: Context) {
     }
 
     /**
-     * `w_recency * recencyDecay + w_importance * (importance/10) + w_relevance * relevanceFraction`.
+     * `w_recency * recencyDecay + w_importance * (importance/10) + w_relevance * relevance`.
      * Equal weights (Generative Agents' own documented default) - a car companion has no data yet to
      * justify tuning away from that, and hand-tuned weights here would be guessing, not designing.
-     * [relevanceFraction] is keyword-overlap / term-count today; ticket 04/layer-5 wiring is
-     * designed to swap ONLY this term for embedding cosine similarity later, unchanged otherwise.
+     * [relevance] is [HybridRecall.relevance]: the larger of the keyword-overlap share and the
+     * embedding meaning share (issue #272), the one term that changed; the weights did not.
      */
     private fun score(c: Candidate, relevance: Double, nowMs: Long): Double {
         val hoursSinceAccess = (nowMs - c.lastAccessedAt).coerceAtLeast(0L) / 3_600_000.0
