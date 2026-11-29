@@ -132,16 +132,13 @@ object PastChatsSearch {
     fun stamp(ms: Long, zone: ZoneId): String = STAMP.format(Instant.ofEpochMilli(ms).atZone(zone))
 
     /** The topic words of a query, as the engine's `past_chats.words` finds them. */
-    fun topicWords(query: String): List<String> {
-        val found = mutableListOf<String>()
-        for (match in WORD.findAll(query.lowercase(Locale.US))) {
-            val word = match.value.trim('\'', '-')
-            if (word.length < 2 || word in STOPWORDS || word in found) continue
-            found.add(word)
-            if (found.size >= QUERY_WORDS_MAX) break
-        }
-        return found
-    }
+    fun topicWords(query: String): List<String> =
+        WORD.findAll(query.lowercase(Locale.US))
+            .map { it.value.trim('\'', '-') }
+            .filter { it.length >= 2 && it !in STOPWORDS }
+            .distinct()
+            .take(QUERY_WORDS_MAX)
+            .toList()
 
     const val USE_NOTE =
         "These describe past conversations, not facts from the record: use them to say what you " +

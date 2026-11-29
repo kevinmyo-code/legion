@@ -42,6 +42,27 @@ object PastChats {
 
     private val STAMP = DateTimeFormatter.ofPattern("EEE MMM d, h:mm a", Locale.US)
 
+    /** A chats query split into its topic words and the days in it. */
+    data class AskedDays(val topic: String, val since: String, val until: String)
+
+    /**
+     * The days a chats query carries as YYYY-MM-DD: one day searches that day, two search from the
+     * first through the second. The rest is the topic. The phone's declaration has no since/until
+     * (the setup budget), so the days ride in the query.
+     */
+    fun splitDays(query: String): AskedDays {
+        val days = DAY.findAll(query).map { it.value }.toList()
+        val topic = DAY.replace(query, " ").replace("..", " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
+            .joinToString(" ")
+        return when (days.size) {
+            0 -> AskedDays(topic, "", "")
+            1 -> AskedDays(topic, days[0], days[0])
+            else -> AskedDays(topic, days.first(), days.last())
+        }
+    }
+
+    private val DAY = Regex("\\b\\d{4}-\\d{2}-\\d{2}\\b")
+
     /**
      * A day the model passed (YYYY-MM-DD, the person's own day) as an ISO time in [zone]: its
      * start, or for [end] the start of the next day, so an `until` day is inclusive. Blank is
@@ -95,16 +116,13 @@ object PastChats {
     }
 
     /** The topic words of a query, as the engine's `past_chats.words` finds them. */
-    fun topicWords(query: String): List<String> {
-        val found = mutableListOf<String>()
-        for (match in WORD.findAll(query.lowercase(Locale.US))) {
-            val word = match.value.trim('\'', '-')
-            if (word.length < 2 || word in STOPWORDS || word in found) continue
-            found.add(word)
-            if (found.size >= QUERY_WORDS_MAX) break
-        }
-        return found
-    }
+    fun topicWords(query: String): List<String> =
+        WORD.findAll(query.lowercase(Locale.US))
+            .map { it.value.trim('\'', '-') }
+            .filter { it.length >= 2 && it !in STOPWORDS }
+            .distinct()
+            .take(QUERY_WORDS_MAX)
+            .toList()
 
     /** Rides on every non-empty result, billed per call, never in the setup. */
     const val USE_NOTE =

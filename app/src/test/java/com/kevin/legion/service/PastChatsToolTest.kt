@@ -39,7 +39,12 @@ class PastChatsToolTest {
         val searches = mutableListOf<List<String?>>()
         val opened = mutableListOf<String>()
 
-        override suspend fun search(query: String, since: String?, until: String?, limit: Int): MemoryOutcome<List<ChatSummary>> {
+        override suspend fun search(
+            query: String,
+            since: String?,
+            until: String?,
+            limit: Int,
+        ): MemoryOutcome<List<ChatSummary>> {
             searches.add(listOf(query, since, until))
             return if (offline) MemoryOutcome.Unreachable("No network.") else MemoryOutcome.Ok(hits)
         }
@@ -53,7 +58,7 @@ class PastChatsToolTest {
     private fun ms(text: String): Long = LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
 
     private fun install(source: FakeSource) {
-        MemoryToolbox.pastChatsFactory = { source }
+        PastChatsTool.sourceFactory = { source }
     }
 
     private fun call(args: String): JSONObject = runBlocking {
@@ -62,13 +67,13 @@ class PastChatsToolTest {
 
     @Before
     fun zone() {
-        MemoryToolbox.zone = { zone }
+        PastChatsTool.zone = { zone }
     }
 
     @After
     fun reset() {
-        MemoryToolbox.pastChatsFactory = MemoryToolbox::enginePastChats
-        MemoryToolbox.zone = ZoneId::systemDefault
+        PastChatsTool.sourceFactory = PastChatsTool::engineSource
+        PastChatsTool.zone = ZoneId::systemDefault
     }
 
     @Test
@@ -77,7 +82,7 @@ class PastChatsToolTest {
             hits = listOf(ChatSummary("s3", ms("2026-11-24T15:10"), "Kevin decided the RV leaves Katy in January.")),
         )
         install(source)
-        val out = call("""{"action":"chats","query":"RV","since":"2026-11-21","until":"2026-11-27"}""")
+        val out = call("""{"action":"chats","query":"RV 2026-11-21..2026-11-27"}""")
         assertTrue(out.getBoolean("success"))
         assertEquals(listOf("RV", "2026-11-21T00:00-06:00", "2026-11-28T00:00-06:00"), source.searches.single())
         val hit = out.getJSONArray("chats").getJSONObject(0)
@@ -86,6 +91,27 @@ class PastChatsToolTest {
         assertTrue(hit.getString("summary").contains("RV leaves Katy"))
         assertEquals(PastChats.USE_NOTE, out.getString("how_to_use"))
         assertTrue(out.getString("how_to_use").contains("not facts from the record"))
+    }
+
+    @Test
+    fun `one day in the query searches that day`() {
+        val source = FakeSource()
+        install(source)
+        call("""{"action":"chats","query":"what did we talk about 2026-11-24"}""")
+        assertEquals(
+            listOf("what did we talk about", "2026-11-24T00:00-06:00", "2026-11-25T00:00-06:00"),
+            source.searches.single(),
+        )
+    }
+
+    @Test
+    fun `days split off the query, one or two`() {
+        assertEquals(PastChats.AskedDays("brakes", "", ""), PastChats.splitDays("brakes"))
+        assertEquals(
+            PastChats.AskedDays("rv to", "2026-11-21", "2026-11-27"),
+            PastChats.splitDays("rv 2026-11-21 to 2026-11-27"),
+        )
+        assertEquals(PastChats.AskedDays("", "2026-11-21", "2026-11-27"), PastChats.splitDays("2026-11-21..2026-11-27"))
     }
 
     @Test
@@ -103,7 +129,7 @@ class PastChatsToolTest {
     fun `a day that is not a date searches nothing`() {
         val source = FakeSource()
         install(source)
-        val out = call("""{"action":"chats","since":"last tuesday"}""")
+        val out = call("""{"action":"chats","query":"gym 2026-13-45"}""")
         assertFalse(out.getBoolean("success"))
         assertEquals(PastChats.BAD_DAY_NOTE, out.getString("message"))
         assertTrue(source.searches.isEmpty())
@@ -123,7 +149,10 @@ class PastChatsToolTest {
     fun `chat opens his words and only tool-free replies, in order`() {
         val source = FakeSource(
             turns = listOf(
-                ChatTurn("s1", 1, "Add milk to the list.", "Milk is on it, the store closes at nine.", true, ms("2026-11-24T15:01")),
+                ChatTurn(
+                    "s1", 1, "Add milk to the list.", "Milk is on it, the store closes at nine.", true,
+                    ms("2026-11-24T15:01"),
+                ),
                 ChatTurn("s1", 0, "My gym moved to Elm Street.", "Noted, Elm Street.", false, ms("2026-11-24T15:00")),
             ),
         )
