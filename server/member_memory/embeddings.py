@@ -177,11 +177,16 @@ _QUERY_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_p
 
 
 def _unit(values: Sequence[float]) -> array | None:
-    vector = array("f", (float(v) for v in values))
-    norm = math.sqrt(sum(v * v for v in vector))
-    if not norm or not math.isfinite(norm):
+    """The unit vector, or None for one that has no direction: all zeros, a NaN or an infinity,
+    or a number too big for float32 (Python's json reads NaN, Infinity and huge integers)."""
+    try:
+        vector = array("f", (float(v) for v in values))
+        norm = math.sqrt(sum(v * v for v in vector))
+        if not norm or not math.isfinite(norm):
+            return None
+        return array("f", (v / norm for v in vector))
+    except (OverflowError, ValueError, TypeError):
         return None
-    return array("f", (v / norm for v in vector))
 
 
 def pack(vector: array) -> list[float]:
@@ -269,8 +274,8 @@ def _post(url: str, body: dict, *, key: str, timeout: float, transport: Transpor
         return None
     try:
         payload = response.json()
-    except (ValueError, UnicodeDecodeError):
-        logger.warning("memory embed: unreadable answer")
+    except Exception as exc:  # noqa: BLE001 - not JSON, not UTF-8, nested too deep (RecursionError)
+        logger.warning("memory embed: unreadable answer (%s)", type(exc).__name__)
         _trip()
         return None
     if not isinstance(payload, dict):
@@ -326,12 +331,13 @@ def embed_query(
     items = payload.get("embeddings")
     item = payload.get("embedding") or (items[0] if isinstance(items, list) and items else None)
     values = _values(item)
-    if values is None or len(values) != DIMENSIONS:
-        logger.warning("memory embed: the answer carried no %d-number vector", DIMENSIONS)
+    vector = _unit(values) if values is not None and len(values) == DIMENSIONS else None
+    if vector is None:
+        logger.warning("memory embed: the answer carried no usable %d-number vector", DIMENSIONS)
         # Paid for and useless: pause, so a model that answers this way is not paid every recall.
         _trip()
         return None
-    return _unit(values)
+    return vector
 
 
 def embed_documents(

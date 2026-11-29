@@ -435,3 +435,81 @@ def test_any_transport_error_on_the_backfill_path_is_no_answer(
     call_command("embed_memories", stdout=out)
     assert "embedded 0 of 1" in out.getvalue()
     assert embeddings.cooling_down()
+
+
+# =============================================================================
+# The audit thread's review at 90cc808: a vector with no direction
+# =============================================================================
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        "[" + ",".join(["0"] * 768) + "]",
+        "[" + ",".join(["NaN"] * 768) + "]",
+        "[" + ",".join(["1e300"] * 768) + "]",
+        "[" + ",".join(["Infinity"] + ["1"] * 767) + "]",
+        "[" + ",".join(["1" + "0" * 400] * 768) + "]",
+    ],
+    ids=["zeros", "nan", "too-big-float", "infinity", "huge-int"],
+)
+def test_a_query_vector_with_no_direction_pauses(auth_client, fake, monkeypatch, values):
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    calls = []
+
+    def odd(method, url, headers, body, **kwargs):
+        calls.append(url)
+        if url == embeddings.EMBED_URL:
+            return Response(200, {}, ('{"embedding": {"values": ' + values + "}}").encode())
+        n = len(json.loads(body)["requests"])
+        return Response(
+            200,
+            {},
+            ('{"embeddings": [' + ",".join(['{"values": ' + values + "}"] * n) + "]}").encode(),
+        )
+
+    monkeypatch.setattr(embeddings, "_transport", odd)
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert len(calls) == 1
+    assert embeddings.cooling_down()
+
+
+def test_a_batch_vector_with_no_direction_pauses_the_sweep(
+    household_user, household_a, fake, monkeypatch
+):
+    calls = []
+    zeros = "[" + ",".join(["0"] * 768) + "]"
+
+    def odd(method, url, headers, body, **kwargs):
+        calls.append(url)
+        n = len(json.loads(body)["requests"])
+        return Response(
+            200,
+            {},
+            ('{"embeddings": [' + ",".join(['{"values": ' + zeros + "}"] * n) + "]}").encode(),
+        )
+
+    monkeypatch.setattr(embeddings, "_transport", odd)
+    MemberMemory.objects.create(
+        household=household_a,
+        member=household_user,
+        owner_user=household_user,
+        text="Kevin's gym is on Main Street",
+        source=SOURCE_CONSOLIDATION,
+    )
+    assert embeddings.sweep().embedded == 0
+    assert embeddings.cooling_down()
+    assert MemberMemory.objects.get().embedding_model is None  # the fault is not the row's
+
+
+def test_an_answer_nested_too_deep_is_no_answer(auth_client, fake, monkeypatch):
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+
+    def deep(method, url, headers, body, **kwargs):
+        return Response(200, {}, b"[" * 100_000 + b"]" * 100_000)
+
+    monkeypatch.setattr(embeddings, "_transport", deep)
+    assert embeddings.sweep().embedded == 0
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+    assert embeddings.cooling_down()
