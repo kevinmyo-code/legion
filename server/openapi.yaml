@@ -12178,14 +12178,34 @@ paths:
   /api/member-memories/summaries:
     get:
       operationId: api_member_memories_summaries_list
-      description: The caller's own conversation summaries, the most recently ended
-        first.
+      description: 'The caller''s own conversation summaries, the most recently ended
+        first. With q, since or until it is a search (issue #489): the best match
+        first, then the newest.'
       parameters:
       - in: query
         name: limit
         schema:
           type: integer
-        description: Default 10, max 50.
+        description: Default 10, max 50; a search returns at most 10.
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: 'Issue #489: topic words to search the summaries for, best match
+          first. Words like ''last week'' are not topics; pass the dates as since
+          and until.'
+      - in: query
+        name: since
+        schema:
+          type: string
+        description: 'Only chats still going on at or after this: an ISO time with
+          its offset, or a day (YYYY-MM-DD) in the household''s time zone.'
+      - in: query
+        name: until
+        schema:
+          type: string
+        description: 'Only chats that started before this: an ISO time, or a day (YYYY-MM-DD),
+          which then means the end of that day.'
       tags:
       - member-memories
       security:
@@ -12197,6 +12217,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SummaryList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
           description: ''
         '403':
           content:
@@ -27823,6 +27849,9 @@ components:
         ended_at:
           type: string
           format: date-time
+        matched_words:
+          type: integer
+          description: 'In a search only: how many of the topic words it holds.'
       required:
       - ended_at
       - ended_by

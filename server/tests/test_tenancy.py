@@ -1796,6 +1796,29 @@ def test_every_mcp_tool_is_scoped_by_household(
     b_writes("forget_memory", {"id": alpha_memory_id}, lands_in_b=False)
     b_writes("remember", {"text": "bravo gym is on Elm"}, lands_in_b=True)
     assert "alpha-memory gym" in call(mcp_a, "recall_memory", {"query": "gym"})[1]
+    # Issue #489: A's past chat, searched or opened by its session, is invisible to B.
+    assert token_a.post(
+        "/api/member-memories/turns",
+        {"session": "alpha-chat", "turn": 0, "user_text": "alpha-chat gym"},
+        format="json",
+    ).status_code in (200, 201)
+    from member_memory.models import ConversationSummary
+
+    ConversationSummary.objects.create(
+        household=household_user.household,
+        member=household_user,
+        owner_user=household_user,
+        session="alpha-chat",
+        source="phone",
+        text="alpha-chat gym talk",
+        ended_by="closed",
+        turns_read=1,
+        started_at=timezone.now(),
+        ended_at=timezone.now(),
+    )
+    assert "real empty result" in b_reads("search_past_chats", {"query": "gym"})
+    assert "Nothing was read" in b_reads("search_past_chats", {"session": "alpha-chat"})
+    assert "alpha-chat gym" in call(mcp_a, "search_past_chats", {"session": "alpha-chat"})[1]
     # The body coach (fat-loss ticket 08): A's saved meal, waist and profile are not B's.
     alpha_meal = token_a.post(
         "/api/body/coach/saved-meals/",

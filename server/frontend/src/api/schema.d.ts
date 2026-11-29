@@ -5163,7 +5163,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The caller's own conversation summaries, the most recently ended first. */
+        /** @description The caller's own conversation summaries, the most recently ended first. With q, since or until it is a search (issue #489): the best match first, then the newest. */
         get: operations["api_member_memories_summaries_list"];
         put?: never;
         post?: never;
@@ -12282,6 +12282,8 @@ export interface components {
             started_at: string;
             /** Format: date-time */
             ended_at: string;
+            /** @description In a search only: how many of the topic words it holds. */
+            matched_words?: number;
         };
         /**
          * @description * `closed` - closed
@@ -24368,8 +24370,14 @@ export interface operations {
     api_member_memories_summaries_list: {
         parameters: {
             query?: {
-                /** @description Default 10, max 50. */
+                /** @description Default 10, max 50; a search returns at most 10. */
                 limit?: number;
+                /** @description Issue #489: topic words to search the summaries for, best match first. Words like 'last week' are not topics; pass the dates as since and until. */
+                q?: string;
+                /** @description Only chats still going on at or after this: an ISO time with its offset, or a day (YYYY-MM-DD) in the household's time zone. */
+                since?: string;
+                /** @description Only chats that started before this: an ISO time, or a day (YYYY-MM-DD), which then means the end of that day. */
+                until?: string;
             };
             header?: never;
             path?: never;
@@ -24383,6 +24391,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SummaryList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
                 };
             };
             403: {

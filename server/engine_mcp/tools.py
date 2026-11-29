@@ -24,7 +24,8 @@ live in one `EngineTool` below; `/mcp`'s `tools/list` and `tools/call` read
   `companion_memories` or `memory_audit`. **AMENDED 2026-11-05 (Kevin, ADR 0075):** *"centralized
   memory"*, and *"claude can write too"*. Memory v2 (`member_memories`) IS reachable, through four
   named tools only (`recall_memory`, `list_memories`, `remember`, `forget_memory`), each going
-  through `member_memory.service`: the member's own private memories and the household's shared
+  through `member_memory.service`, and their past chats through `search_past_chats` (issue #489,
+  `member_memory.past_chats`): the member's own private memories and the household's shared
   ones, never another member's, never a recruiter, never the work laptop's token. The ID vault
   has no tool at all (ADR 0076).
 - **No ingestion tool** (ticket 07, Kevin 2026-10-02): nothing here submits a
@@ -2737,6 +2738,85 @@ def _list_memories(request, args) -> ToolResult:
     )
 
 
+# Issue #489: what a search of past chats may be used for, said beside the hits (as #452 says it
+# in the start-of-chat note): past conversations, never facts from the record.
+PAST_CHATS_USE_NOTE = (
+    "These describe past conversations, not facts from the record: use them to say what was "
+    "talked about, and still call the tool before stating an appointment, a figure or any other "
+    "fact. Quote only what they say. Pass a hit's session to open that chat's saved lines when "
+    "the summary does not hold the detail."
+)
+
+
+def _chat_stamp(stamp, zone) -> str:
+    local = stamp.astimezone(zone)
+    return f"{local:%a} {local:%b} {local.day}, {local:%I:%M %p}".replace(" 0", " ")
+
+
+def _search_past_chats(request, args) -> ToolResult:
+    from member_memory import past_chats, summaries
+
+    door = _memory_door(request)
+    if door:
+        return door
+    zone = _household_zone(request)
+    query = (args.get("query") or "").strip()
+    session = (args.get("session") or "").strip()
+    if session:
+        chat = past_chats.open_chat(request, session, query=query)
+        if chat is None:
+            return ok(
+                "No chat of yours has that session: it was never saved, was forgotten, or is not "
+                "yours. Nothing was read.",
+                structured={"chat": None},
+            )
+        head = ""
+        if chat.summary is not None:
+            head = f"({_chat_stamp(chat.summary.ended_at, zone)}) {chat.summary.text}\n"
+        clipped = " Only part of it is shown, the lines that match first." if chat.clipped else ""
+        lines = "\n".join(chat.lines) or "(no saved lines of it can be read)"
+        return ok(
+            f"One past chat, its saved lines in order.{clipped} {PAST_CHATS_USE_NOTE}\n{head}"
+            f"{lines}",
+            structured={
+                "chat": {
+                    "session": session,
+                    "summary": summaries.as_dict(chat.summary) if chat.summary else None,
+                    "lines": chat.lines,
+                    "clipped": chat.clipped,
+                }
+            },
+        )
+    try:
+        since = past_chats.bound(args.get("since"), zone, end=False)
+        until = past_chats.bound(args.get("until"), zone, end=True)
+    except ValueError as exc:
+        return refused(f"Nothing was searched. {exc}")
+    hits = past_chats.search(
+        request,
+        query=query,
+        since=since,
+        until=until,
+        limit=args.get("limit") or past_chats.SEARCH_LIMIT_DEFAULT,
+    )
+    if not hits:
+        return ok(
+            "No past chat matches. This is a real empty result: no saved chat summary bears on "
+            "it. Say so and ask; never guess.",
+            structured={"chats": []},
+        )
+    rows = [past_chats.as_hit_dict(hit) for hit in hits]
+    lines = "\n".join(
+        f"[{hit.row.session}] ({_chat_stamp(hit.row.ended_at, zone)}) {hit.row.text}"
+        for hit in hits
+    )
+    order = "best match first" if past_chats.words(query) else "newest first"
+    return ok(
+        f"{len(rows)} past chats, {order}. {PAST_CHATS_USE_NOTE}\n{lines}",
+        structured={"chats": rows},
+    )
+
+
 def _remember(request, args) -> ToolResult:
     from member_memory import service
     from member_memory.models import (
@@ -3677,6 +3757,30 @@ TOOLS: tuple[EngineTool, ...] = (
             }
         ),
         handler=_list_memories,
+        writes=False,
+    ),
+    # Issue #489: past chats, summaries first, then one chat's saved lines.
+    EngineTool(
+        name="search_past_chats",
+        title="Search past chats",
+        description=(
+            "Searches this person's own past chats with you, for \"what did we talk about\" or "
+            "\"what did I say about the RV last week\": a few words of topic as query, and a "
+            "day range as since and until (YYYY-MM-DD, their own days; until is inclusive), "
+            "best match then newest first, each with its session, its time and a short summary. "
+            "Pass one hit's session to open that chat's saved lines when the summary does not "
+            "hold the detail. Past conversations, not facts from the record."
+        ),
+        input_schema=_object(
+            {
+                "query": {"type": "string", "maxLength": 300},
+                "since": {"type": "string", "maxLength": 40},
+                "until": {"type": "string", "maxLength": 40},
+                "session": {"type": "string", "maxLength": 200},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 10},
+            }
+        ),
+        handler=_search_past_chats,
         writes=False,
     ),
     EngineTool(
