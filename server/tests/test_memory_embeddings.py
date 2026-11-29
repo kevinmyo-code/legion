@@ -81,6 +81,13 @@ def _save(client, text, **fields):
     return response.data
 
 
+def _save_and_sweep(client, text, **fields):
+    """A save, then the hourly run's sweep: the row as recall sees it an hour later."""
+    saved = _save(client, text, **fields)
+    embeddings.sweep()
+    return saved
+
+
 def _recall(client, query):
     response = client.post(f"{URL}recall", {"query": query}, format="json")
     assert response.status_code == 200, response.data
@@ -93,8 +100,8 @@ def _recall(client, query):
 
 
 def test_a_paraphrase_recalls_a_memory_the_words_miss(auth_client, fake):
-    _save(auth_client, "Kevin's gym is on Main Street")
-    _save(auth_client, "Kevin's sister lives in Austin")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's sister lives in Austin")
     # No word of the query is in the memory: lexical recall finds nothing here.
     assert (
         scoring.relevance(
@@ -106,7 +113,7 @@ def test_a_paraphrase_recalls_a_memory_the_words_miss(auth_client, fake):
 
 
 def test_with_no_key_recall_is_lexical(auth_client, fake, monkeypatch):
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     monkeypatch.delenv("LEGION_GEMINI_KEY")
     before = len(fake.calls)
     assert _recall(auth_client, "where do I usually work out") == []
@@ -115,7 +122,7 @@ def test_with_no_key_recall_is_lexical(auth_client, fake, monkeypatch):
 
 
 def test_when_the_model_fails_recall_is_lexical(auth_client, fake):
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     fake.status = 503
     assert _recall(auth_client, "where do I usually work out") == []
     assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
@@ -138,14 +145,14 @@ def test_with_no_network_at_all_a_memory_is_still_saved_and_recalled_by_its_word
 
 
 def test_an_unrelated_memory_does_not_pass_the_gate_on_meaning(auth_client, fake):
-    _save(auth_client, "Kevin's sister lives in Austin")
-    _save(auth_client, "Kevin drinks a latte every morning")
+    _save_and_sweep(auth_client, "Kevin's sister lives in Austin")
+    _save_and_sweep(auth_client, "Kevin drinks a latte every morning")
     assert _recall(auth_client, "where do I usually work out") == []
 
 
 def test_words_and_meaning_together_rank_a_memory_once(auth_client, fake):
-    _save(auth_client, "Kevin's gym is on Main Street")
-    _save(auth_client, "Kevin lifts on Mondays")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin lifts on Mondays")
     found = _recall(auth_client, "gym schedule")
     assert sorted(found) == ["Kevin lifts on Mondays", "Kevin's gym is on Main Street"]
     assert len(found) == len(set(found))
@@ -161,13 +168,13 @@ def test_semantic_maps_the_cosine_between_floor_and_full():
 
 
 def test_a_vector_from_another_model_is_never_compared(auth_client, fake):
-    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    saved = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     MemberMemory.objects.filter(pk=saved["id"]).update(embedding_model="gemini-embedding-001:768")
     assert _recall(auth_client, "where do I usually work out") == []
 
 
 def test_an_empty_query_sends_nothing_to_google(auth_client, fake):
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     before = len(fake.calls)
     assert _recall(auth_client, "") == ["Kevin's gym is on Main Street"]
     assert len(fake.calls) == before
@@ -178,9 +185,16 @@ def test_an_empty_query_sends_nothing_to_google(auth_client, fake):
 # =============================================================================
 
 
-def test_a_memory_is_embedded_when_it_is_saved(auth_client, fake):
+def test_a_save_makes_no_network_call_and_the_sweep_embeds_it(auth_client, fake):
     saved = _save(auth_client, "Kevin's gym is on Main Street")
+    # A "remember that" runs inside a database transaction: nothing is sent from there.
+    assert fake.calls == []
     row = MemberMemory.objects.get(pk=saved["id"])
+    assert row.embedding is None
+    # Found by its words straight away.
+    assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+    embeddings.sweep()
+    row.refresh_from_db()
     assert row.embedding_model == embeddings.MODEL_TAG
     vector = embeddings.row_vector(row)
     assert vector is not None and len(vector) == embeddings.DIMENSIONS
@@ -193,21 +207,25 @@ def test_a_memory_is_embedded_when_it_is_saved(auth_client, fake):
 
 
 def test_changing_the_text_re_embeds_it(auth_client, fake):
-    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    saved = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     response = auth_client.patch(
         f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
     )
     assert response.status_code == 200, response.data
+    # The old vector went with the old words: until the sweep, the gym is not found by meaning.
+    assert _recall(auth_client, "where do I usually work out") == []
+    embeddings.sweep()
     assert _recall(auth_client, "espresso habit") == ["Kevin drinks a latte every morning"]
     assert _recall(auth_client, "where do I usually work out") == []
 
 
 def test_a_failed_re_embed_drops_the_old_vector(auth_client, fake):
-    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    saved = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     fake.status = 503
     auth_client.patch(
         f"{URL}{saved['id']}", {"text": "Kevin drinks a latte every morning"}, format="json"
     )
+    embeddings.sweep()
     row = MemberMemory.objects.get(pk=saved["id"])
     assert row.embedding is None and row.embedding_model is None
 
@@ -266,7 +284,7 @@ def test_the_backfill_with_no_key_embeds_nothing_and_says_so(household_user, mon
 
 
 def test_a_model_change_leaves_rows_for_the_sweep(auth_client, fake, monkeypatch):
-    saved = _save(auth_client, "Kevin's gym is on Main Street")
+    saved = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     monkeypatch.setattr(embeddings, "MODEL_TAG", "gemini-embedding-3:768")
     row = MemberMemory.objects.get(pk=saved["id"])
     assert embeddings.row_vector(row) is None
@@ -280,7 +298,7 @@ def test_a_model_change_leaves_rows_for_the_sweep(auth_client, fake, monkeypatch
 
 
 def test_every_embedding_call_is_counted_as_usage(auth_client, fake):
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     _recall(auth_client, "where do I usually work out")
     rows = list(LlmUsage.objects.filter(feature=embeddings.FEATURE).order_by("pk"))
     assert len(rows) == 2
@@ -289,7 +307,7 @@ def test_every_embedding_call_is_counted_as_usage(auth_client, fake):
 
 
 def test_the_query_goes_to_google_with_the_search_prefix(auth_client, fake):
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     _recall(auth_client, "where do I usually work out")
     url, texts = fake.calls[-1]
     assert url == embeddings.EMBED_URL
@@ -312,7 +330,7 @@ def test_pack_and_unpack_round_trip():
 def test_a_broken_answer_stream_falls_back_to_words(auth_client, fake, monkeypatch):
     import http.client
 
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
 
     def broken(method, url, headers, body, **kwargs):
         raise http.client.IncompleteRead(b"{")
@@ -323,7 +341,7 @@ def test_a_broken_answer_stream_falls_back_to_words(auth_client, fake, monkeypat
 
 
 def test_any_unexpected_failure_falls_back_to_words(auth_client, fake, monkeypatch):
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
 
     def strange(method, url, headers, body, **kwargs):
         raise RuntimeError("something nobody planned for")
@@ -336,7 +354,7 @@ def test_a_slow_answer_is_abandoned_within_the_budget(auth_client, fake, monkeyp
     import threading
     import time
 
-    _save(auth_client, "Kevin's gym is on Main Street")
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
     release = threading.Event()
 
     def slow(method, url, headers, body, **kwargs):
@@ -362,7 +380,7 @@ def test_with_too_little_time_left_no_call_is_started():
         assert (
             embeddings.budget(embeddings.QUERY_TIMEOUT_SECONDS) == embeddings.QUERY_TIMEOUT_SECONDS
         )
-    assert embeddings.budget(embeddings.WRITE_TIMEOUT_SECONDS) == embeddings.WRITE_TIMEOUT_SECONDS
+    assert embeddings.budget(embeddings.QUERY_TIMEOUT_SECONDS) == embeddings.QUERY_TIMEOUT_SECONDS
 
 
 def test_the_engine_tool_recalls_by_meaning_inside_its_deadline(household_user, fake, settings):
@@ -376,8 +394,65 @@ def test_the_engine_tool_recalls_by_meaning_inside_its_deadline(household_user, 
         from tests.conftest import _client_for
 
         _save(_client_for(household_user), "Kevin's gym is on Main Street")
+    embeddings.sweep()
     is_error, text, structured = call(
         client, "recall_memory", {"query": "where do I usually work out"}
     )
     assert not is_error, text
     assert [row["text"] for row in structured["memories"]] == ["Kevin's gym is on Main Street"]
+
+
+# =============================================================================
+# Review 2 (2026-11-29): a bad network costs one recall, not every recall
+# =============================================================================
+
+
+def test_after_a_failure_recall_skips_the_model_for_a_while(auth_client, fake, monkeypatch):
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    fake.status = 503
+    assert _recall(auth_client, "where do I usually work out") == []
+    tried = len(fake.calls)
+    fake.status = 200
+    # Cooling down: the next recall goes lexical without a call.
+    assert _recall(auth_client, "where do I usually work out") == []
+    assert len(fake.calls) == tried
+    assert embeddings.cooling_down()
+    # Once the cooldown is over, meaning comes back.
+    monkeypatch.setattr(embeddings, "_cooldown_until", 0.0)
+    assert _recall(auth_client, "where do I usually work out") == ["Kevin's gym is on Main Street"]
+
+
+def test_a_slow_answer_also_starts_the_cooldown(auth_client, fake, monkeypatch):
+    import threading
+
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    release = threading.Event()
+
+    def slow(method, url, headers, body, **kwargs):
+        release.wait(5)
+        return fake(method, url, headers, body)
+
+    monkeypatch.setattr(embeddings, "_transport", slow)
+    monkeypatch.setattr(embeddings, "QUERY_TIMEOUT_SECONDS", 0.3)
+    try:
+        _recall(auth_client, "which gym")
+        assert embeddings.cooling_down()
+    finally:
+        release.set()
+
+
+def test_a_recall_that_goes_lexical_never_loads_the_vectors(auth_client, fake, monkeypatch):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    monkeypatch.delenv("LEGION_GEMINI_KEY")
+    with CaptureQueriesContext(connection) as queries:
+        assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+    memory_reads = [q["sql"] for q in queries if "member_memories" in q["sql"]]
+    assert memory_reads and not any('"embedding"' in sql for sql in memory_reads)
+
+
+def test_a_cosine_that_is_not_a_number_counts_as_no_meaning():
+    assert scoring.semantic(float("nan")) == 0.0
+    assert scoring.semantic(float("inf")) == 0.0

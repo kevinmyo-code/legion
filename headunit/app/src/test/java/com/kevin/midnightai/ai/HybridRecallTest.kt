@@ -103,6 +103,57 @@ class HybridRecallTest {
     }
 
     @Test
+    fun `after a failure nothing is sent until the cooldown is over`() = runTest {
+        var clock = 1_000L
+        var failing = true
+        var calls = 0
+        val flaky: suspend (String, JSONObject, Int) -> String? = { url, body, timeout ->
+            calls++
+            if (failing) null else fake(url, body, timeout)
+        }
+        val embedder = MemoryEmbedder(transport = flaky, hasKey = { true }, nowMs = { clock })
+        assertNull(embedder.embedQuery("where do I work out"))
+        assertEquals(1, calls)
+        failing = false
+        // Cooling down: neither a recall nor a background fill sends anything.
+        assertTrue(embedder.coolingDown())
+        assertNull(embedder.embedQuery("where do I work out"))
+        assertNull(embedder.embedDocuments(listOf("Kevin's gym is on Main Street")))
+        assertEquals(1, calls)
+        clock += MemoryEmbedder.COOLDOWN_MS
+        assertNotNull(embedder.embedQuery("where do I work out"))
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `a failed background batch also starts the cooldown`() = runTest {
+        var calls = 0
+        val down: suspend (String, JSONObject, Int) -> String? = { _, _, _ -> calls++; null }
+        val embedder = MemoryEmbedder(transport = down, hasKey = { true }, nowMs = { 5L })
+        assertNull(embedder.embedDocuments(listOf("Kevin's gym is on Main Street")))
+        assertNull(embedder.embedDocuments(listOf("Kevin's gym is on Main Street")))
+        assertEquals(1, calls)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a slow answer also starts the cooldown`() = runTest {
+        val slow: suspend (String, JSONObject, Int) -> String? = { url, body, timeout ->
+            delay(60_000)
+            fake(url, body, timeout)
+        }
+        val embedder = MemoryEmbedder(transport = slow, hasKey = { true }, nowMs = { 5L })
+        assertNull(embedder.embedQuery("where do I work out"))
+        assertTrue(embedder.coolingDown())
+    }
+
+    @Test
+    fun `a cosine that is not a number counts as no meaning`() {
+        assertEquals(0.0, HybridRecall.semantic(Double.NaN), 0.0)
+        assertEquals(0.0, HybridRecall.semantic(Double.POSITIVE_INFINITY), 0.0)
+    }
+
+    @Test
     fun `the prefixes and size match the engine`() = runTest {
         val embedder = MemoryEmbedder(transport = fake, hasKey = { true })
         embedder.embedQuery("where do I work out")

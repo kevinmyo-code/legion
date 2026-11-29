@@ -197,8 +197,7 @@ def create(
                 superseded_at=Now(), updated_at=Now()
             )
     row.refresh_from_db()
-    # Hybrid recall (#272): best effort and capped short; the hourly sweep fills a miss.
-    embeddings.fill_one(row)
+    # Hybrid recall (#272): no embedding here; the hourly sweep embeds the new row.
     return row
 
 
@@ -216,14 +215,13 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if row.member_id != request.user.pk:
         raise MemoryRefused(EDIT_REFUSAL, status=403)
     fields = []
-    text_changed = False
     if "text" in changes:
         text = _clean_text(changes["text"])
         if text != row.text:
-            # The old vector describes the old words: drop it with them (#272).
+            # The old vector describes the old words: drop it with them (#272). The hourly sweep
+            # embeds the new ones.
             row.embedding, row.embedding_model = None, None
             fields.extend(["embedding", "embedding_model"])
-            text_changed = True
         row.text = text
         fields.append("text")
     if "kind" in changes:
@@ -247,8 +245,6 @@ def update(request, memory_id, changes: dict) -> MemberMemory:
     if fields:
         row.updated_at = timezone.now()
         row.save(update_fields=[*fields, "updated_at"])
-    if text_changed:
-        embeddings.fill_one(row)
     return row
 
 
@@ -314,6 +310,7 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
     rows = list(
         readable(request)
         .filter(superseded_at__isnull=True)
+        .defer("embedding")
         .order_by("-created_at")[: scoring.SCAN_MAX]
     )
     now = timezone.now()
@@ -327,6 +324,15 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
             )
         except Exception:  # noqa: BLE001 - recall never fails because its embedding did
             query_vector = None
+    if query_vector is not None:
+        # Only now are the vectors read: a recall that goes lexical never loads them.
+        stored = dict(
+            MemberMemory.objects.filter(
+                pk__in=[r.pk for r in rows], embedding_model=embeddings.MODEL_TAG
+            ).values_list("pk", "embedding")
+        )
+        for r in rows:
+            r.embedding = stored.get(r.pk)
     best = scoring.score_rows(rows, query or "", now, query_vector=query_vector)[:limit]
     if best:
         MemberMemory.objects.filter(pk__in=[s.memory.pk for s in best]).update(

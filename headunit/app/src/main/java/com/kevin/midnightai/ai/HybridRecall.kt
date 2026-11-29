@@ -56,7 +56,7 @@ object HybridRecall {
 
     /** A cosine as a relevance share: 0 at or under the floor, 1 at or over full. */
     fun semantic(cosine: Double?): Double {
-        if (cosine == null || cosine <= SEMANTIC_FLOOR) return 0.0
+        if (cosine == null || !cosine.isFinite() || cosine <= SEMANTIC_FLOOR) return 0.0
         return ((cosine - SEMANTIC_FLOOR) / (SEMANTIC_FULL - SEMANTIC_FLOOR)).coerceAtMost(1.0)
     }
 
@@ -143,21 +143,38 @@ object HybridRecall {
 class MemoryEmbedder(
     private val transport: (suspend (url: String, body: JSONObject, timeoutMs: Int) -> String?)? = null,
     private val hasKey: () -> Boolean = { GeminiKeyProvider.hasKey() },
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    /**
+     * After a call fails or overruns, nothing is sent for [COOLDOWN_MS], the engine's
+     * `COOLDOWN_SECONDS`: a bad network costs one recall its wait, not every recall, and a failing
+     * background fill is not retried on every recall (blind review, 2026-11-29).
+     */
+    @Volatile private var cooldownUntilMs = Long.MIN_VALUE
+
+    fun coolingDown(): Boolean = nowMs() < cooldownUntilMs
+
+    private fun trip() {
+        cooldownUntilMs = nowMs() + COOLDOWN_MS
+    }
+
     suspend fun embedQuery(query: String): FloatArray? {
         val q = query.trim().replace(Regex("\\s+"), " ")
-        if (q.isEmpty() || !hasKey()) return null
-        val answer = post(HybridRecall.EMBED_URL, HybridRecall.queryBody(q), QUERY_TIMEOUT_MS) ?: return null
-        return HybridRecall.parseQuery(answer)
+        if (q.isEmpty() || !hasKey() || coolingDown()) return null
+        val answer = post(HybridRecall.EMBED_URL, HybridRecall.queryBody(q), QUERY_TIMEOUT_MS)
+        val vector = answer?.let { HybridRecall.parseQuery(it) }
+        if (vector == null) trip()
+        return vector
     }
 
     suspend fun embedDocuments(texts: List<String>): List<FloatArray?>? {
-        if (texts.isEmpty() || !hasKey()) return null
+        if (texts.isEmpty() || !hasKey() || coolingDown()) return null
         val out = ArrayList<FloatArray?>(texts.size)
         for (chunk in texts.chunked(HybridRecall.BATCH_SIZE)) {
             val answer = post(HybridRecall.BATCH_URL, HybridRecall.batchBody(chunk), BATCH_TIMEOUT_MS)
             val vectors = answer?.let { HybridRecall.parseBatch(it, chunk.size) }
             if (vectors == null) {
+                trip()
                 if (out.isEmpty()) return null
                 repeat(texts.size - out.size) { out.add(null) }
                 return out
@@ -180,15 +197,16 @@ class MemoryEmbedder(
     }
 
     private fun postOnce(url: String, body: JSONObject, timeoutMs: Int): String? {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("x-goog-api-key", GeminiKeyProvider.key())
-            doOutput = true
-            connectTimeout = timeoutMs
-            readTimeout = timeoutMs
-        }
+        var connection: HttpURLConnection? = null
         return try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("x-goog-api-key", GeminiKeyProvider.key())
+                doOutput = true
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+            }
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             if (code != 200) {
@@ -201,7 +219,7 @@ class MemoryEmbedder(
             Log.w(TAG, "memory embed: no answer (${e.javaClass.simpleName})")
             null
         } finally {
-            connection.disconnect()
+            connection?.disconnect()
         }
     }
 
@@ -211,6 +229,7 @@ class MemoryEmbedder(
         const val QUERY_TIMEOUT_MS = 2_000
         /** Embedding rows, off the voice turn (in the background after a recall). */
         const val BATCH_TIMEOUT_MS = 15_000
+        const val COOLDOWN_MS = 300_000L
         private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

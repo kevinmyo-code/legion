@@ -691,6 +691,10 @@ def _no_memory_embeddings(monkeypatch):
         raise OSError("tests do not reach Google")
 
     monkeypatch.setattr(embeddings, "_transport", _offline)
+    # A failure trips the cooldown; one test's failure must not change the next test's recall.
+    embeddings.reset_cooldown()
+    yield
+    embeddings.reset_cooldown()
 
 
 @pytest.fixture(autouse=True)

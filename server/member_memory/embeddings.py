@@ -25,17 +25,18 @@ compared with a query embedded under the same tag; a model or size change leaves
 "not embedded" until the sweep re-embeds it. No pgvector: the CI cluster has none (ADR 0075),
 and one member's store, `scoring.SCAN_MAX` rows at most, is a few milliseconds of Python.
 
-**When a row is embedded.** On write through `service.create` and on a text change through
-`service.update`, best effort and capped short, so a slow call costs a "remember that" at most
-`WRITE_TIMEOUT_SECONDS`, and inside a tool never more than the time the tool has left less
-`DEADLINE_MARGIN_SECONDS` (with less than that left it is skipped). Every other writer (the
-consolidation job, the memory review, the one-time import) leaves the column empty, and `sweep`
+**When a row is embedded.** Never inside a write: a "remember that" runs in a tool's database
+transaction, and a slow network there would hold it open and could roll the memory back (blind
+review, 2026-11-29). Every writer leaves the column empty (a text change empties it), and `sweep`
 fills it: the hourly `consolidate_memories` run calls it for each household, and
 `manage.py embed_memories` runs it on demand (the backfill for rows written before this ticket).
+So a new memory is found by its words at once and by its meaning from the next hourly run.
 
 **The query's wait is a hard total.** The call runs on a small thread pool and recall waits at
 most `QUERY_TIMEOUT_SECONDS` (less inside a tool's deadline) for it, DNS included, then goes
-lexical; any failure at all, of any type, is the lexical recall it was.
+lexical; any failure at all, of any type, is the lexical recall it was. A failure or an overrun
+also skips the query embedding for `COOLDOWN_SECONDS`, so a bad network costs one recall its
+wait, not every recall.
 
 **What is sent to Google.** Only the memory's own text, or the query, with the prefix. Nothing is
 logged: a failure records its type, never the text or the key, and the key goes in a header.
@@ -53,6 +54,8 @@ import logging
 import math
 import operator
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from array import array
@@ -75,14 +78,15 @@ FEATURE = "memory_embed"
 
 # A recall is on a voice turn: the query's embedding gets this long, then recall goes lexical.
 QUERY_TIMEOUT_SECONDS = 2.0
-# A "remember that" waits at most this for its row's embedding; the sweep catches a miss.
-WRITE_TIMEOUT_SECONDS = 3.0
 # The sweep is a job, not a request.
 SWEEP_TIMEOUT_SECONDS = 30.0
 # Inside a tool's deadline (`legion.deadline`), an embedding call leaves at least this much of the
 # time for the database work after it, and is not started with less than `MIN_CALL_SECONDS`.
 DEADLINE_MARGIN_SECONDS = 1.5
 MIN_CALL_SECONDS = 0.3
+# After a call fails or overruns, recall skips the query embedding for this long, so a bad
+# network costs one recall its wait, not every recall (blind review, 2026-11-29).
+COOLDOWN_SECONDS = 300.0
 # Texts per batchEmbedContents call, and rows per household per sweep.
 BATCH_SIZE = 100
 SWEEP_LIMIT = 1000
@@ -120,6 +124,27 @@ def budget(timeout: float) -> float | None:
     if left is not None:
         timeout = min(timeout, left - DEADLINE_MARGIN_SECONDS)
     return timeout if timeout >= MIN_CALL_SECONDS else None
+
+
+_cooldown_until = 0.0
+_cooldown_lock = threading.Lock()
+
+
+def cooling_down() -> bool:
+    return time.monotonic() < _cooldown_until
+
+
+def _trip() -> None:
+    global _cooldown_until
+    with _cooldown_lock:
+        _cooldown_until = time.monotonic() + COOLDOWN_SECONDS
+
+
+def reset_cooldown() -> None:
+    """Tests, and nothing else."""
+    global _cooldown_until
+    with _cooldown_lock:
+        _cooldown_until = 0.0
 
 
 # The query call runs here so its wait is a hard total, DNS included: a socket timeout bounds each
@@ -226,14 +251,17 @@ def _post(url: str, body: dict, *, key: str, timeout: float, transport: Transpor
         ValueError,
     ) as exc:
         logger.warning("memory embed: no answer (%s)", type(exc).__name__)
+        _trip()
         return None
     if response.status != 200:
         logger.warning("memory embed: HTTP %s", response.status)
+        _trip()
         return None
     try:
         payload = response.json()
     except (ValueError, UnicodeDecodeError):
         logger.warning("memory embed: unreadable answer")
+        _trip()
         return None
     return payload if isinstance(payload, dict) else None
 
@@ -251,6 +279,8 @@ def embed_query(
     key = key if key is not None else gemini_key()
     if not query or not key:
         return None
+    if cooling_down():
+        return None
     seconds = budget(QUERY_TIMEOUT_SECONDS)
     if seconds is None:
         return None
@@ -266,10 +296,13 @@ def embed_query(
     try:
         payload = future.result(timeout=seconds + 0.25)
     except concurrent.futures.TimeoutError:
+        future.cancel()  # a call still queued behind busy workers never starts
         logger.warning("memory embed: no answer within %.1fs", seconds)
+        _trip()
         return None
     except Exception as exc:  # noqa: BLE001 - recall goes lexical, whatever went wrong
         logger.warning("memory embed: the query call failed (%s)", type(exc).__name__)
+        _trip()
         return None
     if payload is None:
         return None
@@ -359,21 +392,6 @@ def fill(rows, *, key: str | None = None, timeout: float = SWEEP_TIMEOUT_SECONDS
         )
         row.embedding, row.embedding_model = raw, MODEL_TAG
     return stored
-
-
-def fill_one(row, *, transport=None) -> bool:
-    """Best effort on a write: True when the row now has its vector."""
-    seconds = budget(WRITE_TIMEOUT_SECONDS)
-    if seconds is None:
-        return False  # no time left in this tool: the hourly sweep embeds it
-    try:
-        return fill([row], timeout=seconds, transport=transport) == 1
-    except Exception as exc:  # noqa: BLE001 - a write never fails because its embedding did
-        # The type only: a database error's text can quote the row, and so the memory.
-        logger.warning(
-            "memory embed: the write's embedding was not stored (%s)", type(exc).__name__
-        )
-        return False
 
 
 @dataclass(frozen=True)

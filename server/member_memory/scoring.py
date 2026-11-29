@@ -32,6 +32,7 @@ query's vector, or for a row with none, relevance is the lexical share exactly a
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -87,7 +88,7 @@ def relevance(query_terms: list[str], text: str) -> float:
 
 def semantic(cosine: float | None) -> float:
     """A cosine as a relevance share: 0 at or under the floor, 1 at or over full."""
-    if cosine is None or cosine <= SEMANTIC_FLOOR:
+    if cosine is None or not math.isfinite(cosine) or cosine <= SEMANTIC_FLOOR:
         return 0.0
     return min(1.0, (cosine - SEMANTIC_FLOOR) / (SEMANTIC_FULL - SEMANTIC_FLOOR))
 
