@@ -19,7 +19,15 @@
 #     fresh runner with no filler audio cached, so 0.10 refused it with a 429. The greeting may spend
 #     most of that if it makes every filler clip, and the chips call and chip turn reserve about 0.09
 #     more after it, so 0.40 leaves room. A passing turn still spends about a cent.
-#  3. Extra checks a ship names (at most 3): repo files server/tests/realrun_<name>.py AT THE GATED
+#  3. The agent eval suites (engine-brain ticket 02, ADR 0100: "a prompt, tool or graph change does
+#     not ship if any eval suite's pass rate falls below its bar"): voice21 then homes, live, 3 runs per
+#     case on the invented household, through tests/test_agents_eval.py::test_voice21_live. A pass is
+#     pytest exit 0 AND exactly one test passed AND the suite's own line ends "-> PASS". No retry: a
+#     suite already runs each case 3 times and grades a pass rate against its bar. Spend caps (the
+#     runner's hard stop, which counts as a fail): voice21 0.45 USD, homes 0.20 USD; the recorded runs
+#     cost about 0.24 and 0.09 USD. Only the suite's counts reach the summary (case ids and n/3, never a
+#     grader's reason, which can quote the model).
+#  4. Extra checks a ship names (at most 3): repo files server/tests/realrun_<name>.py AT THE GATED
 #     COMMIT (never passed in as code), each with its own folder and the extra cap; a pass is pytest
 #     exit 0 AND a line "<WORDS> VERDICT: PASS" (the carry checks print "CARRY VERDICT: PASS").
 # Writes <out dir>/summary.txt: one line per step, verdicts and spend estimates only (no model words).
@@ -93,7 +101,29 @@ else
   fail "chip turn did not pass (exit $rc, or skipped)"
 fi
 
-# 3. extra checks named by the ship (repo files at the gated commit)
+# 3. the agent eval suites, live (no record, no report file: nothing but the counts leaves the runner)
+eval_suite() {  # $1 suite, $2 spend cap in USD
+  local s=$1 cap=$2 E=$RAW/eval-$1 rc line
+  mkdir -p "$E"
+  ( cd "$SERVER" && LEGION_AGENT_EVAL_LIVE=1 LEGION_AGENT_EVAL_SUITE="$s" LEGION_AGENT_EVAL_MAX_USD="$cap" \
+      $PYTEST -q -p no:cacheprovider tests/test_agents_eval.py -k test_voice21_live -s ) > "$E/pytest.txt" 2>&1
+  rc=$?
+  line=$(grep -m1 -E "^suite $s: " "$E/pytest.txt" | cut -c1-300 || true)
+  # Per-case verdicts: "PASS due_open: 3/3" or "FAIL cars critical: 2/3" (repo ids and counts only).
+  grep -E '^(PASS|FAIL) [a-z0-9_]+( critical)?: [0-9]+/[0-9]+$' "$E/pytest.txt" | grep '^FAIL' \
+    | sed "s/^/eval $s case /" >> "$SUMMARY" || true
+  if [ "$rc" = 0 ] && grep -qE '(^| )1 passed' "$E/pytest.txt" && ! grep -qE '[0-9]+ skipped' "$E/pytest.txt" \
+      && [[ "$line" == *"-> PASS" ]]; then
+    note "eval $s: PASS (${line#suite "$s": }, cap \$$cap)"
+  else
+    note "eval $s: ${line:+${line#suite "$s": }; }$(why "$E/pytest.txt")"
+    fail "eval $s missed its bar, hit its cap, or did not run (exit $rc)"
+  fi
+}
+eval_suite voice21 0.45
+eval_suite homes 0.20
+
+# 4. extra checks named by the ship (repo files at the gated commit)
 n=0
 IFS=',' read -r -a NAMES <<<"$EXTRAS"
 for name in "${NAMES[@]}"; do

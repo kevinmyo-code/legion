@@ -284,6 +284,10 @@ def frozen_live_problems(
     return problems
 
 
+# The agent eval suites the engine gate runs live (.github/scripts/engine_live_gate.sh step 3, ADR 0100).
+EVAL_SUITES = ("voice21", "homes")
+
+
 def gate_problems(
     summary: str, title: str, attempt: int, fix: str, expected_extras: list[str]
 ) -> list[str]:
@@ -301,6 +305,10 @@ def gate_problems(
         problems.append("the engine scorecard has no 'gate: PASS' line")
     if "chip turn: PASS" not in lines:
         problems.append("the engine scorecard has no 'chip turn: PASS'")
+    # ADR 0100: no engine ships unless every agent eval suite met its bar in the gate run.
+    for suite in EVAL_SUITES:
+        if not any(line.startswith(f"eval {suite}: PASS") for line in lines):
+            problems.append(f"the engine scorecard has no 'eval {suite}: PASS' line")
     ran = {
         m.group(1)
         for line in lines
