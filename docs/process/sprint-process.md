@@ -55,3 +55,4 @@ one in the GitHub web UI, but the label and the record are what count.
 | Sprint | Goal | Dates |
 |---|---|---|
 | [[sprint-01-memory\|Sprint 1: Memory]] | Alfred and Moose remember across chats, live on the deployed engine | 2026-11-28 to 2026-12-12 |
+| [[sprint-02-engine-brain\|Sprint 2: Engine brain]] | Alfred answers from the engine brain for Kevin, behind a per-member flag | 2026-11-29 to 2026-12-13 |
