@@ -35,7 +35,8 @@ class TestTurnProvider : ContentProvider() {
     }
 
     private fun answer(ctx: Context, method: String, arg: String?, extras: Bundle?): Map<String, Any> =
-        // The engine brain's developer switch (P1): set over this adb door only, never a Settings row.
+        // The engine brain setting (ticket 04): the member's, on the engine, through the same
+        // controller as the Settings row.
         if (method == EngineBrainSettings.ADB_METHOD) {
             EngineBrainSettings.fromAdb(ctx, arg)
         } else {

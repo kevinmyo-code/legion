@@ -73,6 +73,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/brain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which brain answers this member's turns, and why */
+        get: operations["api_agents_brain_read"];
+        /** The member's own choice: answer on the phone or on the engine */
+        put: operations["api_agents_brain_choose"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/limb": {
         parameters: {
             query?: never;
@@ -7120,6 +7138,32 @@ export interface components {
          * @enum {string}
          */
         BookVariantEnum: "original" | "resizable";
+        BrainChoice: {
+            /**
+             * @description Who answers this member's turns: phone (the default) or engine.
+             *
+             *     * `phone` - phone
+             *     * `engine` - engine
+             */
+            brain: components["schemas"]["AgentBrainEnum"];
+        };
+        /** @description What `GET` and `PUT /api/agents/brain` answer. */
+        BrainSetting: {
+            /**
+             * @description The member's own choice; null if never made.
+             *
+             *     * `phone` - phone
+             *     * `engine` - engine
+             */
+            asked: (components["schemas"]["AgentBrainEnum"] | components["schemas"]["NullEnum"]) | null;
+            brain: components["schemas"]["AgentBrainEnum"];
+            brain_reason: components["schemas"]["AgentBrainReasonEnum"];
+            /** @description False while `LEGION_AGENTS_TURN` is off: no turn is answered on the engine. */
+            engine_answering: boolean;
+            /** @description True only when the brain is the engine and the engine answers turns. */
+            answer_on_engine: boolean;
+            words: string;
+        };
         BranchReport: {
             procedure: string;
             version: number;
@@ -13279,6 +13323,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    api_agents_brain_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainSetting"];
+                };
+            };
+        };
+    };
+    api_agents_brain_choose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrainChoice"];
+                "application/x-www-form-urlencoded": components["schemas"]["BrainChoice"];
+                "multipart/form-data": components["schemas"]["BrainChoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainSetting"];
+                };
+            };
+            /** @description Not phone or engine. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
             };
         };
     };

@@ -7,6 +7,7 @@ from agents.relay_views import (
     AgentTurnTakeView,
 )
 from agents.views import (
+    AgentBrainView,
     AgentCancelView,
     AgentLimbView,
     AgentProbeSseView,
@@ -28,6 +29,7 @@ urlpatterns = [
         name="agents-turn-tool-result",
     ),
     path("limb", AgentLimbView.as_view(), name="agents-limb"),
+    path("brain", AgentBrainView.as_view(), name="agents-brain"),
     path("warm", AgentWarmView.as_view(), name="agents-warm"),
     path("probe/sse", AgentProbeSseView.as_view(), name="agents-probe-sse"),
 ]

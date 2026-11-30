@@ -330,11 +330,24 @@ class EngineBrainTest {
     }
 
     @Test
-    fun `the developer switch is set over the adb door only, and reads back`() {
+    fun `the adb door changes the setting on the engine and the copy follows the engine`() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals(true, EngineBrainSettings.fromAdb(ctx, "on")["engine_brain"])
-        assertEquals(true, EngineBrainSettings.fromAdb(ctx, null)["engine_brain"])
-        assertEquals(false, EngineBrainSettings.fromAdb(ctx, "off")["engine_brain"])
+        val engine = FakeEngineBrainBackend()
+        val controller = EngineBrainController({ engine }) { EngineBrainSettings.setOn(ctx, it) }
+        assertEquals(true, EngineBrainSettings.fromAdb(ctx, "on", controller)["engine_brain"])
+        assertEquals("engine", engine.asked)
+        assertEquals(true, EngineBrainSettings.fromAdb(ctx, null, controller)["engine_brain"])
+        assertEquals(false, EngineBrainSettings.fromAdb(ctx, "off", controller)["engine_brain"])
+        assertEquals("phone", engine.asked)
+    }
+
+    @Test
+    fun `the adb door on a signed-out phone changes nothing and says so`() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val got = EngineBrainSettings.fromAdb(ctx, "on")
+        assertEquals(false, got["ok"])
+        assertEquals(false, got["engine_brain"])
+        assertEquals(EngineBrainController.NO_ENGINE, got["words"])
     }
 
     // --- fixtures ----------------------------------------------------------------------------------
