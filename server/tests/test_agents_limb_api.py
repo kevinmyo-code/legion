@@ -20,7 +20,7 @@ from agents.legion.limbs import (
     MAX_STREAMS,
     MAX_TOOLS,
 )
-from agents.models import Limb
+from agents.models import Limb, MemberBrain
 from agents.views import OFF_WORDS
 
 pytestmark = pytest.mark.django_db
@@ -54,6 +54,22 @@ def _manifest(**over) -> dict:
     }
     body.update(over)
     return body
+
+
+def _choose(client, brain) -> None:
+    """The member's own Settings choice, as the phone's switch sends it."""
+    response = client.put("/api/agents/brain", {"brain": brain}, format="json")
+    assert response.status_code == 200, response.data
+
+
+def _override(user, brain):
+    """The operator's per-member override, as the shell sets it."""
+    from household.models import HouseholdMember
+
+    household_id = HouseholdMember.objects.get(user=user).household_id
+    MemberBrain.objects.update_or_create(
+        household_id=household_id, owner_user=user, defaults={"override": brain}
+    )
 
 
 def _token(user, name):
@@ -125,10 +141,10 @@ def test_the_device_comes_from_the_token_never_from_the_body(
 
 
 def test_a_second_upload_updates_the_same_row_and_keeps_the_servers_override(
-    auth_client, switched_on
+    auth_client, switched_on, household_user
 ):
     assert auth_client.post("/api/agents/limb", _manifest(), format="json").status_code == 200
-    Limb.objects.update(brain_choice="engine")
+    _override(household_user, "engine")
     again = auth_client.post(
         "/api/agents/limb",
         _manifest(app_version="2026-01-02-def5678", tools=[_TIMER], brain_asked="phone"),
@@ -137,13 +153,15 @@ def test_a_second_upload_updates_the_same_row_and_keeps_the_servers_override(
     assert again.status_code == 200
     limb = Limb.objects.get()
     assert limb.app_version == "2026-01-02-def5678" and len(limb.manifest["tools"]) == 1
-    assert limb.brain_choice == "engine"
+    assert MemberBrain.objects.get().override == "engine"
     assert (again.data["brain"], again.data["brain_reason"]) == ("engine", "override")
 
 
 def test_the_members_own_choice_then_the_server_default(auth_client, switched_on, monkeypatch):
-    asked = auth_client.post("/api/agents/limb", _manifest(brain_asked="engine"), format="json")
+    _choose(auth_client, "engine")
+    asked = auth_client.post("/api/agents/limb", _manifest(), format="json")
     assert (asked.data["brain"], asked.data["brain_reason"]) == ("engine", "asked")
+    MemberBrain.objects.all().delete()
     monkeypatch.setenv(BRAIN_DEFAULT_ENV, "engine")
     default = auth_client.post("/api/agents/limb", _manifest(), format="json")
     assert (default.data["brain"], default.data["brain_reason"]) == ("engine", "default")
@@ -151,11 +169,23 @@ def test_the_members_own_choice_then_the_server_default(auth_client, switched_on
     assert auth_client.post("/api/agents/limb", _manifest(), format="json").data["brain"] == "phone"
 
 
-def test_the_force_switch_beats_the_override_and_the_member(auth_client, switched_on, monkeypatch):
-    assert auth_client.post("/api/agents/limb", _manifest(), format="json").status_code == 200
-    Limb.objects.update(brain_choice="engine")
-    monkeypatch.setenv(BRAIN_FORCE_ENV, "phone")
+def test_brain_asked_in_an_upload_is_not_read(auth_client, switched_on):
+    """Ticket 04, debt (g): the member's stored choice is the one source. An older phone still
+    sends `brain_asked`; it is accepted and changes nothing, so the default stays off."""
     response = auth_client.post("/api/agents/limb", _manifest(brain_asked="engine"), format="json")
+    assert response.status_code == 200
+    assert (response.data["brain"], response.data["brain_reason"]) == ("phone", "default")
+    assert "brain_asked" not in Limb.objects.get().manifest
+    assert not MemberBrain.objects.exists()
+
+
+def test_the_force_switch_beats_the_override_and_the_member(
+    auth_client, switched_on, monkeypatch, household_user
+):
+    _choose(auth_client, "engine")
+    _override(household_user, "engine")
+    monkeypatch.setenv(BRAIN_FORCE_ENV, "phone")
+    response = auth_client.post("/api/agents/limb", _manifest(), format="json")
     assert (response.data["brain"], response.data["brain_reason"]) == ("phone", "forced")
 
 

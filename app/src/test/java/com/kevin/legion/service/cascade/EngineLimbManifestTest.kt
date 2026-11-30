@@ -107,7 +107,8 @@ class EngineLimbManifestTest {
     fun `the manifest is the engine's shape and well under its size caps`() {
         assertEquals(1, manifest.getInt("contract_version"))
         assertEquals("phone", manifest.getString("kind"))
-        assertEquals("engine", manifest.getString("brain_asked"))
+        // Which brain answers is the member's setting on the engine (ticket 04), never the upload's.
+        assertFalse(manifest.has("brain_asked"))
         val bytes = manifest.toString().toByteArray(Charsets.UTF_8).size
         assertTrue("manifest $bytes bytes", bytes < MANIFEST_CEILING)
         for (t in tools) {

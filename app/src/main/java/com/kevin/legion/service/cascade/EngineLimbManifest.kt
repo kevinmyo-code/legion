@@ -143,7 +143,8 @@ internal object EngineLimbManifest {
             .put("contract_version", EngineBrainRules.CONTRACT_VERSION)
             .put("kind", "phone")
             .put("app_version", appVersion.take(MAX_APP_VERSION_CHARS))
-            .put("brain_asked", "engine")
+            // No `brain_asked`: which brain answers is the member's setting on the engine
+            // (`/api/agents/brain`, ticket 04), never something a device asserts on upload.
             .put("tools", list)
             .put("streams", JSONArray())
         return Offer(json, sent.associateBy { it.name }, params)

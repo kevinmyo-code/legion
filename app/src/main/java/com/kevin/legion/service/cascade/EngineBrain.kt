@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The engine as Alfred's brain for one conversation (engine-brain ticket 04, slice P1), behind the
- * developer switch [EngineBrainSettings] (read at open, default off). With it off nothing here is
+ * member's own "answer on the engine" setting, as this phone last read it from the engine
+ * ([EngineBrainSettings], read at open, default off). With it off nothing here is
  * built: the cascade is untouched. With it on and the engine not the brain (dark, `brain: phone`,
  * unreachable at attach), every turn is the phone's own, exactly as with it off.
  *

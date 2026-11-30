@@ -700,6 +700,51 @@ def _contract_version(data) -> int | None:
         return None  # missing or not a number: the manifest's own validation says so
 
 
+class AgentBrainView(_AgentsView):
+    # The member's own engine-brain switch (ticket 04, debt (g)): which brain answers his turns,
+    # stored per member, so every device he uses reads one answer. NOT switched off with the turn
+    # route, so he can set it before the engine answers turns; the answer says whether it does.
+    # A head unit reads it (`headunit_signin.scope.ROUTES`, GET only) and never changes it: whoever
+    # holds the unit may not be him. A plain write, so a read-scoped token is refused at the fence.
+    authentication_classes = [
+        HeadUnitTokenAuthentication,
+        DeviceTokenAuthentication,
+        SessionAuthentication,
+    ]
+    scope_checked_per_call = False
+
+    @extend_schema(
+        tags=AGENTS_TAGS,
+        operation_id="api_agents_brain_read",
+        summary="Which brain answers this member's turns, and why",
+        responses={200: limbs.BrainSettingSerializer},
+    )
+    def get(self, request):
+        return Response(limbs.setting(request))
+
+    @extend_schema(
+        tags=AGENTS_TAGS,
+        operation_id="api_agents_brain_choose",
+        summary="The member's own choice: answer on the phone or on the engine",
+        request=limbs.BrainChoiceSerializer,
+        responses={
+            200: limbs.BrainSettingSerializer,
+            400: OpenApiResponse(DetailSerializer, description="Not phone or engine."),
+        },
+    )
+    def put(self, request):
+        body = limbs.BrainChoiceSerializer(data=request.data)
+        if not body.is_valid():
+            return Response(
+                {
+                    "detail": "Nothing was changed. Choose `phone` or `engine`.",
+                    "code": limbs.CODE_NOT_A_CHOICE,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(limbs.choose(request, body.validated_data["brain"]))
+
+
 class AgentLimbView(_SwitchedAgentsView):
     # The manifest upload is one plain write: a read-scoped token is refused at the household
     # fence like any REST write (the base opts out only because the turn checks per tool call).

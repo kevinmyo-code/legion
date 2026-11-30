@@ -13,8 +13,9 @@
   turn (a lost response, a retry) never runs twice: it answers 409 `duplicate` with the turn's
   status, and `GET /api/agents/turn/<turn_id>` reads it (`duplicate_refusal`). A `turn_id` that
   is another member's answers the same 409, with no status.
-- **The brain** (`brain_refusal`): a device whose resolved brain is `phone` (the server's force or
-  override, the member's Settings choice as last attached, the server default) gets 409
+- **The brain** (`brain_refusal`): a device whose member's resolved brain is `phone` (the
+  server's force or per-member override, the member's own Settings choice as stored on the engine,
+  the server default) gets 409
   `brain_phone` and its phone answers, test turns included (`test_mode` only ever refuses
   things inside a turn; it never opens the engine to a device the server sends to the phone, so
   `LEGION_AGENTS_BRAIN_FORCE=phone` stays a rollback switch). A caller with no limb (a browser
@@ -108,7 +109,7 @@ def brain_refusal(request, options: dict) -> Response | None:
     limb = relay.limb_of(request)
     if limb is None:
         return None
-    brain, _why = limbs.resolve_brain(limb, (limb.manifest or {}).get("brain_asked"))
+    brain, _why = limbs.brain_for(request)
     if brain == "phone":
         return _refuse(BRAIN_PHONE, "brain_phone", status.HTTP_409_CONFLICT)
     return None

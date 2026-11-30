@@ -238,6 +238,9 @@ TENANT_TABLES: tuple[str, ...] = (
     # engine-brain ticket 04 (ADR 0098): one row per device attached as a limb, private to the
     # member whose device token it is (`OWNER_PATHS`; `agents/models.py`).
     "agents_limb",
+    # engine-brain ticket 04 (debt (g)): which brain answers one member's turns, private to that
+    # member (`OWNER_PATHS`; `agents/models.py`).
+    "agents_member_brain",
     # Late-answer path (design 2026-11-20): his background tasks and the lines Alfred owes him,
     # always private to the member (`OWNER_PATHS`; `agents/models.py`).
     "agents_late_task",
@@ -363,6 +366,7 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
         "agents_model_call",
         "agents_tool_call",
         "agents_limb",
+        "agents_member_brain",
         "agents_late_task",
         "agents_owed_line",
         "advisor_advice",
@@ -626,6 +630,8 @@ OWNER_PATHS: dict[str, str] = {
     "agents_tool_call": "owner_user",
     # ADR 0098: a limb is one member's device, never null.
     "agents_limb": "owner_user",
+    # Ticket 04 (g): a member's brain choice is his alone, never null.
+    "agents_member_brain": "owner_user",
     # Late-answer path: a task and an owed line are always one member's, never null.
     "agents_late_task": "owner_user",
     "agents_owed_line": "owner_user",

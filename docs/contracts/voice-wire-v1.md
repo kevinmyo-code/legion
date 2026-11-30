@@ -210,7 +210,7 @@ Answers:
 - **`go`** (bool, default true) on `POST /api/agents/turn` and in the stream's `M` frame. `go: false` HOLDS the turn: the engine streams its thinking and reads at once, but runs no write, no `run_procedure`, no relay request and no late-answer start until `POST /api/agents/turn/<id>/go`; `POST .../take` keeps the turn on the phone (cancelled, nothing acts, nothing recorded as said). Both answer 200 `{decision, status}`; 404 `no_turn`; 409 `already_go`, `taken`, `turn_over`. No decision 5 s after the turn began is a cancel. The turn's record waits for the decision (after `done`).
 - **`speak`** (bool): false makes no speech: no text-to-speech, no `audio` events, nothing metered as speech; unset keeps the door's default (audio spoken, transcript not).
 - **`client_facts`** (object): `language`, `carry_tainted`, `prior_line` (max 300), `test_mode`, `utc_offset_minutes` (-840..840), `heard_until {turn_id, chars}` (what he heard of an earlier answer before he cut in; that turn's stored answer is cut there).
-- **The brain at the turn doors:** a device whose resolved brain is `phone` gets 409 `brain_phone` (not on a `test_mode` turn). The attach now stores `brain_asked` with the manifest.
+- **The brain at the turn doors:** a device whose resolved brain is `phone` gets 409 `brain_phone` (not on a `test_mode` turn). Which brain answers is the member's own setting on the engine (`GET`/`PUT /api/agents/brain`, `agents_member_brain`, engine-brain ticket 04), never a device's: `brain_asked` on an upload is accepted from an older phone and not read.
 - **Contract v2 additions (BUILT dark on `feat/engine-voice-e2b`):** every engine-STT turn sends `go: false` (after `heard` nothing acts until `go`; `take` covers every phone takeover: noise, language, crisis, backchannel, stop, mail, mixed conversation). A client `turn_id` (UUID) on both routes; a repeat answers 409 `{code: duplicate, turn_id, status}` and the turn is readable at `GET /api/agents/turn/<turn_id>`. The batch route holds a per-conversation lock (wait 1.5 s, then 409 `conversation_busy`); the stream route waits 1.5 s for the member's previous stream before 409 `stream_busy`. The attach answers `dropped: [{name, reason}]` (`engine_tool`, `mail_like`, `unknown_class`, `outside_name_plain_class`); the lists are `server/contracts/limb/v1/tool_classes.json`. `client_facts.phone_turns` (max 6, 4,000 chars): `[{said, answer, tainted}]`, kept as marked device-supplied context; a tainted answer is blanked.
 - **Review 1121 fixes:**
   - An absent `go` holds on the stream route and for an `audio` clip on the batch route; it means go only for a `transcript`.
@@ -259,9 +259,12 @@ The earcon is bundled with the client, not fetched.
 
 `POST /api/agents/limb` (EXISTS `agents/views.py:198-266`, `agents/legion/limbs.py`): device token
 only, `Content-Length` required, manifest at most 256 KiB. Body: `contract_version`, `kind`
-(`phone`, `headunit`), `app_version`, `brain_asked` (`phone`, `engine`), `tools` (each with
+(`phone`, `headunit`), `app_version`, `tools` (each with
 `name`, `description`, `parameters`, `writes`, `read_through`, `actuates`, `needs`, `confirm`),
-`streams`. Answer: `limb_id`, `contract_version`, `brain`, `brain_reason`. A version the engine does
+`streams`; an older phone's `brain_asked` is accepted and not read. Answer: `limb_id`,
+`contract_version`, `brain`, `brain_reason`, where `brain` is the member's resolved setting
+(force switch, then the operator's per-member override, then his own choice at
+`PUT /api/agents/brain`, then the server default; `agents/legion/limbs.py` `resolve_brain`). A version the engine does
 not serve gets 409 `contract_unsupported`.
 
 Limb attach happens once per conversation open, after the mic opens and before the first turn is

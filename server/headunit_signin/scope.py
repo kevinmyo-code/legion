@@ -44,6 +44,8 @@ ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("agents-turn", "POST"),
         ("agents-turn-cancel", "POST"),
+        # Which brain answers the member's turns (ticket 04): read only, never changed from a unit.
+        ("agents-brain", "GET"),
         ("device-logs-upload", "POST"),
         ("fleet-obd-samples-batch", "POST"),
         ("releases-latest", "GET"),
