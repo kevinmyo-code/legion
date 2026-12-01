@@ -49,9 +49,11 @@ jobs:
       # scorer's rules and the committed case files' shape). The voice eval tests live here rather
       # than in android.yml because this workflow has no path filter, so they run on every PR, and
       # because they need no Gradle, no key and no network: stdlib and pytest only.
+      # test_ship.py (deploy/ship.py and the env lists a deploy carries) is the same shape, and ran
+      # nowhere until 2026-12-01, when a live env name missing from _common.py blocked the ship.
       # Verdict from the XML, never the console.
-      - name: Tests for the checks, the tier script and the voice eval cases
-        run: python -m pytest tools/checks tools/tests/test_blast_radius.py tools/tests/test_voice_eval.py tools/tests/test_voice_eval_cases.py --junitxml=checks-junit.xml || echo "pytest exited $? (verdict comes from the XML below)"
+      - name: Tests for the checks, the tier script, the ship plan and the voice eval cases
+        run: python -m pytest tools/checks tools/tests/test_blast_radius.py tools/tests/test_ship.py tools/tests/test_voice_eval.py tools/tests/test_voice_eval_cases.py --junitxml=checks-junit.xml || echo "pytest exited $? (verdict comes from the XML below)"
 
       - name: Totals from the JUnit XML
         if: ${{ !cancelled() }}

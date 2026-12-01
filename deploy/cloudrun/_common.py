@@ -123,6 +123,11 @@ PLAIN_ENV_VARS = ("ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "MEDIA_ROOT", "DJANGO
 # Supabase egress cut 4 (2026-11-23): LEGION_DEMO_MEDIA_BUCKET names the private bucket the
 #   recruiter page's media files live in (`demo.media_store`). Unset, their bytes come out of
 #   Postgres as before. Not listed here, a line in `.env` never reached Cloud Run.
+# LEGION_BOOTSTRAP_HOUSEHOLD_ID: the household every pre-tenancy row carries (household/tenancy.py),
+#   which the nightly backup and the engine-owner fence resolve by. It must match the live database
+#   (deploy/vm/PROVISION.md). Not a secret, but never minted: unset, those fall back to "the only
+#   real household" and refuse when there is more than one. Until 2026-12-01 it was missing here, so
+#   every deploy_job.py run replaced the job's env without it and ships restored it by hand.
 OPTIONAL_PLAIN_ENV_VARS = (
     "LEGION_MCP", "LEGION_MCP_RATE", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT", "LEGION_APK_BUCKET",
     "LEGION_MEMORY_REVIEW", "LEGION_MEMORY_REVIEW_CAP", "LEGION_CLAUDE_FILES_BUCKET",
@@ -140,7 +145,7 @@ OPTIONAL_PLAIN_ENV_VARS = (
     "LEGION_ASSISTANT_TURN_IP_RATE", "LEGION_WEB_EARLY_TRANSCRIPTS", "LEGION_DEMO_REFS",
     "LEGION_DEMO_COST_PER_SPEECH_REQUEST_USD",
     "LEGION_BOARD", "LEGION_BOARD_ACTIONS", "LEGION_DEMO_MEDIA_BUCKET",
-    "LEGION_MEMORY_EMBEDDINGS",
+    "LEGION_MEMORY_EMBEDDINGS", "LEGION_BOOTSTRAP_HOUSEHOLD_ID",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because

@@ -120,6 +120,48 @@ def test_env_drop():
     assert ship.env_drop({"A"}, {"A", "C"}) == set()
 
 
+# Every env NAME the live engine carried on 2026-12-01 (the `legion` service and the `legion-worker`
+# job together; names only, read with `gcloud run services|jobs describe ... env[].name`). ship.yml's
+# guard (deploy/ship_engine_deploy.sh) stops a deploy that would drop any live name, and the only
+# names a deploy can carry are the ones _common.py lists. A name live but in no list blocks every
+# ship: LEGION_BOOTSTRAP_HOUSEHOLD_ID did, 2026-12-01. Add a name here when a ship sets a new one.
+LIVE_ENV_NAMES = {
+    "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "DATABASE_URL", "DJANGO_DEBUG", "GOOGLE_CLOUD_PROJECT",
+    "LEGION_APK_BUCKET", "LEGION_BOOTSTRAP_HOUSEHOLD_ID", "LEGION_CLAUDE_FILES_BUCKET",
+    "LEGION_DEMO_MEDIA_BUCKET", "LEGION_GEMINI_KEY", "LEGION_GUNICORN_THREADS",
+    "LEGION_GUNICORN_WORKERS", "LEGION_MCP", "LEGION_MEMORY_REVIEW", "LEGION_OPEN_LOOPS",
+    "LEGION_VAULT_KEY", "MEDIA_ROOT", "PLAID_CLIENT_ID", "PLAID_ENV", "PLAID_SANDBOX_SECRET",
+    "PLAID_SECRET", "SECRET_KEY", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT",
+}
+
+
+def _deploy_plan(site_env: dict[str, str]) -> set[str]:
+    """The names a deploy sets, computed as ship_engine_deploy.sh's PLAN step computes them."""
+    return set(_common.plain_env_from(site_env)) | set(_common.secret_names_for(site_env))
+
+
+def test_a_deploy_can_carry_every_live_env_name():
+    secrets = set(_common.SECRET_ENV_VARS) | set(_common.OPTIONAL_SECRET_ENV_VARS)
+    site_env = {name: "x" for name in LIVE_ENV_NAMES - secrets}
+    assert ship.env_drop(LIVE_ENV_NAMES, _deploy_plan(site_env)) == set(), (
+        "a live env name that _common.py never passes: with it in CLOUDRUN_ENV the deploy still "
+        "drops it, and the drop guard stops every ship"
+    )
+
+
+def test_the_bootstrap_household_id_is_passed_only_when_set():
+    """Optional, never required: an engine without it (a fresh clone) must not gain a blank one,
+    which the guard would also stop on as an added name."""
+    name = "LEGION_BOOTSTRAP_HOUSEHOLD_ID"
+    assert name in SERVER_READS
+    assert name not in _common.PLAIN_ENV_VARS and name not in _common.DEFAULTED_PLAIN_ENV_VARS
+    assert _common.plain_env_from({name: "00000000-0000-4000-8000-000000000001"})[name] == (
+        "00000000-0000-4000-8000-000000000001"
+    )
+    assert name not in _common.plain_env_from({})
+    assert name not in _common.plain_env_from({name: ""})
+
+
 def test_refused_window():
     assert ship.in_refused_window(30) and ship.in_refused_window(45) and ship.in_refused_window(40)
     assert not ship.in_refused_window(29) and not ship.in_refused_window(46)
