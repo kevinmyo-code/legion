@@ -26,7 +26,8 @@ import kotlinx.serialization.json.Json
  * always did; [Report.phoneOnly] counts those and [Report.sentence] says so.
  *
  * **Which transport:** the engine only (#513 removed the Supabase path, which had no such table).
- * With no usable engine nothing is sent or queued; the choice stays on this phone.
+ * With no usable engine every sendable row is queued, as an unreachable engine would, and the
+ * drain sends it once one exists (#513 review: it was kept locally and never queued).
  *
  * **Server down:** the entry is queued ([OutboxTarget.LEDGER_TRANSACTION_CATEGORIES]) and
  * [LedgerTransactionCategoryOutboxDrain] retries it on resume and on SYNC NOW, BEFORE the mirror
@@ -77,8 +78,7 @@ object LedgerTransactionCategoryWriteThrough {
      * land, and a stale entry draining after it would put the old category back.
      */
     suspend fun push(context: Context, rows: List<LedgerTransaction>, category: String): Report {
-        // Not on the engine: nothing to send to, exactly as before this existed, so nothing to say.
-        val backend = backend(context) ?: return Report.NONE
+        val backend = backend(context)
         val sendable = rows.filter { it.sourceFile == SYNCED_SOURCE_FILE }
         val phoneOnly = rows.size - sendable.size
 
@@ -88,8 +88,13 @@ object LedgerTransactionCategoryWriteThrough {
         var unreachable: String? = null
         for (row in sendable) {
             cancelPending(db, row.id)
-            val error = unreachable ?: backend.setTransactionCategory(row.syncId, category)
-                .exceptionOrNull()?.let { it.message ?: "failed, with no message" }
+            val error = unreachable
+                ?: if (backend == null) {
+                    LedgerConfigWriteThrough.NO_ENGINE_ERROR
+                } else {
+                    backend.setTransactionCategory(row.syncId, category)
+                        .exceptionOrNull()?.let { it.message ?: "failed, with no message" }
+                }
             if (error == null) {
                 sent++
             } else {

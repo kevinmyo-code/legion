@@ -31,15 +31,22 @@ object LedgerConfigWriteThrough {
 
     /**
      * The engine's backend, or null when this device has no usable engine (#513: **this used to
-     * be Supabase or Django by transport row; the engine is the only path now**). With null the
-     * write is kept locally and nothing is queued. [LedgerConfigBackfill] later sends only rows that
-     * have no server id, so a create is not lost, but an edit or delete of a row that already has
-     * one, made while there is no engine, never reaches the engine (#513 debt).
+     * be Supabase or Django by transport row; the engine is the only path now**). With null every
+     * write path still keeps the change locally AND queues it, as a failed push would
+     * ([NO_ENGINE_ERROR] is its `lastError`): [LedgerConfigBackfill] sends only rows with no server
+     * id, so an edit or delete of an already-synced row has no other way to arrive. The drain
+     * no-ops with no engine and sends the queue once one exists.
      */
     private fun backend(context: Context): LedgerConfigBackend? {
         backendOverride?.let { return it }
         return EngineBackends(context).ledgerConfigBackend()
     }
+
+    /** The `lastError` of an entry queued because there was no engine to try. */
+    internal const val NO_ENGINE_ERROR = "no engine configured"
+
+    private suspend fun <T> push(backend: LedgerConfigBackend?, call: suspend (LedgerConfigBackend) -> Result<T>) =
+        if (backend == null) Result.failure(IllegalStateException(NO_ENGINE_ERROR)) else call(backend)
 
     /** See [MemoryWriteThrough.cancelPendingCreateIfPending]'s own doc comment for the full
      * reasoning - identical shape, applied to ledger config's own outbox targets. */
@@ -93,8 +100,7 @@ object LedgerConfigWriteThrough {
     suspend fun addCategory(context: Context, row: Category): Category {
         val db = CarDatabase.getDatabase(context)
         db.categoryDao().insert(row)
-        val backend = backend(context) ?: return row
-        val result = backend.upsertCategory(row.guid, CategoryPayload.from(row).toFields())
+        val result = push(backend(context)) { it.upsertCategory(row.guid, CategoryPayload.from(row).toFields()) }
         if (result.isFailure) {
             enqueue(
                 db, OutboxTarget.LEDGER_CATEGORIES, OutboxOperation.UPSERT, row.id,
@@ -124,8 +130,9 @@ object LedgerConfigWriteThrough {
     suspend fun addCategoryRule(context: Context, row: CategoryRule): CategoryRule {
         val db = CarDatabase.getDatabase(context)
         db.categoryRuleDao().insert(row)
-        val backend = backend(context) ?: return row
-        val result = backend.upsertCategoryRule(row.guid, CategoryRulePayload.from(row).toFields())
+        val result = push(backend(context)) {
+            it.upsertCategoryRule(row.guid, CategoryRulePayload.from(row).toFields())
+        }
         if (result.isFailure) {
             enqueue(
                 db, OutboxTarget.LEDGER_CATEGORY_RULES, OutboxOperation.UPSERT, row.id,
@@ -144,17 +151,13 @@ object LedgerConfigWriteThrough {
      * (the undo path). Returns the count affected, matching [CategoryRuleDao.deleteBySubstring]'s
      * own `Int` return so neither caller's logic (e.g. `rowsTouched > 0` gating) needs to change.
      *
-     * On an unconfigured install, falls back to the original bare
-     * [com.kevin.legion.data.local.CategoryRuleDao.deleteBySubstring] - unchanged behaviour for
-     * every install that never had a server copy to resurrect a hard-deleted row from, same shape
-     * as [MemoryWriteThrough.deleteAllMemoryEntries]'s own fallback.
+     * With no usable engine the tombstone is still written and the delete is queued (#513 review;
+     * this used to fall back to the bare [com.kevin.legion.data.local.CategoryRuleDao.deleteBySubstring],
+     * which lost the delete for a rule that already had a server id).
      */
     suspend fun deleteCategoryRulesBySubstring(context: Context, substring: String): Int {
         val db = CarDatabase.getDatabase(context)
         val backend = backend(context)
-        if (backend == null) {
-            return db.categoryRuleDao().deleteBySubstring(substring)
-        }
         val matches = db.categoryRuleDao().getActiveBySubstring(substring)
         for (rule in matches) {
             // A still-pending create is cancelled outright first (same shape as
@@ -167,7 +170,7 @@ object LedgerConfigWriteThrough {
             // rather than a required step.
             cancelPendingCreateIfPending(db, OutboxTarget.LEDGER_CATEGORY_RULES, rule.id)
             db.categoryRuleDao().update(rule.copy(deleted = true, updatedAtMs = System.currentTimeMillis()))
-            val result = backend.softDeleteCategoryRule(rule.guid)
+            val result = push(backend) { it.softDeleteCategoryRule(rule.guid) }
             if (result.isFailure) {
                 enqueue(
                     db, OutboxTarget.LEDGER_CATEGORY_RULES, OutboxOperation.SOFT_DELETE, rule.id,
@@ -198,8 +201,9 @@ object LedgerConfigWriteThrough {
     suspend fun addMerchantAlias(context: Context, row: MerchantAlias): MerchantAlias {
         val db = CarDatabase.getDatabase(context)
         val saved = row.copy(id = db.merchantAliasDao().insert(row))
-        val backend = backend(context) ?: return saved
-        val result = backend.upsertMerchantAlias(saved.guid, MerchantAliasPayload.from(saved).toFields())
+        val result = push(backend(context)) {
+            it.upsertMerchantAlias(saved.guid, MerchantAliasPayload.from(saved).toFields())
+        }
         if (result.isFailure) {
             enqueue(
                 db, OutboxTarget.LEDGER_MERCHANT_ALIASES, OutboxOperation.UPSERT, saved.id,
@@ -217,8 +221,8 @@ object LedgerConfigWriteThrough {
         val alias = db.merchantAliasDao().getById(id)?.takeIf { !it.deleted } ?: return false
         cancelPendingCreateIfPending(db, OutboxTarget.LEDGER_MERCHANT_ALIASES, alias.id)
         db.merchantAliasDao().update(alias.copy(deleted = true, updatedAtMs = System.currentTimeMillis()))
-        val result = backend(context)?.softDeleteMerchantAlias(alias.guid)
-        if (result != null && result.isFailure) {
+        val result = push(backend(context)) { it.softDeleteMerchantAlias(alias.guid) }
+        if (result.isFailure) {
             enqueue(
                 db, OutboxTarget.LEDGER_MERCHANT_ALIASES, OutboxOperation.SOFT_DELETE, alias.id,
                 Json.encodeToString(LedgerConfigDeletePayload.serializer(), LedgerConfigDeletePayload(alias.guid)),
@@ -252,8 +256,9 @@ object LedgerConfigWriteThrough {
     suspend fun setBudgetTarget(context: Context, row: BudgetTarget): BudgetTarget {
         val db = CarDatabase.getDatabase(context)
         db.budgetTargetDao().upsert(row)
-        val backend = backend(context) ?: return row
-        val result = backend.upsertBudgetTarget(row.guid, BudgetTargetPayload.from(row).toFields())
+        val result = push(backend(context)) {
+            it.upsertBudgetTarget(row.guid, BudgetTargetPayload.from(row).toFields())
+        }
         if (result.isFailure) {
             enqueue(
                 db, OutboxTarget.LEDGER_BUDGET_TARGETS, OutboxOperation.UPSERT, row.id,
@@ -372,7 +377,8 @@ object LedgerConfigOutboxDrain {
 
     /** `MainActivity.onResume`'s hook - see this object's own class doc for the ordering that
      * matters. No-ops silently when this device has no usable engine (#513): queued rows wait,
-     * and are never dropped, until one is set. */
+     * and are never dropped, until one is set. Every write path queues with no engine (see
+     * [LedgerConfigWriteThrough]'s `backend`), so a change made then has a row here to wait in. */
     suspend fun maybeDrain(context: Context) {
         val app = context.applicationContext
         val backend = EngineBackends(app).ledgerConfigBackend() ?: return
