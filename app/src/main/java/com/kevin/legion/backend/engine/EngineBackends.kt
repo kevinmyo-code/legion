@@ -14,7 +14,6 @@ import com.kevin.legion.backend.SupabaseAuth
 import com.kevin.legion.backend.SupabaseClientProvider
 import com.kevin.legion.backend.SupabaseFleetBackend
 import com.kevin.legion.backend.SupabaseMemoryBackend
-import com.kevin.legion.backend.SupabasePantryBackend
 import com.kevin.legion.backend.VoiceNotesBackend
 
 /**
@@ -70,8 +69,9 @@ class EngineBackends(
      * move inside the launch).
      */
     fun isConfiguredFor(aspect: String): Boolean = when {
-        // Engine-only aspects have no transport row to consult (#508): usable engine or nothing.
-        aspect == ASPECT_EVENTS || aspect == ASPECT_CHECKLISTS -> engineHttp().isUsable()
+        // Engine-only aspects have no transport row to consult (#508, #514): usable engine or nothing.
+        aspect == ASPECT_EVENTS || aspect == ASPECT_CHECKLISTS || aspect == ASPECT_PANTRY ->
+            engineHttp().isUsable()
         else -> when (transport.transportFor(aspect)) {
             Transport.SUPABASE -> SupabaseClientProvider.get(app) != null
             Transport.DJANGO -> engineHttp().isUsable()
@@ -175,12 +175,11 @@ class EngineBackends(
     fun ledgerConfigBackend(): LedgerConfigBackend? =
         engineHttp().takeIf { it.isUsable() }?.let { DjangoLedgerConfigBackend(it) }
 
-    /** The pantry backend for whatever transport `pantry` is set to, or null. Same "Now" semantics
-     * as [bodyBackend]. */
-    fun pantryBackend(): PantryBackend? = when (transport.transportFor(ASPECT_PANTRY)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabasePantryBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoPantryBackend(it) }
-    }
+    /** The pantry backend: the engine's, or null when this device has no usable engine (address
+     * plus token). **There is no other path (#514):** the Supabase backend is gone, so the `pantry`
+     * transport row is not consulted and a stored SUPABASE value from an old build is ignored. */
+    fun pantryBackend(): PantryBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoPantryBackend(it) }
 
     /** The fleet backend for whatever transport `fleet` is set to, or null. Same "Now" semantics as
      * [bodyBackend]. **[DjangoFleetBackend] refuses two of the interface's 37 functions in words** -

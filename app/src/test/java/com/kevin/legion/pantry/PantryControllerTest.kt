@@ -141,6 +141,8 @@ class PantryControllerTest {
         assertTrue(outcome.success)
         assertEquals(3, outcome.itemCount)
         assertTrue(outcome.message.contains("Walmart"))
+        // #514: this is the no-engine writer, so it says the receipt does not sync.
+        assertTrue(outcome.message.endsWith(PantryController.NO_ENGINE_NOTE))
 
         val receiptRow = db.pantryReceiptDao().getAll().single()
         val itemRows = db.pantryLineItemDao().getAll()

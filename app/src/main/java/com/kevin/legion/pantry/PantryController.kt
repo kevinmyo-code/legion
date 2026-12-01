@@ -5,11 +5,7 @@ import android.util.Log
 import androidx.room.withTransaction
 import com.kevin.legion.backend.CommitOutcome
 import com.kevin.legion.backend.PantryBackend
-import com.kevin.legion.backend.PantryPhotoBackend
-import com.kevin.legion.backend.SupabaseClientProvider
-import com.kevin.legion.backend.SupabasePhotoBackend
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.data.PantryPhotoStore
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.LedgerCurrency
 import com.kevin.legion.data.local.PantryCurrencyTotal
@@ -70,71 +66,40 @@ import org.json.JSONObject
  *   ticket 01 ruling 9); writes go straight to the server. **Two distinct write paths, kept apart
  *   on purpose:** a NEW receipt import always goes through [PantryBackend.commitReceipt], so
  *   CLAUDE.md §4's gate runs server-side exactly once - [importReceipt] never inserts a receipt
- *   directly when configured, because that would bypass the gate. The one-time migration upload of
- *   receipts already gated on-device is [com.kevin.legion.backend.PantryReconcile]'s job, entirely
- *   separate, keyed on `origin_guid` rather than the RPC. Room is written **only on a genuine server
+ *   directly when configured, because that would bypass the gate. (The one-time Supabase migration
+ *   upload of receipts gated on-device was deleted in #514.) Room is written **only on a genuine server
  *   ACK**, never ahead of it, never on a failure - a failed write is reported as failed in words and
  *   leaves Room untouched (CLAUDE.md §7).
  *
- * **Photos get a durable copy as of ticket 09** (`.scratch/backend-erp/issues/09-backups-do-not-
- * cover-files.md`, ticket 01 ruling 10 as amended). [commitReceiptRemote] uploads the receipt bytes
- * to [SupabasePhotoBackend] (the household's private `receipt-photos` bucket,
- * `supabase/migrations/20260827000400_receipt_photos_bucket.sql`) BEFORE building the commit
- * payload, so a successful upload's object path rides along as `photo_object_path` on the same RPC
- * call, and [writeReceipt]'s local counterpart is a no-op (the unconfigured path has nowhere to
- * upload to - [PantryPhotoStore] stays exactly as it was there). **A failed photo upload never
- * loses the receipt**: [commitReceiptRemote] commits the receipt's figures regardless of the
- * upload outcome, with `photo_object_path` left null and the failure worded into
- * [PantryImportResult.message] - losing financial data to a photo backup failure would be strictly
- * worse than the durability gap ticket 09 exists to close. [PantryPhotoStore]'s own local file is
- * UNCHANGED by any of this - still deleted on a successful commit exactly as before (that file was
- * always staging-only, never the durable copy; see [PantryReceipt.sourceImagePath]'s own comment) -
- * this ticket only makes sure the bytes reach a durable home BEFORE that deletion happens.
+ * **Receipt photos stay on this phone (#514).** Ticket 09 uploaded each photo to a Supabase Storage
+ * bucket before the commit; that upload is deleted with the phone's Supabase client. Nothing read
+ * the bucket back, it held no objects when #514 counted, and ADR 0089 retires receipt photos, so
+ * the engine got no photo route. [importReceipt] therefore never deletes the local photo: it is the
+ * only copy of the evidence (CLAUDE.md section 4 rule 8). The commit carries no `photo_object_path`.
  */
 object PantryController {
     private const val TAG = "PantryController"
 
+    /** Appended to a receipt saved with no engine (#514): the engine is the only place one syncs to. */
+    internal const val NO_ENGINE_NOTE =
+        " Saved on this phone only: with no engine address and sign-in, receipts do not sync."
+
     private fun db(context: Context) = CarDatabase.getDatabase(context)
 
     /** Test seam: settable from a unit test so a [PantryBackend] fake can be injected without a
-     * real [SupabaseClientProvider] / network - same mechanism as
+     * real engine / network - same mechanism as
      * [com.kevin.legion.location.PlaceController.backendOverride]. Defaults to null, meaning
      * "resolve normally"; production code never sets this. */
     @Volatile
     internal var backendOverride: PantryBackend? = null
 
-    /** Resolves the active backend, or null when neither transport is configured - the signal
-     * every function below branches on. Never performs network I/O itself.
-     *
-     * **This used to read `SupabaseClientProvider.get(context) ?: return null` followed by
-     * `SupabasePantryBackend(client)`, i.e. Supabase or nothing.** It now asks [EngineBackends]
-     * which transport `pantry` is on and gets that same Supabase backend, a `DjangoPantryBackend`,
-     * or null when neither is configured (django-engine Phase 5). `pantry` still DEFAULTS to
-     * Supabase, so an untouched install behaves exactly as it did.
-     *
-     * **No auth wait, unchanged.** This resolves inside a receipt-commit path that must not
-     * block - same posture as [com.kevin.legion.location.PlaceController]'s own backend resolver,
-     * see [EngineBackends.placesBackend]'s own doc comment for why the wait stays out. */
+    /** The engine's pantry backend, or null when this device has no usable engine (#514: the
+     * Supabase path is deleted) - the signal every function below branches on. Never performs
+     * network I/O itself, and never waits on a session: it resolves inside a receipt-commit path
+     * that must not block. */
     private fun backend(context: Context): PantryBackend? {
         backendOverride?.let { return it }
         return EngineBackends(context).pantryBackend()
-    }
-
-    /** Test seam: settable from a unit test so a [PantryPhotoBackend] fake can be injected without
-     * a real [SupabaseClientProvider] / network - the photo-upload sibling of [backendOverride].
-     * Defaults to null, meaning "resolve normally"; production code never sets this. */
-    @Volatile
-    internal var photoBackendOverride: PantryPhotoBackend? = null
-
-    /** Resolves the active photo backend, or null when Supabase is not configured. Deliberately
-     * its OWN resolution (not derived from [backend]'s null-ness) so a test can exercise
-     * [commitReceiptRemote]'s upload branch with a [PantryBackend] fake and a real/absent
-     * [PantryPhotoBackend] independently - same posture as keeping [backendOverride] and
-     * [photoBackendOverride] as two separate volatiles rather than one combined "configured" flag. */
-    private fun photoBackend(context: Context): PantryPhotoBackend? {
-        photoBackendOverride?.let { return it }
-        val client = SupabaseClientProvider.get(context) ?: return null
-        return SupabasePhotoBackend(client)
     }
 
     private fun receiptDao(context: Context) = db(context).pantryReceiptDao()
@@ -175,9 +140,9 @@ object PantryController {
      * Reads [imageFile] (already saved via [PantryPhotoStore]), extracts it
      * through [PantryReceiptAgent], and - only on a fully-reconciled result -
      * writes the receipt then its line items through [RecordStore] inside one
-     * transaction (reference intact, provenance `LLM_RECONCILED`), deleting
-     * the source photo. On a quarantine, the photo is kept so the driver can
-     * inspect or retry without re-taking it. **On a genuine engine-write
+     * transaction (reference intact, provenance `LLM_RECONCILED`). The photo
+     * file is kept in every outcome (#514, see the class doc); on a quarantine
+     * that lets the driver inspect or retry without re-taking it. **On a genuine engine-write
      * failure after the gate already passed** (a real possibility post-cutover
      * that plain `Insert` calls never had - see this object's class doc), the
      * whole transaction rolls back, nothing is written, and the caller is told
@@ -202,23 +167,12 @@ object PantryController {
             is PantryIngestResult.Quarantined -> PantryImportResult(success = false, message = result.reason)
             is PantryIngestResult.Success -> {
                 val backend = backend(context)
-                val written = if (backend != null) {
+                // The photo file is kept either way: no copy of it exists anywhere else (#514).
+                if (backend != null) {
                     commitReceiptRemote(context, backend, bytes, result)
                 } else {
                     writeReceipt(context, result)
                 }
-                // **Only delete the staging file when a durable copy actually exists**, which
-                // means: configured, so the Storage upload had somewhere to go. This used to
-                // delete unconditionally, and on an UNCONFIGURED install that left every committed
-                // receipt's `sourceImagePath` pointing at a file the app had just removed itself -
-                // the exact "row pointing at nothing" shape ticket 09 is named after, arrived at
-                // by design rather than by the uninstall that ticket investigated.
-                //
-                // Deleting after a successful upload is right: the bucket holds the durable copy
-                // and the local file is only staging. Deleting with no upload is throwing the
-                // only copy away. A clone-and-run install has no bucket, so it keeps its photos.
-                if (written.success && backend != null) PantryPhotoStore.delete(context, imageFile)
-                written
             }
         }
     }
@@ -291,9 +245,10 @@ object PantryController {
             )
         }
 
+        // No engine: saved here and never sent (there is no receipt queue), so it says so (#514).
         return PantryImportResult(
             success = true,
-            message = "Logged $itemCount item(s) from ${result.receipt.store}.",
+            message = "Logged $itemCount item(s) from ${result.receipt.store}.$NO_ENGINE_NOTE",
             itemCount = itemCount,
         )
     }
@@ -306,23 +261,15 @@ object PantryController {
      * [PantryReceiptAgent] would have produced for identical figures - never as "something went
      * wrong". [CommitOutcome.AlreadyCommitted] is a retried request that already landed; per that
      * outcome's own doc comment the server hands back no id for it, so this cannot write a fresh
-     * Room row here either - the gap closes on the next [com.kevin.legion.backend.PantryReconcile]
-     * pass or replica refresh, not by inventing one.
+     * Room row here either - the gap closes on the next [com.kevin.legion.backend.PantryReceiptsSync]
+     * pull, not by inventing one.
      *
      * `internal`, not `private` - the network-free half of the CONFIGURED path, exercised directly
      * by `PantryControllerBackendTest` with a [com.kevin.legion.backend.PantryBackend] fake, same
      * posture as [writeReceipt] being the network-free half of the unconfigured one.
      *
-     * **Photo upload happens FIRST, before the commit RPC** (ticket 09), so a successful upload's
-     * object path can ride along on the SAME [buildCommitReceiptPayload] call as `photo_object_path`
-     * rather than needing a second round trip to attach it after the fact. [PantryPhotoBackend]
-     * resolves via [photoBackend] independently of [backend] (a test can supply a
-     * [PantryPhotoBackend] fake through [photoBackendOverride] without touching [backendOverride],
-     * or leave it unset - unset resolves to null in a Robolectric context with no Supabase
-     * configured, in which case the upload step is skipped entirely and every existing
-     * `PantryControllerBackendTest` case keeps its exact old behaviour with `photo_object_path`
-     * staying null). **A failed or skipped upload NEVER blocks the commit** - see this function's
-     * own doc comment above for why that ordering is load-bearing.
+     * [bytes] are hashed for the commit's idempotency key only; no photo is uploaded (#514, see the
+     * class doc).
      */
     internal suspend fun commitReceiptRemote(
         context: Context,
@@ -331,22 +278,7 @@ object PantryController {
         result: PantryIngestResult.Success,
     ): PantryImportResult {
         val sha256 = IngestPipeline.sha256(bytes)
-        var photoObjectPath: String? = null
-        var photoUploadFailed = false
-        photoBackend(context)?.let { photos ->
-            photos.uploadReceiptPhoto(sha256, bytes).fold(
-                onSuccess = { objectPath -> photoObjectPath = objectPath },
-                onFailure = { e ->
-                    // Worded, never thrown - see this function's own doc comment: losing the
-                    // receipt to a photo backup failure would be strictly worse than the gap
-                    // ticket 09 exists to close. The receipt itself still commits below.
-                    Log.w(TAG, "commitReceiptRemote: photo upload failed, committing without it - ${e.message}")
-                    photoUploadFailed = true
-                },
-            )
-        }
-
-        val payload = buildCommitReceiptPayload(result, sha256, photoObjectPath)
+        val payload = buildCommitReceiptPayload(result, sha256)
         val outcome = backend.commitReceipt(payload).getOrElse {
             Log.w(TAG, "commitReceiptRemote: request failed - ${it.message}")
             return PantryImportResult(
@@ -355,20 +287,11 @@ object PantryController {
             )
         }
 
-        // Appended to a successful commit's message when the photo backup step failed - the
-        // receipt's figures are safe either way, but the driver should know the photo is only on
-        // this device for now (CLAUDE.md §7: a failure must say in words what did NOT happen).
-        val photoNote = if (photoUploadFailed) {
-            " (Couldn't back up the receipt photo - it's only on this device for now.)"
-        } else {
-            ""
-        }
-
         return when (outcome) {
             is CommitOutcome.Quarantined -> PantryImportResult(success = false, message = outcome.reason)
             is CommitOutcome.AlreadyCommitted -> PantryImportResult(
                 success = true,
-                message = "This receipt was already logged.$photoNote",
+                message = "This receipt was already logged.",
             )
             is CommitOutcome.Committed -> {
                 // Room is written ONLY here, after a genuine server ACK - never ahead of it.
@@ -380,13 +303,12 @@ object PantryController {
                         totalCents = result.receipt.totalCents,
                         sourceImagePath = result.receipt.sourceImagePath,
                         syncId = outcome.receiptId,
-                        photoObjectPath = photoObjectPath,
                     ),
                 )
                 lineItemDao(context).insertAll(result.items.map { it.copy(receiptId = localReceiptId) })
                 PantryImportResult(
                     success = true,
-                    message = "Logged ${result.items.size} item(s) from ${result.receipt.store}.$photoNote",
+                    message = "Logged ${result.items.size} item(s) from ${result.receipt.store}.",
                     itemCount = result.items.size,
                 )
             }
@@ -399,11 +321,8 @@ object PantryController {
      * [result] - [sha256] is what makes the RPC idempotent, computed by the caller (once, in
      * [commitReceiptRemote]) with the exact same [IngestPipeline.sha256] the ledger ingestion path
      * already uses, over the same photo bytes that were handed to [PantryReceiptAgent] - the raw
-     * bytes stay out of this function's signature entirely now that both of its uses (the
-     * idempotency key AND, since ticket 09, the photo's object path) are covered by [sha256] alone.
-     * [photoObjectPath] is null when the photo upload was skipped (not configured) or failed (see
-     * [commitReceiptRemote]'s own doc comment) - either way `photo_object_path` genuinely has
-     * nothing to report, never a fabricated value. Lives here rather than in `backend/` because it
+     * bytes stay out of this function's signature entirely. No `photo_object_path` is sent: no photo
+     * leaves the phone (#514). Lives here rather than in `backend/` because it
      * is the one place that already holds a [PantryIngestResult.Success] in this exact shape -
      * [PantryBackend.commitReceipt] stays free of any pantry-package type (see that function's own
      * doc comment).
@@ -411,7 +330,6 @@ object PantryController {
     private fun buildCommitReceiptPayload(
         result: PantryIngestResult.Success,
         sha256: String,
-        photoObjectPath: String?,
     ): String {
         val itemsArray = JSONArray()
         for (item in result.items) {
@@ -439,7 +357,6 @@ object PantryController {
             put("subtotal_cents", result.subtotalCents ?: JSONObject.NULL)
             put("tax_cents", result.taxCents ?: JSONObject.NULL)
             put("other_charges_cents", result.otherChargesCents ?: JSONObject.NULL)
-            put("photo_object_path", photoObjectPath ?: JSONObject.NULL)
             put("items", itemsArray)
             put("provenance", RecordProvenance.LLM_RECONCILED.name)
         }

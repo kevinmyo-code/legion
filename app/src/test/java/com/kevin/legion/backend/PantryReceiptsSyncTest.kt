@@ -30,9 +30,9 @@ class PantryReceiptsSyncTest {
 
         override suspend fun fetchActiveReceipts(): Result<List<RemoteReceipt>> = Result.success(rows)
         override suspend fun commitReceipt(payload: String): Result<CommitOutcome> =
-            Result.failure(PantryBackendException("not used"))
+            Result.failure(IllegalStateException("not used"))
         override suspend fun uploadMigratedReceipt(receipt: MigratedReceipt): Result<Boolean> =
-            Result.failure(PantryBackendException("not used"))
+            Result.failure(IllegalStateException("not used"))
 
         override suspend fun fetchChangedReceiptsSince(sinceMs: Long): Result<List<RemoteReceipt>> =
             Result.success(rows.filter { it.createdAtMs >= sinceMs })

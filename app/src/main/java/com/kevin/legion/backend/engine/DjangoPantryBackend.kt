@@ -114,10 +114,8 @@ private data class DjangoReceiptCommitResponse(
 )
 
 /**
- * [PantryBackend] over the household Django engine. Interchangeable with
- * [com.kevin.legion.backend.SupabasePantryBackend] by construction: same interface, same
- * [RemoteReceipt]/[CommitOutcome] out, so [com.kevin.legion.pantry.PantryController] cannot tell
- * which one it holds.
+ * [PantryBackend] over the household Django engine - the phone's only pantry backend since #514
+ * deleted `SupabasePantryBackend` (the history notes below compare against it).
  *
  * **The two write paths stay exactly as far apart as [PantryBackend]'s own doc comment demands, and
  * on this transport the server enforces the distance rather than this class promising it.**
@@ -197,7 +195,7 @@ class DjangoPantryBackend(private val http: EngineHttp) : PantryBackend {
     override suspend fun commitReceipt(payload: String): Result<CommitOutcome> =
         translatingEngineCall("commit this receipt") {
             // Parsed and re-rendered rather than forwarded verbatim, purely so a payload that is not
-            // a JSON object is caught before it is sent - the same guard SupabasePantryBackend has,
+            // a JSON object is caught before it is sent - the same guard SupabasePantryBackend had,
             // where it also served to build the RPC envelope.
             val parsed = kotlinx.serialization.json.Json.parseToJsonElement(payload)
             val response = http.post(INGEST_RECEIPT_PATH, parsed.toString()).getOrThrow()

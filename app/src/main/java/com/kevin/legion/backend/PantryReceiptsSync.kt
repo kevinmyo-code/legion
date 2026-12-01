@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.LedgerCurrency
 import com.kevin.legion.data.local.PantryLineItem
@@ -50,7 +48,7 @@ internal object PantryReceiptsPullCursor {
  * [com.kevin.legion.pantry.PantryController.commitReceiptRemote] sets `syncId = outcome.receiptId`
  * on every successful commit (`PantryController.kt:373`). A migrated (pre-cutover) receipt instead
  * carries its ENGINE guid as `syncId`, matching `remote.originGuid`
- * ([com.kevin.legion.backend.PantryReconcile]'s own upload direction). So the same two-way match
+ * (the Supabase-era migration upload's direction, deleted in #514). So the same two-way match
  * [LedgerTransactionsSync.pull] uses applies here unmodified: `remote.serverId` OR
  * (`remote.originGuid` when non-null) already present in [PantryReceiptDao.getAllSyncIds] means this
  * device has already seen the receipt, in either shape. A genuinely new row gets
@@ -75,9 +73,8 @@ internal object PantryReceiptsPullCursor {
  * never derived, never zeroed - CLAUDE.md section 4 rule 7's amendment.
  *
  * **Does NOT restore `subtotalCents`/`taxCents`/`otherChargesCents`.** [RemoteReceipt] does not
- * carry them - [com.kevin.legion.backend.SupabasePantryBackend]'s own `ReceiptRowDto` never decoded
- * those three columns, on either the existing `fetchActiveReceipts` or this pull's new
- * `fetchChangedReceiptsSince` - so a receipt this pull restores has those three fields null even
+ * carry them - [com.kevin.legion.backend.engine.DjangoPantryBackend]'s row DTO does not decode
+ * those three columns - so a receipt this pull restores has those three fields null even
  * though the server itself may hold them. A genuine, narrow, pre-existing gap this ticket did not
  * introduce and was not asked to close; named here rather than silently inherited.
  *
@@ -185,38 +182,19 @@ object PantryReceiptsSync {
     @Volatile private var lastAutoPullAt = 0L
 
     private const val AUTO_PULL_MIN_INTERVAL_MS = 5 * 60 * 1000L
-    private const val AUTO_PULL_RETRY_DELAY_MS = 1_000L
 
-    /** Thin delegation to [SupabaseAuth.resolveSignedInUserId], same shape as
-     * [LedgerTransactionsSync.resolveUserIdForAutoPull] - `internal` so a test can drive it
-     * directly. */
-    internal suspend fun resolveUserIdForAutoPull(
-        auth: SupabaseAuth,
-        retryDelayMs: Long = AUTO_PULL_RETRY_DELAY_MS,
-    ): String? = auth.resolveSignedInUserId(retryDelayMs)
-
-    /** `MainActivity.onResume`'s hook. No-ops silently when Supabase is not configured or nobody is
-     * signed in. No outbox to drain first - [PantryController]'s live write path
-     * ([PantryBackend.commitReceipt]) is synchronous, never queued, matching
+    /** `MainActivity.onResume`'s hook. The engine is the only path (#514): with no usable engine this
+     * no-ops (SYNC NOW says so in words). No outbox to drain first - [PantryController]'s live write
+     * path ([PantryBackend.commitReceipt]) is synchronous, never queued, matching
      * [FleetSync.maybeAutoPull]'s own "nothing this pull needs to wait on" reasoning. */
     fun maybeAutoPull(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5). The gate is EngineBackends.isConfiguredFor
-        // rather than a raw SupabaseClientProvider read, so a device whose `pantry` row is flipped
-        // to Django is not turned away for having no Supabase project - same substitution
-        // BodySync.maybeAutoPull's own doc comment records for `body`.
-        val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_PANTRY)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_PANTRY) == Transport.DJANGO
+        val backend = EngineBackends(app).pantryBackend() ?: return
         lastAutoPullAt = now
         autoPullScope.launch {
             try {
-                // The Supabase session resolve is SKIPPED on the Django branch - see
-                // BodySync.maybeAutoPull's own doc comment for why.
-                if (!onDjango && resolveUserIdForAutoPull(SupabaseAuth(app)) == null) return@launch
-                val backend = backends.pantryBackend() ?: return@launch
                 val report = pull(app, backend)
                 MidnightEvents.pantryReceiptsAutoPullSucceeded(
                     report.inserted, report.alreadyPresent, report.unrecognizedProvenance.size, report.linesInserted,

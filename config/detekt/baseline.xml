@@ -100,7 +100,6 @@
     <ID>CyclomaticComplexMethod:ObdHistory.kt:ObdHistory$fun pidLabel(pid: String): String</ID>
     <ID>CyclomaticComplexMethod:ObdSampleReconcile.kt:ObdSampleReconcile$suspend fun run(context: Context, backend: FleetBackend): Result&lt;Report&gt;</ID>
     <ID>CyclomaticComplexMethod:PantryReceiptAgent.kt:PantryReceiptAgent$fun parseAndReconcile(raw: String, sourceImagePath: String): PantryIngestResult</ID>
-    <ID>CyclomaticComplexMethod:PantryReconcile.kt:PantryReconcile$suspend fun run(context: Context, backend: PantryBackend): Result&lt;Report&gt;</ID>
     <ID>CyclomaticComplexMethod:PhoneDialScreen.kt:@Composable fun PhoneDialScreen(onBack: () -&gt; Unit)</ID>
     <ID>CyclomaticComplexMethod:PromptRoleNamingTest.kt:PromptRoleNamingTest$private fun stringSpans(line: String): List&lt;IntRange&gt;</ID>
     <ID>CyclomaticComplexMethod:RecordStore.kt:RecordStore$private fun materializeArithmetic(fieldDefs: List&lt;FieldDef&gt;, payload: JSONObject)</ID>
@@ -799,7 +798,6 @@
     <ID>LongMethod:ObdSampleReconcile.kt:ObdSampleReconcile$suspend fun run(context: Context, backend: FleetBackend): Result&lt;Report&gt;</ID>
     <ID>LongMethod:OnboardingFlow.kt:fun buildOnboardingInstruction(progress: OnboardingProgress = OnboardingProgress()): String</ID>
     <ID>LongMethod:PantryReceiptAgent.kt:PantryReceiptAgent$fun parseAndReconcile(raw: String, sourceImagePath: String): PantryIngestResult</ID>
-    <ID>LongMethod:PantryReconcile.kt:PantryReconcile$suspend fun run(context: Context, backend: PantryBackend): Result&lt;Report&gt;</ID>
     <ID>LongMethod:PantryRows.kt:@Composable fun PantryReceiptSection(receipt: PantryReceipt, items: List&lt;PantryLineItem&gt;)</ID>
     <ID>LongMethod:PermissionsDiagnosticsScreen.kt:@Composable fun PermissionsDiagnosticsScreen( onBack: () -&gt; Unit, onOpenCarProbe: () -&gt; Unit, onOpenDialer: () -&gt; Unit = {}, )</ID>
     <ID>LongMethod:PhoneDialScreen.kt:@Composable fun PhoneDialScreen(onBack: () -&gt; Unit)</ID>
@@ -3604,14 +3602,10 @@
     <ID>MaxLineLength:PantryController.kt:PantryController$allReceipts(context).map { PantryReceiptSummary(purchaseDate = it.purchaseDate, totalCents = it.totalCents, currency = it.currency) }</ID>
     <ID>MaxLineLength:PantryController.kt:PantryController$suspend</ID>
     <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$PantryReceipt(store = "Aldi", purchaseDate = 500L, currency = LedgerCurrency.USD, totalCents = 700L, sourceImagePath = "")</ID>
-    <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$assertFalse("no photo-upload note should appear when Storage isn't configured at all", outcome.message.contains("back up"))</ID>
     <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$db.pantryLineItemDao().insertAll(listOf(PantryLineItem(receiptId = receiptId, name = "eggs", totalPriceCents = 700L)))</ID>
     <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$fun</ID>
-    <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$sch.lineItem.fieldIds.getValue(PantryAspectSeeder.FIELD_ESTIMATED_CALORIES_KCAL) to item.caloriesKcal</ID>
-    <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$sch.receipt.fieldIds.getValue(PantryAspectSeeder.FIELD_SOURCE_IMAGE_PATH) to result.receipt.sourceImagePath</ID>
     <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$val outcome = PantryController.commitReceiptRemote(context, backend, "photo-a".toByteArray(), success(store = "Walmart"))</ID>
     <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest$val outcome = PantryController.commitReceiptRemote(context, backend, "photo-b".toByteArray(), success(store = "Target"))</ID>
-    <ID>MaxLineLength:PantryControllerBackendTest.kt:PantryControllerBackendTest.FakePantryBackend$override suspend fun fetchActiveReceipts(): Result&lt;List&lt;RemoteReceipt&gt;&gt;</ID>
     <ID>MaxLineLength:PantryControllerTest.kt:PantryControllerTest$assertEquals("a syncId already present in pantry_receipts must be skipped, not copied over", 0, result.receiptsCopied)</ID>
     <ID>MaxLineLength:PantryControllerTest.kt:PantryControllerTest$assertEquals("only the pre-existing occupant row survives, not the colliding one", 1, db.pantryLineItemDao().getAll().size)</ID>
     <ID>MaxLineLength:PantryControllerTest.kt:PantryControllerTest$createEngineReceipt(store = "Costco", totalCents = 8000L, itemNames = listOf("Rotisserie chicken", "Paper towels"))</ID>
@@ -3622,8 +3616,6 @@
     <ID>MaxLineLength:PantryControllerTest.kt:PantryControllerTest$val newer = success(purchaseDate = 2L, totalCents = 200L, items = listOf(PantryLineItem(receiptId = 0, name = "new item", totalPriceCents = 200L)))</ID>
     <ID>MaxLineLength:PantryControllerTest.kt:PantryControllerTest$val old = success(store = "Old Store", purchaseDate = 1_000L, totalCents = 100L, items = listOf(PantryLineItem(receiptId = 0, name = "a", totalPriceCents = 100L)))</ID>
     <ID>MaxLineLength:PantryControllerTest.kt:PantryControllerTest$val older = success(purchaseDate = 1L, totalCents = 100L, items = listOf(PantryLineItem(receiptId = 0, name = "old item", totalPriceCents = 100L)))</ID>
-    <ID>MaxLineLength:PantryReconcile.kt:PantryReconcile$PayloadCodec.readReferenceId(JSONObject(record.payload), sch.lineItem.fieldIds.getValue(PantryAspectSeeder.FIELD_RECEIPT))</ID>
-    <ID>MaxLineLength:PantryReconcile.kt:PantryReconcile$val currency = LedgerCurrency.entries.firstOrNull { it.name == serverReceipt.currency } ?: LedgerCurrency.USD</ID>
     <ID>MaxLineLength:PantryRows.kt:Text(formatMoney(item.totalPriceCents, receipt.currency), style = LegionType.amount, color = MaterialTheme.colorScheme.onSurface)</ID>
     <ID>MaxLineLength:PantryRowsTest.kt:PantryRowsTest$assertEquals("1090 kcal - 205P 0C 24F", formatMacros(item(kcal = 1090, protein = 204.6, carbs = 0.3, fat = 23.9)))</ID>
     <ID>MaxLineLength:PantryScreen.kt:Text("No receipts yet", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)</ID>
@@ -3817,9 +3809,6 @@
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private fun parseDateOrNull(s: String?): Long?</ID>
     <ID>MaxLineLength:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$override suspend</ID>
-    <ID>MaxLineLength:SupabasePantryBackend.kt:SupabasePantryBackend$else -&gt; throw PantryBackendException("commit_receipt returned an unrecognised outcome: ${response.outcome}")</ID>
-    <ID>MaxLineLength:SupabasePhotoBackend.kt:SupabasePhotoBackend$Result.failure(PantryPhotoBackendException("Couldn't fetch that receipt photo: ${e.message ?: "unknown error"}"))</ID>
-    <ID>MaxLineLength:SupabasePhotoBackend.kt:SupabasePhotoBackend$Result.failure(PantryPhotoBackendException("Supabase rejected the request to fetch that receipt photo: ${e.error}"))</ID>
     <ID>MaxLineLength:SyncCodecTest.kt:SyncCodecTest$/** Writes raw (unescaped) NDJSON lines through gzip, bypassing [SyncCodec.gzipNdjson], to test malformed input shapes directly. */</ID>
     <ID>MaxLineLength:SyncEngine.kt:SyncEngine$MidnightEvents.recordError("sync_conflict_exhausted_$fileName", IllegalStateException("still conflicting after $attempt attempts"))</ID>
     <ID>MaxLineLength:SyncEngine.kt:SyncEngine$db.execSQL("UPDATE `$table` SET `syncId`=? WHERE `id`=?", arrayOf&lt;Any?&gt;(UUID.randomUUID().toString(), id))</ID>
@@ -4369,15 +4358,10 @@
     <ID>ReturnCount:ObdSampleReconcile.kt:ObdSampleReconcile$suspend fun run(context: Context, backend: FleetBackend): Result&lt;Report&gt;</ID>
     <ID>ReturnCount:OpenerCalendarBriefing.kt:OpenerCalendarBriefing$fun forOpener( events: List&lt;BriefingEvent&gt;, nowMs: Long, zone: ZoneId, hasPermission: Boolean, ): String</ID>
     <ID>ReturnCount:PantryController.kt:PantryController$private fun backend(context: Context): PantryBackend?</ID>
-    <ID>ReturnCount:PantryController.kt:PantryController$private fun photoBackend(context: Context): PantryPhotoBackend?</ID>
     <ID>ReturnCount:PantryControllerBackendTest.kt:PantryControllerBackendTest.FakePantryBackend$override suspend fun commitReceipt(payload: String): Result&lt;CommitOutcome&gt;</ID>
-    <ID>ReturnCount:PantryControllerBackendTest.kt:PantryControllerBackendTest.FakePantryBackend$override suspend fun uploadMigratedReceipt(receipt: MigratedReceipt): Result&lt;Boolean&gt;</ID>
     <ID>ReturnCount:PantryReceiptAgent.kt:PantryReceiptAgent$fun parseAndReconcile(raw: String, sourceImagePath: String): PantryIngestResult</ID>
     <ID>ReturnCount:PantryReceiptAgent.kt:PantryReceiptAgent$fun reconciliationFailure( itemCount: Int, itemsTotalCents: Long, subtotalCents: Long?, taxCents: Long?, otherChargesCents: Long?, totalCents: Long, currency: LedgerCurrency, ): String?</ID>
     <ID>ReturnCount:PantryReceiptAgent.kt:PantryReceiptAgent$private fun optionalMoneyCents(root: JSONObject, field: String): Long?</ID>
-    <ID>ReturnCount:PantryReconcile.kt:PantryReconcile$internal fun autoRunGate(context: Context, now: Long = System.currentTimeMillis()): SupabaseClient?</ID>
-    <ID>ReturnCount:PantryReconcile.kt:PantryReconcile$suspend fun run(context: Context, backend: PantryBackend): Result&lt;Report&gt;</ID>
-    <ID>ReturnCount:PhotoFieldResolver.kt:PhotoFieldResolver$fun status(currentPath: String?, hasRemoteCopy: Boolean = false, fileExistsAt: (String) -&gt; Boolean): Status</ID>
     <ID>ReturnCount:PidSpec.kt:fun matchPid(query: String, candidates: List&lt;PidSpec&gt;): List&lt;PidSpec&gt;</ID>
     <ID>ReturnCount:PlaceCallAction.kt:PlaceCallAction$suspend fun dial(context: Context, number: String): Boolean</ID>
     <ID>ReturnCount:PlaceCallAction.kt:PlaceCallAction$suspend fun dispatchVoiceCall( contactQuery: String?, numberQuery: String?, confirmed: Boolean, hasCallPermission: Boolean, hasContactsPermission: Boolean, lookupContacts: (String) -&gt; List&lt;ContactMatch&gt;, isEmergencyNumber: (String) -&gt; Boolean, dial: suspend (String) -&gt; Boolean, ): VoiceCallResult</ID>
@@ -4507,9 +4491,6 @@
     <ID>SwallowedException:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabasePantryBackend.kt:SupabasePantryBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabasePhotoBackend.kt:SupabasePhotoBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabasePhotoBackend.kt:SupabasePhotoBackend$e: NotFoundRestException</ID>
     <ID>SwallowedException:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseSession.kt:SupabaseSession$e: SerializationException</ID>
     <ID>SwallowedException:SupabaseSessionTest.kt:SupabaseSessionTest$e: NoSupabaseSessionException</ID>
@@ -4590,9 +4571,7 @@
     <ID>TooGenericExceptionCaught:ObdTransport.kt:RfcommTransport.Companion$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PantryController.kt:PantryController$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PantryReceiptAgent.kt:PantryReceiptAgent$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:PantryReceiptsRealtime.kt:PantryReceiptsRealtime$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PantryReceiptsSync.kt:PantryReceiptsSync$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:PantryReconcile.kt:PantryReconcile$e: Exception</ID>
     <ID>TooGenericExceptionCaught:PantryScreen.kt:e: Exception</ID>
     <ID>TooGenericExceptionCaught:PersonaTraits.kt:e: Exception</ID>
     <ID>TooGenericExceptionCaught:PlaceController.kt:PlaceController$e: Exception</ID>
@@ -4610,8 +4589,6 @@
     <ID>TooGenericExceptionCaught:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabasePantryBackend.kt:SupabasePantryBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabasePhotoBackend.kt:SupabasePhotoBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseVoiceNotesBackend.kt:SupabaseVoiceNotesBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SyncEngine.kt:SyncEngine$e: Exception</ID>

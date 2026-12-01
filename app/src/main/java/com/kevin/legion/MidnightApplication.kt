@@ -645,12 +645,6 @@ class MidnightApplication : Application() {
             runCatching { com.kevin.legion.backend.FleetRealtime.bind(this@MidnightApplication) }
                 .onFailure { MidnightEvents.appStartWorkFailed("bind_fleet_realtime", it) }
 
-            // Pantry receipts Realtime (live-sync ticket "give LEGION's pantry and ledger
-            // transactions a pull") - see its class doc for the full lifecycle contract and the
-            // append-only, insert-if-absent posture that makes it narrower than every sibling
-            // Realtime bound above. (Ledger transactions' own Realtime is gone, #513.)
-            runCatching { com.kevin.legion.backend.PantryReceiptsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_pantry_receipts_realtime", it) }
 
             // The Django engine's 60 s foreground poll (django-engine ticket 09) - the same
             // ProcessLifecycleOwner-driven shape as every Realtime binder above, and deliberately

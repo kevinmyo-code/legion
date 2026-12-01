@@ -12,6 +12,7 @@ import com.kevin.legion.backend.VoiceNotesBackfill
 import com.kevin.legion.backend.VoiceNotesSync
 import com.kevin.legion.backend.bodySyncNowLine
 import com.kevin.legion.backend.ledgerSyncNowLine
+import com.kevin.legion.backend.pantrySyncNowLine
 
 /**
  * The debug Setup screen's "SYNC NOW" row: runs the engine's drain-then-backfill-then-pull for
@@ -43,6 +44,7 @@ class EngineSyncNow(
         lines += voiceNotesLine()
         lines += bodySyncNowLine(app, backends.bodyBackend())
         lines += ledgerSyncNowLine(app, backends.ledgerBackend())
+        lines += pantrySyncNowLine(app, backends.pantryBackend())
         return lines.joinToString("\n")
     }
 

@@ -618,10 +618,10 @@ fun KeyScreen(onBack: () -> Unit) {
                 Text(
                     "LEGION can also talk to a Django engine you run yourself - your own server, " +
                         "your own Postgres, nothing hosted by me. Supabase above keeps working " +
-                        "until an aspect is explicitly flipped below. Places, events, checklists and " +
-                        "money (the ledger) sync only through the engine: with no engine address and " +
-                        "sign-in here, they stay on this phone and sync nothing, the ledger's " +
-                        "categories, rules and budgets included.",
+                        "until an aspect is explicitly flipped below. Places, events, checklists, " +
+                        "money (the ledger) and pantry receipts sync only through the engine: with no " +
+                        "engine address and sign-in here, they stay on this phone and sync nothing, " +
+                        "the ledger's categories, rules and budgets included.",
                     style = LegionType.stamp,
                     color = sem.faint,
                     modifier = Modifier.padding(horizontal = 12.dp),

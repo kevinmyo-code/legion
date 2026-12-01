@@ -296,23 +296,6 @@ object MidnightEvents {
         Log.w(TAG, "voice_notes_backfill_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
-    /** A foreground [com.kevin.legion.backend.PantryReconcile.maybeAutoRun] pass completed - same
-     * "only evidence this ran" role as [ledgerAutoReconcileSucceeded]. Pantry's only backfill
-     * mechanism (`ui/settings/BackendMigrationScreen.kt`'s retirement, live-sync ticket 05). */
-    fun pantryAutoReconcileSucceeded(uploaded: Int, uploadedUnreconciled: Int, rejectedOveraccounted: Int, serverCountAfter: Int) = safe {
-        Log.d(
-            TAG,
-            "pantry_auto_reconcile uploaded=$uploaded uploadedUnreconciled=$uploadedUnreconciled " +
-                "rejectedOveraccounted=$rejectedOveraccounted serverCountAfter=$serverCountAfter",
-        )
-    }
-
-    /** [com.kevin.legion.backend.PantryReconcile.maybeAutoRun] failed - degraded to this log line,
-     * same posture as [eventsAutoPullFailed]. */
-    fun pantryAutoReconcileFailed(e: Throwable) = safe {
-        Log.w(TAG, "pantry_auto_reconcile_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
     /** [com.kevin.legion.backend.FleetReconcile.maybeAutoRun] stood down on a device whose `fleet`
      * transport still resolves to Supabase - it used to upload there and fail on every foreground
      * pass (`household_id` NOT NULL, ADR 0045). [pinned] = an explicit `engine_transport` row says
@@ -700,25 +683,6 @@ object MidnightEvents {
      * log line, same posture as [ledgerTransactionsAutoPullFailed]. */
     fun pantryReceiptsAutoPullFailed(e: Throwable) = safe {
         Log.w(TAG, "pantry_receipts_auto_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** [com.kevin.legion.backend.PantryReceiptsRealtime]'s channel subscribe attempt failed - same
-     * posture as [ledgerTransactionsRealtimeSubscribeFailed]. */
-    fun pantryReceiptsRealtimeSubscribeFailed(e: Throwable) = safe {
-        Log.w(TAG, "pantry_receipts_realtime_subscribe_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A [com.kevin.legion.backend.PantryReceiptsRealtime]-triggered
-     * [com.kevin.legion.backend.PantryReceiptsSync.pull] completed - same role as
-     * [ledgerTransactionsRealtimePullSucceeded]. */
-    fun pantryReceiptsRealtimePullSucceeded(inserted: Int, alreadyPresent: Int) = safe {
-        Log.d(TAG, "pantry_receipts_realtime_pull inserted=$inserted alreadyPresent=$alreadyPresent")
-    }
-
-    /** A realtime-triggered pantry receipts pull failed - degraded to this log line, same posture as
-     * [ledgerTransactionsRealtimePullFailed]. */
-    fun pantryReceiptsRealtimePullFailed(e: Throwable) = safe {
-        Log.w(TAG, "pantry_receipts_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
     /** A voice tool was dispatched. Useful for tracing what tool ran before a crash. */

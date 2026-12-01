@@ -136,6 +136,10 @@ class EngineTransport(
          * tolerated by being ignored ([EngineBackends.eventsBackendNow] and
          * [EngineBackends.checklistsBackend] never read it).
          *
+         * **`pantry` left this set and [KNOWN_ASPECTS] in #514**: its Supabase client is deleted, so
+         * it has no transport to choose. Its stored row, if any, is ignored
+         * ([EngineBackends.pantryBackend] never reads it).
+         *
          * Still conditional on the engine being usable (see [defaultFor]): an install with no
          * engine or no token falls back to Supabase for everything, exactly as before.
          */
@@ -143,7 +147,6 @@ class EngineTransport(
             "body",
             "memory",
             "ledger",
-            "pantry",
             "fleet",
         )
 
@@ -154,7 +157,6 @@ class EngineTransport(
          * exists, matching [transportFor]'s "any unknown aspect defaults to Supabase" contract.
          */
         val KNOWN_ASPECTS: List<String> = listOf(
-            "pantry",
             "memory",
             "fleet",
         )

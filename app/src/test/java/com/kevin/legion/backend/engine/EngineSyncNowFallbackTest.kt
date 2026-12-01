@@ -3,6 +3,7 @@ package com.kevin.legion.backend.engine
 import android.content.Context
 import com.kevin.legion.backend.BODY_NO_ENGINE
 import com.kevin.legion.backend.LEDGER_NO_ENGINE
+import com.kevin.legion.backend.PANTRY_NO_ENGINE
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,7 +61,7 @@ class EngineSyncNowFallbackTest {
 
         val expected = " Django is this aspect's default now, but this device is not signed in " +
             "to an engine, so it is on Supabase."
-        assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_PANTRY))
+        assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_FLEET))
     }
 
     @Test
@@ -84,6 +85,16 @@ class EngineSyncNowFallbackTest {
     }
 
     @Test
+    fun `with no engine signed in, the pantry line says in words that nothing synced`() = runBlocking {
+        val syncNow = EngineSyncNow(context, EngineBackends(context, signedOutConfig()))
+
+        val report = syncNow.run()
+
+        assertTrue(report, report.lines().contains(PANTRY_NO_ENGINE))
+        assertTrue(PANTRY_NO_ENGINE.contains("stay on this phone"))
+    }
+
+    @Test
     fun `an aspect that was never on Django says nothing extra`() {
         // **`ledger` used to be this test's example and stopped being one on 2026-09-10**, when
         // all nine aspects moved into EngineTransport.DJANGO_BY_DEFAULT: ledger now HAS a Django
@@ -102,10 +113,10 @@ class EngineSyncNowFallbackTest {
         // honoured verbatim - it resolves to no backend and the line above the note already says
         // so - rather than having its writes quietly re-pointed at Supabase.
         val config = signedOutConfig()
-        EngineTransport(context, config).setTransport(EngineBackends.ASPECT_PANTRY, Transport.DJANGO)
+        EngineTransport(context, config).setTransport(EngineBackends.ASPECT_FLEET, Transport.DJANGO)
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
-        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_PANTRY))
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_FLEET))
     }
 
     @Test
@@ -113,7 +124,7 @@ class EngineSyncNowFallbackTest {
         val config = EngineTestSupport.signedInConfig(context)
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
-        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_PANTRY))
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_FLEET))
         assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_EVENTS))
     }
 }

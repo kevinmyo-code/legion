@@ -19,9 +19,9 @@ data class RemoteReceiptLine(
 )
 
 /**
- * A `public.receipts` header plus its lines, as Postgres reports them - the shape
- * [SupabasePantryBackend.fetchActiveReceipts] hands back, and the shape [PantryReconcile] copies
- * into the Room replica ([com.kevin.legion.data.local.PantryReceiptDao]/
+ * A `public.receipts` header plus its lines, as the engine reports them - the shape
+ * [com.kevin.legion.backend.engine.DjangoPantryBackend] hands back, and the shape
+ * [PantryReceiptsSync] copies into the Room replica ([com.kevin.legion.data.local.PantryReceiptDao]/
  * [com.kevin.legion.data.local.PantryLineItemDao]).
  *
  * [currency] is kept as the server's raw wire string ("SGD"/"USD") rather than
@@ -32,8 +32,8 @@ data class RemoteReceiptLine(
  * there is no `updated_at` column to prefer over it, unlike [RemotePlace.updatedAtMs].
  * [originGuid] is the phase 4 migration-provenance column (`supabase/migrations/
  * 20260826000100_origin_guid.sql`) - null for anything committed after cutover through
- * [commitReceipt], set only on a row [uploadMigratedReceipt] wrote. [PantryReconcile]'s diff reads
- * it to tell "not yet migrated" apart from "created directly against the server".
+ * [commitReceipt], set only on a row the Supabase-era migration upload wrote. [PantryReceiptsSync]
+ * reads it so a migrated receipt this phone already holds is not inserted twice.
  */
 /**
  * [unaccountedCents] is `receipts.unaccounted_cents`
@@ -75,19 +75,23 @@ data class MigratedReceiptLine(
 )
 
 /**
+ * **No production caller since #514** deleted `PantryReconcile`, its only user. Kept, with
+ * [PantryBackend.uploadMigratedReceipt], only because `DjangoLedgerAndPantryGateTest` pins the
+ * engine's refusal of it; deleting both is a RED change (named as debt in #514's report).
+ *
  * One already-gated engine receipt, ready for the one-time migration upload
  * ([PantryBackend.uploadMigratedReceipt]) - never for a new import, which goes through
  * [PantryBackend.commitReceipt] instead so the gate runs server-side exactly once (ticket 05's
  * "two distinct write paths, and keeping them distinct is the point"). [originGuid] is the
  * receipt's own `records.guid`; every field here is a figure that already passed
  * [com.kevin.legion.pantry.PantryReceiptAgent]'s gate at extraction time, so this upload is a
- * verification-and-transfer, not a second gate pass - [PantryReconcile] re-runs the gate's own
+ * verification-and-transfer, not a second gate pass - `PantryReconcile` re-runs the gate's own
  * arithmetic locally before ever constructing one of these.
  *
  * **AMENDED 2026-08-26 (CLAUDE.md section 4 rule 7, the same amendment as
- * `receipts.unaccounted_cents`).** A receipt that fails [PantryReconcile]'s re-check no longer
+ * `receipts.unaccounted_cents`).** A receipt that fails `PantryReconcile`'s re-check no longer
  * disqualifies itself from [MigratedReceipt] entirely - it becomes one WITH [unaccountedCents]
- * set, so [SupabasePantryBackend.uploadMigratedReceipt] can insert it as `UNRECONCILED` rather
+ * set, so the Supabase migration upload (deleted in #514) could insert it as `UNRECONCILED` rather
  * than silently dropping it. [unaccountedCents] is null on every ordinary (reconciling) receipt;
  * it is the one field on this type that must NEVER be fed back into [PantryReceiptAgent]'s
  * arithmetic - it is the residual that arithmetic could not explain, not a new anchor.
@@ -118,8 +122,7 @@ data class MigratedReceipt(
  * - [AlreadyCommitted]: idempotent hit on `content_sha256` - a retry of a request that already
  *   landed. Nothing was written again server-side, and per this class's own doc comment the
  *   response carries no `receipt_id`, so [PantryController] cannot write a fresh Room row for it
- *   either; that gap closes on the next [PantryReconcile] pass or read refresh, not by inventing an
- *   id here.
+ *   either; that gap closes on the next [PantryReceiptsSync] pull, not by inventing an id here.
  */
 sealed class CommitOutcome {
     data class Committed(val receiptId: String, val insertedLines: Int) : CommitOutcome()
@@ -142,9 +145,9 @@ sealed class CommitOutcome {
  * gate entirely, which is the one thing section 4 does not permit.
  */
 interface PantryBackend {
-    /** Every gated receipt, header plus lines. Used to refresh the Room replica - never called
-     * from a hot-path read; [com.kevin.legion.pantry.PantryController]'s read functions read the
-     * replica instead. */
+    /** Every gated receipt, header plus lines. No production caller since #514 (its caller was
+     * `PantryReconcile`); [fetchChangedReceiptsSince] is the pull. Kept with [uploadMigratedReceipt]
+     * for the RED gate test that pins both (see [MigratedReceipt]). */
     suspend fun fetchActiveReceipts(): Result<List<RemoteReceipt>>
 
     /**
@@ -183,7 +186,3 @@ interface PantryBackend {
     suspend fun fetchChangedReceiptsSince(sinceMs: Long): Result<List<RemoteReceipt>> =
         Result.success(emptyList())
 }
-
-/** Thrown (wrapped in [Result.failure]) by [SupabasePantryBackend] for every failure branch - owned
- * by this package, never a raw supabase-kt/Ktor exception, same posture as [PlacesBackendException]. */
-class PantryBackendException(message: String) : Exception(message)

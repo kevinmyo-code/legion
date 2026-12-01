@@ -44,19 +44,10 @@ import androidx.room.PrimaryKey
  * has none at all (null here means "not printed" or "predates this column," never "not checked" -
  * the gate itself already ran either way).
  *
- * **v45 -> v46 (ticket 09, `.scratch/backend-erp/issues/09-backups-do-not-cover-files.md`).**
- * [photoObjectPath] mirrors `receipts.photo_object_path` server-side - null on every unconfigured
- * install (there is no bucket to upload to) and on any configured receipt whose upload to
- * [com.kevin.legion.backend.SupabasePhotoBackend] failed (see
- * [com.kevin.legion.pantry.PantryController.commitReceiptRemote]'s own doc comment: a failed photo
- * upload never blocks or rolls back the receipt commit). Non-null means the photo bytes have a
- * durable copy in the household's Storage bucket even after [sourceImagePath]'s local staging file
- * is gone - which, per that field's own comment, is true of EVERY successfully-committed receipt
- * by design, not just ones affected by the ticket 09 incident. [PhotoFieldResolver] reads this
- * (via a caller-supplied `hasRemoteCopy` bit) to tell "gone and unrecoverable" apart from "not on
- * this device, but safely backed up" - collapsing those two would be exactly the "unreadable and
- * empty are different sentences" mistake this ticket exists to fix, aimed at a photo instead of a
- * permission.
+ * **v45 -> v46 (ticket 09).** [photoObjectPath] mirrors `receipts.photo_object_path` server-side.
+ * Ticket 09 filled it from a Supabase Storage upload; #514 deleted that upload (the bucket held no
+ * objects, nothing read it back, ADR 0089 retires receipt photos), so it is now always null on a new
+ * row. The column stays: Room migrations are additive only.
  */
 @Entity(tableName = "pantry_receipts")
 data class PantryReceipt(
@@ -65,8 +56,8 @@ data class PantryReceipt(
     val purchaseDate: Long, // epoch millis
     val currency: LedgerCurrency,
     val totalCents: Long,
-    // May point to a file PantryPhotoStore has since deleted (success case) -
-    // kept as a text record of provenance, not a live reference.
+    // The local photo file; empty on a row pulled from the engine. Older rows may point to a file
+    // deleted after a ticket 09 upload - kept as a text record of provenance, not a live reference.
     val sourceImagePath: String,
     val syncId: String = java.util.UUID.randomUUID().toString(),
     val provenance: String = "LLM_RECONCILED",

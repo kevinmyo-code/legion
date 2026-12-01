@@ -9,10 +9,9 @@ import java.io.FileOutputStream
  * Filesystem-backed store for grocery receipt photos, pending ingestion.
  * Replaces the old `PhotoAlbumStore` (named albums, cover art) per the
  * 2026-07-31 carry-over decision - pantry has no browsable album, this is
- * ingestion-only storage: a photo is saved here, handed to
- * [com.kevin.legion.pantry.PantryReceiptAgent] for extraction, then deleted
- * on success. On a quarantine (failed reconciliation), the file is kept so
- * the driver can inspect or retry without re-taking the photo.
+ * ingestion-only storage: a photo is saved here and handed to
+ * [com.kevin.legion.pantry.PantryReceiptAgent] for extraction. The file is
+ * kept in every outcome: since #514 no copy of it exists anywhere else.
  */
 object PantryPhotoStore {
     private fun receiptsDir(context: Context) = File(context.filesDir, "pantry_receipts").apply { mkdirs() }
@@ -22,11 +21,6 @@ object PantryPhotoStore {
         val file = File(receiptsDir(context), "${System.currentTimeMillis()}.jpg")
         FileOutputStream(file).use { source.scaledTo(1600).compress(Bitmap.CompressFormat.JPEG, 90, it) }
         return file
-    }
-
-    /** Deletes a receipt photo, but only if it belongs to the receipts dir. */
-    fun delete(context: Context, file: File) {
-        if (file.parentFile == receiptsDir(context)) file.delete()
     }
 
     private fun Bitmap.scaledTo(maxDim: Int): Bitmap {

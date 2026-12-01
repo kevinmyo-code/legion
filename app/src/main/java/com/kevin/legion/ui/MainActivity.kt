@@ -377,11 +377,8 @@ class MainActivity : ComponentActivity() {
         // above, there is no ordering dependency with the events launch, and it gets its own
         // top-level call rather than sharing that lifecycleScope block.
         com.kevin.legion.backend.MaintenanceScheduleReconcile.maybeAutoRun(applicationContext)
-        // Pantry's reconcile (places' own Supabase reconcile was deleted in #509: its backfill is
-        // PlacesBackfill, below in syncPlacesAndRecordings). Same self-contained fire-and-forget
-        // shape as the two calls immediately above: it has its own throttle and its own "not
-        // configured / not signed in" guard, see its maybeAutoRun doc comment.
-        com.kevin.legion.backend.PantryReconcile.maybeAutoRun(applicationContext)
+        // Places' and pantry's Supabase reconciles were deleted (#509, #514); places' backfill is
+        // PlacesBackfill, below in syncPlacesAndRecordings.
         // The two server-to-phone paths that did not exist until 2026-09-07, both found missing on
         // the A25: a place inserted server-side never arrived across SYNC NOW, a re-entry and a cold
         // start, and voice notes had no pull of any kind (DjangoVoiceNotesBackend.fetchChangedSince

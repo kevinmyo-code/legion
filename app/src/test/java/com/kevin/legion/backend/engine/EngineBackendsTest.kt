@@ -187,48 +187,56 @@ class EngineBackendsTest {
     }
 
     @Test
-    fun `the last three aspects are on Django by default and follow their own row`() {
+    fun `ledger and fleet are on Django by default and follow their own row`() {
         // **Reversed 2026-09-10 with the four above**, and built from the same signedInConfig for
-        // the same reason (see that test's note): ledger, pantry and fleet are in
+        // the same reason (see that test's note): ledger and fleet are in
         // EngineTransport.DJANGO_BY_DEFAULT now, so each resolves to Django with no row set.
         // `ledger` still answers TWO backends - the gated read-only half and the writable config
         // half - and both must move together, which is the property the ledger pair pins in
-        // either direction.
+        // either direction. (Pantry left this case in #514: it has no Supabase path, see below.)
         val transport = EngineTransport(context, EngineTestSupport.signedInConfig(context))
         context.getSharedPreferences("engine_transport", android.content.Context.MODE_PRIVATE)
             .edit().clear().apply()
 
         assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_LEDGER))
-        assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_PANTRY))
         assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_FLEET))
 
         assertTrue(backends().ledgerBackend() is DjangoLedgerBackend)
         assertTrue(backends().ledgerConfigBackend() is DjangoLedgerConfigBackend)
-        assertTrue(backends().pantryBackend() is DjangoPantryBackend)
         assertTrue(backends().fleetBackend() is DjangoFleetBackend)
         assertTrue(!backends().isFallingBackToSupabase(EngineBackends.ASPECT_FLEET))
 
         // Both ledger halves move together when the single `ledger` row is flipped by hand, and
-        // pantry and fleet follow their own rows the same way.
+        // fleet follows its own row the same way.
         transport.setTransport(EngineBackends.ASPECT_LEDGER, Transport.SUPABASE)
-        transport.setTransport(EngineBackends.ASPECT_PANTRY, Transport.SUPABASE)
         transport.setTransport(EngineBackends.ASPECT_FLEET, Transport.SUPABASE)
 
         // #513: ledger has no Supabase path left, so an old stored SUPABASE row is ignored and
         // both halves stay on the engine together.
         assertTrue(backends().ledgerBackend() is DjangoLedgerBackend)
         assertTrue(backends().ledgerConfigBackend() is DjangoLedgerConfigBackend)
-        assertTrue(backends().pantryBackend() !is DjangoPantryBackend)
         assertTrue(backends().fleetBackend() !is DjangoFleetBackend)
     }
 
     @Test
-    fun `the last three aspects flipped to Django with no engine token resolve to nothing`() {
+    fun `pantry resolves to the engine whatever an old stored transport row says`() {
+        // #514: the Supabase pantry backend is deleted, so there is no transport to choose. A row
+        // pinned to Supabase (a debug pin, or a restored backup of one) is ignored.
+        EngineTransport(context).setTransport(EngineBackends.ASPECT_PANTRY, Transport.SUPABASE)
+
+        assertTrue(backends().pantryBackend() is DjangoPantryBackend)
+        assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_PANTRY))
+        assertTrue(EngineBackends.ASPECT_PANTRY !in EngineTransport.KNOWN_ASPECTS)
+        assertTrue(EngineBackends.ASPECT_PANTRY !in EngineTransport.DJANGO_BY_DEFAULT)
+    }
+
+    @Test
+    fun `ledger, pantry and fleet with no engine token resolve to nothing`() {
         // Same guard, same reason as the Phase 5 case below: an explicit flip is honoured verbatim
         // even with no token, so a write fails loudly rather than being re-pointed at Supabase.
+        // Pantry needs no flip (#514): with no engine it has nothing to resolve to.
         val transport = EngineTransport(context)
         transport.setTransport(EngineBackends.ASPECT_LEDGER, Transport.DJANGO)
-        transport.setTransport(EngineBackends.ASPECT_PANTRY, Transport.DJANGO)
         transport.setTransport(EngineBackends.ASPECT_FLEET, Transport.DJANGO)
         val signedOut = EngineConfig(
             context = context,
