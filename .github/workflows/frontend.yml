@@ -3,7 +3,8 @@
 #
 #   - `npm ci`: the committed lockfile, exactly. A lockfile drift is a failure, not an update.
 #   - `tsc -b`: every tsconfig reference (app, node, e2e, service worker) type-checks.
-#   - `vitest run`: the unit tests. Playwright (`e2e/`) is NOT run here: it drives a live engine.
+#   - `vitest run`: the unit tests. Playwright (`e2e/`) is NOT run here, except the one /try scroll-story
+#     step below: every spec uses the in-process fake engine (`src/test/engine.ts`), never a live one.
 #   - `npm run check:api`: regenerates `src/api/schema.d.ts` from `server/openapi.yaml` and fails
 #     on any diff, so the web client's types can never lag the engine's contract.
 #
@@ -100,6 +101,19 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: .
         run: bash server/frontend/scripts/check_build.sh
+
+      # The /try scroll story's layout checks in headless chromium (issue 536: this spec rotted for
+      # days because nothing ran it). Only the cases that assert layout facts run here: short
+      # heights, reduced motion (desk and phone only: all eight sizes take 7 minutes), the side orb clear
+      # of the header, the lazy 3D chunk. The
+      # scroll-through and model cases measure frame times and WebGL in software drawing, which a
+      # shared runner makes noisy; they stay a laptop look. No screenshot is compared: the spec only
+      # writes pictures, so there are no OS-specific baselines to keep.
+      - name: Playwright, /try scroll story layout
+        if: ${{ !cancelled() }}
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test e2e/try-scroll-story-shots.spec.ts -g 'short heights|(desk-1440|phone-390): reduced motion|header clear|3D chunk'
 
       - name: Upload the JUnit XML
         if: always()
