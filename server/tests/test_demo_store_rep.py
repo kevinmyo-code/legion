@@ -943,3 +943,49 @@ def test_typed_words_are_answered_whether_or_not_the_answer_is_spoken(visitor, s
         events, _ = _turn(visitor, "Yes, confirm it.", aloud=aloud)
         assert _said(events) == ["Yes."]
         assert "ignored" not in _of(events, "done")[0]
+
+
+def test_the_card_reads_the_record_as_the_engine_writes_it_since_475():
+    """The conversation record keeps no tool arguments (#475): tool_call has no `args=`, and the
+    products a call was about are the shop's own `shop_products` line."""
+    from demo.shop import call_card
+
+    body = "\n".join(
+        [
+            "12-01 06:40:00.000  0  2 I LIVE_AUDIT: tool_call id=c1 name=shop_find async=false",
+            "12-01 06:40:00.100  0  2 I LIVE_AUDIT: tool_result id=c1 name=shop_find success=true "
+            "ms=9 scheduling=none sent=true outcome=ok",
+            "12-01 06:40:00.100  0  2 I LIVE_AUDIT: shop_products skus=LP-PK40,LP-PK28,NOT-A-SKU",
+            "12-01 06:40:00.200  0  2 I LIVE_AUDIT: shop_products skus=LP-PK28",
+        ]
+    )
+    parsed = call_card.parse(body)
+    assert [t["name"] for t in parsed["tools"]] == ["shop_find"]
+    assert parsed["tools"][0]["ok"] is True
+    assert parsed["skus"] == ["LP-PK40", "LP-PK28", "LP-PK28"]
+
+
+def test_the_record_gets_the_products_and_never_the_query_text(visitor, shop_visit, engine):
+    from demo.shop import call_card
+    from devicelogs.views import inflate_capped
+
+    engine.model = FakeModel(
+        [call("shop_find", {"query": "daypack canary9xyz"}), say("Two packs.")]
+    )
+    _turn(visitor, "I need a daypack.")
+    row = call_card.latest_conversation(shop_visit.user)
+    body = inflate_capped(bytes(row.body_gz)).decode("utf-8")
+    assert "shop_products skus=LP-PK40,LP-PK28" in body
+    assert "canary9xyz" not in body and "args=" not in body
+
+
+def test_a_quote_records_the_products_it_priced(visitor, shop_visit, engine):
+    from demo.shop import call_card
+    from devicelogs.views import inflate_capped
+
+    engine.model = FakeModel([call("shop_quote", PACK_AND_COVER)])
+    _turn(visitor, "The 40L pack and the rain cover.")
+    row = call_card.latest_conversation(shop_visit.user)
+    assert "shop_products skus=LP-PK40,LP-RC40" in inflate_capped(bytes(row.body_gz)).decode()
+    data = visitor.get("/api/demo/shop/call-card").data
+    assert data["record"]["products_discussed"] == ["LP-PK40", "LP-RC40"]

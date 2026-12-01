@@ -622,6 +622,21 @@ class WebDoor:
             outcome=outcome,
             text=text,
         )
+        if ok and result is not None and name in shop_tools.ALL_TOOLS:
+            products = shop_tools.products_line(name, args, result.structured)
+            if products:
+                web_conversation.record_lines(
+                    self.request,
+                    self.conversation_id,
+                    [
+                        (
+                            ended,
+                            web_conversation.line(
+                                ended, web_conversation.TID_ENGINE, web_conversation.AUDIT, products
+                            ),
+                        )
+                    ],
+                )
         turn_context.add_tool(self.request, self.conversation_id, ended, name, ok)
         card = cards.for_viewer(result.card, self.recruiter) if result is not None else None
         spoken = _verbatim(name, result) if ok else None

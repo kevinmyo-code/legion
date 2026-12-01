@@ -164,6 +164,26 @@ def objection_addition(calls, words: str, said: list[str]) -> str | None:
     return _cheaper_option(calls)
 
 
+def products_line(name: str, arguments: dict, structured: dict | None) -> str | None:
+    """The record's line naming the catalogue products a successful shop tool was about, or None.
+    The conversation record keeps no tool arguments (#475), so the after-call card reads this
+    instead: SKUs from the invented catalogue only, never the query text. A lookup with no words
+    and no SKU returns the catalogue's first rows, which nobody discussed."""
+    skus: list[str] = []
+    if name == "shop_find":
+        query, sku = str(arguments.get("query") or ""), str(arguments.get("sku") or "").strip()
+        if sku or any(len(t) > 1 for t in re.split(r"[^a-z0-9]+", query.lower())):
+            skus = [i["sku"] for i in (structured or {}).get("items") or []]
+    elif name == "shop_quote":
+        skus = [
+            str(i.get("sku", "")).strip().upper()
+            for i in arguments.get("items") or []
+            if isinstance(i, dict)
+        ]
+    skus = [s for s in dict.fromkeys(skus) if s in catalogue.BY_SKU]
+    return f"shop_products skus={','.join(skus)}" if skus else None
+
+
 def _spoken(lines: tuple[str, ...], for_model: str, ends_turn: bool = True, **data) -> ToolResult:
     return ok(
         for_model,

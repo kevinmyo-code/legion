@@ -40,7 +40,11 @@ _TURN = re.compile(
     r"^(?:(?P<user>user final=true(?P<typed> typed=true)?)|(?P<ai>assistant)) "
     r"text=(?P<text>\".*\")$"
 )
-_TOOL = re.compile(r"^tool_call id=\S+ name=(?P<name>\S+) async=\S+ args=(?P<args>.*)$")
+# The record keeps a tool's name and how it ended, never its arguments (#475). The products a
+# call was about are one line of the shop's own (`demo.shop.tools.products_line`): catalogue SKUs
+# only, which are invented, never the visitor's words.
+_TOOL = re.compile(r"^tool_call id=\S+ name=(?P<name>\S+) async=\S+")
+_PRODUCTS = re.compile(r"^shop_products skus=(?P<skus>\S+)$")
 _RESULT = re.compile(r"^tool_result id=\S+ name=(?P<name>\S+) success=(?P<ok>true|false) ")
 _TIMING = re.compile(r"^cascade_turn status=(?P<status>\S+) spoken=(?P<spoken>\S+) (?P<kv>.*)$")
 
@@ -64,28 +68,6 @@ def _text(raw: str) -> str:
     except ValueError:
         return ""
     return value if isinstance(value, str) else ""
-
-
-def _skus_of(tool: str, args: dict) -> list[str]:
-    """The products one tool call was about. The rep usually looks things up by words, so its
-    arguments carry a query and no SKU (#528): the same catalogue search names what came back.
-    A lookup with neither words nor SKU returns the catalogue's first rows, which nobody
-    discussed."""
-    if tool == "shop_find":
-        query, sku = str(args.get("query") or ""), str(args.get("sku") or "").strip()
-        # The same split `catalogue.find` uses: a blank or one-letter query has no terms and
-        # returns the catalogue's first rows, which nobody discussed.
-        if sku or any(len(t) > 1 for t in re.split(r"[^a-z0-9]+", query.lower())):
-            return [p.sku for p in catalogue.find(query, sku)]
-        return []
-    found = [
-        str(item.get("sku", "")).strip().upper()
-        for item in args.get("items") or []
-        if isinstance(item, dict)
-    ]
-    if args.get("sku"):
-        found.append(str(args["sku"]).strip().upper())
-    return [sku for sku in found if sku in catalogue.BY_SKU]
 
 
 def first_audio(turns: list[dict]) -> tuple[int | None, int]:
@@ -121,11 +103,8 @@ def parse(body: str) -> dict:
                 )
         elif (c := _TOOL.match(msg)) is not None:
             tools.append({"name": c.group("name"), "ok": None})
-            try:
-                args = json.loads(c.group("args"))
-            except ValueError:
-                args = {}
-            skus.extend(_skus_of(c.group("name"), args if isinstance(args, dict) else {}))
+        elif (p := _PRODUCTS.match(msg)) is not None:
+            skus.extend(s for s in p.group("skus").split(",") if s in catalogue.BY_SKU)
         elif (r := _RESULT.match(msg)) is not None:
             for call in reversed(tools):
                 if call["name"] == r.group("name") and call["ok"] is None:
