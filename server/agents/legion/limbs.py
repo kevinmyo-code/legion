@@ -17,13 +17,20 @@ ticket").
 The relay (E2, `agents/legion/relay.py`) offers a turn the tools of the limb that made it.
 
 **Which brain** (plan 1119 section 4, flag precedence), first that is set wins:
-1. `LEGION_AGENTS_BRAIN_FORCE` (phone or engine): every member, whatever the phone asks.
-2. `Limb.brain_choice`: the server's override, set by an operator, never by an upload. Stored on
-   this device's row, not yet per member (ticket 04, "E1 debts for E2" (g)).
-3. `brain_asked` in the upload: the member's own Settings choice. Not stored: the client sends it
-   at every upload (and, from E2, with every turn), so the phone's setting is the one source.
-4. `LEGION_AGENTS_BRAIN_DEFAULT`, else `phone`.
-An unset or unknown value at any step falls through to the next.
+1. `LEGION_AGENTS_BRAIN_FORCE` (phone or engine): every member, whatever he chose.
+2. `MemberBrain.override`: the server's per-member override, set by an operator, never by a
+   client route.
+3. `MemberBrain.asked`: the member's own Settings choice, stored on the engine
+   (`PUT /api/agents/brain`), so every device he uses reads the same one (ticket 04, debt (g),
+   closed 2026-11-30).
+4. `LEGION_AGENTS_BRAIN_DEFAULT`, else `phone`. So with neither environment switch set, the
+   engine brain is off for every member until he turns it on.
+An unset or unknown value at any step falls through to the next. All four are per member, never
+per device: the same answer for every device a member attaches.
+
+`brain_asked` in an upload is still accepted (an older phone sends it) and is NOT read: the
+member's stored choice is the one source. `Limb.brain_choice` is not read either; migration 0004
+moved any value it held into `MemberBrain.override`.
 
 Device identity is the authenticated device token, never a body field: a household can only ever
 upsert the row keyed by its own token.
@@ -37,7 +44,7 @@ import os
 from django.utils import timezone
 from rest_framework import serializers
 
-from agents.models import BRAINS, LIMB_KINDS, Limb
+from agents.models import BRAINS, LIMB_KINDS, Limb, MemberBrain
 from household.tenancy import household_of
 
 CONTRACT_VERSION = 1
@@ -140,6 +147,7 @@ class LimbManifestSerializer(serializers.Serializer):
     contract_version = serializers.IntegerField()
     kind = serializers.ChoiceField(choices=LIMB_KINDS)
     app_version = serializers.CharField(max_length=64)
+    # Accepted from an older phone and not read: the member's stored choice decides (docstring).
     brain_asked = serializers.ChoiceField(choices=BRAINS, required=False, allow_null=True)
     tools = LimbToolSerializer(many=True, max_length=MAX_TOOLS)
     streams = serializers.ListField(
@@ -216,23 +224,118 @@ def _env_brain(name: str) -> str | None:
     return value if value in BRAINS else None
 
 
-def resolve_brain(limb: Limb, asked: str | None) -> tuple[str, str]:
-    """(brain, why): the precedence in this module's docstring."""
+def member_brain(household, user) -> MemberBrain | None:
+    """The member's brain row, or None (never chosen, no override): one query."""
+    return MemberBrain.objects.filter(household=household, owner_user=user).first()
+
+
+def resolve_brain(row: MemberBrain | None) -> tuple[str, str]:
+    """(brain, why) for one member: the precedence in this module's docstring."""
     forced = _env_brain(BRAIN_FORCE_ENV)
     if forced:
         return forced, "forced"
-    if limb.brain_choice in BRAINS:
-        return limb.brain_choice, "override"
-    if asked in BRAINS:
-        return asked, "asked"
+    if row is not None and row.override in BRAINS:
+        return row.override, "override"
+    if row is not None and row.asked in BRAINS:
+        return row.asked, "asked"
     return _env_brain(BRAIN_DEFAULT_ENV) or FALLBACK_BRAIN, "default"
+
+
+def brain_for(request) -> tuple[str, str]:
+    """(brain, why) for the member making this request."""
+    return resolve_brain(member_brain(household_of(request), request.user))
+
+
+# ---- the member's own setting (`GET` / `PUT /api/agents/brain`) ---------------------------------
+
+ON_WORDS = (
+    "Your conversations are answered on the engine from the next one. Your voice is sent to the "
+    "engine and it keeps the transcript. If the engine cannot be reached, the phone answers."
+)
+OFF_WORDS = "Your conversations are answered on the phone from the next one."
+NOT_ANSWERING_WORDS = (
+    "Saved, but the engine is not answering turns yet, so the phone still answers. It switches "
+    "over once the engine is turned on."
+)
+OVERRIDE_WORDS = {
+    "phone": "The engine's operator has set your turns to be answered on the phone for now.",
+    "engine": "The engine's operator has set your turns to be answered on the engine for now.",
+}
+FORCED_WORDS = {
+    "phone": "The engine is set to answer every member's turns on the phone for now.",
+    "engine": "The engine is set to answer every member's turns on the engine for now.",
+}
+CODE_NOT_A_CHOICE = "brain_invalid"
+
+
+def setting(request) -> dict:
+    """What the member chose, what answers, and why, in words."""
+    from agents.legion.flags import turn_enabled
+
+    row = member_brain(household_of(request), request.user)
+    brain, why = resolve_brain(row)
+    engine_on = turn_enabled()
+    asked = row.asked if row is not None and row.asked in BRAINS else None
+    if why == "forced":
+        words = FORCED_WORDS[brain]
+    elif why == "override":
+        words = OVERRIDE_WORDS[brain]
+    elif brain == "engine" and not engine_on:
+        words = NOT_ANSWERING_WORDS
+    elif brain == "engine":
+        words = ON_WORDS
+    else:
+        words = OFF_WORDS
+    return {
+        "asked": asked,
+        "brain": brain,
+        "brain_reason": why,
+        "engine_answering": engine_on,
+        # What the device acts on: the engine answers only when it is the brain AND the engine
+        # answers turns at all. Anything else, the phone's own loop answers.
+        "answer_on_engine": brain == "engine" and engine_on,
+        "words": words,
+    }
+
+
+def choose(request, asked: str) -> dict:
+    """Store the member's own choice (phone or engine) and answer as `setting` does."""
+    MemberBrain.objects.update_or_create(
+        household=household_of(request),
+        owner_user=request.user,
+        defaults={"asked": asked, "updated_at": timezone.now()},
+    )
+    return setting(request)
+
+
+class BrainChoiceSerializer(serializers.Serializer):
+    brain = serializers.ChoiceField(
+        choices=BRAINS, help_text="Who answers this member's turns: phone (the default) or engine."
+    )
+
+
+class BrainSettingSerializer(serializers.Serializer):
+    """What `GET` and `PUT /api/agents/brain` answer."""
+
+    asked = serializers.ChoiceField(
+        choices=BRAINS, allow_null=True, help_text="The member's own choice; null if never made."
+    )
+    brain = serializers.ChoiceField(choices=BRAINS)
+    brain_reason = serializers.ChoiceField(choices=BRAIN_REASONS)
+    engine_answering = serializers.BooleanField(
+        help_text="False while `LEGION_AGENTS_TURN` is off: no turn is answered on the engine."
+    )
+    answer_on_engine = serializers.BooleanField(
+        help_text="True only when the brain is the engine and the engine answers turns."
+    )
+    words = serializers.CharField()
 
 
 def attach(request, attrs) -> dict:
     """Upsert the calling device's `Limb` row from a validated manifest; answer the brain.
 
-    Keyed by `request.auth` (the device token the request authenticated with). `brain_choice` is
-    never in the update, so an upload cannot clear or set the server's override."""
+    Keyed by `request.auth` (the device token the request authenticated with). Which brain answers
+    is the member's (`MemberBrain`), never the upload's: an upload cannot set or clear it."""
     limb, _created = Limb.objects.update_or_create(
         household=household_of(request),
         device=request.auth,
@@ -241,13 +344,11 @@ def attach(request, attrs) -> dict:
             "kind": attrs["kind"],
             "app_version": attrs["app_version"],
             "contract_version": attrs["contract_version"],
-            # The member's Settings choice rides with the manifest, so the turn doors can
-            # resolve the brain the same way the attach did (`agents/turn_options.py`).
-            "manifest": {**_manifest(attrs), "brain_asked": attrs.get("brain_asked")},
+            "manifest": _manifest(attrs),
             "last_seen_at": timezone.now(),
         },
     )
-    brain, why = resolve_brain(limb, attrs.get("brain_asked"))
+    brain, why = brain_for(request)
     # What the engine will not offer, so word-list drift shows at attach, not as a missing tool.
     from agents.legion.gateway import LegionGateway
     from agents.legion.relay import dropped

@@ -170,6 +170,57 @@ paths:
           description: ''
         '400':
           description: Nothing was written; the reason in words.
+  /api/agents/brain:
+    get:
+      operationId: api_agents_brain_read
+      summary: Which brain answers this member's turns, and why
+      tags:
+      - agents
+      security:
+      - headUnitToken: []
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrainSetting'
+          description: ''
+    put:
+      operationId: api_agents_brain_choose
+      summary: 'The member''s own choice: answer on the phone or on the engine'
+      tags:
+      - agents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrainChoice'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BrainChoice'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BrainChoice'
+        required: true
+      security:
+      - headUnitToken: []
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrainSetting'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Not phone or engine.
   /api/agents/limb:
     post:
       operationId: api_agents_limb_attach
@@ -16721,6 +16772,54 @@ components:
       description: |-
         * `original` - original
         * `resizable` - resizable
+    BrainChoice:
+      type: object
+      properties:
+        brain:
+          allOf:
+          - $ref: '#/components/schemas/AgentBrainEnum'
+          description: |-
+            Who answers this member's turns: phone (the default) or engine.
+
+            * `phone` - phone
+            * `engine` - engine
+      required:
+      - brain
+    BrainSetting:
+      type: object
+      description: What `GET` and `PUT /api/agents/brain` answer.
+      properties:
+        asked:
+          nullable: true
+          description: |-
+            The member's own choice; null if never made.
+
+            * `phone` - phone
+            * `engine` - engine
+          oneOf:
+          - $ref: '#/components/schemas/AgentBrainEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        brain:
+          $ref: '#/components/schemas/AgentBrainEnum'
+        brain_reason:
+          $ref: '#/components/schemas/AgentBrainReasonEnum'
+        engine_answering:
+          type: boolean
+          description: 'False while `LEGION_AGENTS_TURN` is off: no turn is answered
+            on the engine.'
+        answer_on_engine:
+          type: boolean
+          description: True only when the brain is the engine and the engine answers
+            turns.
+        words:
+          type: string
+      required:
+      - answer_on_engine
+      - asked
+      - brain
+      - brain_reason
+      - engine_answering
+      - words
     BranchReport:
       type: object
       properties:

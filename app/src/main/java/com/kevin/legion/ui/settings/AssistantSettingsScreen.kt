@@ -233,6 +233,10 @@ fun AssistantSettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 VoiceEngineRow()
 
+                // Engine-brain ticket 04: the member's own "answer on the engine" (EngineBrainRow.kt).
+                Spacer(Modifier.height(8.dp))
+                EngineBrainRow()
+
                 Spacer(Modifier.height(8.dp))
                 VoiceTurnRow(
                     title = "Smart end of turn",

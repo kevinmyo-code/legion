@@ -158,13 +158,15 @@ def manifest(tools=None) -> dict:
         "contract_version": CONTRACT_VERSION,
         "kind": "phone",
         "app_version": "2026-01-01-test000",
-        "brain_asked": "engine",
         "tools": tools if tools is not None else TOOLS,
         "streams": [],
     }
 
 
 def attach(client, tools=None) -> str:
+    """Attach as a limb with the member's own choice set to the engine (`PUT /api/agents/brain`)."""
+    chose = client.put("/api/agents/brain", {"brain": "engine"}, format="json")
+    assert chose.status_code == 200, chose.data
     response = client.post("/api/agents/limb", manifest(tools), format="json")
     assert response.status_code == 200, response.data
     return str(response.data["limb_id"])

@@ -272,14 +272,14 @@ def test_a_carried_turn_refuses_writes(auth_client, engine):
 
 
 def test_test_mode_refuses_writes_and_never_bypasses_the_brain(auth_client, engine, limb):
-    from agents.models import Limb
+    from agents.models import MemberBrain
 
     # Test mode never opens the engine to a device the server sends to the phone (review H5).
-    Limb.objects.update(manifest={**Limb.objects.get().manifest, "brain_asked": "phone"})
+    MemberBrain.objects.update(asked="phone")
     assert turn(auth_client, "hello").status_code == 409
     refused = turn(auth_client, "hello", client_facts={"test_mode": True})
     assert refused.status_code == 409 and refused.data["code"] == "brain_phone"
-    Limb.objects.update(manifest={**Limb.objects.get().manifest, "brain_asked": "engine"})
+    MemberBrain.objects.update(asked="engine")
     engine.rounds = [m.call(*WRITE), m.call("set_timer", {"seconds": 5}), m.say("Test only.")]
     events = events_of(turn(auth_client, client_facts={"test_mode": True}))
     assert _wrote() == 0 and not of(events, "tool_request")
@@ -321,9 +321,9 @@ def test_client_facts_that_do_not_fit_are_refused(auth_client, engine):
 
 def test_a_device_whose_brain_is_phone_gets_409(auth_client, engine):
     attach(auth_client, [])
-    from agents.models import Limb
+    from agents.models import MemberBrain
 
-    Limb.objects.update(manifest={**Limb.objects.get().manifest, "brain_asked": "phone"})
+    MemberBrain.objects.update(asked="phone")
     response = turn(auth_client, "hello")
     assert response.status_code == 409 and response.data["code"] == "brain_phone"
     assert not AgentTurn.objects.exists()
@@ -333,7 +333,7 @@ def test_working_names_every_calls_kind(auth_client, limb, engine):
     engine.rounds = [m.call("read_list", {}), m.say("Empty.")]
     events = events_of(turn(auth_client, "what is on my lists"))
     assert {"tool": "read_list", "kind": "local"} in of(events, "working")
-    _ = manifest  # the relay tests' manifest carries `brain_asked: engine`
+    _ = manifest  # the relay tests' `attach` sets the member's choice to the engine
     _ = TOOLS
     _ = post_result
 
