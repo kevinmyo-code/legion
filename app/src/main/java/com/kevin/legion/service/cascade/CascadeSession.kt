@@ -2579,6 +2579,8 @@ internal class CascadeSession(
             SpokenLanguages.Decision.Stay -> true
             is SpokenLanguages.Decision.Refuse -> {
                 LiveLatency.log(LiveLatency.TAG, "language_refused ${d.why}")
+                // The refused line and the scripted answer to it are not a turn of the conversation.
+                audit.discardTurn()
                 sayMissedLine(d.line)
                 false
             }
@@ -2905,7 +2907,8 @@ internal class CascadeSession(
                 // The call is answered when its first audio starts, as a phone's timer is: idempotent,
                 // so a later clip never restarts it.
                 if (callLineUp.get()) CallLine.answered(callId, System.currentTimeMillis())
-                audit.assistant(text, readThrough = turn?.readThrough == true)
+                // Once the conversation read outside text, every later reply may repeat it.
+                audit.assistant(text, readThrough = turn?.readThrough == true || outsideTextRead)
                 // The voice sheet and the talk strip read the caption, as for Live's subtitles.
                 CompanionPhase.setCaption(text.takeLast(CAPTION_CHARS))
             },

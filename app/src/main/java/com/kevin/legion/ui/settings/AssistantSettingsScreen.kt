@@ -37,6 +37,7 @@ import com.kevin.legion.service.WakeWordEngine
 import com.kevin.legion.service.WakeWordPreferences
 import com.kevin.legion.service.cascade.VoiceEngineSettings
 import com.kevin.legion.service.conversationlog.ConversationLog
+import com.kevin.legion.service.conversationlog.TurnLog
 import com.kevin.legion.service.testturn.TestTurnSettings
 import com.kevin.legion.service.turn.VoiceTurnSettings
 import com.kevin.legion.ui.ActiveCompanionRow
@@ -109,6 +110,7 @@ fun AssistantSettingsScreen(
     var keepConversationLog by remember { mutableStateOf(VoiceTurnSettings.keepConversationLog(context)) }
     var conversationSending by remember { mutableStateOf(false) }
     var conversationResult by remember { mutableStateOf(ConversationLog.lastResult) }
+    val turnsHeld by TurnLog.held.collectAsState()
     var editedPlaybookCount by remember { mutableStateOf(0) }
     var testTurns by remember { mutableStateOf(TestTurnSettings.allowed(context)) }
 
@@ -337,6 +339,7 @@ fun AssistantSettingsScreen(
                     logcatMirror = auditLog,
                     sending = conversationSending,
                     lastResult = conversationResult,
+                    heldLine = ConversationLogCopy.held(turnsHeld),
                     onKeepAndSend = { on ->
                         VoiceTurnSettings.setKeepConversationLog(context, on)
                         ConversationLog.applySettings(context)

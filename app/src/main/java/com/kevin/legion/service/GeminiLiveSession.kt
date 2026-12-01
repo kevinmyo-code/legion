@@ -1782,6 +1782,8 @@ class GeminiLiveSession(
         if (crisisFiredThisTurn) return
         if (!CrisisDetector.detect(userTurnText.toString())) return
         crisisFiredThisTurn = true
+        // Forget the conversation now: the teardown ends the session before any whole-turn line.
+        audit.crisis()
         Log.w(TAG, "Crisis phrase detected in transcript - flushing audio, notifying owner")
         flushAudio()
         speakingThisTurn = false

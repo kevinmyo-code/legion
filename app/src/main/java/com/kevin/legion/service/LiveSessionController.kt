@@ -215,7 +215,11 @@ class LiveSessionController(context: Context) {
         },
         speakerName = ::speakerName,
         // The same teardown a crisis heard in speech gets: stop performing the character.
-        onCrisis = { handleEvent(LiveEvent.CrisisDetected) },
+        // The conversation is forgotten at once: a typed crisis line never gets a turn end.
+        onCrisis = {
+            typedAudit.crisis()
+            handleEvent(LiveEvent.CrisisDetected)
+        },
         onInFlightChanged = ::typedPhase,
         record = {
             TypedTurnRecorder.record(appContext, it)

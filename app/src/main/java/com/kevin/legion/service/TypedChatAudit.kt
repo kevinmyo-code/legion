@@ -53,6 +53,9 @@ internal class TypedChatAudit(
     /** The typed turn was marked read-through: `read_through source=<tool|fleet_web> [tool=<name>]`. */
     fun readThrough(source: String, tool: String?) = audit.readThrough(source, tool)
 
+    /** A typed crisis line: its conversation is forgotten now, since no turn end follows it. */
+    fun crisis() = audit.crisis()
+
     fun turn(record: TypedTurnRecord) {
         if (record.replyText.isNotBlank()) audit.assistant(record.replyText, readThrough = record.readThrough)
         audit.turnComplete()

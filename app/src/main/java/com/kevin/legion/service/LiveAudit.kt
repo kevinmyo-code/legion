@@ -180,6 +180,22 @@ internal class LiveAudit(
         if (readThroughLoggedThisTurn.add(line)) emit(line)
     }
 
+    /**
+     * A crisis phrase was heard: the conversation is forgotten now ([TurnAssembler.crisis]), not at
+     * a turn end that may never come (a typed crisis sends none; Live tears down first). No line:
+     * the user line that carried the phrase is the record.
+     */
+    @Synchronized
+    fun crisis() {
+        turn?.crisis()
+    }
+
+    /** The turn so far is not answered and not kept (a refused language): no line, no saved turn. */
+    @Synchronized
+    fun discardTurn() {
+        turn?.discardTurn()
+    }
+
     /** Logs the turn's end, then clears the per-turn read-through state. */
     @Synchronized
     fun turnComplete() {

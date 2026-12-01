@@ -29,6 +29,8 @@ internal fun ConversationLogRow(
     logcatMirror: Boolean,
     sending: Boolean,
     lastResult: String?,
+    /** Turns kept for another sign-in, in words; null when there are none. */
+    heldLine: String?,
     onKeepAndSend: (Boolean) -> Unit,
     onLogcatMirror: (Boolean) -> Unit,
     onSendNow: () -> Unit,
@@ -46,6 +48,10 @@ internal fun ConversationLogRow(
             SwitchLine(ConversationLogCopy.KEEP, ConversationLogCopy.KEEP_DETAIL, keepAndSend, onKeepAndSend)
             Spacer(Modifier.height(4.dp))
             SwitchLine(ConversationLogCopy.MIRROR, ConversationLogCopy.MIRROR_DETAIL, logcatMirror, onLogcatMirror)
+            if (heldLine != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(heldLine, style = LegionType.stamp, color = sem.faint)
+            }
             Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth(),

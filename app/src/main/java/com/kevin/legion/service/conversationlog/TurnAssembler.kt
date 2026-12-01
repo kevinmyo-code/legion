@@ -18,6 +18,8 @@ internal data class TurnBody(
     @SerialName("assistant_text") val assistantText: String,
     val tools: List<String>,
     @SerialName("spoken_at") val spokenAt: String,
+    /** The conversation read third-party text in or before this turn: the engine keeps none of it. */
+    @SerialName("read_through") val readThrough: Boolean = false,
 )
 
 /** `POST /api/member-memories/turns/end` (issue #451): a conversation ended, so summarize it. */
@@ -45,10 +47,20 @@ internal data class RememberBody(
  * forget can drop it while it still waits; it is not sent.
  */
 internal sealed interface TurnAction {
-    data class Save(val body: TurnBody) : TurnAction
-    data class Forget(val session: String) : TurnAction
-    data class End(val body: EndBody) : TurnAction
-    data class Remember(val session: String, val body: RememberBody) : TurnAction
+    /** The conversation this action belongs to. */
+    val session: String
+
+    data class Save(val body: TurnBody) : TurnAction {
+        override val session: String get() = body.session
+    }
+
+    data class Forget(override val session: String) : TurnAction
+
+    data class End(val body: EndBody) : TurnAction {
+        override val session: String get() = body.session
+    }
+
+    data class Remember(override val session: String, val body: RememberBody) : TurnAction
 }
 
 /**
@@ -58,12 +70,14 @@ internal sealed interface TurnAction {
  *
  * **CLAUDE.md section 7.** A turn that called a read-through tool, was marked read-through (a
  * look, a brief, grounding, web text, the `carry` turn after one) or would have logged a redacted
- * line is never sent at all, the person's words included, as consolidation drops it. Tool
- * arguments and results are never seen here.
+ * line taints its whole conversation: the model still holds that text, so any later reply may
+ * repeat it. That turn and every later one of the session go to the engine as a bare read-through
+ * mark (no words, no tools, no remembered fact), so the engine also refuses whatever a client
+ * sends for the session after it. Tool arguments and results are never seen here.
  *
- * **Crisis.** Once a crisis phrase is heard in his words or the reply, nothing more of the
- * conversation is saved and the engine is asked to forget the turns already saved under it: they
- * are the same exchange (the head unit's `CrisisMemoryGate.forgetsSession`). A source with session
+ * **Crisis.** The moment a crisis phrase is heard in his words or the reply ([crisis]), the turn
+ * is dropped and the engine is asked to forget the whole conversation: nothing more of it is
+ * saved. A typed crisis gets no `turnComplete`, so this cannot wait for one. A source with session
  * events holds that until the next session starts; typed chat, which has none, starts a fresh
  * conversation id after the forget.
  *
@@ -83,10 +97,16 @@ internal class TurnAssembler(
     private var turn = 0
     private var crisis = false
     private var savedAny = false
+
+    /** The conversation read third-party text: nothing of it after that point is kept. */
+    private var tainted = false
     private val user = mutableListOf<String>()
     private val assistant = StringBuilder()
     private val tools = linkedSetOf<String>()
     private var readThrough = false
+
+    /** The turn so far is not his to keep (a refused line, a typed crisis): drop it, words and reply. */
+    private var discarding = false
 
     fun sessionStart() {
         closeTurn()
@@ -94,6 +114,7 @@ internal class TurnAssembler(
         session = newSession()
         turn = 0
         crisis = false
+        tainted = false
         savedAny = false
     }
 
@@ -110,13 +131,18 @@ internal class TurnAssembler(
         if (!final) return
         val cleaned = text.trim().replace(WHITESPACE, " ")
         if (cleaned.isEmpty()) return
-        if (isCrisis(cleaned)) crisis = true
+        if (isCrisis(cleaned)) {
+            crisis()
+            return
+        }
+        // New words start a new turn: what was discarded stays discarded.
+        if (discarding) takeTurn()
         user += cleaned
     }
 
     fun assistant(chunk: String, readThroughTurn: Boolean) {
         if (readThroughTurn) readThrough = true
-        assistant.append(chunk)
+        if (!discarding) assistant.append(chunk)
     }
 
     fun toolCall(name: String, readThroughTool: Boolean) {
@@ -130,66 +156,110 @@ internal class TurnAssembler(
 
     fun turnComplete() = closeTurn()
 
-    private fun closeTurn() {
-        val closed = takeTurn() ?: return
-        if (isCrisis(closed.reply)) crisis = true
-        val id = session ?: newSession().also { session = it }
-        val index = turn++
-        when {
-            crisis -> forget(id)
-            closed.readThrough || closed.silent -> Unit
-            else -> {
-                savedAny = true
-                emit(
-                    TurnAction.Save(
-                        TurnBody(
-                            session = id,
-                            turn = index,
-                            userText = LiveAudit.scrub(closed.user),
-                            assistantText = LiveAudit.scrub(closed.reply),
-                            tools = closed.tools,
-                            spokenAt = Instant.ofEpochMilli(now()).toString(),
-                        ),
-                    ),
-                )
-                for (fact in RememberAsk.facts(closed.user)) {
-                    emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
-                }
-            }
-        }
-    }
-
-    /** The turn heard so far, cleared for the next one; null when nothing at all happened in it. */
-    private fun takeTurn(): Closed? {
-        val closed = Closed(
-            user = user.joinToString(" "),
-            reply = assistant.toString().trim().replace(WHITESPACE, " "),
-            tools = tools.toList(),
-            readThrough = readThrough,
-        )
-        user.clear()
-        assistant.setLength(0)
-        tools.clear()
-        readThrough = false
-        return closed.takeUnless { it.silent && it.tools.isEmpty() }
-    }
-
-    private fun forget(id: String) {
-        emit(TurnAction.Forget(id))
+    /**
+     * A crisis phrase was heard: the turn closes now and the conversation is forgotten at once,
+     * with no wait for a `turnComplete` that a typed crisis never sends. Idempotent.
+     */
+    fun crisis() {
+        takeTurn()
+        // A reply still on its way (a typed turn in flight) belongs to the forgotten exchange.
+        discarding = true
+        if (crisis) return
+        crisis = true
+        session?.let { emit(TurnAction.Forget(it)) }
         // Typed chat has no session events: its next message is a new conversation.
         if (!sawSessionEvents) {
             session = null
             turn = 0
             crisis = false
+            tainted = false
         }
     }
 
-    private data class Closed(val user: String, val reply: String, val tools: List<String>, val readThrough: Boolean) {
+    /** The turn so far is not saved (a line refused before it was answered); the next words start a new one. */
+    fun discardTurn() {
+        takeTurn()
+        discarding = true
+    }
+
+    private fun closeTurn() {
+        val closed = takeTurn() ?: return
+        if (crisis) return
+        if (isCrisis(closed.reply)) {
+            crisis()
+            return
+        }
+        if (closed.discarded) return
+        val id = session ?: newSession().also { session = it }
+        val index = turn++
+        val spokenAt = Instant.ofEpochMilli(now()).toString()
+        if (tainted) {
+            emit(TurnAction.Save(readThroughMark(id, index, spokenAt)))
+            return
+        }
+        if (closed.silent) return
+        savedAny = true
+        emit(
+            TurnAction.Save(
+                TurnBody(
+                    session = id,
+                    turn = index,
+                    userText = LiveAudit.scrub(closed.user),
+                    assistantText = LiveAudit.scrub(closed.reply),
+                    tools = closed.tools,
+                    spokenAt = spokenAt,
+                ),
+            ),
+        )
+        for (fact in RememberAsk.facts(closed.user)) {
+            emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
+        }
+    }
+
+    /**
+     * The turn heard so far, cleared for the next one; null when nothing at all happened in it. A
+     * read in it taints the conversation, whether the turn is then saved, discarded or forgotten.
+     */
+    private fun takeTurn(): Closed? {
+        if (readThrough) tainted = true
+        val closed = Closed(
+            user = user.joinToString(" "),
+            reply = assistant.toString().trim().replace(WHITESPACE, " "),
+            tools = tools.toList(),
+            readThrough = readThrough,
+            discarded = discarding,
+        )
+        user.clear()
+        assistant.setLength(0)
+        tools.clear()
+        readThrough = false
+        discarding = false
+        return closed.takeUnless { it.silent && it.tools.isEmpty() && !it.readThrough }
+    }
+
+    private data class Closed(
+        val user: String,
+        val reply: String,
+        val tools: List<String>,
+        val readThrough: Boolean,
+        val discarded: Boolean,
+    ) {
         val silent: Boolean get() = user.isEmpty() && reply.isEmpty()
     }
 
     internal companion object {
         private val WHITESPACE = Regex("\\s+")
+
+        /** A turn of a conversation that read third-party text: its place only, never its words. */
+        private fun readThroughMark(session: String, turn: Int, spokenAt: String) = TurnBody(
+            session = session,
+            turn = turn,
+            userText = "",
+            assistantText = "",
+            tools = emptyList(),
+            spokenAt = spokenAt,
+            readThrough = true,
+        )
 
         /** Close reasons that mean nobody was talking any more: the idle auto-closes. */
         private val TIMEOUT_REASONS = setOf(
