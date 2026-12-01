@@ -5,8 +5,6 @@ import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.BudgetTarget
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.Category
@@ -217,38 +215,20 @@ object LedgerConfigBackfill {
     /** `MainActivity.onResume`'s hook - runs BEFORE [LedgerConfigSync.maybeAutoPull], same
      * reasoning as [BodyBackfill.maybeAutoRun]'s own class doc gives for body: an unsent local row
      * must reach the server before the pull weighs last-write-wins against a server copy that does
-     * not know about it yet. No-ops silently when Supabase is not configured or nobody is signed
-     * in.
-     *
-     * Transport switch (django-engine Phase 5): the gate and the backend both come from
-     * [EngineBackends] now, so a device whose `ledger` row is flipped to Django is not turned away
-     * for having no Supabase project. `ledger` still defaults to Supabase. On Django there is no
-     * Supabase session to resolve, so [runIfSignedIn]'s gate is bypassed rather than failed - same
-     * shape [BodyBackfill.maybeAutoRun]'s own doc comment states. */
+     * not know about it yet. No-ops silently when this device has no usable engine (#513: the
+     * engine is the only path; the rows stay local and go up once an engine is set, and the SYNC
+     * NOW line says so in words). The throttle slot is taken only once there is a backend. */
     suspend fun maybeAutoRun(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_LEDGER)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_LEDGER) == Transport.DJANGO
+        val backend = EngineBackends(app).ledgerConfigBackend() ?: return
         lastAutoRunAt = now
         try {
-            val backend = backends.ledgerConfigBackend() ?: return
-            val report = when {
-                onDjango -> run(app, backend)
-                else -> runIfSignedIn(app, SupabaseAuth(app), backend)
-            } ?: return
+            val report = run(app, backend)
             MidnightEvents.ledgerConfigBackfillSucceeded(report.pushed, report.alreadyPresent, report.skippedLocalOnlyDeleted, report.failed)
         } catch (e: Exception) {
             MidnightEvents.ledgerConfigBackfillFailed(e)
         }
-    }
-
-    /** [maybeAutoRun]'s guard-then-[run], factored out so a test can drive the "still restoring,
-     * then succeeds" retry directly - same shape as [BodyBackfill.runIfSignedIn]. */
-    internal suspend fun runIfSignedIn(context: Context, auth: SupabaseAuth, backend: LedgerConfigBackend): Report? {
-        if (auth.resolveSignedInUserId() == null) return null
-        return run(context, backend)
     }
 }

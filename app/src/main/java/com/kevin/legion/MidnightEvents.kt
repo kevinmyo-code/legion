@@ -159,21 +159,8 @@ object MidnightEvents {
         Log.w(TAG, "events_outbox_drain_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
-    /** A foreground [com.kevin.legion.backend.LedgerReconcile.maybeAutoRun] pass completed - the
-     * only evidence that will ever exist on a real device that ledger's UNRECONCILED-only upload
-     * ran automatically, since (like [eventsAutoPullSucceeded]'s pull) it has no UI of its own. */
-    fun ledgerAutoReconcileSucceeded(uploaded: Int, skipped: Int, serverCountAfter: Int) = safe {
-        Log.d(TAG, "ledger_auto_reconcile uploaded=$uploaded skipped=$skipped serverCountAfter=$serverCountAfter")
-    }
-
-    /** [com.kevin.legion.backend.LedgerReconcile.maybeAutoRun] failed - degraded to this log line,
-     * same posture as [eventsAutoPullFailed]. */
-    fun ledgerAutoReconcileFailed(e: Throwable) = safe {
-        Log.w(TAG, "ledger_auto_reconcile_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
     /** A foreground [com.kevin.legion.backend.MaintenanceScheduleReconcile.maybeAutoRun] pass
-     * completed - same "only evidence this ran" role as [ledgerAutoReconcileSucceeded]. */
+     * completed - same "only evidence this ran" role the retired ledger reconcile's line had. */
     fun maintenanceScheduleAutoReconcileSucceeded(uploaded: Int, skipped: Int, serverCountAfter: Int) = safe {
         Log.d(TAG, "maintenance_schedule_auto_reconcile uploaded=$uploaded skipped=$skipped serverCountAfter=$serverCountAfter")
     }
@@ -185,7 +172,7 @@ object MidnightEvents {
     }
 
     /** A foreground [com.kevin.legion.backend.ObdSampleReconcile.maybeAutoRun] pass completed -
-     * same "only evidence this ran" role as [ledgerAutoReconcileSucceeded], for the 5,263-row
+     * same "only evidence this ran" role the retired ledger reconcile's line had, for the 5,263-row
      * backlog `.scratch/backend-erp/issues/30-*.md` found sitting behind a Settings row nobody
      * had wired up. [serverCountAfter] is a HEAD-only exact count, not a full fetch - see
      * [com.kevin.legion.backend.ObdSampleReconcile.Report.serverCountAfter]'s own doc. */
@@ -507,30 +494,6 @@ object MidnightEvents {
         Log.w(TAG, "ledger_config_outbox_drain_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
-    /** [com.kevin.legion.backend.LedgerConfigRealtime] could not open or maintain its
-     * `postgres_changes` subscription - degraded to this log line, same posture as
-     * [memoryRealtimeSubscribeFailed]. */
-    fun ledgerConfigRealtimeSubscribeFailed(e: Throwable) = safe {
-        Log.w(TAG, "ledger_config_realtime_subscribe_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A [com.kevin.legion.backend.LedgerConfigRealtime]-triggered
-     * [com.kevin.legion.backend.LedgerConfigSync.pull] completed - same role as
-     * [memoryRealtimePullSucceeded]. */
-    fun ledgerConfigRealtimePullSucceeded(inserted: Int, updated: Int, skippedLocalNewer: Int, tombstoned: Int) = safe {
-        Log.d(
-            TAG,
-            "ledger_config_realtime_pull inserted=$inserted updated=$updated skippedLocalNewer=$skippedLocalNewer " +
-                "tombstoned=$tombstoned",
-        )
-    }
-
-    /** A realtime-triggered ledger config pull failed - degraded to this log line, same posture as
-     * [memoryRealtimePullFailed]. */
-    fun ledgerConfigRealtimePullFailed(e: Throwable) = safe {
-        Log.w(TAG, "ledger_config_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
     /** A foreground [com.kevin.legion.backend.LedgerConfigBackfill.maybeAutoRun] pass completed
      * across all three ledger config tables - same role as [memoryBackfillSucceeded] plays for
      * memory. */
@@ -681,21 +644,6 @@ object MidnightEvents {
         Log.w(TAG, "fleet_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
-    /** A foreground [com.kevin.legion.backend.LedgerTransactionsSync.maybeAutoPull] pass completed -
-     * same role as [fleetAutoPullSucceeded]. `inserted`/`alreadyPresent` mirror the insert-if-absent
-     * shape [LedgerTransactionsSync]'s own class doc explains (no LWW, no tombstone branch);
-     * [unrecognizedProvenance] is a count of rows this pull refused to insert because their
-     * `provenance` string did not match a known [com.kevin.legion.data.local.IngestMethod] - should
-     * be zero on every real pull, and non-zero here is a signal worth looking at directly, not just
-     * logging past. */
-    fun ledgerTransactionsAutoPullSucceeded(inserted: Int, alreadyPresent: Int, unrecognizedProvenance: Int) = safe {
-        val line = "ledger_transactions_auto_pull inserted=$inserted alreadyPresent=$alreadyPresent " +
-            "unrecognizedProvenance=$unrecognizedProvenance"
-        // A refusal is a warning, not a debug line (2026-10-11): rows this build cannot store are
-        // missing from the figures, and Log.d is stripped from the logs anyone ends up reading.
-        if (unrecognizedProvenance > 0) Log.w(TAG, line) else Log.d(TAG, line)
-    }
-
     /** A foreground [com.kevin.legion.backend.LedgerTransactionsSync.mirror] pass on the Django
      * engine completed. `deletionsSkipped` true means the engine's list was not known complete (or
      * was empty against a non-empty phone) and nothing was removed - worth looking at if it
@@ -737,27 +685,8 @@ object MidnightEvents {
         Log.w(TAG, "ledger_transactions_auto_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
-    /** [com.kevin.legion.backend.LedgerTransactionsRealtime]'s channel subscribe attempt failed -
-     * same posture as [fleetRealtimeSubscribeFailed]. */
-    fun ledgerTransactionsRealtimeSubscribeFailed(e: Throwable) = safe {
-        Log.w(TAG, "ledger_transactions_realtime_subscribe_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A [com.kevin.legion.backend.LedgerTransactionsRealtime]-triggered
-     * [com.kevin.legion.backend.LedgerTransactionsSync.pull] completed - same role as
-     * [fleetRealtimePullSucceeded]. */
-    fun ledgerTransactionsRealtimePullSucceeded(inserted: Int, alreadyPresent: Int) = safe {
-        Log.d(TAG, "ledger_transactions_realtime_pull inserted=$inserted alreadyPresent=$alreadyPresent")
-    }
-
-    /** A realtime-triggered ledger transactions pull failed - degraded to this log line, same
-     * posture as [fleetRealtimePullFailed]. */
-    fun ledgerTransactionsRealtimePullFailed(e: Throwable) = safe {
-        Log.w(TAG, "ledger_transactions_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
     /** A foreground [com.kevin.legion.backend.PantryReceiptsSync.maybeAutoPull] pass completed -
-     * same role as [ledgerTransactionsAutoPullSucceeded]. [linesInserted] is this pull's own
+     * same role as [fleetAutoPullSucceeded]. [linesInserted] is this pull's own
      * addition: a receipt-level count alone would hide whether the lines that ride along with a
      * newly-inserted receipt actually landed. */
     fun pantryReceiptsAutoPullSucceeded(inserted: Int, alreadyPresent: Int, unrecognizedProvenance: Int, linesInserted: Int) = safe {

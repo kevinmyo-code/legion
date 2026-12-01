@@ -7,7 +7,7 @@ package com.kevin.legion.backend
  * built off that template**, copied from the current file rather than an older description of it.
  *
  * **Scope, deliberately narrow.** `categories`, `category_rules`, `budget_targets` only -
- * `ledger_transactions` already has a server table and its own upload path (`LedgerReconcile`)
+ * `ledger_transactions` already has a server table and its own gated ingestion path (the engine's)
  * and is explicitly out of scope (`.scratch/live-sync/map.md`'s own table). These three are "the
  * categorisation rules and budgets Kevin built by hand" - irreplaceable in the sense that
  * re-deriving them means redoing that work, which is why the map gives them a server home at all.
@@ -22,7 +22,7 @@ package com.kevin.legion.backend
  * - **The soft-delete functions take [originGuid], never a server uuid** - same reasoning as
  *   [MemoryBackend.softDeleteMemoryEntry]'s own doc comment.
  *
- * Every function returns [Result], no [io.github.jan.supabase.SupabaseClient] in any signature,
+ * Every function returns [Result], no Supabase client type in any signature,
  * matching [MemoryBackend]'s own seam discipline.
  */
 
@@ -136,6 +136,7 @@ interface LedgerConfigBackend {
     suspend fun softDeleteBudgetTarget(originGuid: String): Result<Boolean>
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseLedgerConfigBackend] for every failure branch -
+/** Thrown (wrapped in [Result.failure]) by
+ * [com.kevin.legion.backend.engine.DjangoLedgerConfigBackend] for every failure branch -
  * same posture as [MemoryBackendException]. */
 class LedgerConfigBackendException(message: String) : Exception(message)

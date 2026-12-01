@@ -855,8 +855,6 @@
     <ID>LoopWithTooManyJumpStatements:GeneratedFormValidation.kt:GeneratedFormValidation$for</ID>
     <ID>LoopWithTooManyJumpStatements:GoalChecklistSync.kt:GoalChecklistSync$for</ID>
     <ID>LoopWithTooManyJumpStatements:LedgerConfigSync.kt:LedgerConfigMerge$for</ID>
-    <ID>LoopWithTooManyJumpStatements:LedgerReconcile.kt:LedgerReconcile$for</ID>
-    <ID>LoopWithTooManyJumpStatements:LedgerTransactionsSync.kt:LedgerTransactionsSync$for</ID>
     <ID>LoopWithTooManyJumpStatements:LedgerTransfers.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:MaintenanceScheduleReconcile.kt:MaintenanceScheduleReconcile$for</ID>
     <ID>LoopWithTooManyJumpStatements:MemoryConsolidator.kt:MemoryConsolidator$for</ID>
@@ -1213,7 +1211,6 @@
     <ID>MagicNumber:LedgerDisplay.kt:100</ID>
     <ID>MagicNumber:LedgerDisplay.kt:3</ID>
     <ID>MagicNumber:LedgerPendingLog.kt:100.0</ID>
-    <ID>MagicNumber:LedgerReconcile.kt:LedgerReconcile$4</ID>
     <ID>MagicNumber:LedgerRows.kt:119_80</ID>
     <ID>MagicNumber:LedgerRows.kt:12</ID>
     <ID>MagicNumber:LedgerRows.kt:2026</ID>
@@ -1560,7 +1557,6 @@
     <ID>MagicNumber:SubAgent.kt:SubAgent$429</ID>
     <ID>MagicNumber:SubAgent.kt:SubAgent$500</ID>
     <ID>MagicNumber:SubAgent.kt:SubAgent$503</ID>
-    <ID>MagicNumber:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$10</ID>
     <ID>MagicNumber:SyncEngine.kt:SyncEngine$3</ID>
     <ID>MagicNumber:SyncEngine.kt:SyncEngine$4</ID>
     <ID>MagicNumber:SyncEngine.kt:SyncEngine$5</ID>
@@ -2975,7 +2971,6 @@
     <ID>MaxLineLength:LedgerDedupTest.kt:LedgerDedupTest$val ytdRestatingPlusOneNew = listOf(txn(sourceFile = "ytd.pdf"), txn(sourceFile = "ytd.pdf"), txn(sourceFile = "ytd.pdf"))</ID>
     <ID>MaxLineLength:LedgerEntity.kt:LedgerEntity.Companion$/** The one entity that owns [currency] - a total function, since every [LedgerCurrency] maps to exactly one entity today. */</ID>
     <ID>MaxLineLength:LedgerNominatedAccountPreferences.kt:LedgerNominatedAccountPreferences$/** Sets the nominated account, or clears the nomination when [accountId] is null/blank - the picker UI's CLEAR action. */</ID>
-    <ID>MaxLineLength:LedgerReconcile.kt:LedgerReconcile$MidnightEvents.ledgerAutoReconcileSucceeded(report.uploaded, report.skipped.size, report.serverCountAfter)</ID>
     <ID>MaxLineLength:LedgerRows.kt:/** A fixed UTC-midnight instant (2026-08-12) for the "as of" previews - [documentDateCompact] reads document dates in UTC, so this must be too. */</ID>
     <ID>MaxLineLength:LedgerRows.kt:Text(LedgerPendingResolver.balanceNote(balance.pendingDeltaCents), style = LegionType.stamp, color = sem.faint)</ID>
     <ID>MaxLineLength:LedgerRows.kt:Text(displayDescription(row.description), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)</ID>
@@ -2999,7 +2994,6 @@
     <ID>MaxLineLength:LedgerScreen.kt:val toCategorizeCount = state.pending.size + LedgerCategoryResolver.groupPendingGuesses(state.pendingCategoryGuesses).size</ID>
     <ID>MaxLineLength:LedgerTransactionDao.kt:LedgerTransactionDao$/** Earliest known `txnDate` for [currency], null with zero rows - [com.kevin.legion.ledger.LedgerController.monthsWithData]'s lower bound. */</ID>
     <ID>MaxLineLength:LedgerTransactionDao.kt:LedgerTransactionDao$/** Latest known `txnDate` for [currency], null with zero rows - [com.kevin.legion.ledger.LedgerController.monthsWithData]'s upper bound. */</ID>
-    <ID>MaxLineLength:LedgerTransactionsSync.kt:LedgerTransactionsSync$unrecognized.add("${r.description} (${r.serverId}): unrecognised provenance '${r.provenance}' - not inserted")</ID>
     <ID>MaxLineLength:LedgerTransferGateTest.kt:LedgerTransferGateTest$fun</ID>
     <ID>MaxLineLength:LedgerTransferGateTest.kt:LedgerTransferGateTest$txn("card", 130_000, "PAYMENT FROM CHK", txnDate = 1_000L).copy(category = "Income", categoryPending = false)</ID>
     <ID>MaxLineLength:LedgerTransfers.kt:/** Whole days between two epoch-millis dates. Both parsers stamp `txnDate` at `atStartOfDay(ZoneOffset.UTC)`, so this is always an exact multiple of a day, never a fraction. */</ID>
@@ -3822,8 +3816,6 @@
     <ID>MaxLineLength:SupabaseFleetBackend.kt:SupabaseFleetBackend$override suspend</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private fun parseDateOrNull(s: String?): Long?</ID>
-    <ID>MaxLineLength:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$effectiveFromMonth = Instant.ofEpochMilli(fields.effectiveFromMonthEpochMs).toString().substring(0, 10)</ID>
-    <ID>MaxLineLength:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$override suspend</ID>
     <ID>MaxLineLength:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$override suspend</ID>
     <ID>MaxLineLength:SupabasePantryBackend.kt:SupabasePantryBackend$else -&gt; throw PantryBackendException("commit_receipt returned an unrecognised outcome: ${response.outcome}")</ID>
     <ID>MaxLineLength:SupabasePhotoBackend.kt:SupabasePhotoBackend$Result.failure(PantryPhotoBackendException("Couldn't fetch that receipt photo: ${e.message ?: "unknown error"}"))</ID>
@@ -4294,8 +4286,6 @@
     <ID>ReturnCount:LedgerCoverage.kt:internal fun coveredThroughMs( windows: List&lt;Pair&lt;Long, Long&gt;&gt;, monthStartMs: Long, monthEndMs: Long, ): Long?</ID>
     <ID>ReturnCount:LedgerCoverage.kt:internal fun coversMonthWithoutGaps( windows: List&lt;Pair&lt;Long, Long&gt;&gt;, monthStartMs: Long, monthEndMs: Long, ): Boolean</ID>
     <ID>ReturnCount:LedgerPendingLog.kt:fun pendingAmountCents(amount: Double, direction: String): Long?</ID>
-    <ID>ReturnCount:LedgerReconcile.kt:LedgerReconcile$suspend fun run(context: Context, backend: LedgerBackend): Result&lt;Report&gt;</ID>
-    <ID>ReturnCount:LedgerReconcileTest.kt:LedgerReconcileTest.FakeLedgerBackend$override suspend fun uploadMigratedTransaction(txn: MigratedLedgerTransaction): Result&lt;Boolean&gt;</ID>
     <ID>ReturnCount:LedgerScreen.kt:@Composable fun LedgerScreen( onOpenGroceries: () -&gt; Unit, // Today's category drill-down link (Kevin, 2026-08-07): [MainActivity]'s `LegionShell` holds a // pending category + nonce ABOVE the NavHost, the same "state lives above the destination that // needs to survive a fresh mount" shape [openItemId]/[openItemNonce] use to deliver a // notification tap into `NotesScreen`. It differs in one way, on purpose: `openCategory == null` // is itself a real, meaningful request (the uncategorised bucket - see // `CategoryDrilldownSelection`'s own doc comment), so unlike the Notes case this can't rely on // "null payload -&gt; no-op" to tell "no request" apart from "requested the uncategorised bucket". // [openCategoryNonce] carries that instead (`0` = never requested), and [onCategoryDrilldownConsumed] // resets it back to `0` in the parent the moment it's acted on - without that reset, merely // leaving Money and tapping back into the tab (a fresh mount, since `LegionBottomBar`'s // `popUpTo(...){ saveState = false }` disposes this composable's `remember`ed state) would replay // the same nonce and silently reopen a drill-down the driver never asked for this time. openCategory: String? = null, openCategoryNonce: Int = 0, onCategoryDrilldownConsumed: () -&gt; Unit = {}, )</ID>
     <ID>ReturnCount:LedgerScreen.kt:private fun buildBudgetTile(budget: BudgetVsActual?, monthLoading: Boolean = false): BudgetTileData</ID>
     <ID>ReturnCount:LegionConnectionService.kt:ProbeConnection$private fun describeActiveBluetoothDevice(state: CallAudioState): String</ID>
@@ -4516,8 +4506,6 @@
     <ID>SwallowedException:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabaseLedgerBackend.kt:SupabaseLedgerBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: IOException</ID>
     <ID>SwallowedException:SupabasePantryBackend.kt:SupabasePantryBackend$e: IOException</ID>
     <ID>SwallowedException:SupabasePhotoBackend.kt:SupabasePhotoBackend$e: IOException</ID>
@@ -4573,10 +4561,7 @@
     <ID>TooGenericExceptionCaught:KeyVault.kt:KeyVault$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LedgerConfigBackfill.kt:LedgerConfigBackfill$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LedgerConfigOutbox.kt:LedgerConfigOutboxDrain$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LedgerConfigRealtime.kt:LedgerConfigRealtime$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LedgerConfigSync.kt:LedgerConfigSync$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LedgerReconcile.kt:LedgerReconcile$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LedgerTransactionsRealtime.kt:LedgerTransactionsRealtime$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LedgerTransactionsSync.kt:LedgerTransactionsSync$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LegionMediaLibraryService.kt:LegionMediaLibraryService$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LegionMediaLibraryService.kt:LegionMediaLibraryService.ProbeLibraryCallback$e: Exception</ID>
@@ -4624,8 +4609,6 @@
     <ID>TooGenericExceptionCaught:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabaseLedgerBackend.kt:SupabaseLedgerBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabasePantryBackend.kt:SupabasePantryBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabasePhotoBackend.kt:SupabasePhotoBackend$e: Exception</ID>

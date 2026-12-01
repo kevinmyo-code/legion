@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.LedgerTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -20,16 +18,9 @@ import kotlinx.coroutines.launch
  */
 internal object LedgerTransactionsPullCursor {
     private const val PREFS = "ledger_transactions_pull_cursor"
-    private const val KEY = "ledger_transactions"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    fun lastPulledAtMs(context: Context): Long = prefs(context).getLong(KEY, 0L)
-
-    fun advance(context: Context, atMs: Long) {
-        prefs(context).edit().putLong(KEY, atMs).apply()
-    }
 
     private const val KEY_ETAG = "mirror_etag"
 
@@ -124,12 +115,6 @@ internal fun pullCursorTarget(newestSeenMs: Long, sinceMs: Long, oldestRefusedAt
  */
 object LedgerTransactionsSync {
 
-    data class PullReport(
-        val inserted: Int,
-        val alreadyPresent: Int,
-        val unrecognizedProvenance: List<String>,
-    )
-
     /** What one [mirror] pass did. [deletionsSkipped] true means nothing was removed because the
      * engine's list was not known to be the whole set, or because the pass refused a row it could
      * not store ([unrecognizedProvenance]) and so could not tell what that row replaced.
@@ -146,63 +131,6 @@ object LedgerTransactionsSync {
         val rulesApplied: Int,
         val unrecognizedValues: Set<String> = emptySet(),
     )
-
-    /**
-     * Insert-if-absent only - see this file's own class doc for why an append-only, tombstone-free
-     * table has no other branch to run. [known] is read once, up front
-     * ([LedgerTransactionDao.allSyncIds] - the same existence check [LedgerReconcile]'s upload
-     * direction already shares), never re-queried per row.
-     */
-    suspend fun pull(context: Context, backend: LedgerBackend): PullReport {
-        val db = CarDatabase.getDatabase(context)
-        val sinceMs = LedgerTransactionsPullCursor.lastPulledAtMs(context)
-        val remote = backend.fetchChangedTransactionsSince(sinceMs).getOrThrow()
-        val known = db.ledgerTransactionDao().allSyncIds().toSet()
-
-        var inserted = 0
-        var alreadyPresent = 0
-        val unrecognized = mutableListOf<String>()
-        val toInsert = mutableListOf<LedgerTransaction>()
-        // Oldest created_at among the rows refused below. The cursor must not pass it: see the
-        // advance at the end of this function.
-        var oldestRefusedAtMs = Long.MAX_VALUE
-
-        for (r in remote) {
-            val seenByServerId = r.serverId in known
-            val seenByOriginGuid = r.originGuid != null && r.originGuid in known
-            if (seenByServerId || seenByOriginGuid) {
-                alreadyPresent++
-                continue
-            }
-
-            val ingestMethod = ledgerIngestMethodFor(r.provenance)
-            if (ingestMethod == null) {
-                unrecognized.add("${r.description} (${r.serverId}): unrecognised provenance '${r.provenance}' - not inserted")
-                oldestRefusedAtMs = minOf(oldestRefusedAtMs, r.createdAtMs)
-                continue
-            }
-
-            // Shared with [mirror] (LedgerTransactionsMirror.kt), so the two transports cannot map
-            // one server row two ways.
-            toInsert.add(r.toLocalRow(ingestMethod))
-            inserted++
-        }
-
-        if (toInsert.isNotEmpty()) {
-            db.ledgerTransactionDao().insertAll(toInsert)
-        }
-
-        // **The cursor never passes a refused row** (2026-10-11): advancing to the newest created_at
-        // seen meant a row this build could not store was skipped for good - updating the app
-        // later would not fetch it again, because the cursor was already beyond it. Stopping just
-        // short of the oldest refused row re-fetches it on the next pull; the rows after it that
-        // were inserted come back as `alreadyPresent`, which is a no-op. The cursor still never
-        // moves backwards.
-        remote.maxOfOrNull { it.createdAtMs }?.let { newest ->
-            LedgerTransactionsPullCursor.advance(context, pullCursorTarget(newest, sinceMs, oldestRefusedAtMs))
-        }
-        return PullReport(inserted, alreadyPresent, unrecognized)
-    }
 
     /**
      * The Django engine's pull, and the one that closes this file's named gap: **Room's
@@ -321,49 +249,21 @@ object LedgerTransactionsSync {
     @Volatile private var lastAutoPullAt = 0L
 
     private const val AUTO_PULL_MIN_INTERVAL_MS = 5 * 60 * 1000L
-    private const val AUTO_PULL_RETRY_DELAY_MS = 1_000L
 
-    /** Thin delegation to [SupabaseAuth.resolveSignedInUserId], same shape as
-     * [LedgerConfigSync.resolveUserIdForAutoPull] - `internal` so a test can drive it directly. */
-    internal suspend fun resolveUserIdForAutoPull(
-        auth: SupabaseAuth,
-        retryDelayMs: Long = AUTO_PULL_RETRY_DELAY_MS,
-    ): String? = auth.resolveSignedInUserId(retryDelayMs)
-
-    /** `MainActivity.onResume`'s hook. No-ops silently when Supabase is not configured or nobody is
-     * signed in. No outbox to drain first - this ticket adds no live write path for ledger
-     * transactions (constraint stated in the ticket brief itself; [LedgerReconcile]'s own class doc
-     * explains why CLAUDE.md section 4 blocks one), so there is nothing local this pull needs to
-     * wait on. */
+    /** `MainActivity.onResume`'s hook. No-ops silently when this device has no usable engine
+     * (#513: the engine is the only path; the SYNC NOW line says so in words). The only local write
+     * path is the category outbox, drained first so the mirror reads the server with this phone's
+     * queued choices already in it. */
     fun maybeAutoPull(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5). The gate is EngineBackends.isConfiguredFor
-        // rather than a raw SupabaseClientProvider read, so a device whose `ledger` row is flipped
-        // to Django is not turned away for having no Supabase project - same substitution
-        // BodySync.maybeAutoPull's own doc comment records for `body`.
-        val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_LEDGER)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_LEDGER) == Transport.DJANGO
+        val backend = EngineBackends(app).ledgerBackend() ?: return
         lastAutoPullAt = now
         autoPullScope.launch {
             try {
-                // The Supabase session resolve is SKIPPED on the Django branch - see
-                // BodySync.maybeAutoPull's own doc comment for why.
-                if (!onDjango && resolveUserIdForAutoPull(SupabaseAuth(app)) == null) return@launch
-                val backend = backends.ledgerBackend() ?: return@launch
-                if (onDjango) {
-                    // Drain before the mirror, so the mirror reads the server with this phone's
-                    // queued category choices already in it.
-                    LedgerTransactionCategoryOutboxDrain.maybeDrain(app)
-                    runMirror(app, backend)
-                } else {
-                    val report = pull(app, backend)
-                    MidnightEvents.ledgerTransactionsAutoPullSucceeded(
-                        report.inserted, report.alreadyPresent, report.unrecognizedProvenance.size,
-                    )
-                }
+                LedgerTransactionCategoryOutboxDrain.maybeDrain(app)
+                runMirror(app, backend)
             } catch (e: Exception) {
                 MidnightEvents.ledgerTransactionsAutoPullFailed(e)
             }

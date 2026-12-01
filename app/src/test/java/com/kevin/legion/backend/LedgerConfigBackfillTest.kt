@@ -244,33 +244,6 @@ class LedgerConfigBackfillTest {
         assertTrue(db.budgetTargetDao().getAll().isEmpty())
     }
 
-    // --- LedgerConfigBackfill.runIfSignedIn - the cold-start guard -------------------------------
-
-    private class RetryOnceGateway(private val userIdOnceReady: String) : SupabaseAuthGateway {
-        var awaitSessionReadyCalls = 0
-        override suspend fun signInWithPassword(email: String, password: String) = Unit
-        override suspend fun signOut() = Unit
-        override fun currentUserId(): String? = if (awaitSessionReadyCalls >= 2) userIdOnceReady else null
-        override suspend fun awaitSessionReady(timeoutMillis: Long): Boolean {
-            awaitSessionReadyCalls++
-            return awaitSessionReadyCalls >= 2
-        }
-        override suspend fun householdRosterSize(): Int = 0
-    }
-
-    @Test
-    fun `runIfSignedIn retries once through a still-restoring session, then backfills`() = runBlocking {
-        primeCategoriesBackfillCursor()
-        insertLocalRule("guid-cold-start")
-        val gateway = RetryOnceGateway(userIdOnceReady = "user-1")
-        val auth = SupabaseAuth(context, gatewayProvider = { gateway })
-
-        val report = LedgerConfigBackfill.runIfSignedIn(context, auth, backend)
-
-        assertEquals(1, report?.pushed)
-        assertEquals(listOf("guid-cold-start"), backend.ruleUpsertCalls)
-    }
-
     // Kevin's ruling 2026-11-10: a category the engine already has under the same name is linked
     // to that row (its guid and id), not skipped, so nothing is re-sent and the next pull merges.
     @Test

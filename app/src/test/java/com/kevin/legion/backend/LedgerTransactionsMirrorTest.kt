@@ -138,6 +138,22 @@ class LedgerTransactionsMirrorTest {
     }
 
     @Test
+    fun `provenance and money survive the mirror exactly, never upgraded or rounded`() = runBlocking {
+        // Carried over from the retired Supabase pull's tests (#513): CLAUDE.md section 4 says a row
+        // keeps the tag it arrived with and money is exact Long cents, on the one path left.
+        val engine = FakeEngine()
+        engine.rows += remote("s-d", "HEB GROCERY", -123_456_789L, "DETERMINISTIC")
+        engine.rows += remote("s-l", "WHOLE FOODS", -1_000L, "LLM_RECONCILED")
+
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+
+        val stored = db.ledgerTransactionDao().getAll().associateBy { it.syncId }
+        assertEquals(IngestMethod.DETERMINISTIC, stored.getValue("s-d").ingestMethod)
+        assertEquals(-123_456_789L, stored.getValue("s-d").amountCents)
+        assertEquals(IngestMethod.LLM_RECONCILED, stored.getValue("s-l").ingestMethod)
+    }
+
+    @Test
     fun `an unchanged list is answered by its etag and touches nothing, a changed one is read again`() = runBlocking {
         val engine = FakeEngine(etag = "t1")
         engine.rows += remote("s-1", "A", -100L, "UNRECONCILED")

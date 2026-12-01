@@ -154,7 +154,6 @@ class EngineTransport(
          * exists, matching [transportFor]'s "any unknown aspect defaults to Supabase" contract.
          */
         val KNOWN_ASPECTS: List<String> = listOf(
-            "ledger",
             "pantry",
             "memory",
             "fleet",

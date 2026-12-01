@@ -98,7 +98,7 @@ data class MigratedLedgerTransaction(
 /**
  * The Phase 4 ledger seam for THIS wave - the one `Transaction` record type
  * [com.kevin.legion.engine.ledger.LedgerAspectSeeder] defines. Mirrors [FleetBackend]/
- * [PantryBackend]'s shape exactly: narrow, no [io.github.jan.supabase.SupabaseClient] in any
+ * [PantryBackend]'s shape exactly: narrow, no Supabase client type in any
  * signature, every function returns [Result] rather than throwing or returning a nullable.
  *
  * **Deliberately has no `uploadMigratedStatement`/`fetchActiveStatements` pair.** [FleetBackend]'s
@@ -183,7 +183,7 @@ data class RemoteTransactionSet(
     val notModified: Boolean = false,
 )
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseLedgerBackend] for every failure branch - owned
- * by this package, never a raw supabase-kt/Ktor exception, same posture as [FleetBackendException]/
+/** Thrown (wrapped in [Result.failure]) by [com.kevin.legion.backend.engine.DjangoLedgerBackend] for
+ * every failure branch - owned by this package, never a raw Ktor exception, same posture as [FleetBackendException]/
  * [PantryBackendException]. */
 class LedgerBackendException(message: String) : Exception(message)

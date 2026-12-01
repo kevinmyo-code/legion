@@ -2,6 +2,7 @@ package com.kevin.legion.backend.engine
 
 import android.content.Context
 import com.kevin.legion.backend.BODY_NO_ENGINE
+import com.kevin.legion.backend.LEDGER_NO_ENGINE
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -59,7 +60,7 @@ class EngineSyncNowFallbackTest {
 
         val expected = " Django is this aspect's default now, but this device is not signed in " +
             "to an engine, so it is on Supabase."
-        assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_LEDGER))
+        assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_PANTRY))
     }
 
     @Test
@@ -70,6 +71,16 @@ class EngineSyncNowFallbackTest {
 
         assertTrue(report, report.lines().contains(BODY_NO_ENGINE))
         assertTrue(BODY_NO_ENGINE.contains("stay on this phone"))
+    }
+
+    @Test
+    fun `with no engine signed in, the money line says in words that nothing synced`() = runBlocking {
+        val syncNow = EngineSyncNow(context, EngineBackends(context, signedOutConfig()))
+
+        val report = syncNow.run()
+
+        assertTrue(report, report.lines().contains(LEDGER_NO_ENGINE))
+        assertTrue(LEDGER_NO_ENGINE.contains("stay on this phone"))
     }
 
     @Test
@@ -94,7 +105,7 @@ class EngineSyncNowFallbackTest {
         EngineTransport(context, config).setTransport(EngineBackends.ASPECT_LEDGER, Transport.DJANGO)
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
-        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_LEDGER))
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_PANTRY))
     }
 
     @Test
@@ -102,7 +113,7 @@ class EngineSyncNowFallbackTest {
         val config = EngineTestSupport.signedInConfig(context)
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
-        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_LEDGER))
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_PANTRY))
         assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_EVENTS))
     }
 }

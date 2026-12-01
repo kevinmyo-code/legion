@@ -13,8 +13,6 @@ import com.kevin.legion.backend.PlacesBackend
 import com.kevin.legion.backend.SupabaseAuth
 import com.kevin.legion.backend.SupabaseClientProvider
 import com.kevin.legion.backend.SupabaseFleetBackend
-import com.kevin.legion.backend.SupabaseLedgerBackend
-import com.kevin.legion.backend.SupabaseLedgerConfigBackend
 import com.kevin.legion.backend.SupabaseMemoryBackend
 import com.kevin.legion.backend.SupabasePantryBackend
 import com.kevin.legion.backend.VoiceNotesBackend
@@ -160,27 +158,22 @@ class EngineBackends(
     }
 
     /**
-     * The GATED ledger backend (`statements`, `ledger_transactions`) for whatever transport
-     * `ledger` is set to, or null. Same "Now" semantics as [bodyBackend].
+     * The GATED ledger backend (`statements`, `ledger_transactions`): the engine's, or null when
+     * this device has no usable engine (address plus token). **There is no other path (#513):** the
+     * Supabase backend is gone, so the `ledger` transport row is not consulted and a stored
+     * SUPABASE value from an old build is ignored. Same "Now" semantics as [bodyBackend].
      *
-     * **Two backends share the `ledger` aspect key, deliberately.** This one and
-     * [ledgerConfigBackend] cover the two halves the SERVER splits the aspect into - read-only
-     * gated tables versus full-CRUD config - and they must never disagree about which transport
-     * ledger is on, which is exactly what asking the same [EngineTransport] once per call
-     * guarantees.
+     * **Two backends share the `ledger` aspect, deliberately.** This one and [ledgerConfigBackend]
+     * cover the two halves the SERVER splits the aspect into - read-only gated tables versus
+     * full-CRUD config - and both are answered by the same engine address, so they cannot disagree.
      */
-    fun ledgerBackend(): LedgerBackend? = when (transport.transportFor(ASPECT_LEDGER)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseLedgerBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoLedgerBackend(it) }
-    }
+    fun ledgerBackend(): LedgerBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoLedgerBackend(it) }
 
     /** The ledger CONFIG backend (`categories`, `category_rules`, `budget_targets`) - the writable
-     * half of the same `ledger` aspect. See [ledgerBackend] for why one aspect key answers two
-     * backends. */
-    fun ledgerConfigBackend(): LedgerConfigBackend? = when (transport.transportFor(ASPECT_LEDGER)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseLedgerConfigBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoLedgerConfigBackend(it) }
-    }
+     * half of the same `ledger` aspect, and the engine's alone like [ledgerBackend]. */
+    fun ledgerConfigBackend(): LedgerConfigBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoLedgerConfigBackend(it) }
 
     /** The pantry backend for whatever transport `pantry` is set to, or null. Same "Now" semantics
      * as [bodyBackend]. */

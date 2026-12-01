@@ -214,8 +214,10 @@ class EngineBackendsTest {
         transport.setTransport(EngineBackends.ASPECT_PANTRY, Transport.SUPABASE)
         transport.setTransport(EngineBackends.ASPECT_FLEET, Transport.SUPABASE)
 
-        assertTrue(backends().ledgerBackend() !is DjangoLedgerBackend)
-        assertTrue(backends().ledgerConfigBackend() !is DjangoLedgerConfigBackend)
+        // #513: ledger has no Supabase path left, so an old stored SUPABASE row is ignored and
+        // both halves stay on the engine together.
+        assertTrue(backends().ledgerBackend() is DjangoLedgerBackend)
+        assertTrue(backends().ledgerConfigBackend() is DjangoLedgerConfigBackend)
         assertTrue(backends().pantryBackend() !is DjangoPantryBackend)
         assertTrue(backends().fleetBackend() !is DjangoFleetBackend)
     }

@@ -2,8 +2,6 @@ package com.kevin.legion.backend
 
 import android.content.Context
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.LedgerTransaction
 import com.kevin.legion.data.local.OutboxEntry
@@ -27,8 +25,8 @@ import kotlinx.serialization.json.Json
  * parsed itself) has no server id to key an override on, so its category stays on this phone, as it
  * always did; [Report.phoneOnly] counts those and [Report.sentence] says so.
  *
- * **Which transport:** the Django engine only. Supabase has no such table, so on it nothing is sent
- * or queued - queueing would only retry into a refusal until the entry poisoned.
+ * **Which transport:** the engine only (#513 removed the Supabase path, which had no such table).
+ * With no usable engine nothing is sent or queued; the choice stays on this phone.
  *
  * **Server down:** the entry is queued ([OutboxTarget.LEDGER_TRANSACTION_CATEGORIES]) and
  * [LedgerTransactionCategoryOutboxDrain] retries it on resume and on SYNC NOW, BEFORE the mirror
@@ -41,9 +39,7 @@ object LedgerTransactionCategoryWriteThrough {
     internal var backendOverride: LedgerBackend? = null
 
     private fun backend(context: Context): LedgerBackend? {
-        val app = context.applicationContext
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_LEDGER) == Transport.DJANGO
-        return backendOverride ?: if (onDjango) EngineBackends(app).ledgerBackend() else null
+        return backendOverride ?: EngineBackends(context.applicationContext).ledgerBackend()
     }
 
     @Serializable
@@ -184,11 +180,10 @@ object LedgerTransactionCategoryOutboxDrain {
         return DrainReport(succeeded, stillPending, poisoned)
     }
 
-    /** `MainActivity.onResume`'s hook. Django only, silently nothing otherwise. */
+    /** `MainActivity.onResume`'s hook. Silently nothing when there is no usable engine. */
     @Suppress("TooGenericExceptionCaught")
     suspend fun maybeDrain(context: Context) {
         val app = context.applicationContext
-        if (EngineTransport(app).transportFor(EngineBackends.ASPECT_LEDGER) != Transport.DJANGO) return
         val backend = EngineBackends(app).ledgerBackend() ?: return
         try {
             drain(app, backend)

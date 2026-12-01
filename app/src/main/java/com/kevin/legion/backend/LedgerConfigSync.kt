@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.BudgetTarget
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.Category
@@ -359,38 +357,18 @@ object LedgerConfigSync {
     @Volatile private var lastAutoPullAt = 0L
 
     private const val AUTO_PULL_MIN_INTERVAL_MS = 5 * 60 * 1000L
-    private const val AUTO_PULL_RETRY_DELAY_MS = 1_000L
-
-    /** Thin delegation to [SupabaseAuth.resolveSignedInUserId], same shape as
-     * [MemorySync.resolveUserIdForAutoPull] - `internal` so a test can drive it directly. */
-    internal suspend fun resolveUserIdForAutoPull(
-        auth: SupabaseAuth,
-        retryDelayMs: Long = AUTO_PULL_RETRY_DELAY_MS,
-    ): String? = auth.resolveSignedInUserId(retryDelayMs)
 
     /** `MainActivity.onResume`'s hook, called alongside [MemorySync.maybeAutoPull]. No-ops
-     * silently when Supabase is not configured or nobody is signed in.
-     *
-     * Transport switch (django-engine Phase 5). The gate is [EngineBackends.isConfiguredFor]
-     * rather than a raw [SupabaseClientProvider] read, so a device whose `ledger` row is flipped
-     * to Django is not turned away for having no Supabase project - same substitution
-     * [BodySync.maybeAutoPull]'s own doc comment records for `body`. The throttle slot is still
-     * reserved before the launch, unchanged. */
+     * silently when this device has no usable engine (#513: the engine is the only path; the SYNC
+     * NOW line says so in words). The throttle slot is reserved before the launch. */
     fun maybeAutoPull(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_LEDGER)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_LEDGER) == Transport.DJANGO
+        val backend = EngineBackends(app).ledgerConfigBackend() ?: return
         lastAutoPullAt = now
         autoPullScope.launch {
             try {
-                // The Supabase session resolve is SKIPPED on the Django branch: an engine device
-                // has no session to restore, and gating on one would leave a flipped aspect
-                // silently never pulling.
-                if (!onDjango && resolveUserIdForAutoPull(SupabaseAuth(app)) == null) return@launch
-                val backend = backends.ledgerConfigBackend() ?: return@launch
                 val report = pull(app, backend)
                 MidnightEvents.ledgerConfigAutoPullSucceeded(
                     report.inserted, report.updated, report.skippedLocalNewer,

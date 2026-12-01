@@ -376,7 +376,6 @@ class MainActivity : ComponentActivity() {
         // maybeAutoRun doc comment - so, unlike the events pair above, there is no ordering
         // dependency between them or with the events launch, and each gets its own top-level call
         // rather than sharing that lifecycleScope block.
-        com.kevin.legion.backend.LedgerReconcile.maybeAutoRun(applicationContext)
         com.kevin.legion.backend.MaintenanceScheduleReconcile.maybeAutoRun(applicationContext)
         // Pantry's reconcile (places' own Supabase reconcile was deleted in #509: its backfill is
         // PlacesBackfill, below in syncPlacesAndRecordings). Same self-contained fire-and-forget

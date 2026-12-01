@@ -634,25 +634,20 @@ class MidnightApplication : Application() {
             // Memory Realtime is no longer bound (memory-and-vault ticket 10, ADR 0075): it only
             // ever triggered MemorySync.pull of the legacy tables, which memory v2 retired.
 
-            // Ledger config Realtime (ledger-config-supabase ticket) - same shape and reasoning as
-            // MemoryRealtime just above; see LedgerConfigRealtime's own class doc for the full
-            // lifecycle contract.
-            runCatching { com.kevin.legion.backend.LedgerConfigRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_ledger_config_realtime", it) }
+            // Ledger Realtime (config and transactions) is no longer bound (#513): it was
+            // Supabase's postgres_changes socket and the Supabase ledger path is deleted. Ledger
+            // refreshes through LedgerConfigSync/LedgerTransactionsSync on resume and EnginePoll.
 
             // Fleet Realtime (live-sync ticket "the missing half of fleet sync") - same shape and
-            // reasoning as LedgerConfigRealtime above; see FleetRealtime's own class doc for the
+            // reasoning as the retired ledger config Realtime; see FleetRealtime's own class doc for the
             // full lifecycle contract and why obd_samples/chassis_quirks are deliberately excluded.
             runCatching { com.kevin.legion.backend.FleetRealtime.bind(this@MidnightApplication) }
                 .onFailure { MidnightEvents.appStartWorkFailed("bind_fleet_realtime", it) }
 
-            // Ledger transactions + pantry receipts Realtime (live-sync ticket "give LEGION's
-            // pantry and ledger transactions a pull") - same shape and reasoning as
-            // LedgerConfigRealtime/FleetRealtime above; see each object's own class doc for the
-            // full lifecycle contract and the append-only, insert-if-absent posture that makes
-            // both of these narrower than every sibling Realtime bound above.
-            runCatching { com.kevin.legion.backend.LedgerTransactionsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_ledger_transactions_realtime", it) }
+            // Pantry receipts Realtime (live-sync ticket "give LEGION's pantry and ledger
+            // transactions a pull") - see its class doc for the full lifecycle contract and the
+            // append-only, insert-if-absent posture that makes it narrower than every sibling
+            // Realtime bound above. (Ledger transactions' own Realtime is gone, #513.)
             runCatching { com.kevin.legion.backend.PantryReceiptsRealtime.bind(this@MidnightApplication) }
                 .onFailure { MidnightEvents.appStartWorkFailed("bind_pantry_receipts_realtime", it) }
 
