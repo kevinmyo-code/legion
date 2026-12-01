@@ -141,8 +141,10 @@ class LedgerTransactionsMirrorTest {
         LedgerTransactionsSync.mirror(context, engine, noRules)
         assertEquals(1, engine.reads)
 
-        // Same tag: the engine sends no rows, and what the phone holds stays.
+        // Same tag: the engine sends no rows, and what the phone holds stays. (The list now holds a
+        // different row; an unchanged tag means the phone never looks.)
         engine.rows.clear()
+        engine.rows += remote("s-2", "B", -100L)
         val unchanged = LedgerTransactionsSync.mirror(context, engine, noRules)
         assertEquals(1, engine.reads)
         assertEquals(0, unchanged.deleted)
@@ -154,6 +156,7 @@ class LedgerTransactionsMirrorTest {
         val changed = LedgerTransactionsSync.mirror(context, engine, noRules)
         assertEquals(2, engine.reads)
         assertEquals(1, changed.deleted)
+        assertEquals(setOf("s-2"), db.ledgerTransactionDao().getAll().map { it.syncId }.toSet())
     }
 
     @Test
