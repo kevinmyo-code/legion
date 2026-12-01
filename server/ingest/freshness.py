@@ -40,7 +40,7 @@ STALE_AFTER: dict[str, datetime.timedelta] = {
     Source.CANVAS: datetime.timedelta(hours=2),
     Source.WEBASSIGN: datetime.timedelta(hours=36),
     Source.DRIVE_STATEMENTS: datetime.timedelta(hours=36),
-    # Monthly (the 1st at 03:00 UTC), so a missed month plus a few days is the line.
+    # Monthly (the 1st of the month), so a missed month plus a few days is the line.
     Source.BACKUP: datetime.timedelta(days=35),
     Source.OBD_ROLLUP: datetime.timedelta(hours=36),
     Source.HEARTBEAT: datetime.timedelta(hours=1),
