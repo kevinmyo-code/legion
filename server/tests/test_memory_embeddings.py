@@ -68,7 +68,8 @@ class FakeEmbedder:
 
 
 @pytest.fixture
-def fake(monkeypatch):
+def fake(monkeypatch, settings):
+    settings.LEGION_MEMORY_EMBEDDINGS = True  # off by default; these tests are about it on
     embedder = FakeEmbedder()
     monkeypatch.setenv("LEGION_GEMINI_KEY", KEY)
     monkeypatch.setattr(embeddings, "_transport", embedder)
@@ -336,7 +337,10 @@ def test_the_backfill_command_prints_counts_never_a_memory(household_user, house
     assert "Austin" not in said and "sister" not in said
 
 
-def test_the_backfill_with_no_key_embeds_nothing_and_says_so(household_user, monkeypatch):
+def test_the_backfill_with_no_key_embeds_nothing_and_says_so(
+    household_user, monkeypatch, settings
+):
+    settings.LEGION_MEMORY_EMBEDDINGS = True
     monkeypatch.delenv("LEGION_GEMINI_KEY", raising=False)
     out = io.StringIO()
     call_command("embed_memories", stdout=out)

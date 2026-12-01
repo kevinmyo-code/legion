@@ -20,16 +20,17 @@ Each call is an `llm_usage` row (`feature` `memory_embed`) with that estimate, s
 screen shows the real figure.
 
 **Storage.** `member_memories.embedding` holds the vector as `real[]` (the ticket's column, 3 KB
-at 768 dimensions) and `embedding_model` the tag `gemini-embedding-2:768`. A vector is only ever
-compared with a query embedded under the same tag; a model or size change leaves every row
+on disk at 768 dimensions) and `embedding_model` the tag `gemini-embedding-2:768`. A vector is
+only ever compared with a query embedded under the same tag; a model or size change leaves every row
 "not embedded" until the sweep re-embeds it. No pgvector: the ticket adds it only where the
 database offers the `vector` extension, and neither the deploy's stock `postgres:16` nor the CI
 cluster does (ADR 0075). The dot product is plain SQL over `real[]` instead (`cosines_in_db`), so
 a recall moves one number per scanned row off the database, not 768 floats (egress, #504).
 
-**The off switch.** `LEGION_MEMORY_EMBEDDINGS=off` stops every embedding call (recall, saves, the
-sweep) and leaves recall lexical, without taking the Gemini key from consolidation and summaries.
-On by default: with no key it does nothing anyway.
+**The switch.** Embeddings are OFF unless `LEGION_MEMORY_EMBEDDINGS` is set on (blind review
+2026-12-01: the 0.65 floor in `scoring.py` is uncalibrated). Off, no embedding call is made
+(recall, saves, the sweep), no vector column is read, and recall is word matching only, without
+taking the Gemini key from consolidation and summaries.
 
 **When a row is embedded.** A save through `service.create`, or a text change through
 `service.update`, is embedded once its transaction has committed (`embed_on_commit`), never inside
@@ -140,10 +141,10 @@ def budget(timeout: float) -> float | None:
 
 
 def enabled() -> bool:
-    """False when the operator switched embeddings off (`LEGION_MEMORY_EMBEDDINGS`)."""
+    """True only when the operator switched embeddings on (`LEGION_MEMORY_EMBEDDINGS`)."""
     from django.conf import settings
 
-    return getattr(settings, "LEGION_MEMORY_EMBEDDINGS", True)
+    return getattr(settings, "LEGION_MEMORY_EMBEDDINGS", False)
 
 
 _cooldown_until = 0.0

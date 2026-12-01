@@ -727,14 +727,14 @@ LEGION_MCP = os.environ.get("LEGION_MCP", "").strip().lower() in {
     "on",
 }
 
-# Hybrid recall (#272): on by default (it does nothing without LEGION_GEMINI_KEY). "off" stops
-# every memory embedding call and leaves recall word-only, without taking the key from
-# consolidation and summaries.
-LEGION_MEMORY_EMBEDDINGS = os.environ.get("LEGION_MEMORY_EMBEDDINGS", "").strip().lower() not in {
-    "0",
-    "false",
-    "no",
-    "off",
+# Hybrid recall (#272): OFF by default (blind review 2026-12-01: the 0.65 semantic floor is not
+# calibrated). Only an explicit on turns on every memory embedding call; unset leaves recall
+# word-only, and consolidation and summaries keep the key.
+LEGION_MEMORY_EMBEDDINGS = os.environ.get("LEGION_MEMORY_EMBEDDINGS", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
 }
 
 # ADR 0057 (Kevin, 2026-10-09): the bank's own transaction feed, through the

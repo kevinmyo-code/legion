@@ -21,7 +21,8 @@ from tests.test_memory_embeddings import KEY, FakeEmbedder, _recall, _save, _sav
 
 
 @pytest.fixture
-def fake(monkeypatch):
+def fake(monkeypatch, settings):
+    settings.LEGION_MEMORY_EMBEDDINGS = True  # off by default; these tests are about it on
     embedder = FakeEmbedder()
     monkeypatch.setenv("LEGION_GEMINI_KEY", KEY)
     monkeypatch.setattr(embeddings, "_transport", embedder)
