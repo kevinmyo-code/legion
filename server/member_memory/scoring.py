@@ -54,7 +54,8 @@ RECENCY_WEIGHT = 1.0
 IMPORTANCE_WEIGHT = 1.0
 RELEVANCE_WEIGHT = 1.0
 
-# Hybrid relevance's cosine bounds (#272). Measured; see the module note. Keep equal to HybridRecall.kt on the head unit.
+# Hybrid relevance's cosine bounds (#272). Measured; see the module note.
+# Keep equal to HybridRecall.kt on the head unit.
 SEMANTIC_FLOOR = 0.72
 SEMANTIC_FULL = 0.82
 
