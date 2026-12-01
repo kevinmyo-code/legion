@@ -6,6 +6,7 @@ import datetime as dt
 
 import pytest
 
+from brief.news import failed
 from ingest import egress
 from tests.conftest import _member
 
@@ -102,6 +103,11 @@ def test_the_meter_is_off_under_pytest_unless_asked(monkeypatch):
     assert egress.enabled() is False
 
 
+def test_the_cycle_day_defaults_to_the_25th(monkeypatch):
+    monkeypatch.delenv(egress.CYCLE_ENV, raising=False)
+    assert egress.cycle_day() == 25
+
+
 def test_cap_and_cycle_day_are_read_from_plain_numbers(monkeypatch):
     monkeypatch.setenv(egress.CAP_ENV, "8")
     monkeypatch.setenv(egress.CYCLE_ENV, "17")
@@ -112,9 +118,10 @@ def test_cap_and_cycle_day_are_read_from_plain_numbers(monkeypatch):
 
 
 @pytest.mark.django_db
-def test_the_report_sums_this_cycle_only_and_names_the_top_sources():
+def test_the_report_sums_this_cycle_only_and_names_the_top_sources(monkeypatch):
     from ingest.models import EgressDay
 
+    monkeypatch.setenv(egress.CYCLE_ENV, "1")
     EgressDay.objects.create(day=dt.date(2026, 11, 30), label="http:old", bytes=9 * egress.GIB)
     EgressDay.objects.create(day=dt.date(2026, 12, 2), label="http:a", bytes=300)
     EgressDay.objects.create(day=dt.date(2026, 12, 3), label="http:a", bytes=200)
@@ -174,8 +181,38 @@ def test_the_brief_gets_an_engine_section_only_for_the_operator_and_only_over_70
     assert section["key"] == "engine" and section["status"] == "ok"
     assert "80 percent" in section["lines"][0]["text"]
 
+    EgressDay.objects.create(
+        day=dt.date(2026, 12, 3), label="http:big", bytes=int(0.5 * egress.GIB)
+    )
+    assert "90 percent" in engine_section(member, today)["lines"][0]["text"]
+
     monkeypatch.setattr("household.tenancy.resolve_default_household", lambda: None)
     assert engine_section(member, today) is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("gib, said", [(3.75, "75 percent"), (4.5, "90 percent")])
+def test_a_built_brief_renders_the_engine_section_for_a_member(monkeypatch, household_a, gib, said):
+    from brief.build import build_for_household
+    from brief.models import Trigger
+    from ingest.models import EgressDay
+
+    monkeypatch.setenv(egress.METER_ENV, "on")
+    monkeypatch.setattr("household.tenancy.resolve_default_household", lambda: household_a)
+    member = _member(household_a, "owner@example.com")
+    day = dt.datetime(2026, 12, 9, 12, tzinfo=dt.UTC)
+    EgressDay.objects.create(day=day.date(), label="http:big", bytes=round(gib * egress.GIB))
+
+    (brief,) = build_for_household(
+        household_a,
+        Trigger.SCHEDULED,
+        members=[member],
+        now=day,
+        news_builder=lambda today: failed("News was not built: test."),
+    )
+
+    engine = next(s for s in brief.sections if s["key"] == "engine")
+    assert said in engine["lines"][0]["text"]
 
 
 @pytest.mark.django_db

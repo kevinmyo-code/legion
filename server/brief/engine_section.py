@@ -33,6 +33,7 @@ def engine_section(member, today: dt.date) -> dict | None:
     if not lines:
         return None
     operator = resolve_default_household()
-    if operator is None or operator.pk != member.household_id:
+    household = member.household
+    if operator is None or household is None or operator.pk != household.pk:
         return None
     return section(KEY, TITLE, "ok", [line(text) for text in lines])

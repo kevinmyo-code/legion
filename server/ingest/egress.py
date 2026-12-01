@@ -22,7 +22,7 @@ stays the exact figure.
 
 **Off in the test suite** unless `LEGION_EGRESS_METER=on` (a flush is a write, and tests count
 queries). `LEGION_EGRESS_METER=off` is the kill switch in production. `LEGION_EGRESS_CAP_GB`
-(default 5) and `LEGION_EGRESS_CYCLE_DAY` (default 1; the day of the month Supabase's billing
+(default 5) and `LEGION_EGRESS_CYCLE_DAY` (default 25; the day of the month Supabase's billing
 cycle starts, shown on its usage page) are plain numbers, not secrets.
 """
 
@@ -51,6 +51,8 @@ WARN_AT = (70, 90)
 FLUSH_EVERY_SECONDS = 60
 SAMPLE_ROWS = 64
 TOP_SHOWN = 3
+# Kevin's Supabase billing cycle runs 25th to 25th (usage page, checked 2026-11-30).
+DEFAULT_CYCLE_DAY = 25
 BACKUP_LABEL = "job:backup_dump"
 METER_LABEL = "egress_meter"
 
@@ -76,9 +78,9 @@ def cap_bytes() -> int:
 
 def cycle_day() -> int:
     try:
-        day = int(os.environ.get(CYCLE_ENV, "").strip() or 1)
+        day = int(os.environ.get(CYCLE_ENV, "").strip() or DEFAULT_CYCLE_DAY)
     except ValueError:
-        return 1
+        return DEFAULT_CYCLE_DAY
     return min(max(day, 1), 31)
 
 
