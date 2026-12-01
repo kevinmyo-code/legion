@@ -30,6 +30,16 @@ internal object LedgerTransactionsPullCursor {
     fun advance(context: Context, atMs: Long) {
         prefs(context).edit().putLong(KEY, atMs).apply()
     }
+
+    private const val KEY_ETAG = "mirror_etag"
+
+    /** The engine list's ETag as of the last [LedgerTransactionsSync.mirror] that stored everything
+     * it was given; null until then. Sent as `If-None-Match` so an unchanged table costs no rows. */
+    fun mirrorEtag(context: Context): String? = prefs(context).getString(KEY_ETAG, null)
+
+    fun setMirrorEtag(context: Context, etag: String?) {
+        prefs(context).edit().apply { if (etag == null) remove(KEY_ETAG) else putString(KEY_ETAG, etag) }.apply()
+    }
 }
 
 /**
@@ -207,7 +217,20 @@ object LedgerTransactionsSync {
         backend: LedgerBackend,
         categorize: suspend (Context) -> Int = { com.kevin.legion.ledger.LedgerController.applyCategoryRules(it) },
     ): MirrorReport {
-        val set = backend.fetchTransactionSet().getOrThrow()
+        val set = backend.fetchTransactionSetIfChanged(LedgerTransactionsPullCursor.mirrorEtag(context)).getOrThrow()
+        if (set.notModified) {
+            // The engine's list is what it was when this phone last stored all of it (#503): there
+            // is nothing to insert, fill or delete. The local rules still run, as on any pass.
+            return MirrorReport(
+                inserted = 0,
+                categoriesFilled = 0,
+                deleted = 0,
+                deletionsSkipped = false,
+                alreadyPresent = 0,
+                unrecognizedProvenance = emptyList(),
+                rulesApplied = categorize(context),
+            )
+        }
         val database = CarDatabase.getDatabase(context)
         val dao = database.ledgerTransactionDao()
         // Choices made here and still queued outrank the server's older value (mirroredCategoryFill).
@@ -220,6 +243,10 @@ object LedgerTransactionsSync {
             for (chunk in plan.toDeleteSyncIds.chunked(DELETE_CHUNK)) deleted += dao.deleteSyncedBySyncIds(chunk)
             plan
         }
+        // Remember the tag only when this pass stored everything the engine listed and saw the whole
+        // list: a refused row or a short read must come round again, not be answered "unchanged".
+        val fullyStored = set.complete && plan.unrecognizedProvenance.isEmpty() && !plan.deletionsSkipped
+        LedgerTransactionsPullCursor.setMirrorEtag(context, if (fullyStored) set.etag else null)
         val rulesApplied = categorize(context)
         return MirrorReport(
             inserted = plan.toInsert.size,

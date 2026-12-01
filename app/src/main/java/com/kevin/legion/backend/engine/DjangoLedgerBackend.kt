@@ -141,6 +141,17 @@ class DjangoLedgerBackend(http: EngineHttp) : LedgerBackend {
             RemoteTransactionSet(fetched.rows.map { it.toRemote() }, fetched.complete)
         }
 
+    override suspend fun fetchTransactionSetIfChanged(etag: String?): Result<RemoteTransactionSet> =
+        translatingEngineCall("load your transactions") {
+            val fetched = transactions.fetchEverythingIfChanged(etag)
+            RemoteTransactionSet(
+                rows = fetched.rows.map { it.toRemote() },
+                complete = fetched.complete,
+                etag = fetched.etag,
+                notModified = fetched.notModified,
+            )
+        }
+
     private val transactionCategories = EngineSyncedTable(
         http = http,
         path = TRANSACTION_CATEGORIES_PATH,

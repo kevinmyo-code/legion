@@ -150,6 +150,15 @@ interface LedgerBackend {
         fetchActiveTransactions().map { RemoteTransactionSet(it, complete = false) }
 
     /**
+     * [fetchTransactionSet] that may answer "nothing changed since [etag]" (the engine's list route
+     * carries an ETag over everything its bytes depend on, #503), so a mirror pass over an
+     * unchanged table costs no rows. [RemoteTransactionSet.notModified] true means keep what is
+     * stored; [RemoteTransactionSet.etag] is the tag to send next time. **The default ignores
+     * [etag]** and reads everything, which is what a transport with no ETag must do.
+     */
+    suspend fun fetchTransactionSetIfChanged(etag: String?): Result<RemoteTransactionSet> = fetchTransactionSet()
+
+    /**
      * A person's category for one server transaction ([serverId]), laid OVER the gated row
      * (backend-etl ticket 14 option 2; `PUT /api/ledger/transaction_categories/<id>/` with
      * `source: person`). The row itself is never written - the gate's trigger refuses that.
@@ -168,7 +177,15 @@ interface LedgerBackend {
 
 /** [LedgerBackend.fetchTransactionSet]'s answer. [complete] false means "at least these rows",
  * never "exactly these rows". */
-data class RemoteTransactionSet(val rows: List<RemoteLedgerTransaction>, val complete: Boolean)
+data class RemoteTransactionSet(
+    val rows: List<RemoteLedgerTransaction>,
+    val complete: Boolean,
+    /** The list's ETag when the engine sent one; null from a transport that has none. */
+    val etag: String? = null,
+    /** The engine answered 304: [rows] is empty and is not the table. See
+     * [LedgerBackend.fetchTransactionSetIfChanged]. */
+    val notModified: Boolean = false,
+)
 
 /** Thrown (wrapped in [Result.failure]) by [SupabaseLedgerBackend] for every failure branch - owned
  * by this package, never a raw supabase-kt/Ktor exception, same posture as [FleetBackendException]/
