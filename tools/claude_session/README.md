@@ -43,7 +43,7 @@ Task Scheduler "LEGION Claude session" (at logon, runs through a lock, pythonw.e
 | `integrity.py` | Review round 4c: sha256 manifest of this folder's `.py` files, kept outside it (`<root>/code-manifest.json`). `--write` after each deploy of this folder; the worker checks it at start and every heartbeat (`code_intact` in health), the hook before every contained script (none runs on a mismatch, an extra file or no manifest). |
 | `main_session_prompt.md` | The main session's appended system prompt. |
 | `install.ps1` / `uninstall.ps1` / `status.ps1` | Kevin runs these by hand. |
-| `sessions.py` | Kevin's other Claude Code sessions (alfred-sessions, 2026-11-22): `list`, `read` (a bounded text-only excerpt; taints the task; never the worker's own sessions), `ask` (stores the send plan in `sends/`, the worker writes the card from it), `send --token` (Kevin's yes to that card only; runs the courier). |
+| `sessions.py` | Kevin's other Claude Code sessions (alfred-sessions, 2026-11-22): `list`, `read` (a bounded text-only excerpt; taints the task; never the worker's own sessions), `ask` (stores the send plan in `sends/`, the worker writes the card from it), `send --token` (Kevin's yes to that card only; runs the courier). Also lists the mailbox roles (config `mailbox_dir`, default `~/.legion/mailbox`) as kind `mailbox`; `ask`/`send` to one writes the planned text as ONE new `<time>-alfred.md` in an existing role folder, same plan hash and yes token, no courier. |
 | `courier_hook.py` | The courier's PreToolUse gate: SendMessage passes once, only with exactly the planned target and text. Fails closed. |
 | `fake_claude.py`, `fake_engine.py`, `test_*.py` | Tests. Never the real CLI, never real mail. |
 

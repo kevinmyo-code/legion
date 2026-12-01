@@ -775,6 +775,8 @@ class Worker:
         plan = sessions.pinned_plan(self.paths, parent)
         if not plan or plan.get("sha256") != p["send_plan_sha"]:
             return None
+        if str(plan.get("session_id", "")).startswith(sessions.MAILBOX_PREFIX):
+            return None  # a mailbox file has no transcript to watch for a reply (issue 551)
         return plan if plan.get("delivered") is True else None
 
     def watching_replies(self) -> bool:
