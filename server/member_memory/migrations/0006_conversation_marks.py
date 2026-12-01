@@ -67,6 +67,7 @@ class Migration(migrations.Migration):
                 ),
                 ("session", models.TextField()),
                 ("kind", models.TextField()),
+                ("turn", models.IntegerField(blank=True, null=True)),
                 (
                     "created_at",
                     models.DateTimeField(db_default=django.db.models.functions.datetime.Now()),

@@ -1824,7 +1824,12 @@ def test_every_mcp_tool_is_scoped_by_household(
     # Issue #489: A's past chat, searched or opened by its session, is invisible to B.
     assert token_a.post(
         "/api/member-memories/turns",
-        {"session": "alpha-chat", "turn": 0, "user_text": "alpha-chat gym"},
+        {
+            "session": "alpha-chat",
+            "turn": 0,
+            "user_text": "alpha-chat gym",
+            "member": str(household_user.id),
+        },
         format="json",
     ).status_code in (200, 201)
     from member_memory.models import ConversationSummary

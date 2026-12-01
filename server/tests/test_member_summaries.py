@@ -69,8 +69,20 @@ def mia_client(mia):
     return _client_for(mia)
 
 
+def _member_of(client) -> str:
+    """The sign-in's own `user_id`, as the phone stores it at login: the claim a turn carries."""
+    return str(client.get("/api/auth/me").data["user_id"])
+
+
 def _turn(client, turn=0, session="s1", **fields):
-    body = {"session": session, "turn": turn, "user_text": "", "assistant_text": "", **fields}
+    body = {
+        "session": session,
+        "turn": turn,
+        "user_text": "",
+        "assistant_text": "",
+        "member": _member_of(client),
+        **fields,
+    }
     response = client.post(TURNS, body, format="json")
     assert response.status_code in (200, 201), response.data
     return response

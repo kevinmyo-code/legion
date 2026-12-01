@@ -81,7 +81,20 @@ class TurnSaveSerializer(serializers.Serializer):
     )
     read_through = serializers.BooleanField(
         default=False,
-        help_text="The client saw third-party text in this turn; the turn is then not kept.",
+        help_text=(
+            "The conversation read third-party text in or before this turn: it is not kept, and "
+            "no later turn of the conversation is."
+        ),
+    )
+    member = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=64,
+        help_text=(
+            "The id of the member the turn was made under (the sign-in's user_id). A turn "
+            "without it, or with another member's, is not kept."
+        ),
     )
     spoken_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
 
@@ -90,7 +103,10 @@ class TurnSavedSerializer(serializers.Serializer):
     kept = serializers.BooleanField()
     reason = serializers.CharField(
         allow_null=True,
-        help_text="Why it was not kept: read_through, crisis, sensitive or empty. Null when kept.",
+        help_text=(
+            "Why it was not kept: read_through, crisis, sensitive, empty, unclaimed or "
+            "wrong_member. Null when kept."
+        ),
     )
     detail = serializers.CharField(allow_null=True, help_text="The reason in words.")
     turn = TurnSerializer(allow_null=True)
@@ -161,6 +177,7 @@ class ConversationTurnsView(APIView):
             assistant_text=data["assistant_text"],
             tools=data["tools"],
             read_through=data["read_through"],
+            member=data["member"],
             spoken_at=data["spoken_at"],
         )
         body = {

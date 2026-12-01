@@ -32,8 +32,20 @@ def mia_client(mia):
     return _client_for(mia)
 
 
+def _member_of(client) -> str:
+    """The sign-in's own `user_id`, as the phone stores it at login: the claim a turn carries."""
+    return str(client.get("/api/auth/me").data["user_id"])
+
+
 def _turn(client, turn=0, session="s1", **fields):
-    body = {"session": session, "turn": turn, "user_text": "", "assistant_text": "", **fields}
+    body = {
+        "session": session,
+        "turn": turn,
+        "user_text": "",
+        "assistant_text": "",
+        "member": _member_of(client),
+        **fields,
+    }
     return client.post(URL, body, format="json")
 
 
@@ -267,3 +279,70 @@ def test_marks_are_private_to_the_member(auth_client, mia_client):
     # Mia's conversations with the same ids are hers, and kept.
     assert _turn(mia_client, 0, session="s1", user_text="hello").data["kept"] is True
     assert _turn(mia_client, 0, session="read", user_text="hello").data["kept"] is True
+
+
+# The installed phone builds before the review fixes send no `member`, never send the turn that
+# read third-party text, and never send a forget for a typed crisis. None of that can be told
+# apart here, so their turns are refused whole.
+
+
+def test_an_old_build_flushing_a_mixed_queue_leaves_nothing_behind(auth_client):
+    def old(turn, session, **fields):
+        body = {"session": session, "turn": turn, "user_text": "", "assistant_text": "", **fields}
+        return auth_client.post(URL, body, format="json")
+
+    # Typed chat before a crisis line (which an old build never sends).
+    typed = old(
+        0, "typed", user_text="rough week, everything is falling apart", assistant_text="Hm."
+    )
+    # The turn after a mail read (the read itself was never sent), repeating the mail.
+    after = old(2, "voice", user_text="who was it from", assistant_text="Sam, about lunch.")
+    # A crisis phrase that does reach the engine.
+    crisis = old(0, "crisis", user_text="I want to die")
+    for answer in (typed, after):
+        assert (answer.status_code, answer.data["kept"], answer.data["reason"]) == (
+            200,
+            False,
+            "unclaimed",
+        )
+        assert "Update the app" in answer.data["detail"]
+    assert crisis.data["reason"] == "crisis"
+    end = auth_client.post(f"{URL}/end", {"session": "typed", "ended_by": "closed"}, format="json")
+    assert end.data["summarized"] is False
+    assert ConversationTurn.objects.count() == 0
+    # Its forget still works without a claim, and still leaves the tombstone.
+    assert auth_client.delete(f"{URL}?session=typed").status_code == 200
+    assert _turn(auth_client, 1, session="typed", user_text="hello").data["reason"] == "crisis"
+    assert _turn(auth_client, 0, session="crisis", user_text="hello").data["reason"] == "crisis"
+
+
+def test_a_turn_claimed_for_another_member_is_not_kept(auth_client, mia_client):
+    claim = _member_of(mia_client)
+    other = _turn(auth_client, 0, user_text="my gym is on Main Street", member=claim)
+    assert (other.data["kept"], other.data["reason"]) == (False, "wrong_member")
+    assert ConversationTurn.objects.count() == 0
+
+
+def test_a_read_that_arrives_after_later_turns_deletes_them_and_their_summary(auth_client):
+    from household.models import User
+    from member_memory.models import ConversationSummary
+
+    _turn(auth_client, 0, user_text="hello", assistant_text="Hi.")
+    _turn(auth_client, 2, user_text="who was it from", assistant_text="Sam, about lunch.")
+    row = ConversationTurn.objects.get(turn=2)
+    user = User.objects.get(pk=row.member_id)
+    ConversationSummary.objects.create(
+        household_id=row.household_id,
+        member=user,
+        owner_user=user,
+        session="s1",
+        source="phone",
+        text="Sam wrote about lunch.",
+        ended_by="closed",
+        turns_read=2,
+        started_at=row.spoken_at,
+        ended_at=row.spoken_at,
+    )
+    _turn(auth_client, 1, read_through=True)
+    assert [r["turn"] for r in _listed(auth_client)] == [0]
+    assert ConversationSummary.objects.count() == 0

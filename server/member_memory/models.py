@@ -562,6 +562,8 @@ class ConversationMark(models.Model):
     owner_user = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
     session = models.TextField()
     kind = models.TextField()
+    # A read: the turn that read; later turns that arrived first are deleted. Null for a forget.
+    turn = models.IntegerField(null=True, blank=True)
     created_at = models.DateTimeField(db_default=Now())
 
     class Meta:

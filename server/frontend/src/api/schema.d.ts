@@ -12822,16 +12822,21 @@ export interface components {
             /** @description The names of the tools the turn called, never arguments. */
             tools?: string[];
             /**
-             * @description The client saw third-party text in this turn; the turn is then not kept.
+             * @description The conversation read third-party text in or before this turn: it is not kept, and no later turn of the conversation is.
              * @default false
              */
             read_through: boolean;
+            /**
+             * @description The id of the member the turn was made under (the sign-in's user_id). A turn without it, or with another member's, is not kept.
+             * @default
+             */
+            member: string;
             /** Format: date-time */
             spoken_at?: string | null;
         };
         TurnSaved: {
             kept: boolean;
-            /** @description Why it was not kept: read_through, crisis, sensitive or empty. Null when kept. */
+            /** @description Why it was not kept: read_through, crisis, sensitive, empty, unclaimed or wrong_member. Null when kept. */
             reason: string | null;
             /** @description The reason in words. */
             detail: string | null;

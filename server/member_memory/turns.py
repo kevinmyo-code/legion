@@ -21,7 +21,11 @@ stores nothing it should not. A turn is **not kept** when:
 - the conversation was forgotten (a crisis the client heard, `DELETE ?session=`, or one found
   here): its `forgotten` mark refuses every turn of it that arrives later, so a turn queued
   offline cannot bring it back to be summarized, loaded or searched;
-- either text looks like a vault identifier (`sensitive.looks_sensitive`).
+- either text looks like a vault identifier (`sensitive.looks_sensitive`);
+- it does not say whose it is (`member`), or says another member's: a phone queues turns while
+  offline, and a queue made under one sign-in must never become another's turns. Builds before
+  this rule send no `member` and never told the engine about a read or a typed crisis, so nothing
+  here could tell their safe turns from unsafe ones: they are refused whole.
 
 Tool arguments and results never arrive here: the request has no field for them.
 
@@ -54,6 +58,8 @@ NOT_KEPT_READ_THROUGH = "read_through"
 NOT_KEPT_CRISIS = "crisis"
 NOT_KEPT_SENSITIVE = "sensitive"
 NOT_KEPT_EMPTY = "empty"
+NOT_KEPT_UNCLAIMED = "unclaimed"
+NOT_KEPT_WRONG_MEMBER = "wrong_member"
 
 REASONS: dict[str, str] = {
     NOT_KEPT_READ_THROUGH: (
@@ -63,6 +69,11 @@ REASONS: dict[str, str] = {
     NOT_KEPT_CRISIS: "Not kept: nothing of a conversation about distress is stored.",
     NOT_KEPT_SENSITIVE: "Not kept: the turn looks like it holds an identity or bank number.",
     NOT_KEPT_EMPTY: "Not kept: the turn had no words.",
+    NOT_KEPT_UNCLAIMED: (
+        "Not kept: the turn does not say whose it is. Update the app; "
+        "earlier versions cannot say whether a turn followed third-party text or distress."
+    ),
+    NOT_KEPT_WRONG_MEMBER: "Not kept: the turn was made under another sign-in.",
 }
 
 RECENT_LIMIT_DEFAULT = 50
@@ -101,14 +112,24 @@ def own_summaries(request):
     return visible(ConversationSummary, request).filter(member=request.user)
 
 
-def _mark(request, session: str, kind: str) -> None:
+def _mark(request, session: str, kind: str, turn: int | None = None) -> None:
     user = request.user
     ConversationMark.objects.get_or_create(
         member=user,
         session=session,
         kind=kind,
-        defaults={"household": household_of(request), "owner_user": user},
+        defaults={"household": household_of(request), "owner_user": user, "turn": turn},
     )
+
+
+def _mark_read(request, session: str, turn: int) -> None:
+    """Marks the conversation as having read third-party text at `turn`. Turns after it that
+    arrived first (out of order) are deleted, and so is any summary written from them."""
+    _mark(request, session, CONVERSATION_MARK_READ_THROUGH, turn)
+    later = own_turns(request).filter(session=session, turn__gt=turn)
+    if later.exists():
+        later.delete()
+        own_summaries(request).filter(session=session).delete()
 
 
 def marks(request, session: str) -> set[str]:
@@ -140,9 +161,12 @@ def save_turn(
     assistant_text: str | None,
     tools: list[str],
     read_through: bool,
+    member: str = "",
     spoken_at: datetime | None = None,
 ) -> Saved:
-    """Saves one finished turn for the caller, or says in `reason` why it was not kept."""
+    """Saves one finished turn for the caller, or says in `reason` why it was not kept.
+
+    `member` is the client's claim of whose turn it is (the sign-in it was made under)."""
     user_text = _clean(user_text)
     assistant_text = _clean(assistant_text)
     tool_names = sorted({str(name) for name in tools if str(name).strip()})
@@ -150,6 +174,10 @@ def save_turn(
     if is_crisis(user_text) or is_crisis(assistant_text):
         forget_session(request, session)
         return Saved(kept=False, reason=NOT_KEPT_CRISIS)
+    if not member:
+        return Saved(kept=False, reason=NOT_KEPT_UNCLAIMED)
+    if member != str(request.user.pk):
+        return Saved(kept=False, reason=NOT_KEPT_WRONG_MEMBER)
     marked = marks(request, session)
     if CONVERSATION_MARK_FORGOTTEN in marked:
         return Saved(kept=False, reason=NOT_KEPT_CRISIS)
@@ -159,7 +187,7 @@ def save_turn(
         or _redacted(user_text)
         or _redacted(assistant_text)
     ):
-        _mark(request, session, CONVERSATION_MARK_READ_THROUGH)
+        _mark_read(request, session, turn)
         return Saved(kept=False, reason=NOT_KEPT_READ_THROUGH)
     if CONVERSATION_MARK_READ_THROUGH in marked:
         return Saved(kept=False, reason=NOT_KEPT_READ_THROUGH)
