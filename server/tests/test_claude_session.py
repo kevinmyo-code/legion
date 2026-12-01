@@ -384,13 +384,21 @@ def test_list_is_newest_first_and_filters(token_a):
 # --- the clock, computed at read time -------------------------------------------
 
 
-def test_a_machine_silent_for_90_seconds_is_offline(token_a):
+def test_a_machine_silent_for_three_beats_is_offline(token_a):
+    # The worker beats every 60 s (#544), so 180 s is three beats.
     _beat(token_a, state="busy")
     assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "busy"
-    _age_machine("Alienware", 89)
+    _age_machine("Alienware", 179)
     assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "busy"
-    _age_machine("Alienware", 91)
+    _age_machine("Alienware", 181)
     assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "offline"
+
+
+def test_one_missed_beat_does_not_flap_a_machine_offline(token_a):
+    # A failed contact retries a full interval later: 120 s plus the 15 s request timeout.
+    _beat(token_a, state="idle")
+    _age_machine("Alienware", 140)
+    assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "idle"
 
 
 def test_a_task_running_past_30_minutes_is_failed_at_read_time(token_a):

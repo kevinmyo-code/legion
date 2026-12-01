@@ -7,6 +7,7 @@ Never calls the real Claude CLI and never sends mail. Run from the repo root:
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -145,6 +146,25 @@ class WorkerCase(unittest.TestCase):
 
     def msgs(self):
         return [x["msg"] for x in self.fake_lines() if "msg" in x]
+
+
+class TestPollInterval(unittest.TestCase):
+    """#544: the worker beats every 60 s (egress). The engine's offline mark must survive a missed
+    beat, or a slow request flaps the machine offline and Kevin's task is routed away."""
+
+    def engine_offline_mark(self) -> int:
+        models = HERE.parents[1] / "server" / "claude_session" / "models.py"
+        m = re.search(r"^OFFLINE_AFTER_SECONDS = (\d+)", models.read_text(encoding="utf-8"), re.M)
+        return int(m.group(1))
+
+    def test_the_default_poll_is_60_seconds(self):
+        self.assertEqual(W.DEFAULTS["heartbeat_s"], 60.0)
+
+    def test_one_missed_beat_does_not_read_as_offline(self):
+        # A failed contact retries after a full interval, so the gap between two good beats is two
+        # intervals, plus the request timeout that ate the failed one and the loop tick.
+        gap = 2 * W.DEFAULTS["heartbeat_s"] + EngineClient("http://x", "t").timeout + W.DEFAULTS["tick_s"]
+        self.assertGreater(self.engine_offline_mark(), gap)
 
 
 class TestTasks(WorkerCase):

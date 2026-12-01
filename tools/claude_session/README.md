@@ -9,7 +9,7 @@ stdlib only. No `ANTHROPIC_API_KEY` (the worker strips it from the child), never
 
 ```
 Task Scheduler "LEGION Claude session" (at logon, runs through a lock, pythonw.exe)
-  worker.py           heartbeat 20 s, claim, keep-awake on mains, cancel, 30 min cap, uploads
+  worker.py           heartbeat 60 s, claim, keep-awake on mains, cancel, 30 min cap, uploads
     session.py        claude -p --input-format stream-json --output-format stream-json --verbose
                         --permission-mode dontAsk --permission-prompts none
                         --settings %APPDATA%\legion-claude\worker-settings.json  (absolute)

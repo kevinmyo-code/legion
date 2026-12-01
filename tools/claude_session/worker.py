@@ -83,7 +83,7 @@ log = logging.getLogger("legion.claude")
 DEFAULTS = {
     "claude_cmd": ["claude"],
     "claude_images": ["claude.exe", "node.exe"],
-    "heartbeat_s": 20.0,
+    "heartbeat_s": 60.0,
     "tick_s": 0.5,
     "task_cap_s": 30 * 60.0,
     "report_grace_s": 60.0,
