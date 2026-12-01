@@ -636,7 +636,8 @@ class MidnightApplication : Application() {
 
             // Ledger Realtime (config and transactions) is no longer bound (#513): it was
             // Supabase's postgres_changes socket and the Supabase ledger path is deleted. Ledger
-            // refreshes through LedgerConfigSync/LedgerTransactionsSync on resume and EnginePoll.
+            // refreshes through LedgerConfigSync/LedgerTransactionsSync on resume only; EnginePoll does not
+            // cover ledger.
 
             // Fleet Realtime (live-sync ticket "the missing half of fleet sync") - same shape and
             // reasoning as the retired ledger config Realtime; see FleetRealtime's own class doc for the

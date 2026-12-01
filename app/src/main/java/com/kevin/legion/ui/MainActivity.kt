@@ -336,8 +336,8 @@ class MainActivity : ComponentActivity() {
             // reads. Memory v2's own cache refreshes here instead (the engine's whole list, at most every 5 min).
             com.kevin.legion.memory.MemoryController.forContext(applicationContext).refreshIfStale()
         }
-        // Ledger-config-supabase ticket ("give LEGION's ledger CONFIG a Supabase home, end to
-        // end"): categories/category_rules/budget_targets only, never ledger_transactions (its own
+        // Ledger config sync (originally the ledger-config-supabase ticket, engine only since
+        // #513): categories/category_rules/budget_targets only, never ledger_transactions (its own
         // scope boundary - see LedgerConfigBackend's own class doc). Same drain-then-backfill-then-
         // pull ordering as the body/memory blocks above, for the identical reason.
         lifecycleScope.launch {
@@ -346,8 +346,8 @@ class MainActivity : ComponentActivity() {
             com.kevin.legion.backend.LedgerConfigSync.maybeAutoPull(applicationContext)
             // Ledger TRANSACTIONS (backend-etl ticket 14). Had a Django branch and no caller at all,
             // so the rows the engine ingests never reached Room and the Money tile read $0. On the
-            // engine it mirrors the whole list (inserts, category fills, rule-7 deletions); on
-            // Supabase it is the old insert-if-absent pull. Fire-and-forget with its own five-minute
+            // engine it mirrors the whole list (inserts, category fills, rule-7 deletions); the
+            // Supabase insert-if-absent pull is gone (#513). Fire-and-forget with its own five-minute
             // throttle. Placed after the config pull only as a courtesy - that pull is itself
             // fire-and-forget, so the rules it brings may land after this pass's categoriser runs,
             // and the next pass picks them up.
@@ -368,14 +368,14 @@ class MainActivity : ComponentActivity() {
             com.kevin.legion.backend.ChecklistsBackfill.maybeAutoRun(applicationContext)
             com.kevin.legion.backend.ChecklistsSync.maybeAutoPull(applicationContext)
         }
-        // The two Supabase tables that had a schema and RLS but never a single row uploaded
-        // (measured against the real phone and the real project, one-today ticket): ledger's
-        // UNRECONCILED-only reconcile and fleet's maintenance-schedule upload, neither of which
-        // had ANY caller before this. Both are self-contained fire-and-forget calls with their own
-        // throttle and their own "not configured / not signed in" guard - see each object's own
-        // maybeAutoRun doc comment - so, unlike the events pair above, there is no ordering
-        // dependency between them or with the events launch, and each gets its own top-level call
-        // rather than sharing that lifecycleScope block.
+        // A Supabase table that had a schema and RLS but never a single row uploaded (measured
+        // against the real phone and the real project, one-today ticket): fleet's
+        // maintenance-schedule upload, which had no caller before this. (Ledger's UNRECONCILED-only
+        // reconcile, its twin, was deleted with the Supabase ledger path, #513.) It is a
+        // self-contained fire-and-forget call with its own throttle and its own "not configured /
+        // not signed in" guard - see its maybeAutoRun doc comment - so, unlike the events pair
+        // above, there is no ordering dependency with the events launch, and it gets its own
+        // top-level call rather than sharing that lifecycleScope block.
         com.kevin.legion.backend.MaintenanceScheduleReconcile.maybeAutoRun(applicationContext)
         // Pantry's reconcile (places' own Supabase reconcile was deleted in #509: its backfill is
         // PlacesBackfill, below in syncPlacesAndRecordings). Same self-contained fire-and-forget

@@ -12,9 +12,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Install-scoped high-water mark for [LedgerTransactionsSync.pull] - one table, so one key, same
- * shape as [LedgerConfigPullCursor] narrowed to a single entry. `created_at` is the clock (see
- * this file's own class doc for why there is no `updated_at` to prefer).
+ * Install-scoped state for [LedgerTransactionsSync.mirror]: the engine list's ETag and the
+ * generation that guards it. (It was also the `created_at` high-water mark of the Supabase
+ * `pull`, deleted in #513; an old install keeps that unused preference key, harmless.)
  */
 internal object LedgerTransactionsPullCursor {
     private const val PREFS = "ledger_transactions_pull_cursor"
@@ -86,11 +86,10 @@ internal fun pullCursorTarget(newestSeenMs: Long, sinceMs: Long, oldestRefusedAt
  * pulled a since-superseded `UNRECONCILED` row before the reconciled statement landed keeps showing
  * it until something else removes it locally.
  *
- * **On the Django engine that gap is closed by [mirror], not by [pull]** (backend-etl ticket 14): the
- * engine's full list is the set, so a server-origin row it no longer lists is deleted here, and the
- * foreground pull on that transport runs [mirror] instead. [pull] survives unchanged in behaviour
- * for the Supabase transport and its Realtime trigger, where the list cannot be vouched complete
- * and a delete-by-absence would be unsafe.
+ * **On the engine that gap is closed by [mirror]** (backend-etl ticket 14): the engine's full list
+ * is the set, so a server-origin row it no longer lists is deleted here, and the foreground pull
+ * runs [mirror]. The Supabase insert-if-absent `pull` this paragraph used to describe, and its
+ * Realtime trigger, were deleted in #513.
  *
  * **Identity, in the absence of a local `serverId` column.** [LedgerTransaction] carries no
  * `serverId` field and none is being added here (no schema change was needed - see this object's own

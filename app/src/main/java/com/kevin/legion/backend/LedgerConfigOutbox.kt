@@ -32,8 +32,9 @@ object LedgerConfigWriteThrough {
     /**
      * The engine's backend, or null when this device has no usable engine (#513: **this used to
      * be Supabase or Django by transport row; the engine is the only path now**). With null the
-     * write is kept locally and nothing is queued; [LedgerConfigBackfill] sends every row with no
-     * server id once an engine is set, so nothing is lost.
+     * write is kept locally and nothing is queued. [LedgerConfigBackfill] later sends only rows that
+     * have no server id, so a create is not lost, but an edit or delete of a row that already has
+     * one, made while there is no engine, never reaches the engine (#513 debt).
      */
     private fun backend(context: Context): LedgerConfigBackend? {
         backendOverride?.let { return it }
