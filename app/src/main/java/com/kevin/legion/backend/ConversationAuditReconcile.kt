@@ -114,9 +114,10 @@ internal fun conversationAuditUploadedThroughId(context: Context): Long =
  * engine in clear through ask_engine tool rows, the backlog holds clear outside text no gate pairs,
  * and the engine copy had no crisis check and no session id. The safety argument above does not
  * hold, so nothing leaves the phone: [autoRunGate] builds no backend, and [runAndReport] and
- * [runIfSignedIn] return before they touch one. Rows are still recorded and kept on the phone (the greeting gap and the export read
- * them), and the retention trim cannot pass the frozen watermark, so nothing is deleted. The switch
- * goes when the upload is redesigned on the #450 turn log.
+ * [runIfSignedIn] return before they touch one. Rows are still recorded and kept on the phone
+ * (the greeting gap and the export read them), and the retention trim cannot pass the frozen
+ * watermark, so nothing is deleted. The switch goes when the upload is redesigned on the #450
+ * turn log.
  */
 object ConversationAuditReconcile {
     private const val BATCH_SIZE = 500
