@@ -8267,3 +8267,12 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Ruling (Kevin):** *"we dont give visitor access to try legion webapp. only see the video."* A visit gets `/try` only: the videos, the resume and the assistant.
 - **What stays:** the per-visit household copy, only as the demo assistant's sandbox, reached through the assistant's tool dispatch (`RECRUITER_TOOL_ROUTES`, narrowed in #537), never by the visitor's own requests (#530, `456a70277`; #537, `8824b38ed`).
 - ADR 0069 amended 2026-12-01.
+
+## 2026-12-01 - The conversation audit upload is retired; phone rows deleted (Kevin, #538)
+
+- **Ruling (Kevin):** *"538 retire. delete old rows."* Retire the conversation audit upload (#162) for good rather than rebuild it on the #450 turn log, and delete the audit rows already stored on phones.
+- **Why:** a RED review of #162 found it a second, weaker door beside the #450 turn log: web, brief and GitHub text in tool rows reached the engine in clear, the phone backlog held clear outside text no gate could pair, and the route had no crisis check and no session id. The #450 turn log already carries conversations to the engine with read-through marks and crisis forgets.
+- **Engine:** the batch upload and count routes are removed; nothing writes `public.conversation_audit`. The model and table stay (additive schema only). Dropping the table, and any rows an earlier Supabase-era upload left in it, is a separate call.
+- **Phone:** the uploader, its reconcile, cursor and count, and the Setup backlog line are removed. Nothing writes Room `conversation_audit`; every row is deleted on each app start (`ConversationAuditPurge`), so a restored backup cannot bring them back. The table's schema is unchanged.
+- **Greeting gap:** it read `MAX(at)` over the audit table's user rows. It now reads one timestamp (`LastTalked`), seeded from that table before the first delete. Not the #450 turn log, which keeps no local history; not a bounded trim, which would have kept outside text in clear in Room. The export had no caller and was deleted.
+- **Not reached by the delete:** Drive backups and pre-migration database copies made before this build may still hold the rows.

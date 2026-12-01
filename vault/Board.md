@@ -27,12 +27,10 @@ Open tickets whose blockers are all resolved.
 | [[.scratch/backend-erp/map\|backend-erp]] | [[14-a-vehicle-row-is-co-owned\|14]] | decision | 14-a-vehicle-row-is-co-owned |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[22-deterministic-parsing-comes-back-on-the-pc\|22]] | decision | 22-deterministic-parsing-comes-back-on-the-pc |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[23-the-second-household-account\|23]] | build | 23-the-second-household-account |
-| [[.scratch/backend-erp/map\|backend-erp]] | [[24-do-the-conversation-logs-reach-the-server\|24]] | decision | 24-do-the-conversation-logs-reach-the-server |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[25-ledger-ingestion-leaves-the-phone\|25]] | decision | 25-ledger-ingestion-leaves-the-phone |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[26-the-fleet-cutover-for-real\|26]] | build | 26-the-fleet-cutover-for-real |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[27-the-sidecar-has-no-cross-device-channel\|27]] | decision | 27-the-sidecar-has-no-cross-device-channel |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[28-service-history-reads-still-serve-the-legacy-table\|28]] | build | 28-service-history-reads-still-serve-the-legacy-table |
-| [[.scratch/backend-erp/map\|backend-erp]] | [[29-audit-rows-age-out-before-they-are-uploaded\|29]] | decision | 29-audit-rows-age-out-before-they-are-uploaded |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[30-the-obd-cursor-cannot-get-past-a-dead-vehicle\|30]] | decision | 30-the-obd-cursor-cannot-get-past-a-dead-vehicle |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[31-phase-6-deletions\|31]] | build | Phase 6 deletions: the mirror, SyncEngine, and the dead notes-era tables |
 | [[.scratch/backend-etl/map\|backend-etl]] | [[07-obd-rollup-and-retention\|07]] | build | obd_samples: roll up per drive, keep 90 days raw |
@@ -176,7 +174,6 @@ Code exists and the suite is green. Nothing here has been used on the phone.
 | [[.scratch/daily-loops/map\|daily-loops]] | [[05-leave-by\|05]] | build | Leave-by: notification and Alfred says it |
 | [[.scratch/django-engine/map\|django-engine]] | [[01-server-skeleton\|01]] | build | Server skeleton: Django, Postgres, compose, two users, one token per device |
 | [[.scratch/django-engine/map\|django-engine]] | [[03-the-gate-in-python\|03]] | build | The section 4 gate in Python: same payload, same verdicts, same corpus |
-| [[.scratch/django-engine/map\|django-engine]] | [[17-conversation-audit-uploads-are-dead\|17]] | build | Conversation-audit uploads have been failing since the tenancy migration |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[01-mode-home-leave\|01]] | build | Build: mode state, Home A, Leave flow, tile, settings row |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[02-hold-digest-people\|02]] | build | Build: notification hold, digest, people picker, DND policy |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[03-call-screening\|03]] | build | Build: call screening |
@@ -496,7 +493,7 @@ Parked on purpose. Open, but off the queue until Kevin says otherwise.
 | [[.scratch/aspect-advisors/map\|aspect-advisors]] | 21 | 0 | [[.scratch/aspect-advisors/aspect-advisors.canvas\|open]] |
 | [[.scratch/aspect-engine/map\|aspect-engine]] | 23 | 3 | [[.scratch/aspect-engine/aspect-engine.canvas\|open]] |
 | [[.scratch/async-lookups/map\|async-lookups]] | 8 | 6 | [[.scratch/async-lookups/async-lookups.canvas\|open]] |
-| [[.scratch/backend-erp/map\|backend-erp]] | 32 | 19 | [[.scratch/backend-erp/backend-erp.canvas\|open]] |
+| [[.scratch/backend-erp/map\|backend-erp]] | 32 | 17 | [[.scratch/backend-erp/backend-erp.canvas\|open]] |
 | [[.scratch/backend-etl/map\|backend-etl]] | 15 | 13 | [[.scratch/backend-etl/backend-etl.canvas\|open]] |
 | [[.scratch/body-coach-2/map\|body-coach-2]] | 13 | 11 | [[.scratch/body-coach-2/body-coach-2.canvas\|open]] |
 | [[.scratch/books/map\|books]] | 10 | 7 | [[.scratch/books/books.canvas\|open]] |
@@ -508,7 +505,7 @@ Parked on purpose. Open, but off the queue until Kevin says otherwise.
 | [[.scratch/cyberdeck-ui/map\|cyberdeck-ui]] | 21 | 0 | [[.scratch/cyberdeck-ui/cyberdeck-ui.canvas\|open]] |
 | [[.scratch/daily-loops/map\|daily-loops]] | 6 | 6 | [[.scratch/daily-loops/daily-loops.canvas\|open]] |
 | [[.scratch/dev-aspect/map\|dev-aspect]] | 8 | 2 | [[.scratch/dev-aspect/dev-aspect.canvas\|open]] |
-| [[.scratch/django-engine/map\|django-engine]] | 16 | 9 | [[.scratch/django-engine/django-engine.canvas\|open]] |
+| [[.scratch/django-engine/map\|django-engine]] | 16 | 8 | [[.scratch/django-engine/django-engine.canvas\|open]] |
 | [[.scratch/drive-test-2026-08-18/map\|drive-test-2026-08-18]] | 5 | 0 | [[.scratch/drive-test-2026-08-18/drive-test-2026-08-18.canvas\|open]] |
 | [[.scratch/drive-ui/map\|drive-ui]] | 10 | 3 | [[.scratch/drive-ui/drive-ui.canvas\|open]] |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | 6 | 6 | [[.scratch/dumb-phone/dumb-phone.canvas\|open]] |

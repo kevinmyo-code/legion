@@ -3,8 +3,8 @@ map: django-engine
 ticket: "17"
 title: "Conversation-audit uploads have been failing since the tenancy migration"
 type: build
-status: built
-status-detail: "Engine route plus phone client on dev (#162); owes a run on the phone after the next phone and engine releases"
+status: resolved
+status-detail: "Retired 2026-12-01 (#538): the upload is removed on engine and phone, and the phone rows are deleted"
 blockers: []
 blocked-by: []
 open-blockers: 0
@@ -153,3 +153,18 @@ dead (the section above) is Kevin's call, raised to him in the #162 report on 20
 Also owed: a run on the phone after the next phone and engine releases, confirming the queued rows
 reach the engine (Setup's audit line should drop to 0 waiting). A row the engine refuses (for
 example a NUL character in `content`) still holds the whole queue, as it did on Supabase.
+
+## Retired 2026-12-01 (Kevin, GitHub #538)
+
+The conversation audit upload is retired, and the audit rows already stored on phones are deleted.
+A RED review of #162 found the upload a second, weaker door beside the #450 turn log: outside text
+(web, brief, GitHub) in tool rows reached the engine in clear, the phone backlog held clear outside
+text no gate could pair, and the route had no crisis check and no session id. The #450 turn log
+already carries conversations to the engine with read-through marks and crisis forgets.
+
+- Engine: `POST /api/memory/conversation_audit/batch/` and `GET .../count/` are removed (404).
+  Nothing writes `public.conversation_audit`; the model and table stay (additive schema only).
+- Phone: the uploader, its reconcile, cursor, count and the Setup backlog line are removed. Nothing
+  writes Room `conversation_audit` any more, and every row is deleted on each app start
+  (`ConversationAuditPurge`). The greeting's continuity gap reads one timestamp (`LastTalked`).
+- Head unit: had no uploader for this route; unchanged.
