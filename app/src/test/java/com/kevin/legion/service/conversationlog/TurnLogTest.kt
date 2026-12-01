@@ -85,15 +85,19 @@ class TurnLogTest {
         assertEquals("s2" to 0, saves().last().let { it.session to it.turn })
     }
 
-    private fun mark(session: String, turn: Int) = TurnBody(
+    /** A read turn's place: no words, only the names of the read-through tools it called (#549). */
+    private fun mark(session: String, turn: Int, vararg tools: String) = TurnBody(
         session,
         turn,
         userText = "",
         assistantText = "",
-        tools = emptyList(),
+        tools = tools.toList(),
         spokenAt = "1970-01-01T00:00:00Z",
         readThrough = true,
     )
+
+    /** The turn right after a read (ADR 0090, one-turn carry): its place only, not flagged as a read. */
+    private fun carry(session: String, turn: Int) = mark(session, turn).copy(readThrough = false)
 
     @Test
     fun `a read-through turn sends only its mark, not even his words`() {
@@ -103,11 +107,87 @@ class TurnLogTest {
         turns.toolCall("search_mail", readThroughTool = true)
         turns.assistant("Sam says hello.", readThroughTurn = false)
         turns.turnComplete()
-        assertEquals(listOf(mark("s1", 0)), saves())
+        assertEquals(listOf(mark("s1", 0, "search_mail")), saves())
     }
 
     @Test
-    fun `every turn after a read in the same conversation is a bare mark, its words and facts dropped`() {
+    fun `a read turn names only its read-through tools, never words, args or results`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("how is the weather and anything on my assignments", final = true)
+        turns.toolCall("lists", readThroughTool = false)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.assistant("Zebra-quartz outside text.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals(listOf(mark("s1", 0, "get_sitrep")), saves())
+    }
+
+    @Test
+    fun `after a read the carry turn is a mark and the turn after it uploads normally`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("what is the weather", final = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.assistant("Sunny, zebra-quartz.", readThroughTurn = false)
+        turns.turnComplete()
+        turns.user("and what does that mean for tomorrow", final = true)
+        turns.assistant("Echo of zebra-quartz.", readThroughTurn = false)
+        turns.turnComplete()
+        turns.user("remember that the spare key is in the drawer", final = true)
+        turns.assistant("Noted.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals(mark("s1", 0, "get_sitrep"), saves()[0])
+        assertEquals(carry("s1", 1), saves()[1])
+        assertEquals("remember that the spare key is in the drawer", saves()[2].userText)
+        assertEquals("Noted.", saves()[2].assistantText)
+        assertTrue(saves()[2].tools.isEmpty() && !saves()[2].readThrough)
+        assertEquals(1, remembers().size)
+        assertTrue(saves().none { "zebra-quartz" in it.userText + it.assistantText })
+    }
+
+    @Test
+    fun `the phone's own carry flag on the turn after a read does not arm a second carry`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("what is the weather", final = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.assistant("Sunny.", readThroughTurn = false)
+        turns.turnComplete()
+        // The cascade flags the next turn itself (source carry, reply marked): still just the carry.
+        turns.user("and tomorrow", final = true)
+        turns.readThrough("carry")
+        turns.assistant("Rain.", readThroughTurn = true)
+        turns.turnComplete()
+        turns.user("thanks", final = true)
+        turns.turnComplete()
+        assertEquals(listOf(mark("s1", 0, "get_sitrep"), carry("s1", 1)), saves().take(2))
+        assertEquals("thanks", saves()[2].userText)
+    }
+
+    @Test
+    fun `a carry turn that reads again is a read mark and arms the carry again`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("check mail", final = true)
+        turns.toolCall("search_mail", readThroughTool = true)
+        turns.turnComplete()
+        turns.user("and the weather", final = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.turnComplete()
+        turns.user("thanks", final = true)
+        turns.turnComplete()
+        turns.user("bye", final = true)
+        turns.turnComplete()
+        assertEquals(
+            listOf(mark("s1", 0, "search_mail"), mark("s1", 1, "get_sitrep"), carry("s1", 2)),
+            saves().take(3),
+        )
+        assertEquals("bye", saves()[3].userText)
+    }
+
+    @Test
+    fun `only the turn after a read is a bare carry, its words and facts dropped, then turns upload again`() {
         val turns = assembler()
         turns.sessionStart()
         turns.user("hello", final = true)
@@ -124,7 +204,8 @@ class TurnLogTest {
         turns.user("thanks", final = true)
         turns.turnComplete()
         assertEquals("hello", saves().first().userText)
-        assertEquals(listOf(mark("s1", 1), mark("s1", 2), mark("s1", 3)), saves().drop(1))
+        assertEquals(listOf(mark("s1", 1, "ask_mail"), carry("s1", 2)), saves().drop(1).take(2))
+        assertEquals("thanks", saves().last().userText)
         assertTrue(remembers().isEmpty())
         // The conversation sent a turn before the read, so it still ends and is summarized from that.
         turns.sessionEnd("stopped")
@@ -137,7 +218,7 @@ class TurnLogTest {
     }
 
     @Test
-    fun `a read mark from the source taints its turn and every later one`() {
+    fun `a read mark from the source marks its turn and the one after it`() {
         val turns = assembler()
         turns.sessionStart()
         turns.user("check the news", final = true)
@@ -147,7 +228,10 @@ class TurnLogTest {
         turns.user("and the weather", final = true)
         turns.assistant("Sunny.", readThroughTurn = false)
         turns.turnComplete()
-        assertEquals(listOf(mark("s1", 0), mark("s1", 1)), saves())
+        turns.user("thanks", final = true)
+        turns.turnComplete()
+        assertEquals(listOf(mark("s1", 0), carry("s1", 1)), saves().take(2))
+        assertEquals("thanks", saves()[2].userText)
     }
 
     @Test
@@ -186,7 +270,7 @@ class TurnLogTest {
         turns.toolCall("search_mail", readThroughTool = true)
         turns.assistant("Sam says hello.", readThroughTurn = false)
         turns.sessionEnd("stopped")
-        assertEquals(listOf(TurnAction.Save(mark("s2", 0))), actions)
+        assertEquals(listOf(TurnAction.Save(mark("s2", 0, "search_mail"))), actions)
     }
 
     @Test
@@ -400,7 +484,7 @@ class TurnLogTest {
         turns.assistant("It says the gate code changed.", readThroughTurn = false)
         turns.turnComplete()
         assertTrue(remembers().isEmpty())
-        assertEquals(listOf(mark("s1", 0)), saves())
+        assertEquals(listOf(mark("s1", 0, "ask_mail")), saves())
     }
 
     @Test

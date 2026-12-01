@@ -176,7 +176,7 @@ internal class LiveAudit(
      */
     @Synchronized
     fun readThrough(source: String, tool: String? = null) {
-        turn?.readThrough()
+        turn?.readThrough(source)
         val line = "read_through source=${token(source)}" + (tool?.let { " tool=${token(it)}" } ?: "")
         if (readThroughLoggedThisTurn.add(line)) emit(line)
     }

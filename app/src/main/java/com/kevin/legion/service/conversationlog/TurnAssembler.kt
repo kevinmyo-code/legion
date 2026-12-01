@@ -70,12 +70,15 @@ internal sealed interface TurnAction {
  * words, the reply as it was spoken, and the names of the tools the turn called. One per
  * conversation source (a Live or cascade session, typed chat), fed under `LiveAudit`'s own lock.
  *
- * **CLAUDE.md section 7.** A turn that called a read-through tool, was marked read-through (a
- * look, a brief, grounding, web text, the `carry` turn after one) or would have logged a redacted
- * line taints its whole conversation: the model still holds that text, so any later reply may
- * repeat it. That turn and every later one of the session go to the engine as a bare read-through
- * mark (no words, no tools, no remembered fact), so the engine also refuses whatever a client
- * sends for the session after it. Tool arguments and results are never seen here.
+ * **CLAUDE.md section 7, ADR 0090 and ADR 0075 (amended for #549).** A turn that called a
+ * read-through tool, was marked read-through (a look, a brief, grounding, web text) or would have
+ * logged a redacted line goes to the engine as a read-through mark: no words, no reply, no
+ * remembered fact, only the NAMES of the read-through tools it called, so the engine can store
+ * "Asked about the weather" and nothing else. The one turn after it may repeat what was read, so it
+ * goes as a bare carry (no words, no tools, not flagged); the engine stores it as a carry stub too.
+ * From the turn after that the conversation uploads normally: the taint carries one turn, as in
+ * the engine, and no longer wipes the rest of a call. Tool arguments and results are never seen
+ * here.
  *
  * **Crisis.** The moment a crisis phrase is heard in his words or the reply ([crisis]), the turn
  * is dropped and the engine is asked to forget the whole conversation: nothing more of it is
@@ -100,12 +103,20 @@ internal class TurnAssembler(
     private var crisis = false
     private var savedAny = false
 
-    /** The conversation read third-party text: nothing of it after that point is kept. */
-    private var tainted = false
+    /** The turn just sent read third-party text: the next one is a bare carry (ADR 0090), then it clears. */
+    private var carryNext = false
     private val user = mutableListOf<String>()
     private val assistant = StringBuilder()
     private val tools = linkedSetOf<String>()
-    private var readThrough = false
+
+    /** Names of the read-through tools this turn called: the only thing a read turn uploads. */
+    private val readTools = linkedSetOf<String>()
+
+    /** The turn itself read outside text (a read-through tool, a look, grounding). */
+    private var readFresh = false
+
+    /** The turn is flagged only because the line before it read (a `carry`, a redacted reply). */
+    private var readFlagged = false
 
     /** The turn so far is not his to keep (a refused line, a typed crisis): drop it, words and reply. */
     private var discarding = false
@@ -116,7 +127,7 @@ internal class TurnAssembler(
         session = newSession()
         turn = 0
         crisis = false
-        tainted = false
+        carryNext = false
         savedAny = false
     }
 
@@ -143,17 +154,24 @@ internal class TurnAssembler(
     }
 
     fun assistant(chunk: String, readThroughTurn: Boolean) {
-        if (readThroughTurn) readThrough = true
+        if (readThroughTurn) readFlagged = true
         if (!discarding) assistant.append(chunk)
     }
 
     fun toolCall(name: String, readThroughTool: Boolean) {
-        if (readThroughTool) readThrough = true
+        if (readThroughTool) {
+            readFresh = true
+            if (name.isNotBlank()) readTools += name
+        }
         if (name.isNotBlank()) tools += name
     }
 
-    fun readThrough() {
-        readThrough = true
+    /**
+     * The turn was marked read-through. [source] `carry` is the previous turn's read still on the
+     * model's mind, not a new read, so it must not arm another carry.
+     */
+    fun readThrough(source: String? = null) {
+        if (source == CARRY_SOURCE) readFlagged = true else readFresh = true
     }
 
     /**
@@ -172,7 +190,7 @@ internal class TurnAssembler(
             session = null
             turn = 0
             crisis = false
-            tainted = false
+            carryNext = false
         }
     }
 
@@ -187,18 +205,28 @@ internal class TurnAssembler(
         when {
             crisis -> Unit
             isCrisis(closed.reply) -> crisis()
-            closed.discarded -> Unit
+            // A refused or discarded read still reached the model, so the next turn is a carry too.
+            closed.discarded -> if (closed.readFresh) carryNext = true
             else -> keep(closed)
         }
     }
 
-    /** Sends a closed turn: in full, or only its place when the conversation read third-party text. */
+    /** Sends a closed turn: in full, as a read mark, or as the bare carry after a read. */
     private fun keep(closed: Closed) {
         val id = session ?: newSession().also { session = it }
         val index = turn++
         val spokenAt = Instant.ofEpochMilli(now()).toString()
+        // A flag with no read of its own, right after a read, is that read's carry turn (ADR 0090).
+        val read = closed.readFresh || (closed.readFlagged && !carryNext)
         when {
-            tainted -> emit(TurnAction.Save(readThroughMark(id, index, spokenAt)))
+            read -> {
+                carryNext = true
+                emit(TurnAction.Save(readThroughBody(id, index, spokenAt, closed.readTools, readThrough = true)))
+            }
+            carryNext -> {
+                carryNext = false
+                emit(TurnAction.Save(readThroughBody(id, index, spokenAt, emptyList(), readThrough = false)))
+            }
             closed.silent -> Unit
             else -> {
                 savedAny = true
@@ -222,31 +250,35 @@ internal class TurnAssembler(
     }
 
     /**
-     * The turn heard so far, cleared for the next one; null when nothing at all happened in it. A
-     * read in it taints the conversation, whether the turn is then saved, discarded or forgotten.
+     * The turn heard so far, cleared for the next one; null when nothing at all happened in it.
      */
     private fun takeTurn(): Closed? {
-        if (readThrough) tainted = true
         val closed = Closed(
             user = user.joinToString(" "),
             reply = assistant.toString().trim().replace(WHITESPACE, " "),
             tools = tools.toList(),
-            readThrough = readThrough,
+            readTools = readTools.toList(),
+            readFresh = readFresh,
+            readFlagged = readFlagged,
             discarded = discarding,
         )
         user.clear()
         assistant.setLength(0)
         tools.clear()
-        readThrough = false
+        readTools.clear()
+        readFresh = false
+        readFlagged = false
         discarding = false
-        return closed.takeUnless { it.silent && it.tools.isEmpty() && !it.readThrough }
+        return closed.takeUnless { it.silent && it.tools.isEmpty() && !it.readFresh && !it.readFlagged }
     }
 
     private data class Closed(
         val user: String,
         val reply: String,
         val tools: List<String>,
-        val readThrough: Boolean,
+        val readTools: List<String>,
+        val readFresh: Boolean,
+        val readFlagged: Boolean,
         val discarded: Boolean,
     ) {
         val silent: Boolean get() = user.isEmpty() && reply.isEmpty()
@@ -255,15 +287,27 @@ internal class TurnAssembler(
     internal companion object {
         private val WHITESPACE = Regex("\\s+")
 
-        /** A turn of a conversation that read third-party text: its place only, never its words. */
-        private fun readThroughMark(session: String, turn: Int, spokenAt: String) = TurnBody(
+        /** `LiveAudit.readThrough`'s source for the turn after a read (`GeminiLiveSession.READ_THROUGH_CARRY`). */
+        private const val CARRY_SOURCE = "carry"
+
+        /**
+         * A read turn or its carry turn: its place only, never its words. [tools] are the names of
+         * the read-through tools it called (names only, so the engine can say what it was about).
+         */
+        private fun readThroughBody(
+            session: String,
+            turn: Int,
+            spokenAt: String,
+            tools: List<String>,
+            readThrough: Boolean,
+        ) = TurnBody(
             session = session,
             turn = turn,
             userText = "",
             assistantText = "",
-            tools = emptyList(),
+            tools = tools,
             spokenAt = spokenAt,
-            readThrough = true,
+            readThrough = readThrough,
         )
 
         /** Close reasons that mean nobody was talking any more: the idle auto-closes. */
