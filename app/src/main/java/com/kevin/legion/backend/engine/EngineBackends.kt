@@ -12,7 +12,6 @@ import com.kevin.legion.backend.PantryBackend
 import com.kevin.legion.backend.PlacesBackend
 import com.kevin.legion.backend.SupabaseAuth
 import com.kevin.legion.backend.SupabaseClientProvider
-import com.kevin.legion.backend.SupabaseEventsBackend
 import com.kevin.legion.backend.SupabaseFleetBackend
 import com.kevin.legion.backend.SupabaseLedgerBackend
 import com.kevin.legion.backend.SupabaseLedgerConfigBackend
@@ -33,20 +32,18 @@ import com.kevin.legion.backend.VoiceNotesBackend
  * `EventsAppointmentWriter`, `EnginePoll`), which is the same switch expressed where it can be
  * made without touching a tested function's signature.
  *
- * **Two ways to ask, and the difference is whether the caller may suspend.**
- * [eventsBackendNow] is synchronous and takes whatever auth state exists this instant - the
- * write-through path, which has never waited for auth and must not start (a voice-created
- * appointment cannot block on a token refresh). [eventsBackendAfterAuth] is suspending and, on the
- * Supabase branch only, awaits [SupabaseAuth.resolveSignedInUserId]'s single bounded retry - the
- * cold-start fix traced on the A25 2026-09-02, which the pull and drain paths depend on. The
- * Django branch has no equivalent wait because its token is read straight out of
- * [EngineConfig]: there is no session to restore asynchronously.
+ * **`events` and `checklists` have no transport to choose (#508).** Their Supabase client is
+ * deleted, so [eventsBackendNow] and [checklistsBackend] answer the engine's backend or null and
+ * never read a stored transport row. This used to be two functions, a synchronous one and a
+ * suspending [SupabaseAuth.resolveSignedInUserId] wait on the Supabase branch (the cold-start fix
+ * traced on the A25 2026-09-02); with that branch gone there is no session to restore, the engine
+ * token is read straight out of [EngineConfig], and one synchronous function is all that is left.
  *
  * **No `object` singleton** - a plain class taking [Context] and its two collaborators as
  * constructor parameters, per CLAUDE.md section 8's controller rule and this ticket's brief.
  */
-// One public function per aspect (plus [isConfiguredFor]/[isFallingBackToSupabase] and events'
-// two auth variants) is what this class IS, so its function count is the aspect count and grew
+// One public function per aspect (plus [isConfiguredFor]/[isFallingBackToSupabase] and
+// [engineUsable]) is what this class IS, so its function count is the aspect count and grew
 // past detekt's ceiling of 11 the moment ledger, pantry and fleet landed. The alternative shapes
 // are both worse: a single `backendFor(aspect): Any?` would hand every caller an untyped object to
 // cast, and splitting this into three resolver classes would reintroduce exactly the "one
@@ -74,56 +71,41 @@ class EngineBackends(
      * `EventsSync.maybeAutoPull` needs: see its own doc comment on why that reservation must not
      * move inside the launch).
      */
-    fun isConfiguredFor(aspect: String): Boolean = when (transport.transportFor(aspect)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app) != null
-        Transport.DJANGO -> engineHttp().isUsable()
-    }
-
-    /** The events backend for whatever transport `events` is set to, or null when that transport
-     * is not usable on this device. No auth wait - see this class's own doc comment. */
-    fun eventsBackendNow(): EventsBackend? = when (transport.transportFor(ASPECT_EVENTS)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseEventsBackend(it) }
-        Transport.DJANGO -> djangoEventsBackend()
-    }
-
-    /** As [eventsBackendNow], but awaits the Supabase session restore's one bounded retry before
-     * giving up on that branch. */
-    suspend fun eventsBackendAfterAuth(): EventsBackend? = when (transport.transportFor(ASPECT_EVENTS)) {
-        Transport.SUPABASE -> {
-            val client = SupabaseClientProvider.get(app)
-            if (client == null || SupabaseAuth(app).resolveSignedInUserId() == null) {
-                null
-            } else {
-                SupabaseEventsBackend(client)
-            }
+    fun isConfiguredFor(aspect: String): Boolean = when {
+        // Engine-only aspects have no transport row to consult (#508): usable engine or nothing.
+        aspect == ASPECT_EVENTS || aspect == ASPECT_CHECKLISTS -> engineHttp().isUsable()
+        else -> when (transport.transportFor(aspect)) {
+            Transport.SUPABASE -> SupabaseClientProvider.get(app) != null
+            Transport.DJANGO -> engineHttp().isUsable()
         }
-        Transport.DJANGO -> djangoEventsBackend()
     }
 
     /**
-     * The checklists backend, or null.
+     * The events backend, or null when this device has no usable engine (no address or token).
      *
-     * **Null whenever `checklists` is still on [Transport.SUPABASE], because there is no Supabase
-     * checklists backend to fall back to** - those three tables are Django-owned end to end
-     * (`server/checklists/models.py`: "the FIRST tables Django owns end to end, no legacy to
-     * honour"), so for this aspect "not on Django" simply means "not synced".
+     * **The engine is the only path (#508).** The Supabase events backend is deleted, so the
+     * `events` transport row is not read at all: an old stored SUPABASE value (a debug pin, or a
+     * restored backup of one) is tolerated by being ignored, never by resolving to a second path.
+     * With no engine this answers null and `events` syncs nothing (and says so in words, see
+     * [EngineSyncNow]). No auth wait: the engine token is read straight out of [EngineConfig], so
+     * there is no session to restore asynchronously.
+     */
+    fun eventsBackendNow(): EventsBackend? = engineHttp().takeIf { it.isUsable() }?.let { DjangoEventsBackend(it) }
+
+    /**
+     * The checklists backend, or null when this device has no usable engine.
      *
-     * **This paragraph used to say the opposite of what it now says, and the difference is the
-     * 2026-09-06 default flip.** It read: "Since every aspect defaults to [Transport.SUPABASE]
-     * until the debug Setup row flips it, an untouched install syncs no checklists at all" - true
-     * when written, and no longer. `checklists` now defaults to [Transport.DJANGO] whenever this
-     * device has a usable engine ([EngineTransport.DJANGO_BY_DEFAULT]), so an untouched install
-     * that is SIGNED IN syncs checklists without anyone flipping a row - which is the reading the
-     * old text explicitly deferred ("sync checklists the moment a device signs in, ignoring the
-     * toggle - a one-line change here and nowhere else"), taken deliberately after the A25 end-to-end
-     * run. An install with no engine still syncs nothing at all, exactly as before.
+     * **The engine is the only path (#508), as it always was for the data**: those three tables
+     * are Django-owned end to end (`server/checklists/models.py`), so there never was a Supabase
+     * checklists backend. What changed is that the `checklists` transport row is no longer read
+     * either: an old stored SUPABASE value is ignored, where it used to switch this to null.
      */
     fun checklistsBackend(): ChecklistsBackend? =
-        if (transport.transportFor(ASPECT_CHECKLISTS) != Transport.DJANGO) {
-            null
-        } else {
-            engineHttp().takeIf { it.isUsable() }?.let { DjangoChecklistsBackend(it) }
-        }
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoChecklistsBackend(it) }
+
+    /** True when this device has an engine address and a stored token: the one precondition for
+     * `events` and `checklists` to sync at all. Cheap and side-effect-free, like [isConfiguredFor]. */
+    fun engineUsable(): Boolean = engineHttp().isUsable()
 
     /**
      * True when [aspect] is on Supabase only because this device has no usable engine, and would
@@ -215,9 +197,6 @@ class EngineBackends(
         Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseFleetBackend(it) }
         Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoFleetBackend(it) }
     }
-
-    private fun djangoEventsBackend(): EventsBackend? =
-        engineHttp().takeIf { it.isUsable() }?.let { DjangoEventsBackend(it) }
 
     /** Built per call rather than held - [EngineHttp] is a thin wrapper around a lazily-created
      * Ktor client and holds no per-request state, and building one is cheaper than reasoning about

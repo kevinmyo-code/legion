@@ -297,19 +297,13 @@ class MainActivity : ComponentActivity() {
             // First live-sync slice (backend-erp, "the missing half of events sync"): a real,
             // automatic PULL of public.events, MERGE semantics only - never entangled with the
             // SyncEngine call just above, which is a wholly separate Drive-JSON mechanism that has
-            // never once executed on a real device. Guarded internally (no-ops when Supabase isn't
-            // configured or nobody is signed in) and fire-and-forget on its own scope - see
+            // never once executed on a real device. Guarded internally (no-ops when this device has no
+            // engine address or sign-in) and fire-and-forget on its own scope - see
             // EventsSync.maybeAutoPull's own doc comment.
             com.kevin.legion.backend.EventsSync.maybeAutoPull(applicationContext)
-            // The repair pass for every task ticked on this phone while tickAppointment had no
-            // push side at all (found on the A25 2026-09-06). Placed after the pull for reading
-            // order only - unlike every backfill in this file, its correctness does NOT depend on
-            // that ordering, and could not: maybeAutoPull above is fire-and-forget on its own
-            // scope and five-minute throttled, so this line cannot promise to follow it. See
-            // EventsDoneDivergenceSweep's own class doc for why the strict local-newer test makes
-            // the ordering unnecessary. One-shot: latched in SharedPreferences after the first
-            // clean pass, so this is a no-op prefs read on every foreground after that.
-            com.kevin.legion.backend.EventsDoneDivergenceSweep.maybeAutoRun(applicationContext)
+            // EventsDoneDivergenceSweep (a one-shot repair for tasks ticked while tickAppointment
+            // had no push side, found on the A25 2026-09-06) was deleted in #508. Its gap closed
+            // that same day; the sweep was a pass over a Supabase-era divergence.
         }
         // Body-supabase ticket, same drain-then-pull ordering as the events pair above and for
         // the identical reason (BodyOutboxDrain's own class doc) - a separate lifecycleScope block
@@ -366,9 +360,9 @@ class MainActivity : ComponentActivity() {
         // Checklists, over the Django engine (django-engine ticket 09) - the first sync path those
         // three tables have ever had. Same drain-then-backfill-then-pull ordering as every block
         // above, for the identical reason, and its own lifecycleScope block since it has no
-        // ordering dependency on any of them. **Silent no-op on every install that has not
-        // explicitly flipped the `checklists` transport row to the engine and signed in**, which is
-        // every install by default - see EngineBackends.checklistsBackend's own doc comment.
+        // ordering dependency on any of them. **No-op on an install with no engine address and
+        // sign-in** (#508: there is no other server; SYNC NOW says so in words) - see
+        // EngineBackends.checklistsBackend's own doc comment.
         lifecycleScope.launch {
             com.kevin.legion.backend.ChecklistsOutboxDrain.maybeDrain(applicationContext)
             com.kevin.legion.backend.ChecklistsBackfill.maybeAutoRun(applicationContext)

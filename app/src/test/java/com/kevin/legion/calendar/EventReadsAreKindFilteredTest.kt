@@ -9,15 +9,14 @@ import org.junit.Test
 /**
  * Why a suggestion can never be read as a plan on the phone (2026-10-09): every reader of the
  * `events` table asks for a kind by name. The two unfiltered reads, `EventDao.getAll()` and
- * `getAllActive()`, are allowed only where every kind genuinely belongs - sync's row matching, and
- * the done-divergence sweep, which filters to tasks itself. A new caller fails here and has to
+ * `getAllActive()`, are allowed only where every kind genuinely belongs - sync's row matching (the
+ * done-divergence sweep that also read it was deleted in #508). A new caller fails here and has to
  * decide, in this list, whether a suggestion belongs in what it reads.
  */
 class EventReadsAreKindFilteredTest {
 
     private val allowed = setOf(
         "backend/EventsSync.kt",
-        "backend/EventsDoneDivergenceSweep.kt",
     )
 
     private fun sourceRoot(): File {

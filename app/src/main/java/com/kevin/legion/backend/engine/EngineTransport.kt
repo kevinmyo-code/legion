@@ -131,12 +131,15 @@ class EngineTransport(
          * it has no transport to choose. Its stored row, if any, is tolerated by being ignored
          * ([EngineBackends.placesBackend] never reads it).
          *
+         * **`events` and `checklists` left this set and [KNOWN_ASPECTS] in #508**: their Supabase
+         * client is deleted, so they have no transport to choose. Their stored row, if any, is
+         * tolerated by being ignored ([EngineBackends.eventsBackendNow] and
+         * [EngineBackends.checklistsBackend] never read it).
+         *
          * Still conditional on the engine being usable (see [defaultFor]): an install with no
          * engine or no token falls back to Supabase for everything, exactly as before.
          */
         val DJANGO_BY_DEFAULT: Set<String> = setOf(
-            "events",
-            "checklists",
             "body",
             "memory",
             "ledger",
@@ -151,8 +154,6 @@ class EngineTransport(
          * exists, matching [transportFor]'s "any unknown aspect defaults to Supabase" contract.
          */
         val KNOWN_ASPECTS: List<String> = listOf(
-            "events",
-            "checklists",
             "ledger",
             "pantry",
             "memory",

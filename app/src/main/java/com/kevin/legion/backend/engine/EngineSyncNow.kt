@@ -78,9 +78,9 @@ class EngineSyncNow(
     }
 
     private suspend fun eventsLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_EVENTS)
-        val backend = backends.eventsBackendAfterAuth()
-            ?: return "Events: not on the engine (transport is Supabase, or no token on this device).$note"
+        val backend = backends.eventsBackendNow()
+            ?: return "Events: not synced. This device has no engine address or sign-in, and events " +
+                "go nowhere else."
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             // Drain first, then pull - the same load-bearing ordering EventsOutboxDrain's own
@@ -92,14 +92,13 @@ class EngineSyncNow(
                 "${pulled.tombstoned} removed; sent ${drained.succeeded}, " +
                 "${drained.stillPending} still queued, ${drained.poisoned} stuck."
         }
-        return (line ?: "Events: $failed") + note
+        return line ?: "Events: $failed"
     }
 
     private suspend fun checklistsLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_CHECKLISTS)
         val backend = backends.checklistsBackend()
-            ?: return "Checklists: not on the engine (no engine sign-in on this device, or the " +
-                "checklists transport row is set to Supabase).$note"
+            ?: return "Checklists: not synced. This device has no engine address or sign-in, and " +
+                "checklists go nowhere else."
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             val drained = ChecklistsOutboxDrain.drain(app, backend)
@@ -117,7 +116,7 @@ class EngineSyncNow(
                 "sent ${drained.succeeded}, ${drained.stillPending} still queued, " +
                 "${drained.poisoned} stuck.$stoppedNote"
         }
-        return (line ?: "Checklists: $failed") + note
+        return line ?: "Checklists: $failed"
     }
 
     /**

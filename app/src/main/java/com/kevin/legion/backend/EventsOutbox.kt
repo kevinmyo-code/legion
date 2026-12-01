@@ -22,14 +22,14 @@ import kotlinx.serialization.json.Json
  *
  * **Why `uploadMigratedEvent`, not `upsert`, is what a create pushes through - traced, not
  * assumed.** [EventsBackend.upsert] with `serverId = null` unconditionally INSERTs
- * ([SupabaseEventsBackend]'s own `upsert` branch on a null id) - there is no natural key for it to
+ * (`SupabaseEventsBackend` (deleted in #508)'s own `upsert` branch on a null id) - there is no natural key for it to
  * upsert ON (see [EventsBackend.upsert]'s own doc comment: "there is no natural key to upsert ON").
  * Calling it twice for the same logical event - the exact shape a drain retry after an ack that
  * was itself lost in transit produces - creates TWO server rows, not one. [EventsBackend.uploadMigratedEvent]
  * is the one function on this interface that IS idempotent by an identity the caller controls: it
  * checks `origin_guid` first and returns `Result.success(false)` (never a duplicate insert) when a
  * row already carries the [MigratedEvent.originGuid] this call would have used
- * ([SupabaseEventsBackend]'s own implementation, traced). Reusing it for a live, voice-created
+ * (`SupabaseEventsBackend` (deleted in #508)'s own implementation, traced). Reusing it for a live, voice-created
  * event (not a migration) is a deliberate widening of an existing mechanism to a new caller with
  * the identical need, not a new gate of its own - [EventsBackend]'s own class doc already frames
  * [uploadMigratedEvent] as existing "because the migration needs to attach originGuid for
@@ -99,7 +99,7 @@ private data class EventUpsertOutboxPayload(
 /**
  * The wire shape queued for [OutboxOperation.UPDATE] - a rename/reschedule of an event that has
  * ALREADY round-tripped (a real, non-placeholder [Event.serverId] known). **Whole-row, not just
- * the fields a rename touches** - [SupabaseEventsBackend.upsert]'s own `EventUpsertDto` sends
+ * the fields a rename touches** - `SupabaseEventsBackend.upsert` (deleted in #508)'s own `EventUpsertDto` sends
  * every writable column on every write (that DTO's own doc comment: "reproduces whole-row-replace
  * semantics"), so a payload carrying only title/start/end would silently blank out `done`/
  * `repeatKind`/every other column the row already had. [from] snapshots the row's own current
@@ -248,14 +248,12 @@ object EventsAppointmentWriter {
     @Volatile
     internal var backendOverride: EventsBackend? = null
 
-    /** The per-aspect transport switch (django-engine ticket 09). This used to be
-     * `SupabaseClientProvider.get(context)?.let { SupabaseEventsBackend(it) }`; it now asks
-     * [EngineBackends] which transport `events` is on, and gets that same Supabase backend or a
-     * [com.kevin.legion.backend.engine.DjangoEventsBackend]. **The no-auth-wait variant
-     * deliberately** - a write-through has never waited for a session restore and must not start
-     * (a voice-created appointment cannot block on a token refresh); see [EngineBackends]'s own
-     * doc comment for the two variants and why they differ. [backendOverride] still wins, so every
-     * existing test's fake is unaffected. */
+    /** The engine's events backend, or null with no usable engine (#508: the Supabase backend this
+     * used to be able to return is deleted). **The no-auth-wait shape deliberately** - a
+     * write-through has never waited for a session restore and must not start (a voice-created
+     * appointment cannot block on a token refresh); the engine token is read straight out of
+     * [com.kevin.legion.backend.engine.EngineConfig] anyway. [backendOverride] still wins, so
+     * every existing test's fake is unaffected. */
     private fun backend(context: Context): EventsBackend? {
         backendOverride?.let { return it }
         return EngineBackends(context).eventsBackendNow()
@@ -272,8 +270,9 @@ object EventsAppointmentWriter {
      * [EventsBackend.uploadMigratedEvent] - see this file's own class doc for why that function,
      * not [EventsBackend.upsert]. A push failure never undoes or blocks the local write; it
      * enqueues an [OutboxEntry] so [EventsOutboxDrain] can retry it later. On an install with no
-     * Supabase project configured at all, nothing is pushed and nothing is queued - there is no
-     * server this device will ever talk to, matching [com.kevin.legion.notes.NotesController]'s
+     * engine address or sign-in at all, nothing is pushed and nothing is queued - there is no
+     * server this device will ever talk to (#508: there is no second one to fall back to), matching
+     * [com.kevin.legion.notes.NotesController]'s
      * identical unconfigured posture.
      */
     suspend fun addEvent(
@@ -393,7 +392,7 @@ object EventsAppointmentWriter {
      * the same thing in words ("this device has no push side yet"); that sentence outlived the
      * `addEvent`/`updateEvent`/`deleteEvent` push side by four days and outlived this one by none.
      * Every task ticked on the phone between the backend cutover and this change is local-only;
-     * [EventsDoneDivergenceSweep] is what goes back for those rows.
+     * `EventsDoneDivergenceSweep` (deleted in #508) is what goes back for those rows.
      *
      * **[done] and [doneAt] move together, always.** An untick clears [Event.doneAt] rather than
      * leaving yesterday's completion instant on a row that is no longer complete - which is why the
@@ -582,7 +581,7 @@ object EventsAppointmentWriter {
  * already have a shape suited to their own caller, and a shared version would need to become the
  * least-common-denominator of three different mapping needs for no real benefit.
  *
- * **`internal`, not `private`, since 2026-09-06.** [EventsDoneDivergenceSweep] pushes the same
+ * **`internal`, not `private`, since 2026-09-06.** `EventsDoneDivergenceSweep` (deleted in #508) pushes the same
  * whole-row shape for the same reason [updateEvent] does (a PATCH that omits a column leaves the
  * old value in place server-side), and a fourth hand-written copy of thirty field assignments is
  * how one of them silently stops matching the others. The paragraph above still holds for
@@ -642,7 +641,7 @@ object EventsOutboxDrain {
      * failed this many times - CLAUDE.md's own "a poison row that retries every foreground forever
      * is worse than one that stops and says so", applied as a bound on ATTEMPT COUNT rather than
      * on failure TYPE. **This is a deliberate, traced substitution for a 4xx-vs-5xx classification,
-     * not an oversight**: [SupabaseEventsBackend]'s own `translating` helper collapses every
+     * not an oversight**: `SupabaseEventsBackend` (deleted in #508)'s own `translating` helper collapses every
      * `io.github.jan.supabase.exceptions.RestException` (which covers BOTH a genuine client-side
      * rejection and a 5xx from Postgrest) into one [EventsBackendException] carrying only a
      * message string - there is no HTTP status code left by the time a caller of [EventsBackend]
@@ -732,25 +731,20 @@ object EventsOutboxDrain {
 
     /**
      * `MainActivity.onResume`'s hook - no-ops silently (same posture as
-     * [EventsSync.maybeAutoPull]) when Supabase is not configured or nobody is signed in, both
-     * ordinary states this must never crash or dialog on. Fire-and-forget is deliberately NOT used
+     * [EventsSync.maybeAutoPull]) when this device has no engine address or sign-in, an ordinary
+     * state this must never crash or dialog on. Fire-and-forget is deliberately NOT used
      * here, unlike [EventsSync.maybeAutoPull]'s own scope - the caller (`MainActivity.onResume`)
      * awaits this before calling [EventsSync.maybeAutoPull], which is the entire point (see this
      * object's own class doc for why the ordering matters); a fire-and-forget drain racing its own
      * pull would reintroduce the exact hazard this function exists to close.
      *
-     * **Cold-start fix, 2026-09-02.** The guard used to be a raw `currentUserId() == null` read -
-     * the same race [EventsSync.maybeAutoPull]'s own doc comment traces, never carried over here.
-     * This function is already `suspend`, so it awaits [SupabaseAuth.resolveSignedInUserId] instead.
+     * **The Supabase cold-start session wait (2026-09-02) is gone with the Supabase path (#508).**
+     * The engine token is read straight out of [com.kevin.legion.backend.engine.EngineConfig];
+     * there is no session to restore.
      */
     suspend fun maybeDrain(context: Context) {
         val app = context.applicationContext
-        // The transport switch, same as EventsSync.maybeAutoPull's. This is the AWAITING variant
-        // (unlike EventsAppointmentWriter's): the guard it replaces was already a suspending
-        // `SupabaseAuth(app).resolveSignedInUserId() == null` check, per this function's own
-        // cold-start note above, and EngineBackends.eventsBackendAfterAuth performs exactly that
-        // same single bounded retry on its Supabase branch.
-        val backend = EngineBackends(app).eventsBackendAfterAuth() ?: return
+        val backend = EngineBackends(app).eventsBackendNow() ?: return
         try {
             val report = drain(app, backend)
             MidnightEvents.eventsOutboxDrainSucceeded(report.succeeded, report.stillPending, report.poisoned)

@@ -618,9 +618,9 @@ fun KeyScreen(onBack: () -> Unit) {
                 Text(
                     "LEGION can also talk to a Django engine you run yourself - your own server, " +
                         "your own Postgres, nothing hosted by me. Supabase above keeps working " +
-                        "until an aspect is explicitly flipped below. Places sync only through " +
-                        "the engine: with no engine address and sign-in here, saved places stay " +
-                        "on this phone and sync nothing.",
+                        "until an aspect is explicitly flipped below. Places, events and " +
+                        "checklists sync only through the engine: with no engine address and " +
+                        "sign-in here, they stay on this phone and sync nothing.",
                     style = LegionType.stamp,
                     color = sem.faint,
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -747,9 +747,10 @@ fun KeyScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(12.dp))
                     DeckSectionRule("Transport (debug)", modifier = Modifier.padding(horizontal = 12.dp))
                     Text(
-                        "events and checklists are on the engine by default once this device is " +
-                            "signed in to one; every other aspect stays on Supabase until it is " +
-                            "flipped here. A row shows what will actually be used. Tap to toggle " +
+                        "events and checklists have no row here: they sync through the engine " +
+                            "or not at all. Every other aspect is on the engine by default once " +
+                            "this device is signed in to one, and falls back to Supabase until " +
+                            "then. A row shows what will actually be used. Tap to toggle " +
                             "it, which pins that aspect for good. This section never ships to a " +
                             "release build.",
                         style = LegionType.stamp,

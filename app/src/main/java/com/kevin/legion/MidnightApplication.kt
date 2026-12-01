@@ -625,13 +625,8 @@ class MidnightApplication : Application() {
             runCatching { MirrorLifecycleBinder.bind(this@MidnightApplication, appScope) }
                 .onFailure { MidnightEvents.appStartWorkFailed("bind_mirror_lifecycle", it) }
 
-            // Events Realtime (events sync final slice) - same ProcessLifecycleOwner-driven
-            // foreground/background shape as MirrorLifecycleBinder just above, and the same
-            // "synchronous and idempotent, no appScope.launch needed here" reasoning: bind() only
-            // registers a lifecycle observer, no Room/network I/O happens until onStart actually
-            // fires later. See EventsRealtime's own class doc for the full lifecycle contract.
-            runCatching { com.kevin.legion.backend.EventsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_events_realtime", it) }
+            // Events Realtime was bound here until #508 deleted it: events and checklists now ride
+            // the engine's own 60 s poll (EnginePoll), bound elsewhere in this method.
 
             // Body Realtime is no longer bound (#511): it was Supabase's postgres_changes socket and
             // the Supabase body path is deleted. Body refreshes through BodySync.maybeAutoPull.

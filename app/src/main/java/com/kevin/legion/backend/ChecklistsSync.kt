@@ -395,10 +395,9 @@ object ChecklistsSync {
 
     /**
      * `MainActivity.onResume`'s hook. No-ops silently, with a logged breadcrumb rather than a
-     * dialog, when checklists are not on the Django transport or this device is not signed in to
-     * the engine - both ordinary states (the transport toggle ships defaulted to Supabase, and
-     * checklists have no Supabase backend at all, so an untouched install syncs nothing here and
-     * behaves exactly as it did before this file existed).
+     * dialog, when this device has no engine address or is not signed in to it - an ordinary state
+     * (checklists have no Supabase backend at all, and since #508 no transport row to flip either,
+     * so such an install syncs nothing here and SYNC NOW says so in words).
      *
      * The throttle slot is reserved SYNCHRONOUSLY, before any suspending work, for the same reason
      * [EventsSync.maybeAutoPull]'s own doc comment gives: a second `onResume` arriving mid-pull

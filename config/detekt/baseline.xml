@@ -3819,8 +3819,6 @@
     <ID>MaxLineLength:SubAgent.kt:SubAgent$val body = buildAskBody(context, question, imageBytes, imageMimeType, fileUri = fileUri, fileMimeType = fileMimeType)</ID>
     <ID>MaxLineLength:SupabaseAuthTest.kt:SupabaseAuthTest$fun</ID>
     <ID>MaxLineLength:SupabaseBodyBackend.kt:SupabaseBodyBackend$override suspend</ID>
-    <ID>MaxLineLength:SupabaseEventsBackend.kt:private fun dateOrNull(ms: Long?): String?</ID>
-    <ID>MaxLineLength:SupabaseEventsBackend.kt:private fun parseDateOrNull(s: String?): Long?</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:SupabaseFleetBackend$override suspend</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private fun parseDateOrNull(s: String?): Long?</ID>
@@ -4517,7 +4515,6 @@
     <ID>SwallowedException:SupabaseAuth.kt:SupabaseAuth$e: Exception</ID>
     <ID>SwallowedException:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabaseEventsBackend.kt:SupabaseEventsBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseLedgerBackend.kt:SupabaseLedgerBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$e: IOException</ID>
@@ -4562,7 +4559,6 @@
     <ID>TooGenericExceptionCaught:DriveClient.kt:DriveClient$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:EngineToolbox.kt:EngineToolbox$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EventsOutbox.kt:EventsOutboxDrain$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:EventsRealtime.kt:EventsRealtime$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EventsSync.kt:EventsSync$e: Exception</ID>
     <ID>TooGenericExceptionCaught:FleetRealtime.kt:FleetRealtime$e: Exception</ID>
     <ID>TooGenericExceptionCaught:FleetReconcile.kt:FleetReconcile$e: Exception</ID>
@@ -4627,7 +4623,6 @@
     <ID>TooGenericExceptionCaught:SupabaseAuth.kt:SupabaseAuth$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabaseEventsBackend.kt:SupabaseEventsBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseLedgerBackend.kt:SupabaseLedgerBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$e: Exception</ID>

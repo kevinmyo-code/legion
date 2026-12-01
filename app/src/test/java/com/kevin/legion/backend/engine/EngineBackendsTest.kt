@@ -1,7 +1,5 @@
 package com.kevin.legion.backend.engine
 
-import com.kevin.legion.backend.SupabaseEventsBackend
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -19,17 +17,18 @@ import org.robolectric.RuntimeEnvironment
  * not explicitly flipped an aspect to Django must behave exactly as it did before ticket 09.**
  * That was true until 2026-09-06, when `events` and `checklists` took Django as their default on a
  * device signed in to an engine, and it is emphatically false since 2026-09-10, when **all nine
- * aspects** moved into [EngineTransport.DJANGO_BY_DEFAULT]. The property NOW is narrower and is the
- * guard on that flip: **an install with no engine behaves exactly as it did before**, whether it
+ * aspects** moved into [EngineTransport.DJANGO_BY_DEFAULT] (`events` and `checklists` left it
+ * again in #508, because their Supabase client is deleted and they have no transport to choose).
+ * The property NOW is narrower and is the guard on that flip: **an install with no engine behaves
+ * exactly as it did before**, whether it
  * flipped anything or not. Most cases below therefore pin their transports explicitly in `setUp`
  * rather than leaning on a default; the ones that exercise the default say so in their names, and
  * they build their transport from the same signed-in config as `backends()` - a default-constructed
  * [EngineTransport] is a signed-OUT device and would answer SUPABASE for every one of them.
  *
  * No Supabase project is configured in this test environment, so the Supabase branch resolves to
- * null rather than to a [SupabaseEventsBackend] - which is itself the correct answer for an
- * unconfigured install, and is what the "not Django" assertions below actually check: whatever
- * comes back, it is never a [DjangoEventsBackend] unless the toggle says so.
+ * null for an aspect still on Supabase - which is itself the correct answer for an unconfigured
+ * install, and is what the "not Django" assertions below actually check.
  */
 @RunWith(RobolectricTestRunner::class)
 class EngineBackendsTest {
@@ -59,33 +58,33 @@ class EngineBackendsTest {
     }
 
     @Test
-    fun `events resolves to the Django backend only once the transport is flipped`() = runBlocking {
-        // Pinned to Supabase by setUp: never Django, even though this device is signed in to
-        // the engine and Django is now the DEFAULT for events. An explicit choice wins.
-        assertTrue(backends().eventsBackendNow() !is DjangoEventsBackend)
-        assertTrue(backends().eventsBackendAfterAuth() !is DjangoEventsBackend)
-
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_EVENTS, Transport.DJANGO)
+    fun `events and checklists resolve to the engine whatever an old stored transport row says`() {
+        // #508: the Supabase events backend is deleted, so there is no transport to choose. A row
+        // pinned to Supabase (a debug pin, or a restored backup of one) is tolerated by being
+        // ignored: on a signed-in device both aspects still resolve to the engine.
+        val transport = EngineTransport(context)
+        transport.setTransport(EngineBackends.ASPECT_EVENTS, Transport.SUPABASE)
+        transport.setTransport(EngineBackends.ASPECT_CHECKLISTS, Transport.SUPABASE)
 
         assertTrue(backends().eventsBackendNow() is DjangoEventsBackend)
-        assertTrue(backends().eventsBackendAfterAuth() is DjangoEventsBackend)
-    }
-
-    @Test
-    fun `checklists resolve to nothing at all until the transport is flipped`() {
-        // There is no Supabase checklists backend to fall back to - those tables are Django-owned
-        // end to end - so "not on the engine" means "not synced". setUp has pinned this aspect to
-        // Supabase; the shipped default on a signed-in device is Django, which the two
-        // default-path cases below cover.
-        assertNull(backends().checklistsBackend())
-
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_CHECKLISTS, Transport.DJANGO)
-
         assertNotNull(backends().checklistsBackend())
+        assertTrue(backends().engineUsable())
+        assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_EVENTS))
+        assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_CHECKLISTS))
     }
 
     @Test
-    fun `a Django aspect with no engine token resolves to nothing, never a backend that cannot send`() {
+    fun `events and checklists are not in the transport sets, so no row can be flipped`() {
+        assertTrue(EngineBackends.ASPECT_EVENTS !in EngineTransport.KNOWN_ASPECTS)
+        assertTrue(EngineBackends.ASPECT_CHECKLISTS !in EngineTransport.KNOWN_ASPECTS)
+        assertTrue(EngineBackends.ASPECT_EVENTS !in EngineTransport.DJANGO_BY_DEFAULT)
+        assertTrue(EngineBackends.ASPECT_CHECKLISTS !in EngineTransport.DJANGO_BY_DEFAULT)
+    }
+
+    @Test
+    fun `with no engine token events and checklists resolve to nothing, never a backend that cannot send`() {
+        // Even a row explicitly set to DJANGO (the old way to ask for the engine) changes nothing
+        // when the device has no sign-in: null, so the caller says so in words and syncs nothing.
         EngineTransport(context).setTransport(EngineBackends.ASPECT_EVENTS, Transport.DJANGO)
         EngineTransport(context).setTransport(EngineBackends.ASPECT_CHECKLISTS, Transport.DJANGO)
         val signedOut = EngineConfig(
@@ -98,41 +97,34 @@ class EngineBackendsTest {
 
         assertNull(backends.eventsBackendNow())
         assertNull(backends.checklistsBackend())
+        assertTrue(!backends.engineUsable())
         assertTrue(!backends.isConfiguredFor(EngineBackends.ASPECT_EVENTS))
         // #510: no engine, no voice-notes backend at all (there is no Supabase one to fall to).
         assertNull(backends.voiceNotesBackend())
+        assertTrue(!backends.isConfiguredFor(EngineBackends.ASPECT_CHECKLISTS))
     }
 
     @Test
-    fun `a fresh install with no engine token is on Supabase for every aspect`() {
-        // The 2026-09-06 default flip's guard, and the property that makes it safe to ship: with
-        // no engine on the device, nothing about a fresh install changes. `events` resolves the
-        // Supabase way (null here only because no Supabase project is configured in this
-        // environment either), `checklists` resolves to nothing at all, and the poll that stands
-        // in for Realtime does not run - exactly as before the flip.
+    fun `a fresh install with no engine token syncs nothing for events and checklists`() {
+        // The #508 guard: there is no Supabase fallback any more, so with no engine on the device
+        // events and checklists resolve to no backend at all and the poll does not run.
         val signedOut = EngineConfig(
             context = context,
             encrypt = { plain -> "ENC($plain)" },
             decrypt = { blob -> blob.removePrefix("ENC(").removeSuffix(")") },
         )
         signedOut.clearSession()
-        // Nothing pinned: this is the DEFAULT path, so the pins from setUp are cleared first.
         context.getSharedPreferences("engine_transport", android.content.Context.MODE_PRIVATE)
             .edit().clear().apply()
-        val transport = EngineTransport(context, signedOut)
-        val backends = EngineBackends(context, signedOut, transport)
+        val backends = EngineBackends(context, signedOut)
 
-        assertEquals(Transport.SUPABASE, transport.transportFor(EngineBackends.ASPECT_EVENTS))
-        assertEquals(Transport.SUPABASE, transport.transportFor(EngineBackends.ASPECT_CHECKLISTS))
-        assertTrue(backends.eventsBackendNow() !is DjangoEventsBackend)
+        assertNull(backends.eventsBackendNow())
         assertNull(backends.checklistsBackend())
-        assertTrue(!EnginePoll(transport, {}, {}).shouldPoll())
-        // And it is reported, not silent.
-        assertTrue(backends.isFallingBackToSupabase(EngineBackends.ASPECT_EVENTS))
+        assertTrue(!EnginePoll({ backends.engineUsable() }, {}, {}).shouldPoll())
     }
 
     @Test
-    fun `signed in to an engine, both slice aspects are on Django with nothing flipped by hand`() {
+    fun `signed in to an engine, events and checklists resolve to it with nothing flipped by hand`() {
         val config = EngineTestSupport.signedInConfig(context)
         context.getSharedPreferences("engine_transport", android.content.Context.MODE_PRIVATE)
             .edit().clear().apply()
@@ -140,7 +132,6 @@ class EngineBackendsTest {
 
         assertTrue(backends.eventsBackendNow() is DjangoEventsBackend)
         assertNotNull(backends.checklistsBackend())
-        assertTrue(!backends.isFallingBackToSupabase(EngineBackends.ASPECT_EVENTS))
     }
 
     @Test
@@ -276,12 +267,12 @@ class EngineBackendsTest {
     }
 
     @Test
-    fun `isConfiguredFor answers for the aspect's OWN transport, not a global one`() {
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_CHECKLISTS, Transport.DJANGO)
+    fun `isConfiguredFor still answers for the aspect's OWN transport for the aspects that have one`() {
+        EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)
 
-        // checklists is on Django and this device has an address and a token, so it is configured;
-        // events is still on Supabase, which is not configured in this environment.
-        assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_CHECKLISTS))
-        assertTrue(!backends().isConfiguredFor(EngineBackends.ASPECT_EVENTS))
+        // body is on Django and this device has an address and a token, so it is configured;
+        // memory is still pinned to Supabase, which is not configured in this environment.
+        assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_BODY))
+        assertTrue(!backends().isConfiguredFor(EngineBackends.ASPECT_MEMORY))
     }
 }

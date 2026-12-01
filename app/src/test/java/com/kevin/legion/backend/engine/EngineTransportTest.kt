@@ -20,6 +20,10 @@ import org.robolectric.RuntimeEnvironment
  * address and a token**, since a Django aspect with no token resolves to no backend at all. The
  * old assertion therefore still holds for a signed-OUT device, which is what most of this file
  * now pins, and the signed-IN case is the new behaviour.
+ *
+ * **#508 took `events` and `checklists` out of both sets** (their Supabase client is deleted, so
+ * they have no transport to choose); the cases below that used them as the example now use
+ * `ledger` and `pantry`, and one case pins that an old stored row for them is tolerated.
  */
 @RunWith(RobolectricTestRunner::class)
 class EngineTransportTest {
@@ -52,19 +56,19 @@ class EngineTransportTest {
     // ------------------------------------------------------------------ the guard: no engine
 
     @Test
-    fun `with no engine on this device, events and checklists still default to SUPABASE`() {
+    fun `with no engine on this device, ledger and pantry still default to SUPABASE`() {
         val transport = signedOut()
 
-        assertEquals(Transport.SUPABASE, transport.transportFor("events"))
-        assertEquals(Transport.SUPABASE, transport.transportFor("checklists"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("ledger"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("pantry"))
     }
 
     @Test
     fun `with no engine on this device, the fallback is reported rather than silent`() {
         val transport = signedOut()
 
-        assertTrue(transport.isFallingBackToSupabase("events"))
-        assertTrue(transport.isFallingBackToSupabase("checklists"))
+        assertTrue(transport.isFallingBackToSupabase("ledger"))
+        assertTrue(transport.isFallingBackToSupabase("pantry"))
         // **Every KNOWN aspect reports it now**, `ledger` included. This line used to read
         // `assertFalse(...isFallingBackToSupabase("ledger"))` with the comment "never on an aspect
         // whose default was Supabase all along - there is nothing to report", and that was correct
@@ -82,13 +86,29 @@ class EngineTransportTest {
     // ------------------------------------------------------------------ the flip: engine present
 
     @Test
-    fun `signed in to an engine, events and checklists default to DJANGO`() {
+    fun `signed in to an engine, ledger and pantry default to DJANGO`() {
         val transport = signedIn()
 
-        assertEquals(Transport.DJANGO, transport.transportFor("events"))
-        assertEquals(Transport.DJANGO, transport.transportFor("checklists"))
+        assertEquals(Transport.DJANGO, transport.transportFor("ledger"))
+        assertEquals(Transport.DJANGO, transport.transportFor("pantry"))
+        assertFalse(transport.isFallingBackToSupabase("ledger"))
+        assertFalse(transport.isFallingBackToSupabase("pantry"))
+    }
+
+    @Test
+    fun `events and checklists are out of every set, and an old stored row for them is tolerated`() {
+        // #508: no transport to choose. A row left by a debug pin or a restored backup must not
+        // throw or resurrect them; EngineBackends never reads it (EngineBackendsTest pins that).
+        assertFalse("events" in EngineTransport.KNOWN_ASPECTS)
+        assertFalse("checklists" in EngineTransport.KNOWN_ASPECTS)
+        assertFalse("events" in EngineTransport.DJANGO_BY_DEFAULT)
+        assertFalse("checklists" in EngineTransport.DJANGO_BY_DEFAULT)
+        val transport = signedIn()
+        transport.setTransport("events", Transport.SUPABASE)
+
+        assertEquals(Transport.SUPABASE, transport.transportFor("events"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("checklists"))
         assertFalse(transport.isFallingBackToSupabase("events"))
-        assertFalse(transport.isFallingBackToSupabase("checklists"))
     }
 
     @Test
@@ -156,19 +176,19 @@ class EngineTransportTest {
         // writes quietly re-pointed at Supabase behind the driver's back - which is the split
         // brain the whole switch exists to prevent.
         val transport = signedOut()
-        transport.setTransport("events", Transport.DJANGO)
+        transport.setTransport("ledger", Transport.DJANGO)
 
-        assertEquals(Transport.DJANGO, transport.transportFor("events"))
-        assertFalse(transport.isFallingBackToSupabase("events"))
+        assertEquals(Transport.DJANGO, transport.transportFor("ledger"))
+        assertFalse(transport.isFallingBackToSupabase("ledger"))
     }
 
     @Test
     fun `an explicit SUPABASE on a signed-in device is honoured over the Django default`() {
         val transport = signedIn()
-        transport.setTransport("events", Transport.SUPABASE)
+        transport.setTransport("pantry", Transport.SUPABASE)
 
-        assertEquals(Transport.SUPABASE, transport.transportFor("events"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("pantry"))
         // Explicit, not a fallback - so there is nothing for SYNC NOW to explain.
-        assertFalse(transport.isFallingBackToSupabase("events"))
+        assertFalse(transport.isFallingBackToSupabase("pantry"))
     }
 }

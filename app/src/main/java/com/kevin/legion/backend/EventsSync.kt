@@ -156,8 +156,8 @@ object EventsSync {
      * be mid-write server-side at a timestamp between "call started" and "call returned"). A
      * [backend.fetchChangedSince] failure throws straight out of this function BEFORE the
      * watermark is read into a local variable that could get written back stale - see
-     * [maybeAutoPull] and [EventsRealtime], the two callers responsible for catching it and
-     * degrading to a logged result; a caller that wants a different failure posture is free to
+     * [maybeAutoPull] and [com.kevin.legion.backend.engine.EnginePoll], the callers responsible
+     * for catching it and degrading to a logged result; a caller that wants a different failure posture is free to
      * wrap this call in its own try/catch, same as any other plain suspend function.
      */
     suspend fun pull(context: Context, backend: EventsBackend): PullReport {
@@ -403,78 +403,38 @@ object EventsSync {
      * fires on essentially every foreground return, and a pull is a real network round trip. */
     private const val AUTO_PULL_MIN_INTERVAL_MS = 5 * 60 * 1000L
 
-    /** Gap before the one retry [SupabaseAuth.resolveSignedInUserId] takes - kept here as the
-     *  default for [resolveUserIdForAutoPull] below so existing callers and tests naming this
-     *  constant are undisturbed. See [SupabaseAuth.resolveSignedInUserId]'s own doc comment for
-     *  the mechanism and the reasoning behind the value. */
-    private const val AUTO_PULL_RETRY_DELAY_MS = 1_000L
-
-    /**
-     * **Thin delegation, not an implementation (2026-09-02).** This used to hold its own copy of
-     * the bounded-retry logic; that copy was hand-duplicated into [BodySync.resolveUserIdForAutoPull]
-     * and then never propagated to the six OTHER callers still using a raw [SupabaseAuth.currentUserId]
-     * guard, which is exactly the bug this pass fixed. The one retry now lives in
-     * [SupabaseAuth.resolveSignedInUserId] - see that method's own doc comment for the mechanism,
-     * and [maybeAutoPull]'s doc comment for why a single retry replaced the old
-     * accept-and-wait-for-next-resume posture.
-     *
-     * `internal`, not `private`, so `EventsSyncTest` can drive the retry directly against a
-     * fake [SupabaseAuthGateway] (via [SupabaseAuth]'s own test seam) without needing a real
-     * [SupabaseClientProvider]-backed client, which nothing in this test environment has.
-     */
-    internal suspend fun resolveUserIdForAutoPull(
-        auth: SupabaseAuth,
-        retryDelayMs: Long = AUTO_PULL_RETRY_DELAY_MS,
-    ): String? = auth.resolveSignedInUserId(retryDelayMs)
-
     /**
      * `MainActivity.onResume`'s hook. **Deliberately separate from
      * [com.kevin.legion.sync.SyncEngine.maybeAutoSync]** - that engine is a distinct Drive-JSON
      * mechanism that has never once executed on a real device (`memory/MEMORY.md`), and this
-     * ticket's brief is explicit that the two must not be entangled. No-ops silently, with a
-     * logged breadcrumb rather than a dialog or a crash, when Supabase is not configured yet or
-     * nobody is signed in - both ordinary states on a fresh or half-set-up install. Fire-and-forget
-     * on [autoPullScope]; this function itself never suspends and never touches the UI thread.
+     * ticket's brief is explicit that the two must not be entangled. No-ops silently when this
+     * device has no engine address or sign-in (#508: there is no second server to fall back to, and
+     * [com.kevin.legion.backend.engine.EngineSyncNow] says so in words on SYNC NOW) - an ordinary
+     * state on a fresh install this must never crash or dialog on. Fire-and-forget on
+     * [autoPullScope]; this function itself never suspends and never touches the UI thread.
      *
-     * **The cold-start guard used to read [SupabaseAuth.currentUserId] synchronously and just
-     * return on null, on the reasoning that a false negative only costs the NEXT resume - see
-     * that method's own doc comment, corrected 2026-09-02.** Observed on the A25 the same day:
-     * force-stop, launch, wait 16 seconds - no pull, nothing in logcat at all; background and
-     * re-foreground the SAME app and `events_auto_pull inserted=89` fires immediately. The
-     * reasoning was right about the mechanism and wrong about the cost - for a phone someone
-     * checks once and pockets, "wait for the next resume" often means "never", not "slightly
-     * later". The throttle slot is still reserved synchronously, right here, before any awaiting
-     * happens - that is what keeps a second `onResume` firing mid-restore (background/foreground
-     * while this coroutine is still waiting) from launching a second pull; see
-     * [resolveUserIdForAutoPull] for the bounded, single-retry wait that replaced the bare
-     * `currentUserId()` read.
+     * The throttle slot is reserved synchronously, right here, before any launching happens - that
+     * is what keeps a second `onResume` firing mid-pull (background/foreground while the first
+     * coroutine is still running) from launching a second pull.
      *
-     * **Where that wait lives now (2026-09-06, the transport switch).** The body below no longer
-     * calls [resolveUserIdForAutoPull] directly - [EngineBackends.eventsBackendAfterAuth] does, on
-     * its Supabase branch, so the retry is unchanged in behaviour but is applied by whichever
-     * transport actually needs it (the Django branch reads its token straight out of
-     * [com.kevin.legion.backend.engine.EngineConfig] and has no session to restore). This function
-     * keeps [resolveUserIdForAutoPull] as an `internal` member because `EventsSyncTest` drives that
-     * retry directly against a fake gateway.
+     * **The Supabase session wait that used to sit on this path is gone (#508).** The cold-start
+     * fix traced on the A25 2026-09-02 (force-stop, launch, no pull until a second foreground)
+     * was a wait for Supabase's session restore; the engine token is read straight out of
+     * [com.kevin.legion.backend.engine.EngineConfig], so there is no restore to wait for.
      */
     fun maybeAutoPull(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // The per-aspect transport switch (django-engine ticket 09, ADR 0044). This used to read
-        // `SupabaseClientProvider.get(app) ?: return` and then build a SupabaseEventsBackend
-        // unconditionally; it now asks EngineBackends which transport `events` is on and gets
-        // either that same Supabase backend or a DjangoEventsBackend. **[pull] itself is
-        // untouched** - it takes its backend as a parameter, and its merge rules and their tests
-        // are frozen by this ticket's brief, so the switch lives here, at the one place a backend
-        // is actually constructed. The synchronous pre-check keeps the throttle-slot reservation
-        // exactly where this function's own doc comment says it must stay: before any awaiting.
+        // **[pull] itself takes its backend as a parameter** and its merge rules and their tests are
+        // frozen, so the engine resolution lives here, at the one place a backend is constructed.
+        // The synchronous pre-check keeps the throttle-slot reservation before any launching.
         val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_EVENTS)) return
+        if (backends.eventsBackendNow() == null) return
         lastAutoPullAt = now
         autoPullScope.launch {
             try {
-                val backend = backends.eventsBackendAfterAuth() ?: return@launch
+                val backend = backends.eventsBackendNow() ?: return@launch
                 val report = pull(app, backend)
                 MidnightEvents.eventsAutoPullSucceeded(
                     report.inserted,

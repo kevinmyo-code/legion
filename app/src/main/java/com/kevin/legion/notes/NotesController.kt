@@ -50,8 +50,8 @@ import java.util.UUID
  * [com.kevin.legion.location.PlaceController]/[com.kevin.legion.pantry.PantryController]'s shape -
  * every function funnels through [backend] first, resolved the same way (an override for tests,
  * else whatever [com.kevin.legion.backend.engine.EngineBackends] hands back for whichever
- * transport `events` is on - Supabase's client wrapped in `SupabaseEventsBackend`, or the Django
- * engine's `DjangoEventsBackend` - else null meaning "not configured"; that resolution moved out of
+ * transport `events` is on (since #508 only the Django engine's `DjangoEventsBackend`; the
+ * Supabase one is deleted) - else null meaning "not configured"; that resolution moved out of
  * this file on 2026-09-06, see [backend]'s own doc comment for the split-brain it closed):
  * - **Configured**: reads come from the local [Event] table ([allNotesItems], [itemById],
  *   [skippedDates] - see each one's own doc comment); writes go straight to
@@ -110,18 +110,17 @@ object NotesController {
      * Resolves the active backend, or null when this device has no server for `events` at all -
      * the signal every function below branches on. Never performs network I/O itself.
      *
-     * **The per-aspect transport switch (django-engine ticket 09), 2026-09-06.** This used to be
-     * `SupabaseClientProvider.get(context)?.let { SupabaseEventsBackend(it) }`, hardcoded, which
+     * **One path (#508).** This used to be hardcoded to a Supabase client (django-engine ticket
+     * 09, 2026-09-06), which
      * made a REMINDER's write go to Supabase while a TASK's tick from the same `events` table went
      * to Django the moment that aspect was flipped - two halves of one table syncing to two
-     * different servers, silently. It now asks [EngineBackends] which transport `events` is on,
-     * exactly as [com.kevin.legion.backend.EventsAppointmentWriter.backend] already does, so every
-     * write to that table follows ONE switch.
+     * different servers, silently. It now asks [EngineBackends], whose answer is the engine's backend
+     * or null (there is no second server), exactly as
+     * [com.kevin.legion.backend.EventsAppointmentWriter.backend] already does, so every
+     * write to that table follows ONE path.
      *
-     * **The no-auth-wait variant deliberately**, matching that same writer: a write-through has
-     * never waited for a Supabase session restore and must not start (a voice-created reminder
-     * cannot block on a token refresh). See [EngineBackends]'s own doc comment for the two
-     * variants and why they differ.
+     * **No auth wait**, matching that same writer: a write-through has never waited for a session
+     * restore and must not start (a voice-created reminder cannot block on a token refresh).
      *
      * [backendOverride] still wins, so every existing test's fake is unaffected.
      */

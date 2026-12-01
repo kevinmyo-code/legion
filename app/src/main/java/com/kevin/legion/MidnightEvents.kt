@@ -118,10 +118,11 @@ object MidnightEvents {
      * own class doc for why).
      *
      * [skippedTombstoneNoLocalMatch] defaults to 0 rather than being added as a required parameter
-     * so [com.kevin.legion.backend.EventsRealtime]'s own call to the sibling
-     * [eventsRealtimePullSucceeded] (a realtime-triggered pull, out of scope for this change) did
-     * not need touching - traced 2026-09-02, the same [PullReport][com.kevin.legion.backend.EventsSync.PullReport]
-     * field this log line now surfaces for the auto-pull path is documented on that data class.
+     * so the sibling realtime-triggered pull log (`eventsRealtimePullSucceeded`, deleted with the
+     * Supabase Realtime binder in #508) did not need touching when it was added (traced
+     * 2026-09-02). The default is kept: the
+     * [PullReport][com.kevin.legion.backend.EventsSync.PullReport] field this log line surfaces is
+     * documented on that data class.
      */
     fun eventsAutoPullSucceeded(
         inserted: Int,
@@ -156,56 +157,6 @@ object MidnightEvents {
      * same posture as [eventsAutoPullFailed]. */
     fun eventsOutboxDrainFailed(e: Throwable) = safe {
         Log.w(TAG, "events_outbox_drain_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A [com.kevin.legion.backend.EventsDoneDivergenceSweep] pass completed. [failed] non-empty
-     * means the sweep's own one-shot latch was NOT set and it runs again next foreground - see that
-     * object's own doc comment. Expected to log exactly once per install with a nonzero [pushed]
-     * and then never again. */
-    fun eventsDoneDivergenceSwept(
-        examined: Int,
-        pushed: Int,
-        skippedServerNewer: Int,
-        skippedNotOnServer: Int,
-        failed: List<String>,
-    ) = safe {
-        Log.i(
-            TAG,
-            "events_done_divergence_sweep examined=$examined pushed=$pushed " +
-                "skippedServerNewer=$skippedServerNewer skippedNotOnServer=$skippedNotOnServer " +
-                "failed=$failed",
-        )
-    }
-
-    /** [com.kevin.legion.backend.EventsDoneDivergenceSweep.maybeAutoRun] failed - degraded to this
-     * log line, same posture as [eventsAutoPullFailed]. The latch stays unset, so it retries. */
-    fun eventsDoneDivergenceSweepFailed(e: Throwable) = safe {
-        Log.w(TAG, "events_done_divergence_sweep_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** [com.kevin.legion.backend.EventsRealtime] could not open or maintain its
-     * `postgres_changes` subscription - degraded to this log line, per that object's own class
-     * doc: the foreground pull stays as the fallback, so a socket failure must never surface as a
-     * dialog or a crash, only as reduced immediacy. */
-    fun eventsRealtimeSubscribeFailed(e: Throwable) = safe {
-        Log.w(TAG, "events_realtime_subscribe_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A [com.kevin.legion.backend.EventsRealtime]-triggered [com.kevin.legion.backend.EventsSync.pull]
-     * completed - same "only evidence this ran" role as [eventsAutoPullSucceeded], for the pull a
-     * realtime `postgres_changes` event triggered instead of a foreground resume. */
-    fun eventsRealtimePullSucceeded(inserted: Int, updated: Int, skippedLocalNewer: Int, tombstoned: Int, unrecognizedKinds: List<String>) = safe {
-        Log.d(
-            TAG,
-            "events_realtime_pull inserted=$inserted updated=$updated skippedLocalNewer=$skippedLocalNewer " +
-                "tombstoned=$tombstoned unrecognizedKinds=$unrecognizedKinds",
-        )
-    }
-
-    /** A realtime-triggered pull failed - degraded to this log line, same posture as
-     * [eventsAutoPullFailed]. */
-    fun eventsRealtimePullFailed(e: Throwable) = safe {
-        Log.w(TAG, "events_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
     /** A foreground [com.kevin.legion.backend.LedgerReconcile.maybeAutoRun] pass completed - the
@@ -414,14 +365,15 @@ object MidnightEvents {
     }
 
     /** [com.kevin.legion.backend.BodyRealtime] could not open or maintain its `postgres_changes`
-     * subscription - degraded to this log line, same posture as [eventsRealtimeSubscribeFailed]:
+     * subscription - degraded to this log line, same posture as `eventsRealtimeSubscribeFailed`
+     * (deleted in #508):
      * the foreground pull stays as the fallback. */
     fun bodyRealtimeSubscribeFailed(e: Throwable) = safe {
         Log.w(TAG, "body_realtime_subscribe_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
     /** A [com.kevin.legion.backend.BodyRealtime]-triggered [com.kevin.legion.backend.BodySync.pull]
-     * completed - same role as [eventsRealtimePullSucceeded]. */
+     * completed - same role as `eventsRealtimePullSucceeded` (deleted in #508). */
     fun bodyRealtimePullSucceeded(inserted: Int, updated: Int, skippedLocalNewer: Int, tombstoned: Int) = safe {
         Log.d(
             TAG,
@@ -431,7 +383,7 @@ object MidnightEvents {
     }
 
     /** A realtime-triggered body pull failed - degraded to this log line, same posture as
-     * [eventsRealtimePullFailed]. */
+     * `eventsRealtimePullFailed` (deleted in #508). */
     fun bodyRealtimePullFailed(e: Throwable) = safe {
         Log.w(TAG, "body_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
@@ -662,7 +614,8 @@ object MidnightEvents {
     }
 
     /** One [com.kevin.legion.backend.engine.EnginePoll] tick pulled [aspect] - the Django
-     * transport's counterpart to [eventsRealtimePullSucceeded], and the only evidence the 60 s
+     * transport's counterpart to `eventsRealtimePullSucceeded` (deleted in #508), and the only evidence the
+     * 60 s
      * foreground poll is actually running. */
     fun enginePollPulled(aspect: String, inserted: Int, updated: Int, tombstoned: Int) = safe {
         Log.d(TAG, "engine_poll[$aspect] inserted=$inserted updated=$updated tombstoned=$tombstoned")
@@ -670,7 +623,7 @@ object MidnightEvents {
 
     /** An [com.kevin.legion.backend.engine.EnginePoll] tick failed - degraded to this log line,
      * never a dialog: the foreground pull stays as the fallback, exactly as
-     * [eventsRealtimeSubscribeFailed] describes for the socket it replaces. */
+     * `eventsRealtimeSubscribeFailed` (deleted in #508) describes for the socket it replaces. */
     fun enginePollFailed(e: Throwable) = safe {
         Log.w(TAG, "engine_poll_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }

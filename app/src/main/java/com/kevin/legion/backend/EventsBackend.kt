@@ -52,7 +52,8 @@ object EventKind {
 /**
  * A `public.events` row as Postgres reports it
  * (`supabase/migrations/20260825000400_aspect_dates_notes_merged.sql`) - the shape
- * [SupabaseEventsBackend] hands back after every write, and the shape [EventsReconcile] copies
+ * `SupabaseEventsBackend` (deleted in #508) handed back after every write, and the shape
+ * [EventsReconcile] copies
  * into the Room table ([com.kevin.legion.data.local.EventDao]). Field-for-field mirror of
  * that migration's own header comment mapping table - see [Event][com.kevin.legion.data.local.Event]
  * for the Room side of the same shape.
@@ -288,7 +289,8 @@ interface EventsBackend {
         Result.failure(EventsBackendException("This connection has no suggestion pins - nothing was unpinned."))
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseEventsBackend] for every failure branch -
+/** Thrown (wrapped in [Result.failure]) by `SupabaseEventsBackend` (deleted in #508) for every
+ * failure branch -
  * owned by this package, never a raw supabase-kt/Ktor exception, same posture as
  * [PlacesBackendException]/[PantryBackendException]. */
 class EventsBackendException(message: String) : Exception(message)

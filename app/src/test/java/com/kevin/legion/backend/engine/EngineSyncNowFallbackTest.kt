@@ -14,11 +14,13 @@ import org.robolectric.RuntimeEnvironment
 /**
  * The SYNC NOW row's clause for the 2026-09-06 default flip's guard.
  *
- * `events` and `checklists` default to [Transport.DJANGO] now, but only on a device that holds an
- * engine address and a token; without one they fall back to Supabase rather than resolving to no
- * backend at all. **A fallback nobody is told about is indistinguishable from a setting that never
- * took effect**, and the Setup screen is the one surface that answers "is this phone actually
- * talking to the engine" in words - so the fallback is said there.
+ * Every aspect that still has a Supabase path defaults to [Transport.DJANGO], but only on a device
+ * that holds an engine address and a token; without one it falls back to Supabase rather than
+ * resolving to no backend at all. (`events` and `checklists` have no Supabase path since #508:
+ * with no engine they say "not synced", asserted in the first case below.) **A fallback nobody is
+ * told about is indistinguishable from a setting that never took effect**, and the Setup screen
+ * is the one surface that answers "is this phone actually talking to the engine" in words - so
+ * the fallback is said there.
  */
 @RunWith(RobolectricTestRunner::class)
 class EngineSyncNowFallbackTest {
@@ -39,14 +41,25 @@ class EngineSyncNowFallbackTest {
     }
 
     @Test
-    fun `with no engine signed in, both slice aspects say why they are on Supabase`() {
+    fun `with no engine signed in, events and checklists say in words that they sync nothing`() = runBlocking {
         val config = signedOutConfig()
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
+        val text = syncNow.run()
+
+        assertTrue(text, text.contains("Events: not synced. This device has no engine address or sign-in"))
+        assertTrue(text, text.contains("Checklists: not synced. This device has no engine address or sign-in"))
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_EVENTS))
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_CHECKLISTS))
+    }
+
+    @Test
+    fun `with no engine signed in, an aspect that still has a Supabase path says why it is on Supabase`() {
+        val syncNow = EngineSyncNow(context, EngineBackends(context, signedOutConfig()))
+
         val expected = " Django is this aspect's default now, but this device is not signed in " +
             "to an engine, so it is on Supabase."
-        assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_EVENTS))
-        assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_CHECKLISTS))
+        assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_LEDGER))
     }
 
     @Test
@@ -78,10 +91,10 @@ class EngineSyncNowFallbackTest {
         // honoured verbatim - it resolves to no backend and the line above the note already says
         // so - rather than having its writes quietly re-pointed at Supabase.
         val config = signedOutConfig()
-        EngineTransport(context, config).setTransport(EngineBackends.ASPECT_EVENTS, Transport.DJANGO)
+        EngineTransport(context, config).setTransport(EngineBackends.ASPECT_LEDGER, Transport.DJANGO)
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
-        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_EVENTS))
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_LEDGER))
     }
 
     @Test
@@ -89,7 +102,7 @@ class EngineSyncNowFallbackTest {
         val config = EngineTestSupport.signedInConfig(context)
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
+        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_LEDGER))
         assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_EVENTS))
-        assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_CHECKLISTS))
     }
 }
