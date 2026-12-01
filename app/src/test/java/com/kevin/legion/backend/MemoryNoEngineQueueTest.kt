@@ -125,7 +125,9 @@ class MemoryNoEngineQueueTest {
             MemoryEntry(text = "secret words $memGuid", timestamp = 1L, syncId = memGuid, serverId = "srv-$memGuid"),
         )
         db.companionMemoryDao().insert(
-            companion(compGuid).copy(text = "secret words $compGuid", embeddingVector = "0.1,0.2", embeddingModel = "m"),
+            companion(compGuid).copy(
+                text = "secret words $compGuid", embeddingVector = "0.1,0.2", embeddingModel = "m",
+            ),
         )
         MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single())
         MemoryWriteThrough.deleteCompanionMemory(context, db.companionMemoryDao().getAll().single())
