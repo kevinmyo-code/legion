@@ -102,7 +102,7 @@ class EngineSyncNowFallbackTest {
         // honoured verbatim - it resolves to no backend and the line above the note already says
         // so - rather than having its writes quietly re-pointed at Supabase.
         val config = signedOutConfig()
-        EngineTransport(context, config).setTransport(EngineBackends.ASPECT_LEDGER, Transport.DJANGO)
+        EngineTransport(context, config).setTransport(EngineBackends.ASPECT_PANTRY, Transport.DJANGO)
         val syncNow = EngineSyncNow(context, EngineBackends(context, config))
 
         assertEquals("", syncNow.fallbackNote(EngineBackends.ASPECT_PANTRY))
