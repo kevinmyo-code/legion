@@ -82,7 +82,10 @@ class TypedChat(
 
     private fun send(typed: String) {
         // History is read BEFORE this message joins the panel, so it is not sent twice.
-        val history = TextChatEngine.capHistory(readPanel().textHistory())
+        val panelNow = readPanel()
+        val history = TextChatEngine.capHistory(panelNow.textHistory())
+        // A spoken mail or web reply in the panel is in the model's history: this turn may repeat it.
+        val heldRead = panelNow.holdsReadThrough
         updatePanel { it.withSpeaker(speakerName()).typedSent(typed) }
         inFlight = true
         onInFlightChanged(true)
@@ -114,7 +117,9 @@ class TypedChat(
                 onInFlightChanged(false)
             }
             when (result) {
-                is TextTurnResult.Reply -> updatePanel { it.withSpeaker(speakerName()).typedReplied(result.text) }
+                is TextTurnResult.Reply -> updatePanel {
+                    it.withSpeaker(speakerName()).typedReplied(result.text, result.readThroughTouched || heldRead)
+                }
                 is TextTurnResult.Failed -> updatePanel { it.typedFailed(result.words) }
             }
             record(
@@ -122,7 +127,7 @@ class TypedChat(
                     turnSeq = turnSeq,
                     userText = typed,
                     replyText = (result as? TextTurnResult.Reply)?.text.orEmpty(),
-                    readThrough = result.readThroughTouched,
+                    readThrough = result.readThroughTouched || heldRead,
                 ),
             )
         }

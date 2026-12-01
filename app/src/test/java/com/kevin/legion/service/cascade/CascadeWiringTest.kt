@@ -524,7 +524,7 @@ class CascadeWiringTest {
             setPhase = { p, _ -> phases.add(p) },
             showNotice = {},
             tool = { _, _, _, _, _ -> JSONObject() },
-            transcript = { _, _ -> },
+            transcript = { _, _, _ -> },
             onCrisis = {},
             toLive = { _, _ -> toLive++ },
             onClosed = {},

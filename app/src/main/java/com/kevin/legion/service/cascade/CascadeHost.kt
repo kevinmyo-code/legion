@@ -25,7 +25,7 @@ interface CascadeHost {
     ): JSONObject
 
     /** One finished turn for the panel. */
-    fun turnTranscript(heard: String, said: String)
+    fun turnTranscript(heard: String, said: String, readThrough: Boolean)
 
     /** Genuine distress in what he said: the same teardown a crisis heard on Live gets. */
     fun crisis()

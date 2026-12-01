@@ -115,6 +115,33 @@ class TypedChatTest {
     }
 
     @Test
+    fun `a typed follow-up to a spoken mail read is read-through, so only a bare mark is saved`() = runTest {
+        val actions = mutableListOf<com.kevin.legion.service.conversationlog.TurnAction>()
+        val typedAudit = TypedChatAudit(
+            enabled = { false },
+            audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it }),
+        )
+        // By voice: "read my latest email", answered in a conversation that read it.
+        panel = panel.turnComplete(
+            "read my latest email",
+            "It is from Sam, about lunch.",
+            typed = false,
+            readThrough = true,
+        )
+        val c = chat(replies = arrayOf(textReply("Sam, about lunch.")))
+        typedAudit.user("who was that from?")
+        c.onTyped("who was that from?")
+        advanceUntilIdle()
+        typedAudit.turn(records.single())
+        assertTrue(records.single().readThrough)
+        val save = actions.filterIsInstance<com.kevin.legion.service.conversationlog.TurnAction.Save>().single().body
+        assertTrue(save.readThrough)
+        assertEquals("" to "", save.userText to save.assistantText)
+        // The panel says so too, so the next typed turn is read-through as well.
+        assertTrue(panel.entries.last().readThrough)
+    }
+
+    @Test
     fun `the panel, spoken lines included, is the history and the new message is not sent twice`() = runTest {
         panel = panel.turnComplete("what's on tomorrow", "Dentist at nine.", typed = false).sessionEnded()
         val c = chat(replies = arrayOf(textReply("Moved.")))

@@ -15,6 +15,12 @@ data class ChatEntry(
     val speaker: String? = null,
     /** When the line was added (epoch ms); 0 for a line built without one. A report anchors on it. */
     val atMillis: Long = 0L,
+    /**
+     * The line came from a conversation that read third-party text (mail, web), so it may repeat
+     * it. Typed chat reads the panel as its history, so a typed turn taken while one is in the
+     * panel is read-through too (CLAUDE.md sec 7).
+     */
+    val readThrough: Boolean = false,
 ) {
     enum class Kind { USER, ASSISTANT, TOOL, SYSTEM, NOT_SENT }
 
@@ -59,6 +65,9 @@ data class ChatTranscript(
 ) {
     val isEmpty: Boolean get() = entries.isEmpty() && pendingTypedReply == null
 
+    /** A line in the panel may repeat third-party text: typed chat's model would read it as history. */
+    val holdsReadThrough: Boolean get() = entries.any { it.readThrough }
+
     /**
      * The person typed [text] and it was sent to the text model. Opens the pending reply. A panel a
      * voice socket ended is continued, not wiped: the text model reads it as history.
@@ -71,8 +80,9 @@ data class ChatTranscript(
     }
 
     /** The text model's reply to the pending typed message: shown, not spoken. */
-    fun typedReplied(said: String): ChatTranscript =
-        copy(pendingTypedReply = null).add(ChatEntry.Kind.ASSISTANT, said, ChatEntry.Via.TYPED)
+    fun typedReplied(said: String, readThrough: Boolean = false): ChatTranscript =
+        copy(pendingTypedReply = null)
+            .add(ChatEntry.Kind.ASSISTANT, said, ChatEntry.Via.TYPED, readThrough = readThrough)
 
     /**
      * The pending typed message went out and no reply came back. [words] says what did not happen
@@ -97,22 +107,25 @@ data class ChatTranscript(
     /**
      * A turn finished. [typed] turns already have their USER line (from [typedSent]); a spoken turn
      * gets its USER line here from [heard], which may be blank when the transcriber returned
-     * nothing - then no USER line is invented.
+     * nothing - then no USER line is invented. [readThrough]: the reply came from a conversation
+     * that read third-party text ([ChatEntry.readThrough]).
      */
-    fun turnComplete(heard: String, said: String, typed: Boolean): ChatTranscript {
+    fun turnComplete(heard: String, said: String, typed: Boolean, readThrough: Boolean = false): ChatTranscript {
         var t = beginIfEnded()
         if (typed) {
             t = t.copy(pendingTypedReply = null)
             return if (said.isBlank()) {
                 t.add(ChatEntry.Kind.SYSTEM, "No written reply came back for that.")
             } else {
-                t.add(ChatEntry.Kind.ASSISTANT, said, ChatEntry.Via.TYPED)
+                t.add(ChatEntry.Kind.ASSISTANT, said, ChatEntry.Via.TYPED, readThrough = readThrough)
             }
         }
         // A typed reply still pending is NOT closed out here: it comes from the text model, not
         // this socket, and lands on its own when it arrives.
         if (heard.isNotBlank()) t = t.add(ChatEntry.Kind.USER, heard, ChatEntry.Via.SPOKEN)
-        if (said.isNotBlank()) t = t.add(ChatEntry.Kind.ASSISTANT, said, ChatEntry.Via.SPOKEN)
+        if (said.isNotBlank()) {
+            t = t.add(ChatEntry.Kind.ASSISTANT, said, ChatEntry.Via.SPOKEN, readThrough = readThrough)
+        }
         return if (heard.isNotBlank() || said.isNotBlank()) t.copy(voiceSinceEnd = true) else t
     }
 
@@ -166,12 +179,14 @@ data class ChatTranscript(
         text: String,
         via: ChatEntry.Via = ChatEntry.Via.NONE,
         note: String? = null,
+        readThrough: Boolean = false,
     ) = copy(
         entries = (
             entries + ChatEntry(
                 nextId, kind, text, via, note,
                 speaker = if (kind == ChatEntry.Kind.ASSISTANT) speaker else null,
                 atMillis = System.currentTimeMillis(),
+                readThrough = readThrough,
             )
         ).takeLast(MAX_ENTRIES),
         nextId = nextId + 1,

@@ -986,10 +986,12 @@ class LiveSessionController(context: Context) {
                     ?.also { TestTurns.log("refused tool=$name id=${test?.id}") }
                     ?: cascadeTool(name, args, readThrough, userText, turnSeq, keepRecord = test == null)
             },
-            transcript = { heard, said ->
+            transcript = { heard, said, readThrough ->
                 // The panel is typed chat's history too: a test conversation stays out of it.
                 if (test == null) {
-                    AssistantChatStore.update { it.withSpeaker(speakerName()).turnComplete(heard, said, false) }
+                    AssistantChatStore.update {
+                        it.withSpeaker(speakerName()).turnComplete(heard, said, false, readThrough)
+                    }
                 }
             },
             onCrisis = {

@@ -2001,6 +2001,8 @@ internal class CascadeSession(
                 }
             if (brain?.takeCrisis() == true) {
                 reply.interrupt()
+                // The engine heard the crisis the phone missed: forget the conversation now.
+                audit.crisis()
                 shutdown("crisis")
                 host.crisis()
                 return
@@ -3369,7 +3371,8 @@ internal class CascadeSession(
         // A read-through reply (mail, web) is never kept as history or in the record in clear.
         val kept = CascadePrompt.keptReply(said, readThrough)
         if (said.isNotBlank()) history.add(ChatTurn(fromUser = false, text = kept))
-        host.turnTranscript(if (fromUser) heard else "", said)
+        // The panel is typed chat's history: a reply of a conversation that read outside text says so.
+        host.turnTranscript(if (fromUser) heard else "", said, outsideTextRead)
         // A test conversation keeps no record: nothing uploads, nothing becomes a memory.
         if (test != null) return
         val vehicle = ActiveVehicle.current(ctx)

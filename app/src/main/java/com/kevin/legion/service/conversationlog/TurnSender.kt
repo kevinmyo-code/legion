@@ -97,11 +97,11 @@ internal class TurnSender(
     }
 
     private suspend fun drain() {
-        val owner = signedIn()
         var i = 0
         while (i < pending.size) {
             val item = pending[i]
-            if (item.owner == owner) {
+            // Read per item: a sign-out and sign-in during a drain must not send the rest as another.
+            if (item.owner == signedIn()) {
                 val result = sendOne(item)
                 if (result == TurnSendResult.RETRY) return
                 pending.removeAt(i)
