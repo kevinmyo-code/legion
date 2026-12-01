@@ -154,14 +154,12 @@ internal class EngineSyncedTable<ROW>(
     suspend fun fetchActive(): List<ROW> = fetchPages(sinceIso = null, activeOnly = true)
 
     /** Every row (no `since`), with whether the read reached the last page - see [EngineFetch]. For
-     * a caller that mirrors the table and so has to know an absent row is really absent. */
-    suspend fun fetchEverything(): EngineFetch<ROW> = fetchPagesReporting(sinceIso = null, activeOnly = false)
-
-    /** [fetchEverything] with `If-None-Match: <etag>` on the first page, for a table whose list
-     * route carries an ETag (the ledger's: `server/api/ledger_etag.py`). A 304 ends the read at
-     * once with [EngineFetch.notModified]; otherwise the read is [fetchEverything]'s, and
-     * [EngineFetch.etag] is the tag to send next time. A null [etag] is a plain full read. */
-    suspend fun fetchEverythingIfChanged(etag: String?): EngineFetch<ROW> =
+     * a caller that mirrors the table and so has to know an absent row is really absent.
+     *
+     * [etag] is sent as `If-None-Match` on the first page, for a table whose list route carries an
+     * ETag (the ledger's: `server/api/ledger_etag.py`). A 304 ends the read at once with
+     * [EngineFetch.notModified]; otherwise [EngineFetch.etag] is the tag to send next time. */
+    suspend fun fetchEverything(etag: String? = null): EngineFetch<ROW> =
         fetchPagesReporting(sinceIso = null, activeOnly = false, ifNoneMatch = etag)
 
     private suspend fun fetchPages(

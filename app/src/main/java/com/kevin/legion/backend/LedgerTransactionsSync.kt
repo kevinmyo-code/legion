@@ -217,7 +217,7 @@ object LedgerTransactionsSync {
         backend: LedgerBackend,
         categorize: suspend (Context) -> Int = { com.kevin.legion.ledger.LedgerController.applyCategoryRules(it) },
     ): MirrorReport {
-        val set = backend.fetchTransactionSetIfChanged(LedgerTransactionsPullCursor.mirrorEtag(context)).getOrThrow()
+        val set = backend.fetchTransactionSet(LedgerTransactionsPullCursor.mirrorEtag(context)).getOrThrow()
         if (set.notModified) {
             // The engine's list is what it was when this phone last stored all of it (#503): there
             // is nothing to insert, fill or delete. The local rules still run, as on any pass.

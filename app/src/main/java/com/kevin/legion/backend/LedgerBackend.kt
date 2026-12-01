@@ -145,18 +145,14 @@ interface LedgerBackend {
      * can be mirrored for inserts and category updates but never deletes anything. Only
      * [com.kevin.legion.backend.engine.DjangoLedgerBackend] overrides it, from the page loop's own
      * `next: null` signal.
+     *
+     * [etag] is the list's ETag from the last pass that stored all of it (#503). The engine
+     * answers 304 when nothing it serves has changed, and the result is then
+     * [RemoteTransactionSet.notModified]: keep what is stored. **A transport with no ETag ignores
+     * [etag]** and reads everything, which is what the default does.
      */
-    suspend fun fetchTransactionSet(): Result<RemoteTransactionSet> =
+    suspend fun fetchTransactionSet(etag: String? = null): Result<RemoteTransactionSet> =
         fetchActiveTransactions().map { RemoteTransactionSet(it, complete = false) }
-
-    /**
-     * [fetchTransactionSet] that may answer "nothing changed since [etag]" (the engine's list route
-     * carries an ETag over everything its bytes depend on, #503), so a mirror pass over an
-     * unchanged table costs no rows. [RemoteTransactionSet.notModified] true means keep what is
-     * stored; [RemoteTransactionSet.etag] is the tag to send next time. **The default ignores
-     * [etag]** and reads everything, which is what a transport with no ETag must do.
-     */
-    suspend fun fetchTransactionSetIfChanged(etag: String?): Result<RemoteTransactionSet> = fetchTransactionSet()
 
     /**
      * A person's category for one server transaction ([serverId]), laid OVER the gated row
@@ -183,7 +179,7 @@ data class RemoteTransactionSet(
     /** The list's ETag when the engine sent one; null from a transport that has none. */
     val etag: String? = null,
     /** The engine answered 304: [rows] is empty and is not the table. See
-     * [LedgerBackend.fetchTransactionSetIfChanged]. */
+     * [LedgerBackend.fetchTransactionSet]. */
     val notModified: Boolean = false,
 )
 

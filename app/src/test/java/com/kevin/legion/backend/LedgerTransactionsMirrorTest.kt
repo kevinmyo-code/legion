@@ -50,10 +50,10 @@ class LedgerTransactionsMirrorTest {
         override suspend fun fetchActiveTransactions(): Result<List<RemoteLedgerTransaction>> = Result.success(rows)
         override suspend fun uploadMigratedTransaction(txn: MigratedLedgerTransaction): Result<Boolean> =
             Result.failure(LedgerBackendException("not used"))
-        override suspend fun fetchTransactionSet(): Result<RemoteTransactionSet> =
-            failWith?.let { Result.failure(it) } ?: Result.success(RemoteTransactionSet(rows.toList(), complete))
-        override suspend fun fetchTransactionSetIfChanged(etag: String?): Result<RemoteTransactionSet> {
-            if (etag != null && etag == this.etag) return Result.success(RemoteTransactionSet(emptyList(), false, etag, true))
+        override suspend fun fetchTransactionSet(etag: String?): Result<RemoteTransactionSet> {
+            if (etag != null && etag == this.etag) {
+                return Result.success(RemoteTransactionSet(emptyList(), false, etag, true))
+            }
             reads++
             return failWith?.let { Result.failure(it) }
                 ?: Result.success(RemoteTransactionSet(rows.toList(), complete, this.etag))

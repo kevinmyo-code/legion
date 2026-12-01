@@ -135,15 +135,9 @@ class DjangoLedgerBackend(http: EngineHttp) : LedgerBackend {
      * engine's keyset tiebreak was deployed, a statement of more than 500 lines stalled on one
      * shared `created_at` and this reports `complete = false`, which is the honest answer.
      */
-    override suspend fun fetchTransactionSet(): Result<RemoteTransactionSet> =
+    override suspend fun fetchTransactionSet(etag: String?): Result<RemoteTransactionSet> =
         translatingEngineCall("load your transactions") {
-            val fetched = transactions.fetchEverything()
-            RemoteTransactionSet(fetched.rows.map { it.toRemote() }, fetched.complete)
-        }
-
-    override suspend fun fetchTransactionSetIfChanged(etag: String?): Result<RemoteTransactionSet> =
-        translatingEngineCall("load your transactions") {
-            val fetched = transactions.fetchEverythingIfChanged(etag)
+            val fetched = transactions.fetchEverything(etag)
             RemoteTransactionSet(
                 rows = fetched.rows.map { it.toRemote() },
                 complete = fetched.complete,
