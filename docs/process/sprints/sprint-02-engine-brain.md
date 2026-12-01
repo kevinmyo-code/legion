@@ -42,9 +42,9 @@ Kevin's phone, with the flag on for him, answers a turn from the engine, and he 
 from Settings. That needs an engine deploy and a phone publish, and both wait for Kevin as always
 (see [[blast-radius]]). Merged is not shipped.
 
-## Next: Sprint 4 (not labelled yet)
+## Next: Sprint 3b
 
-Sprint 3 is now [[sprint-03-engine-only]] (Kevin, 2026-11-30: fit the Supabase free tier). These move to Sprint 4:
+Sprint 3 is [[sprint-03-engine-only]]: part 3a fits the Supabase free tier, and part 3b (priority one, Kevin 2026-11-30) carries these:
 
 - #182 engine-brain 06: specialists, the code router and router-run reads.
 - #206 engine-brain 05: mail on the engine, with the safeguards.
