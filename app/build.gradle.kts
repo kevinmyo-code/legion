@@ -1,3 +1,5 @@
+import org.gradle.api.file.FileTreeElement
+import org.gradle.api.specs.Spec
 import java.security.MessageDigest
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -258,6 +260,25 @@ android {
             // no equivalent DSL surface for the strategy property.
             all {
                 it.systemProperty("roborazzi.record.filePathStrategy", "relativePathFromRoborazziContextOutputDirectory")
+
+                // CI shards the unit suite across parallel jobs (#540): `-PtestShard=<i>/<n>` keeps only
+                // the test classes whose OUTER class name hashes to shard i. Computed, never a hand-kept
+                // list (a list is how a class gets forgotten), and a class lands in exactly one shard,
+                // so the shards partition the suite. Nested classes (`Outer$Inner.class`) hash by
+                // `Outer` and stay with it. Without the property nothing is filtered, so a local or
+                // full run is unchanged. `String.hashCode` is specified, so every shard agrees.
+                val shardSpec = providers.gradleProperty("testShard").orNull
+                if (shardSpec != null) {
+                    val (index, count) = shardSpec.split("/").map { part -> part.trim().toInt() }
+                    require(count > 0 && index in 0 until count) { "testShard must be <i>/<n> with 0 <= i < n, got '$shardSpec'" }
+                    it.exclude(
+                        Spec<FileTreeElement> { element ->
+                            // Directories must pass untouched: excluding one drops its whole subtree.
+                            !element.isDirectory && element.name.endsWith(".class") &&
+                                Math.floorMod(element.path.removeSuffix(".class").substringBefore('$').hashCode(), count) != index
+                        },
+                    )
+                }
             }
         }
     }
