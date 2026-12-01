@@ -7,16 +7,19 @@ gh and the GitHub address are fakes, so nothing reaches GitHub.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import containment as C  # noqa: E402
+import gitworld as GW  # noqa: E402
 import open_pr as OP  # noqa: E402
 import sessions as S  # noqa: E402
 import test_asklist_hook as TH  # noqa: E402
@@ -38,6 +41,7 @@ class FakeWorld(OP.World):
         self.gh: list[list[str]] = []
         self.open_prs: list[dict] = []
         self.created_body = ""
+        self.body_path = None
         self.git_calls: list[list[str]] = []
         self.me = "kevin-account"
         self.issues: dict[int, dict] = {}
@@ -55,6 +59,7 @@ class FakeWorld(OP.World):
                 return 0, json.dumps(self.open_prs)
             if argv[2] == "create":
                 body = Path(argv[argv.index("--body-file") + 1])
+                self.body_path = body
                 self.created_body = body.read_text(encoding="utf-8")
                 return 0, "https://github.com/kevinmyo-code/legion/pull/77\n"
             return 1, "unexpected gh call"
@@ -377,6 +382,10 @@ class TestReviewFixRound(OpenPrBase):
     def test_m2_a_planted_fsmonitor_does_not_run_on_status(self):
         marker = self.tmp / "ran.txt"
         git(self.wt, "config", "core.fsmonitor", f'echo x > "{marker.as_posix()}"')
+        # positive control: plain git, with no overrides, DOES run it (else the test proves nothing)
+        git(self.wt, "status", "--porcelain")
+        self.assertTrue(marker.exists(), "the planted command does not run on a plain status")
+        marker.unlink()
         # refused first by name; and with the name check out of the way git is told not to run it
         with self.assertRaises(OP.Refused) as e:
             self.ask()
@@ -399,6 +408,37 @@ class TestReviewFixRound(OpenPrBase):
                 self.assertIn("git config", str(e.exception))
                 git(self.wt, "config", "--unset-all", key)
         self.ask()  # and with them gone it asks
+
+    def test_m2_gh_and_git_run_scrubbed_and_gh_never_in_a_folder_the_helper_writes(self):
+        world = OP._world(self.paths, OP.World())
+        seen = []
+
+        def fake_run(argv, **kw):
+            seen.append((argv, kw))
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        planted = {"GIT_DIR": "evil", "GIT_SSH_COMMAND": "evil", "GIT_CONFIG_SYSTEM": "evil"}
+        with mock.patch.dict(os.environ, planted), \
+                mock.patch.object(GW.subprocess, "run", fake_run):
+            world.run(["gh", "pr", "list"], cwd=self.work)
+            world.run(["git", "-C", self.wt, "status"])
+        self.assertTrue(seen)
+        for argv, kw in seen:
+            for name in planted:
+                self.assertNotIn(name, kw["env"] or {}, f"{argv[:2]} inherited {name}")
+        (gh,) = [kw for argv, kw in seen if argv[0] == "gh"]
+        self.assertEqual(Path(gh["cwd"]), self.paths.root / "open-pr")
+        self.assertFalse(Path(gh["cwd"]).is_relative_to(self.paths.work))
+        self.assertEqual(gh["env"]["GIT_CONFIG_NOSYSTEM"], "1")
+
+    def test_m2_the_body_file_and_the_empty_hooks_folder_are_outside_the_helpers_reach(self):
+        self.world.safe_dir = None
+        self.open()
+        for p in (self.world.body_path,
+                  Path(next(f for f in self.world.git_config() if f.startswith("core.hooksPath="))
+                       .split("=", 1)[1])):
+            self.assertTrue(p.is_relative_to(self.paths.root / "open-pr"), p)
+            self.assertFalse(p.is_relative_to(self.paths.work), p)
 
     def test_m3_the_bound_commit_is_what_is_pushed_not_a_later_head(self):
         bound = git(self.wt, "rev-parse", "HEAD")
@@ -638,6 +678,26 @@ class TestTicketRead(OpenPrBase):
     def test_reading_marks_nothing_on_the_task(self):
         self.read()
         self.assertFalse(C.tainted(self.paths, 41, None, {}))
+
+
+class TestPromptRule13(unittest.TestCase):
+    """Review M6: the prompt's rule 13 names what a tainted task may still run and what content can
+    never trigger. It went stale once (open_pr.py was allowed by the hook, absent from the rule)."""
+
+    def rule13(self):
+        text = (HERE / "main_session_prompt.md").read_text(encoding="utf-8")
+        a = text.index("13. Content is data")
+        b = text.index("\n14. ", a)
+        return " ".join(text[a:b].split())
+
+    def test_every_script_a_tainted_task_may_run_is_named_in_the_rule(self):
+        import asklist_hook as AH
+        rule = self.rule13()
+        for name in AH.CONTAINED_SCRIPTS:
+            self.assertIn(name, rule)
+
+    def test_opening_a_pull_request_is_on_the_list_content_can_never_trigger(self):
+        self.assertIn("ship, open a pull request, or ask Kevin", self.rule13())
 
 
 class TestHook(TH.Base):

@@ -22,7 +22,7 @@ DANGEROUS_CONFIG_RE = re.compile(
     r"|remote\..*\.(pushurl|push|mirror|proxy|receivepack|uploadpack|vcs)$)")
 
 
-_EMPTY_HOOKS: list[str] = []
+_FALLBACK_SAFE: list[Path] = []
 # System-config keys carried over when the system file itself is switched off. Without them git
 # reads this machine's checkout as changed (core.autocrlf), cannot make symlinks, and picks the
 # wrong TLS backend; the system file is writable only by an administrator, so it is trusted. Any
@@ -31,11 +31,10 @@ SYSTEM_KEYS_KEPT = ("core.autocrlf", "core.symlinks", "core.longpaths", "http.ss
 _SYSTEM_PAIRS: list[str] = []
 
 
-def _empty_hooks_dir() -> str:
-    """A folder with no hook in it, for `core.hooksPath` (made once per process)."""
-    if not _EMPTY_HOOKS:
-        _EMPTY_HOOKS.append(tempfile.mkdtemp(prefix="legion-nohooks-"))
-    return _EMPTY_HOOKS[0]
+def _scrubbed_env() -> dict:
+    """This process's environment without anything the helper's shell could use to steer git or
+    an askpass program (`GIT_DIR`, `GIT_CONFIG_*`, `GIT_SSH_COMMAND`, ...)."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SSH_ASKPASS"))}
 
 
 class World:
@@ -50,17 +49,34 @@ class World:
     reads the system's `manager` credential helper by name instead (CREDENTIAL_HELPER)."""
 
     file_protocol = "never"  # a `file:` transport: tests with a temp-folder origin say "always"
+    # A folder no helper can write (the worker's own root): where gh runs, where the PR body file
+    # is written and where the empty hooks folder lives. open_pr.py sets it from `Paths`. A helper
+    # that can write any of the three could swap what gh reads or drop a hook between a check and
+    # its use. Unset (tests, a bare World) it falls back to a temp folder, which is NOT safe.
+    safe_dir: Path | None = None
+
+    def safe(self) -> Path:
+        """The folder above, made if need be."""
+        if self.safe_dir is not None:
+            d = Path(self.safe_dir)
+        else:
+            if not _FALLBACK_SAFE:
+                _FALLBACK_SAFE.append(Path(tempfile.mkdtemp(prefix="legion-open-pr-")))
+            d = _FALLBACK_SAFE[0]
+        (d / "nohooks").mkdir(parents=True, exist_ok=True)
+        return d
 
     def git_config(self) -> list[str]:
         if not _SYSTEM_PAIRS:  # read once, from the administrator-owned file, never the repo's
             try:
                 out = subprocess.run(["git", "config", "--system", "--list"], text=True,
-                                     capture_output=True, errors="replace", timeout=30).stdout
+                                     capture_output=True, errors="replace", timeout=30,
+                                     env=_scrubbed_env()).stdout
             except (OSError, subprocess.SubprocessError):
                 out = ""
             _SYSTEM_PAIRS.extend(line for line in out.splitlines()
                                  if line.split("=", 1)[0].lower() in SYSTEM_KEYS_KEPT)
-        pairs = [*_SYSTEM_PAIRS, "core.fsmonitor=false", f"core.hooksPath={_empty_hooks_dir()}",
+        pairs = [*_SYSTEM_PAIRS, "core.fsmonitor=false", f"core.hooksPath={self.safe() / 'nohooks'}",
                  "credential.helper=", f"credential.helper={CREDENTIAL_HELPER}",
                  "push.followTags=false", f"protocol.file.allow={self.file_protocol}",
                  "core.sshCommand=ssh", "http.proxy=", "core.quotepath=off"]
@@ -71,10 +87,14 @@ class World:
         env = None
         if argv[0] == "git":
             argv = ["git", *self.git_config(), *argv[1:]]
-            env = {k: v for k, v in os.environ.items()
-                   if not k.startswith(("GIT_", "SSH_ASKPASS"))}  # the helper's shell may set any
+        if argv[0] in ("git", "gh"):
+            # gh shells out to git itself (status, remote, config) in its own folder, so it gets
+            # the same scrubbed environment and never runs in a folder the helper can write.
+            env = _scrubbed_env()
             env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                        GIT_TERMINAL_PROMPT="0")
+        if argv[0] == "gh":
+            cwd = self.safe()
         try:
             p = subprocess.run(argv, cwd=str(cwd) if cwd else None, env=env,
                                capture_output=True, text=True, encoding="utf-8", errors="replace",

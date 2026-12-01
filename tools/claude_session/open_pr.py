@@ -124,6 +124,14 @@ def neutralise_mentions(text: str) -> str:
     return re.sub(r"@(?=\w)", "@​", text)
 
 
+def _world(paths: Paths, world: World | None) -> World:
+    """The World to use, with its safe folder in the worker's own root (never a helper's)."""
+    world = world or World()
+    if world.safe_dir is None:
+        world.safe_dir = paths.root / "open-pr"
+    return world
+
+
 def _ok(world: World, wt: Path, *args: str) -> str:
     code, out = world.run(["git", "-C", wt, *args])
     if code != 0:
@@ -354,7 +362,7 @@ def readback(branch: str, title: str, summary: str, files: list[str]) -> str:
 def ask(paths: Paths, cfg: dict, task: int, title: str, summary_file: str,
         world: World | None = None, now: float | None = None) -> str:
     """Check everything, pin the plan, return the question. Nothing leaves the laptop."""
-    world = world or World()
+    world = _world(paths, world)
     title = check_title(title)
     branch, _wt, head, _subjects, files = gate(paths, cfg, task, world)
     summary = read_summary(paths, task, summary_file)
@@ -370,7 +378,7 @@ def ask(paths: Paths, cfg: dict, task: int, title: str, summary_file: str,
 def run(paths: Paths, cfg: dict, task: int, token: str, world: World | None = None,
         now: float | None = None) -> str:
     """Kevin's yes to the pinned plan, then the push and the PR."""
-    world = world or World()
+    world = _world(paths, world)
     now = time.time() if now is None else now
     if cfg.get("scope") != "full":
         raise Refused("the work laptop only reads; it opens no pull requests")
@@ -413,12 +421,10 @@ def run(paths: Paths, cfg: dict, task: int, token: str, world: World | None = No
 
 def publish(paths: Paths, world: World, task: int, wt: Path, branch: str, sha: str, title: str,
             body: str, subjects: list[str], files: list[str]) -> str:
-    work = paths.task_work(task)
-    work.mkdir(parents=True, exist_ok=True)
     head_ref = f"up/{branch}"
     code, out = world.run(["gh", "pr", "list", "--repo", REPO, "--head", head_ref, "--base", BASE,
                            "--state", "open", "--json",
-                           "number,url,title,headRefName,headRepositoryOwner"], cwd=work)
+                           "number,url,title,headRefName,headRepositoryOwner"])
     try:
         rows = json.loads(out) if code == 0 else []
     except ValueError:
@@ -436,11 +442,10 @@ def publish(paths: Paths, world: World, task: int, wt: Path, branch: str, sha: s
             verb += (f" (its own title, \"{existing.get('title')}\", and description stay: they "
                      "are not Kevin's approved ones)")
     else:
-        body_file = work / ".pr-body.md"
+        body_file = world.safe() / f"pr-body-{int(task)}.md"  # never the helper's folder
         body_file.write_text(body, encoding="utf-8")
         code, out = world.run(["gh", "pr", "create", "--repo", REPO, "--base", BASE,
-                               "--head", head_ref, "--title", title, "--body-file", body_file],
-                              cwd=work)
+                               "--head", head_ref, "--title", title, "--body-file", body_file])
         found = re.search(r"https://github\.com/[^\s]+/pull/(\d+)", out)
         if code != 0 or not found:
             raise Refused(f"the branch is pushed as {head_ref} but the pull request was not "
@@ -466,7 +471,7 @@ def _shown(text: str) -> str:
 def read_ticket(paths: Paths, cfg: dict, task: int, number, world: World | None = None) -> str:
     """Title and body of one issue Kevin's own account wrote, bounded. Nothing else of GitHub:
     no comments, no other repo, no other author, no pull request."""
-    world = world or World()
+    world = _world(paths, world)
     check_asker(paths, cfg, task, "reads no tickets")
     if (isinstance(number, bool) or not isinstance(number, int)
             or not 0 < number < TICKET_NUMBER_MAX):
