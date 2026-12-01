@@ -1022,9 +1022,10 @@ def _turn_sse(
             lines.append(web_conversation.engine_interrupted_line(now))
             turn_context.add_interrupted(request, row_id, now)
         timing = cascade.timing_line(report, spoken=spoken)
-        if is_recruiter(request.user):
+        if report.door is not None and report.door.recruiter:
             # A recruiter's debug panel (`demo/call_debug.py`): rounds, guards and fillers, in the
-            # batch that already carries this turn's timing line. Names and numbers only.
+            # batch that already carries this turn's timing line. Names and numbers only. The
+            # flag is the door's own (read once when the turn opened): no query here.
             lines.append(
                 call_debug.debug_line(now, report.timings, model=voice_engine.text_model())
             )

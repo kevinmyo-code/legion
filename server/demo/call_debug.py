@@ -22,8 +22,8 @@ own visit rows.
 dropped sentence would publish the claim the guard stopped). Nothing here changes or weakens a
 guard.
 
-Estimates are labelled: the cost is `est_cost_usd`, worked out at the engine's published price list
-(`agents.voice.stage.turn_cost_usd`), never a bill.
+No cost figure: Kevin's 2026-11-19 ruling hides cost from a recruiter's visit and he has not ruled
+since (ticket 522, pending), so neither the panel nor the download carries one.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ import datetime
 import json
 import re
 
+from demo.shop import tools as shop_tools
 from demo.shop.call_card import _LINE, _TIMING, _TOOL, _TURN
 from devicelogs.models import DEVICE_LABEL_WEB, REASON_CONVERSATION, DeviceLog
 from devicelogs.web_conversation import AUDIT, LATENCY, TID_BROWSER, TID_ENGINE, line
@@ -48,10 +49,13 @@ NOT_MEASURED = (
     "timed; the browser's own reply and first-audio figures start when it posts the turn.",
 )
 ROUTE = "cascade: speech-to-text, then the text model with tools, then text-to-speech"
-COST_NOTE = (
-    "estimate: tokens at the engine's published price list; not a bill, and the speech-to-text "
-    "and text-to-speech parts are counted from their reported tokens"
-)
+# Where a tool's result comes from, so the panel never calls Kevin's own page "invented".
+SOURCE_WORDS = {
+    "shop": "the made-up shop (invented data)",
+    "profile": "Kevin's published profile (his own page content, not invented)",
+    "household": "this visit's throwaway household (invented data)",
+}
+PROFILE_TOOLS = frozenset({"about_kevin", "show_resume"})
 STATUS_WORDS = {
     "done": "answered",
     "greeting": "greeting",
@@ -101,8 +105,6 @@ def _int(value) -> int | None:
 def debug_payload(timings: dict, *, model: str) -> dict:
     """Numbers and names only, from the turn's own `timings` (never words of the visitor or the
     assistant: the transcript is already in the record, and a guard is named, not quoted)."""
-    from agents.voice.stage import turn_cost_usd
-
     guards = {
         key: n
         for key in ("money_dropped", "torque_dropped", "unbacked", "greeting_refused")
@@ -111,7 +113,7 @@ def debug_payload(timings: dict, *, model: str) -> dict:
     if timings.get("stop_phrase"):
         guards["stop_phrase"] = 1
     if timings.get("wait_reason"):
-        guards["tool_refused_so_no_wait_line"] = 1
+        guards["held_write_read_through_guard"] = 1
     fillers = {
         key: timings[key]
         for key in (
@@ -125,12 +127,23 @@ def debug_payload(timings: dict, *, model: str) -> dict:
         )
         if timings.get(key) is not None
     }
+    rounds = slim_rounds(timings.get("_rounds") or [])
+
+    def total(key: str) -> int:
+        return sum(r.get(key) or 0 for r in rounds)
+
     return {
         "model": model,
-        "rounds": slim_rounds(timings.get("_rounds") or []),
+        "rounds": rounds,
+        # From the rounds themselves, so a round asked after the loop (ask-again) is counted.
+        "tokens": {
+            "prompt": total("prompt_tokens"),
+            "cached": total("cached_tokens"),
+            "output": total("output_tokens"),
+        },
+        "model_ms": total("total_ms"),
         "guards": guards,
         "fillers": fillers,
-        "est_cost_usd": round(turn_cost_usd(timings), 6),
     }
 
 
@@ -212,6 +225,20 @@ def _fillers(debug: dict) -> list[dict]:
     return out
 
 
+def _tokens(debug: dict, kv: dict, key: str) -> int | None:
+    """The debug line's total (it counts every round); the timing line's when a turn has none."""
+    own = debug.get("tokens")
+    if isinstance(own, dict) and _int(own.get(key)) is not None:
+        return own[key]
+    return _stage_ms(kv, f"{key}_tokens")
+
+
+def _source(name: str) -> str:
+    if name in PROFILE_TOOLS:
+        return "profile"
+    return "shop" if name in shop_tools.ALL_TOOLS else "household"
+
+
 def _close(turns: list[dict], buf: dict, status: str, kv: dict, at, spoken: bool) -> None:
     debug = buf["debug"] if isinstance(buf["debug"], dict) else {}
     rounds = [r for r in debug.get("rounds") or [] if isinstance(r, dict)]
@@ -232,7 +259,7 @@ def _close(turns: list[dict], buf: dict, status: str, kv: dict, at, spoken: bool
                 "audio_ms": _stage_ms(kv, "audio_ms"),
                 "stt_ms": _stage_ms(kv, "stt_ms"),
                 "model_first_token_ms": _int(first_round.get("first_token_ms")),
-                "model_total_ms": _stage_ms(kv, "model_ms"),
+                "model_total_ms": _int(debug.get("model_ms")) or _stage_ms(kv, "model_ms"),
                 "first_sentence_ms": _stage_ms(kv, "first_sentence_ms"),
                 "tts_first_audio_ms": _stage_ms(kv, "tts_first_audio_ms"),
                 "first_sound_ms": _stage_ms(kv, "first_sound_ms"),
@@ -245,11 +272,10 @@ def _close(turns: list[dict], buf: dict, status: str, kv: dict, at, spoken: bool
             "model": debug.get("model"),
             "rounds": rounds,
             "tokens": {
-                "prompt": _stage_ms(kv, "prompt_tokens"),
-                "cached": _stage_ms(kv, "cached_tokens"),
-                "output": _stage_ms(kv, "output_tokens"),
+                "prompt": _tokens(debug, kv, "prompt"),
+                "cached": _tokens(debug, kv, "cached"),
+                "output": _tokens(debug, kv, "output"),
             },
-            "est_cost_usd": debug.get("est_cost_usd") if "est_cost_usd" in debug else None,
             "tools": tools,
             "guards": _guards(buf, debug),
             "fillers": _fillers(debug),
@@ -316,6 +342,8 @@ def parse(body: str) -> dict:
                     "ms": None,
                     "result": None,
                     "refused": False,
+                    "source": _source(c["name"]),
+                    "source_words": SOURCE_WORDS[_source(c["name"])],
                 }
             )
         elif (r := _RESULT.match(msg)) is not None:
@@ -368,7 +396,6 @@ def parse(body: str) -> dict:
 
 def _totals(turns: list[dict]) -> dict:
     tools = [t for turn in turns for t in turn["tools"]]
-    costs = [t["est_cost_usd"] for t in turns if t["est_cost_usd"] is not None]
     firsts = sorted(
         t["stages"]["first_sound_ms"] for t in turns if t["stages"]["first_sound_ms"] is not None
     )
@@ -378,7 +405,6 @@ def _totals(turns: list[dict]) -> dict:
         "refusals": sum(1 for t in tools if t["refused"]),
         "guards_fired": sum(g["count"] for t in turns for g in t["guards"]),
         "median_first_sound_ms": firsts[len(firsts) // 2] if firsts else None,
-        "est_cost_usd": round(sum(costs), 6) if costs else None,
     }
 
 
@@ -396,7 +422,8 @@ def build(user, since: str | None = None) -> dict:
     """The panel's payload for the caller's latest conversation.
 
     `since` is the `cursor` the caller last got. When the record has not grown, the answer is
-    `unchanged` and the (compressed) body is never read, so a quiet poll costs one small query.
+    `unchanged` and the (compressed) body is never read, so a quiet poll reads one record head and
+    writes nothing (the request's own session, visit-token and membership lookups are on top).
     The WHOLE parsed log is returned otherwise, never a slice: the record is re-sorted by time on
     every append, so a line count is not a stable offset."""
     from devicelogs.views import inflate_capped
@@ -417,7 +444,7 @@ def build(user, since: str | None = None) -> dict:
         "updated_at": row.window_end.isoformat() if row.window_end else None,
         "open": parsed["end_reason"] is None,
         "route": ROUTE,
-        "cost_note": COST_NOTE,
+        "source_words": list(SOURCE_WORDS.values()),
         "not_measured": list(NOT_MEASURED),
         "totals": _totals(parsed["turns"]),
         **parsed,

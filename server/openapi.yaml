@@ -17213,8 +17213,12 @@ components:
         end_reason:
           type: string
           nullable: true
-        cost_note:
-          type: string
+        source_words:
+          type: array
+          items:
+            type: string
+          description: 'Where tool results come from: which are invented and which
+            are Kevin''s own.'
         not_measured:
           type: array
           items:
@@ -19641,6 +19645,12 @@ components:
           description: The engine's words, trimmed.
         refused:
           type: boolean
+        source:
+          type: string
+          description: '`shop`, `profile` or `household`.'
+        source_words:
+          type: string
+          description: Where this result comes from, in words.
       required:
       - args
       - at
@@ -19651,6 +19661,8 @@ components:
       - outcome
       - refused
       - result
+      - source
+      - source_words
     DebugTotals:
       type: object
       properties:
@@ -19665,13 +19677,7 @@ components:
         median_first_sound_ms:
           type: integer
           nullable: true
-        est_cost_usd:
-          type: number
-          format: double
-          nullable: true
-          description: An estimate, not a bill.
       required:
-      - est_cost_usd
       - guards_fired
       - median_first_sound_ms
       - refusals
@@ -19715,11 +19721,6 @@ components:
             $ref: '#/components/schemas/DebugRound'
         tokens:
           $ref: '#/components/schemas/DebugTokens'
-        est_cost_usd:
-          type: number
-          format: double
-          nullable: true
-          description: An estimate, not a bill.
         tools:
           type: array
           items:
@@ -19741,7 +19742,6 @@ components:
       - addressed
       - at
       - browser
-      - est_cost_usd
       - fillers
       - guards
       - heard

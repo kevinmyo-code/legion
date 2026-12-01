@@ -7353,7 +7353,8 @@ export interface components {
             route?: string;
             model?: string | null;
             end_reason?: string | null;
-            cost_note?: string;
+            /** @description Where tool results come from: which are invented and which are Kevin's own. */
+            source_words?: string[];
             /** @description What this path does not measure. */
             not_measured?: string[];
             totals?: components["schemas"]["DebugTotals"];
@@ -8403,6 +8404,10 @@ export interface components {
             /** @description The engine's words, trimmed. */
             result: string | null;
             refused: boolean;
+            /** @description `shop`, `profile` or `household`. */
+            source: string;
+            /** @description Where this result comes from, in words. */
+            source_words: string;
         };
         DebugTotals: {
             turns: number;
@@ -8410,11 +8415,6 @@ export interface components {
             refusals: number;
             guards_fired: number;
             median_first_sound_ms: number | null;
-            /**
-             * Format: double
-             * @description An estimate, not a bill.
-             */
-            est_cost_usd: number | null;
         };
         DebugTurn: {
             n: number;
@@ -8433,11 +8433,6 @@ export interface components {
             model: string | null;
             rounds: components["schemas"]["DebugRound"][];
             tokens: components["schemas"]["DebugTokens"];
-            /**
-             * Format: double
-             * @description An estimate, not a bill.
-             */
-            est_cost_usd: number | null;
             tools: components["schemas"]["DebugTool"][];
             guards: components["schemas"]["DebugGuard"][];
             fillers: components["schemas"]["DebugFiller"][];

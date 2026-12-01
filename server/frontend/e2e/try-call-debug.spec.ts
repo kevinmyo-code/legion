@@ -54,7 +54,6 @@ const TURN = (n: number, heard: string, said: string, tools: unknown[], over: ob
     { model: 'gemini-flash', first_token_ms: 300, total_ms: 700, prompt_tokens: 4700, cached_tokens: 4200, output_tokens: 44 },
   ],
   tokens: { prompt: 9200, cached: 8100, output: 64 },
-  est_cost_usd: 0.0012,
   tools,
   guards: [{ name: 'money_dropped', count: 1 }],
   fillers: [
@@ -76,20 +75,19 @@ const LOG = {
   route: 'cascade: speech-to-text, then the text model with tools, then text-to-speech',
   model: 'gemini-flash',
   end_reason: 'visitor closed the call',
-  cost_note: 'estimate: tokens at the engine\'s published price list; not a bill',
   not_measured: [
     'Speech-to-text runs once on the whole utterance on this engine, so there are no streamed partials: the final transcript is shown.',
     'Voice barge-in is switched off in this build: a tap or typing cuts a reply, and the cut is listed under events. No reaction time is measured for it.',
     'Time spent in the browser before the audio is sent (detecting the end of speech) is not timed.',
   ],
-  totals: { turns: 2, tool_calls: 3, refusals: 1, guards_fired: 2, median_first_sound_ms: 350, est_cost_usd: 0.0024 },
+  totals: { turns: 2, tool_calls: 3, refusals: 1, guards_fired: 2, median_first_sound_ms: 350 },
   turns: [
     TURN(1, 'I need a daypack for weekend hikes.', 'The Ridgeline 40 litre daypack is $129.00, and 14 are in stock.', [
-      { id: 'c1', name: 'shop_lookup', args: { query: 'daypack' }, at: 't', ok: true, outcome: 'ok', ms: 38, result: 'LP-PK40 Ridgeline 40L Daypack, $129.00, 14 in stock.', refused: false },
+      { id: 'c1', name: 'shop_lookup', args: { query: 'daypack' }, at: 't', ok: true, outcome: 'ok', ms: 38, result: 'LP-PK40 Ridgeline 40L Daypack, $129.00, 14 in stock.', refused: false, source: 'shop', source_words: 'the made-up shop (invented data)' },
     ]),
     TURN(2, 'Show my cars.', 'Sorry, that is not something I can do here.', [
-      { id: 'c2', name: 'read_records', args: { table: 'vehicles' }, at: 't', ok: false, outcome: 'refused', ms: 4, result: 'That is not available here.', refused: true },
-      { id: 'c3', name: 'shop_quote', args: { items: [{ sku: 'LP-PK40', qty: 1 }] }, at: 't', ok: true, outcome: 'ok', ms: 61, result: 'Quote: $129.00 plus shipping.', refused: false },
+      { id: 'c2', name: 'read_records', args: { table: 'vehicles' }, at: 't', ok: false, outcome: 'refused', ms: 4, result: 'That is not available here.', refused: true, source: 'household', source_words: "this visit's throwaway household (invented data)" },
+      { id: 'c3', name: 'shop_quote', args: { items: [{ sku: 'LP-PK40', qty: 1 }] }, at: 't', ok: true, outcome: 'ok', ms: 61, result: 'Quote: $129.00 plus shipping.', refused: false, source: 'shop', source_words: 'the made-up shop (invented data)' },
     ], { status: 'cancelled', status_words: 'cut off', interrupted: true, guards: [] }),
   ],
   events: [

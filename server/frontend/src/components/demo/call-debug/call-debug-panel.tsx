@@ -8,7 +8,6 @@ import {
   type CallDebug,
   CALL_DEBUG_KEY,
   downloadCallLog,
-  estimate,
   fetchCallDebug,
   ms,
 } from '@/lib/call-debug'
@@ -18,11 +17,13 @@ import { InFlight, TurnView } from './turn-view'
 /**
  * The live debug and audit panel beside the store-rep call (ticket 522): what the engine measured
  * and decided on this visit's call. Every figure is the engine's, parsed from the visit's own
- * conversation record; nothing is estimated here and nothing is hidden to look tidy. A figure that
- * is a guess says `estimate` beside it, and what this path does not measure is said in words.
+ * conversation record; nothing is estimated here and nothing is hidden to look tidy. No cost is
+ * shown (Kevin's 2026-11-19 ruling for recruiters stands until he rules again), and what this path
+ * does not measure is said in words.
  *
- * Only this visit's own call is shown, from this visit's own throwaway household: the tool
- * arguments and results are invented demo data (ADR 0069).
+ * Only this visit's own call is shown, from this visit's own throwaway household. Shop and
+ * household tool results are invented demo data (ADR 0069), so showing them is fine; the guide's
+ * answers about Kevin are his published profile, and each tool row is labelled with its source.
  *
  * It asks for nothing until a call has started on this page (or the visitor asks for the last
  * one), polls every two seconds while a call is open, and stops when it ends. On a phone-width
@@ -80,8 +81,9 @@ export function CallDebugPanel() {
       </summary>
       <div className="rc-debug-body">
         <p className="rc-store-hint">
-          What the engine measured and decided on this call, from this visit&apos;s own log. The data is the made-up
-          shop&apos;s, in a throwaway copy of the household made for this visit. Costs are estimates.
+          What the engine measured and decided on this call, from this visit&apos;s own log. The shop and household data
+          is invented, in a throwaway copy made for this visit. Answers about Kevin are his published profile, not invented.
+          Each tool row says which.
         </p>
         {failed && (
           <p role="status" className="rc-debug-warn">
@@ -129,11 +131,10 @@ function LogView({ log }: { log: CallDebug }) {
           value={`${totals?.tool_calls ?? 0}${totals?.refusals ? `, ${totals.refusals} refused` : ''}`}
         />
         <Tile label="Guards fired" value={String(totals?.guards_fired ?? 0)} />
-        <Tile label="Cost" value={estimate(totals?.est_cost_usd)} />
         <Tile label="Model" value={log.model ?? 'not recorded'} />
       </dl>
       <p className="rc-store-hint">
-        Route: {log.route}. {log.cost_note}.
+        Route: {log.route}.
       </p>
       <ul className="rc-debug-notes">
         {(log.not_measured ?? []).map((note) => (

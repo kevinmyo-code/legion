@@ -21,6 +21,7 @@ from devicelogs import web_conversation
 from devicelogs.models import DEVICE_LABEL_WEB, REASON_CONVERSATION, DeviceLog
 from household.models import Household, HouseholdMember, User
 from tests.test_assistant_cascade import (  # noqa: F401 - fixtures
+    _clean,
     _events,
     _of,
     _post,
@@ -58,7 +59,8 @@ DEBUG = {
     ],
     "guards": {"money_dropped": 1, "unbacked": 1},
     "fillers": {"ack": 1, "ack_ms": 120, "filler_ms": 300, "filler_line": "One moment."},
-    "est_cost_usd": 0.0012,
+    "tokens": {"prompt": 900, "cached": 600, "output": 60},
+    "model_ms": 1500,
 }
 
 
@@ -66,7 +68,7 @@ def _record() -> str:
     tool_args = {"sku": "LP-PK40"}
     tool = web_conversation.tool_lines(
         call_id="c1",
-        name="shop_lookup",
+        name="shop_find",
         args=tool_args,
         started=_at(2.0),
         ended=_at(2.4),
@@ -96,7 +98,7 @@ def _record() -> str:
         _l(3, 2, "LIVE_LATENCY", TIMING),
         _l(4, 1, "LIVE_AUDIT", "interrupted source=tap"),
         _l(5, 2, "LIVE_AUDIT", 'user final=true typed=true text="And a stove?"'),
-        _l(5.5, 2, "LIVE_AUDIT", "tool_call id=c3 name=shop_lookup async=false args={}"),
+        _l(5.5, 2, "LIVE_AUDIT", "tool_call id=c3 name=shop_find async=false args={}"),
     ]
     return "\n".join(lines) + "\n"
 
@@ -116,11 +118,12 @@ def test_the_record_parses_into_turns_with_stages_tools_guards_and_fillers():
     assert stages["tts_first_audio_ms"] == 1700 and stages["turn_ms"] == 2600
     assert turn["browser"] == {"reply_ms": 1300, "first_audio_ms": 900}
     assert turn["tokens"] == {"prompt": 900, "cached": 600, "output": 60}
-    assert turn["est_cost_usd"] == 0.0012 and len(turn["rounds"]) == 2
+    assert len(turn["rounds"]) == 2 and "est_cost_usd" not in turn
     first, second = turn["tools"]
-    assert first["name"] == "shop_lookup" and first["args"] == {"sku": "LP-PK40"}
+    assert first["name"] == "shop_find" and first["args"] == {"sku": "LP-PK40"}
     assert first["ok"] is True and first["outcome"] == "ok" and first["ms"] == 400
     assert first["result"] == "The daypack is $89.00."
+    assert first["source"] == "shop" and "invented" in first["source_words"]
     assert second["refused"] is True and second["ok"] is False and second["outcome"] == "refused"
     assert {g["name"] for g in turn["guards"]} == {"money_dropped", "unbacked"}
     assert [f["kind"] for f in turn["fillers"]] == ["acknowledgement", "lookup line"]
@@ -130,7 +133,7 @@ def test_a_turn_still_running_is_shown_as_in_flight_and_an_end_is_a_reason():
     parsed = call_debug.parse(_record())
     flight = parsed["in_flight"]
     assert flight["heard"] == "And a stove?" and flight["heard_typed"] is True
-    assert [t["name"] for t in flight["tools"]] == ["shop_lookup"] and flight["tools"][0][
+    assert [t["name"] for t in flight["tools"]] == ["shop_find"] and flight["tools"][0][
         "ok"
     ] is None
     assert parsed["end_reason"] is None
@@ -159,7 +162,9 @@ def test_the_debug_line_is_numbers_and_names_and_cannot_be_read_as_another_line(
     assert payload["rounds"] == [
         {"model": "m", "first_token_ms": 5, "total_ms": 9, "prompt_tokens": 3}
     ]
-    assert payload["est_cost_usd"] > 0
+    assert "est_cost_usd" not in payload
+    # Counted from the rounds, so a round asked after the loop (ask-again) is in the totals.
+    assert payload["tokens"] == {"prompt": 3, "cached": 0, "output": 0}
     # It is not a history line and does not count as an utterance.
     assert web_conversation._ENGINE_TURN.match(text) is None
 
@@ -209,7 +214,8 @@ def test_a_visitor_reads_its_own_conversation_parsed(visitor, visitor_user):
     assert data["open"] is True and data["route"] and data["not_measured"]
     assert data["totals"]["tool_calls"] == 2 and data["totals"]["refusals"] == 1
     assert data["turns"][0]["tools"][1]["refused"] is True
-    assert "cost" in data["cost_note"] or "estimate" in data["cost_note"]
+    assert "cost_note" not in data and "est_cost_usd" not in data["totals"]
+    assert "est_cost_usd" not in json.dumps(data)
 
 
 @pytest.mark.django_db
@@ -279,7 +285,7 @@ def test_a_real_turn_writes_the_debug_line_and_the_panel_reads_it(visitor, visit
     turn = data["turns"][-1]
     assert turn["model"] and turn["rounds"], "the turn_debug line carried the model rounds"
     assert turn["tools"][0]["name"] == "read_records" and turn["tools"][0]["refused"] is True
-    assert turn["est_cost_usd"] is not None
+    assert "est_cost_usd" not in turn
 
 
 @pytest.mark.django_db
@@ -289,3 +295,31 @@ def test_a_members_turn_writes_no_debug_line(member, engine):
     conversation = _of(events, "turn")[0]["conversation_id"]
     body = gzip.decompress(bytes(DeviceLog.objects.get(batch_id=conversation).body_gz)).decode()
     assert "turn_debug" not in body and "cascade_turn status=" in body
+
+
+def test_a_tool_is_labelled_by_where_its_result_comes_from():
+    assert call_debug._source("shop_find") == "shop"
+    assert call_debug._source("read_records") == "household"
+    assert call_debug._source("about_kevin") == "profile"
+    assert call_debug._source("show_resume") == "profile"
+    assert "not invented" in call_debug.SOURCE_WORDS["profile"]
+    assert "invented" in call_debug.SOURCE_WORDS["shop"]
+
+
+@pytest.mark.django_db
+def test_an_unchanged_poll_never_reads_the_body(visitor, visitor_user, monkeypatch):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    _row(visitor_user, _record())
+    cursor = visitor.get(URL).data["cursor"]
+
+    def boom(*args, **kwargs):
+        raise AssertionError("the body was inflated on an unchanged poll")
+
+    monkeypatch.setattr("devicelogs.views.inflate_capped", boom)
+    with CaptureQueriesContext(connection) as queries:
+        data = visitor.get(URL, {"since": cursor}).data
+    assert data["state"] == "unchanged"
+    assert not [q for q in queries if "body_gz" in q["sql"]]
+    assert not [q for q in queries if q["sql"].lstrip().upper().startswith(("UPDATE", "INSERT"))]

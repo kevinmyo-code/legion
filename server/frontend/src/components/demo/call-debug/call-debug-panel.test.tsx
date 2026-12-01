@@ -40,10 +40,9 @@ const TURN = {
   model: 'gemini-x',
   rounds: [{ model: 'gemini-x', first_token_ms: 520, total_ms: 800, prompt_tokens: 450, cached_tokens: 300, output_tokens: 30 }],
   tokens: { prompt: 900, cached: 600, output: 60 },
-  est_cost_usd: 0.0012,
   tools: [
-    { id: 'c1', name: 'shop_lookup', args: { sku: 'LP-PK40' }, at: 't', ok: true, outcome: 'ok', ms: 400, result: 'The daypack is $89.00.', refused: false },
-    { id: 'c2', name: 'read_records', args: { table: 'vehicles' }, at: 't', ok: false, outcome: 'refused', ms: 10, result: 'Not available here.', refused: true },
+    { id: 'c1', name: 'shop_find', args: { sku: 'LP-PK40' }, at: 't', ok: true, outcome: 'ok', ms: 400, result: 'The daypack is $89.00.', refused: false, source: 'shop', source_words: 'the made-up shop (invented data)' },
+    { id: 'c2', name: 'read_records', args: { table: 'vehicles' }, at: 't', ok: false, outcome: 'refused', ms: 10, result: 'Not available here.', refused: true, source: 'household', source_words: 'this visit\'s throwaway household (invented data)' },
   ],
   guards: [{ name: 'money_dropped', count: 1 }],
   fillers: [{ kind: 'acknowledgement', at_ms: 120, line: null }],
@@ -62,9 +61,8 @@ function log(over: Partial<CallDebug> = {}): CallDebug {
     route: 'cascade: speech-to-text, then the text model with tools, then text-to-speech',
     model: 'gemini-x',
     end_reason: null,
-    cost_note: 'estimate: tokens at the published price list; not a bill',
     not_measured: ['Speech-to-text runs once on the whole utterance, so there are no streamed partials.'],
-    totals: { turns: 1, tool_calls: 2, refusals: 1, guards_fired: 1, median_first_sound_ms: 350, est_cost_usd: 0.0012 },
+    totals: { turns: 1, tool_calls: 2, refusals: 1, guards_fired: 1, median_first_sound_ms: 350 },
     turns: [TURN],
     events: [{ at: '12-01 09:00:04.000', kind: 'interrupted', detail: 'source: tap' }],
     in_flight: null,
@@ -128,8 +126,10 @@ describe('CallDebugPanel', () => {
     expect(screen.getByText('410 ms')).toBeInTheDocument()
     expect(screen.getByText('Model first token (first round)').closest('tr')).toHaveTextContent('520 ms')
     expect(screen.getByText('Browser: post to first audio played').closest('tr')).toHaveTextContent('not measured')
-    // Tokens and the estimate beside the cost, in the same sentence.
-    expect(screen.getAllByText(/\(estimate\)/).length).toBeGreaterThan(0)
+    // Tokens, and no cost figure at all (Kevin's 2026-11-19 ruling for recruiters).
+    expect(screen.queryByText(/estimate/)).toBeNull()
+    expect(screen.queryByText(/\$0\.00/)).toBeNull()
+    expect(screen.getAllByText(/Source: the made-up shop/).length).toBe(1)
     expect(screen.getByText(/prompt 900 tokens, of which cached 600/)).toBeInTheDocument()
     // Tools: args, result, time and outcome; the refusal is a row like any other.
     const refused = screen.getByText('read_records').closest('li') as HTMLElement
@@ -190,11 +190,11 @@ describe('CallDebugPanel', () => {
     serve([
       log({
         turns: [],
-        totals: { turns: 0, tool_calls: 1, refusals: 0, guards_fired: 0, median_first_sound_ms: null, est_cost_usd: null },
+        totals: { turns: 0, tool_calls: 1, refusals: 0, guards_fired: 0, median_first_sound_ms: null },
         in_flight: {
           heard: 'And a stove?',
           heard_typed: true,
-          tools: [{ id: 'c3', name: 'shop_lookup', args: {}, at: 't', ok: null, outcome: null, ms: null, result: null, refused: false }],
+          tools: [{ id: 'c3', name: 'about_kevin', args: {}, at: 't', ok: null, outcome: null, ms: null, result: null, refused: false, source: 'profile', source_words: "Kevin's published profile (his own page content, not invented)" }],
           guards: [],
         },
       } as unknown as Partial<CallDebug>),
@@ -203,7 +203,7 @@ describe('CallDebugPanel', () => {
     expect(await screen.findByText('Turn in progress')).toBeInTheDocument()
     expect(screen.getByText('running')).toBeInTheDocument()
     expect(screen.getByText(/Heard \(typed\):/)).toBeInTheDocument()
-    expect(screen.getByText('no estimate')).toBeInTheDocument()
+    expect(screen.getByText(/Source: Kevin's published profile \(his own page content, not invented\)/)).toBeInTheDocument()
   })
 
   test('on a phone-width screen it starts collapsed and asks for nothing until opened', async () => {

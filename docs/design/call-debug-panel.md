@@ -24,11 +24,14 @@ Beside the store-rep call on `/try`: what a voice-AI team wants to see from a ca
 - Source is the visit's own conversation record, already stored per visit, plus ONE extra line per turn
   (`turn_debug`, written in the batch that already carries the turn). No new table, no new model call.
 - Poll, not a stream: Cloud Run has several workers and instances.
-- Quiet polls cost one small query (cursor = conversation id and line count).
-- Shows tool args and results in full: the visit is a throwaway household of invented data (ADR 0069).
+- A quiet poll (cursor = conversation id and line count) reads one record head and writes nothing;
+  the request's own session, visit-token and membership lookups come on top. The body is never read.
+- Tool args and results are shown in full, each row labelled by source: the made-up shop and the
+  throwaway household are invented (ADR 0069); the guide's answers about Kevin are his published
+  profile, not invented.
 - A guard is named and counted, never the sentence it blocked.
-- Cost carries the word `estimate` beside every figure. This reverses the 2026-11-19 "hide the strip"
-  ruling for recruiters, on Kevin's 2026-12-01 request.
+- Cost: NOT shown. Kevin's 2026-11-19 ruling hides cost from recruiters and he has not ruled since;
+  showing it is pending his ruling. Neither the panel nor the download carries a cost figure.
 - Said in words, always visible: no streamed STT partials on this path, voice barge-in is off in this
   build, end-of-speech detection is not timed.
 - Empty states are sentences: no call yet, waiting for a call, no turn finished, feed unreachable.

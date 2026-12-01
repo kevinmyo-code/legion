@@ -7,7 +7,8 @@ import type { components } from '@/api/schema'
  * for it and shapes the download. Nothing is worked out here that the engine measured.
  *
  * A visit runs in its own throwaway household, so the tool arguments and results the panel shows
- * are invented demo data (ADR 0069).
+ * from the shop and the throwaway household are invented demo data (ADR 0069); the guide's answers
+ * about Kevin are his published profile, and each tool row says which it is.
  */
 
 export type CallDebug = components['schemas']['CallDebug']
@@ -45,12 +46,6 @@ export async function fetchCallDebug(since?: string): Promise<FeedResult> {
 /** "412 ms", or the words for a figure that was not measured on this turn. */
 export function ms(value: number | null | undefined): string {
   return value === null || value === undefined ? 'not measured' : `${value} ms`
-}
-
-/** An estimated cost: always with the word, never a bare figure. */
-export function estimate(usd: number | null | undefined): string {
-  if (usd === null || usd === undefined) return 'no estimate'
-  return `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(3)} (estimate)`
 }
 
 /** A tool's arguments, compact and readable; the engine trims long ones. */
@@ -114,7 +109,8 @@ export function callLogJson(log: CallDebug): string {
       saved_at: new Date().toISOString(),
       about:
         'The engine\'s own record of one demo call: timings it measured, tool calls it ran, guards that fired. ' +
-        'Invented demo data from a throwaway household. Costs are estimates, not bills.',
+        'Tool results are labelled by source: the made-up shop and the throwaway household are invented demo data; ' +
+        "answers from Kevin's profile are his published page content, not invented. No cost figure is included.",
       ...rest,
     },
     null,

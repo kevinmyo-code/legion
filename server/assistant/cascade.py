@@ -1615,6 +1615,7 @@ def _answer(
                 yield say(text, tagged)
         report.rounds = len(rounds)
         timings["rounds"] = len(rounds)
+        timings["_rounds"] = call_debug.slim_rounds(rounds)
         _meter(request, model_name, rounds[-1:])
     # A change ADR 0090 held back (`agents/legion/closing.py`).
     guard_refused = closing.guard_refused(door.calls)

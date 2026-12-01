@@ -1,4 +1,4 @@
-import { argsText, type DebugTool, type DebugTurn, estimate, ms, waterfall } from '@/lib/call-debug'
+import { argsText, type DebugTool, type DebugTurn, ms, waterfall } from '@/lib/call-debug'
 
 /**
  * One turn of the call, as the engine recorded it: what was heard, the latency per stage, the
@@ -17,8 +17,6 @@ export function TurnView({ turn, open }: { turn: DebugTurn; open: boolean }) {
           <span>{turn.status_words}</span>
           <span className="rc-debug-meta">
             {turn.stages.first_sound_ms !== null ? `first sound ${turn.stages.first_sound_ms} ms` : 'no sound measured'}
-            {' · '}
-            {estimate(turn.est_cost_usd)}
           </span>
         </summary>
         {turn.heard && (
@@ -80,7 +78,7 @@ function Model({ turn }: { turn: DebugTurn }) {
       <h4 className="rc-debug-h">Model</h4>
       <p className="rc-debug-line">
         {turn.model ?? 'model not recorded'} · prompt {t.prompt ?? 'n/a'} tokens, of which cached {t.cached ?? 'n/a'} ·
-        output {t.output ?? 'n/a'} · cost {estimate(turn.est_cost_usd)}
+        output {t.output ?? 'n/a'}
       </p>
       {turn.rounds.length > 0 && (
         <table className="rc-debug-table">
@@ -132,6 +130,7 @@ export function ToolRow({ tool }: { tool: DebugTool }) {
         <span className="rc-debug-outcome">{outcome}</span>
         <span className="rc-debug-meta">{tool.ms === null ? 'not finished' : `${tool.ms} ms`}</span>
       </div>
+      <p className="rc-debug-line rc-store-hint">Source: {tool.source_words}</p>
       <p className="rc-debug-line">
         <b>Args:</b> <code>{argsText(tool.args)}</code>
       </p>

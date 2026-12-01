@@ -7,7 +7,9 @@ latest conversation, so there is nothing to point at someone else's. Reads only.
 
 It is a poll, not a stream: Cloud Run runs several workers and instances, so a held-open
 connection could land on a process that cannot see the turn. The page polls with the `cursor` it
-last got and an unchanged record costs one small query (`demo.call_debug.build`).
+last got and an unchanged record reads one record head and writes nothing
+(`demo.call_debug.build`; the request's own session, visit-token and membership lookups are on
+top).
 """
 
 from __future__ import annotations
@@ -42,6 +44,8 @@ class DebugToolSerializer(serializers.Serializer):
     ms = serializers.IntegerField(allow_null=True)
     result = serializers.CharField(allow_null=True, help_text="The engine's words, trimmed.")
     refused = serializers.BooleanField()
+    source = serializers.CharField(help_text="`shop`, `profile` or `household`.")
+    source_words = serializers.CharField(help_text="Where this result comes from, in words.")
 
 
 class DebugRoundSerializer(serializers.Serializer):
@@ -104,7 +108,6 @@ class DebugTurnSerializer(serializers.Serializer):
     model = serializers.CharField(allow_null=True)
     rounds = DebugRoundSerializer(many=True)
     tokens = DebugTokensSerializer()
-    est_cost_usd = serializers.FloatField(allow_null=True, help_text="An estimate, not a bill.")
     tools = DebugToolSerializer(many=True)
     guards = DebugGuardSerializer(many=True)
     fillers = DebugFillerSerializer(many=True)
@@ -131,7 +134,6 @@ class DebugTotalsSerializer(serializers.Serializer):
     refusals = serializers.IntegerField()
     guards_fired = serializers.IntegerField()
     median_first_sound_ms = serializers.IntegerField(allow_null=True)
-    est_cost_usd = serializers.FloatField(allow_null=True, help_text="An estimate, not a bill.")
 
 
 class CallDebugSerializer(serializers.Serializer):
@@ -147,7 +149,11 @@ class CallDebugSerializer(serializers.Serializer):
     route = serializers.CharField(required=False)
     model = serializers.CharField(required=False, allow_null=True)
     end_reason = serializers.CharField(required=False, allow_null=True)
-    cost_note = serializers.CharField(required=False)
+    source_words = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text="Where tool results come from: which are invented and which are Kevin's own.",
+    )
     not_measured = serializers.ListField(
         child=serializers.CharField(), required=False, help_text="What this path does not measure."
     )
