@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
+import type { DemoContent } from '../src/api/demo'
 import { createEngine, type Engine } from '../src/test/engine'
 import { sampleContent } from '../src/test/engine-demo'
 
@@ -59,10 +60,32 @@ const TIMING = `
 })()
 `
 
-async function open(page: Page) {
+const LOREM = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore.'
+
+/** The invented page with every kind of section (no media files: posters and videos 404). */
+function fullContent(): DemoContent {
+  const parts = (n: number, label: string) => Array.from({ length: n }, (_, i) => ({ title: `${label} part ${i + 1}`, body: LOREM }))
+  return {
+    ...sampleContent(),
+    projects: [1, 2, 3].map((n) => ({ title: `Fake project ${n}`, line: LOREM, href: '#legion' })),
+    legion: { title: 'Fake system', intro: LOREM, diagram_svg: '', diagram_caption: '', parts: parts(6, 'Fake') },
+    phone: {
+      title: 'Fake phone',
+      intro: LOREM,
+      clips: Array.from({ length: 7 }, (_, i) => ({ title: `Fake clip ${i + 1}`, body: LOREM, video: `/fake-media/clip-${i + 1}.mp4`, poster: '/fake-media/poster.png' })),
+    },
+    project_sections: [
+      { id: 'fake-ops', title: 'Fake operations', intro: LOREM, parts: parts(4, 'Ops') },
+      { id: 'fake-hardware', title: 'Fake hardware', intro: LOREM, parts: parts(5, 'Hardware') },
+    ],
+  }
+}
+
+async function open(page: Page, full = false) {
   const engine: Engine = createEngine({ signedIn: false, assistant: { companionName: 'Alfred', engine: 'cascade' } })
   engine.demo.session = { role: 'recruiter', expires_at: new Date(Date.now() + 3_600_000).toISOString(), ref: 'acme' }
-  engine.demo.content = sampleContent()
+  engine.demo.content = full ? fullContent() : sampleContent()
+  await page.route('**/fake-media/**', (route) => route.fulfill({ status: 404, body: '' }))
   await page.route('**/api/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -249,5 +272,151 @@ for (const size of SIZES) {
     const reduced = await filmstrip(quiet, 'reduced', () => quiet.evaluate((v) => window.scrollTo({ top: v, behavior: 'instant' }), qy).then(() => undefined), 8, 120)
     await compose(browser, path.join(OUT, `${size.tag}-strip-reduced.png`), reduced, 4)
     await still.close()
+  })
+}
+
+/**
+ * Beside the sections the orb changes side as each section crosses the middle of the screen
+ * (ticket #546): it flies across as a swarm, and straight back if the reader turns back. Timed at
+ * 1440 x 900 @2x and filmed.
+ */
+test('orb swarm across the page at desk', async ({ browser }) => {
+  test.setTimeout(240_000)
+  fs.mkdirSync(OUT, { recursive: true })
+  const size = SIZES[0]
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.scale })
+  await context.addInitScript(TIMING)
+  const page = await context.newPage()
+  await open(page, true)
+  // Where each of the first two sections takes over: its top just above the middle of the screen.
+  const [right, left] = await page.evaluate(() =>
+    ['projects', 'legion'].map((id) => {
+      const el = document.getElementById(id)!
+      return Math.round(el.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2 + 40)
+    }),
+  )
+  const jump = (to: number) => page.evaluate((v) => window.scrollTo({ top: v, behavior: 'instant' }), to)
+  const spot = () => page.evaluate(() => document.querySelector<HTMLElement>('[data-stage="side"] canvas')?.dataset.spot ?? null)
+  await jump(right)
+  await page.waitForTimeout(4000)
+  const numbers: Record<string, unknown> = { size, right, left, before: await spot() }
+  await jump(left)
+  numbers.across = await measure(page, 2500)
+  numbers.after = await spot()
+  await page.waitForTimeout(2500)
+  numbers.settled = await measure(page, 1000)
+  fs.writeFileSync(path.join(OUT, 'desk-across-numbers.json'), JSON.stringify(numbers, null, 1))
+  console.log('across', JSON.stringify(numbers))
+  expect(numbers.before).toBe('side-right')
+  expect(numbers.after).toBe('side-left')
+  await jump(right)
+  await page.waitForTimeout(4000)
+  const across = await filmstrip(page, 'across', () => jump(left).then(() => undefined), 12, 250)
+  await compose(browser, path.join(OUT, 'desk-strip-across.png'), across, 4)
+  await page.waitForTimeout(3000)
+  const back = await filmstrip(
+    page,
+    'across-back',
+    async () => {
+      await jump(right)
+      await page.waitForTimeout(600)
+      await jump(left)
+    },
+    10,
+    250,
+  )
+  await compose(browser, path.join(OUT, 'desk-strip-across-back.png'), back, 5)
+  await context.close()
+})
+
+/**
+ * Every place the orb's anchor changes on the page (ticket #546): the page by the wheel, top to
+ * bottom and back, logging each change of the orb's place, side, pin and rest; then every element
+ * that scrolls sideways, scrolled to its end, to see whether any moves the orb. `<size>-map.json`.
+ */
+for (const size of [SIZES[0], { ...SIZES[1], width: 390, height: 844, cpu: 1 }]) {
+  test(`orb anchor map at ${size.tag}`, async ({ browser }) => {
+    test.setTimeout(240_000)
+    fs.mkdirSync(OUT, { recursive: true })
+    const context = await browser.newContext({
+      viewport: { width: size.width, height: size.height },
+      deviceScaleFactor: 1,
+      isMobile: size.mobile,
+      hasTouch: size.mobile,
+    })
+    const page = await context.newPage()
+    await open(page, true)
+    const look = () =>
+      page.evaluate(() => {
+        const side = document.querySelector<HTMLElement>('[data-stage="side"]')
+        const button = document.querySelector<HTMLElement>('[data-stage="dock-orb"]')
+        const r = button?.getBoundingClientRect()
+        const canvas = document.querySelector<HTMLElement>('[data-stage="side"] canvas')
+        return {
+          y: Math.round(window.scrollY),
+          shown: side?.dataset.shown ?? null,
+          side: side?.dataset.side ?? null,
+          pinned: side?.dataset.pinned ?? null,
+          rest: side?.dataset.rest ?? null,
+          key: canvas?.dataset.spot ?? null,
+          orb: r ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), Math.round(r.width)] : null,
+        }
+      })
+    const sections = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-orb-side]')).map((s) => ({
+        id: s.id || s.getAttribute('aria-label') || s.className.slice(0, 30),
+        side: s.dataset.orbSide,
+        pinned: s.dataset.pinned ?? null,
+      })),
+    )
+    const events: unknown[] = []
+    let last = ''
+    const note = async (why: string) => {
+      const now = await look()
+      // A change worth a line: anything but the scroll itself (and the stage orb riding with it).
+      const sig = JSON.stringify({ ...now, y: 0, orb: now.shown === 'true' ? now.orb : null })
+      if (sig !== last) events.push({ why, ...now })
+      last = sig
+    }
+    await page.mouse.move(size.width / 2, 200)
+    await note('top')
+    for (let step = 0; step < 300; step++) {
+      await page.mouse.wheel(0, 160)
+      await page.waitForTimeout(40)
+      await note('down')
+      const now = await page.evaluate(() => ({ y: window.scrollY, max: document.documentElement.scrollHeight - window.innerHeight }))
+      if (now.y >= now.max - 1) break
+    }
+    for (let step = 0; step < 300; step++) {
+      await page.mouse.wheel(0, -160)
+      await page.waitForTimeout(40)
+      await note('up')
+      if ((await page.evaluate(() => window.scrollY)) <= 0) break
+    }
+    // Everything that scrolls sideways: scrolled to its end, does the orb move?
+    const sideways = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('body *'))
+        .filter((el) => el.scrollWidth > el.clientWidth + 2 && ['auto', 'scroll'].includes(getComputedStyle(el).overflowX))
+        .map((el, i) => {
+          el.dataset.sidewaysProbe = String(i)
+          return { i, what: `${el.tagName.toLowerCase()}.${Array.from(el.classList).join('.')}`, label: el.getAttribute('aria-label') }
+        }),
+    )
+    const swipes: unknown[] = []
+    for (const s of sideways) {
+      await page.evaluate((i) => document.querySelector(`[data-sideways-probe="${i}"]`)!.scrollIntoView({ block: 'center' }), s.i)
+      await page.waitForTimeout(600)
+      const a = await look()
+      await page.evaluate((i) => {
+        const el = document.querySelector<HTMLElement>(`[data-sideways-probe="${i}"]`)!
+        el.scrollLeft = el.scrollWidth
+      }, s.i)
+      await page.waitForTimeout(600)
+      const b = await look()
+      swipes.push({ ...s, orbBefore: a, orbAfter: b, moved: JSON.stringify(a.orb) !== JSON.stringify(b.orb) || a.key !== b.key })
+    }
+    fs.writeFileSync(path.join(OUT, `${size.tag}-map.json`), JSON.stringify({ size, sections, events, swipes }, null, 1))
+    console.log(size.tag, 'sections', sections.length, 'events', events.length, 'sideways', sideways.length)
+    await context.close()
   })
 }
