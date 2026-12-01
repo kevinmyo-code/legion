@@ -151,7 +151,7 @@ const CARD = {
   summary: ['3 visitor turns.', 'Discussed: Ridgeline 40L Daypack.', 'Placed LP-1234 for $153.00.'],
   transcript: [
     { who: 'visitor', text: 'I need a daypack for weekend hikes.', typed: false, at: '11-22 10:00:00.000' },
-    { who: 'assistant', text: 'The Ridgeline 40L Daypack is $129.00, and 14 are in stock.', typed: false, at: '11-22 10:00:01.000' },
+    { who: 'assistant', text: 'The Ridgeline 40L Daypack is $129.00. Ridgeline 40L Daypack: 14 in stock.', typed: false, at: '11-22 10:00:01.000' },
     { who: 'visitor', text: 'Yes, place it.', typed: false, at: '11-22 10:00:09.000' },
   ],
   turns: [

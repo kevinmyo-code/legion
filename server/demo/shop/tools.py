@@ -380,10 +380,10 @@ def _quote(request, arguments: dict) -> ToolResult:
     for sku, qty in items.items():
         count = catalogue.available(sku, placed)
         if qty > count:
-            name = catalogue.BY_SKU[sku].name
+            phrase = catalogue.stock_phrase(catalogue.BY_SKU[sku], count)
             return refused(
-                f"Nothing was quoted. {name} has {catalogue.stock_words(count)}, fewer than "
-                f"{qty}. Say so and offer what is in stock."
+                f"Nothing was quoted: they asked for {qty}, more than the shop has. Say why with "
+                f'the stock phrase, word for word: "{phrase}". Offer what is in stock.'
             )
     q = catalogue.quote(items)
     ref = read_through.turn_of(request)

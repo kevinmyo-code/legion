@@ -722,6 +722,7 @@ def _stock_lookup(**counts: int):
     skus = {
         "PK40": "LP-PK40", "PK28": "LP-PK28", "RC40": "LP-RC40", "TN2": "LP-TN2",
         "FP2": "LP-FP2", "SB20": "LP-SB20", "SP": "LP-SP", "HB2": "LP-HB2",
+        "HL": "LP-HL", "SK": "LP-SK",
     }
     items = [
         {"sku": skus[k], "price_cents": catalogue.BY_SKU[skus[k]].price_cents, "in_stock": v}
@@ -730,10 +731,16 @@ def _stock_lookup(**counts: int):
     return SimpleNamespace(name="shop_find", ok=True, data={"items": items, "bundles": []})
 
 
-_TURN = [_stock_lookup(PK40=14, PK28=6, RC40=40, TN2=3, FP2=12, SB20=8, SP=10, HB2=0)]
+_TURN = [
+    _stock_lookup(PK40=14, PK28=6, RC40=40, TN2=3, FP2=12, SB20=8, SP=10, HB2=0, HL=25, SK=50)
+]
 
-# #547 r3: stock is said only as the exact phrase shop_find gave, "<product name>: <n> in stock" or
-# "<product name>: out of stock". Anything else that claims stock or availability is dropped.
+# #547 r4: stock is said only as the exact phrase shop_find gave, "<product name>: <n> in stock" or
+# "<product name>: out of stock". The guard drops, outside that phrase: stock words (in stock, out
+# of stock, sold out, restock, on hand, available on its own), a count with left, units or
+# remaining, and a bare count of what the shop has (have, got, there are, can do, only, "N of
+# them"). Order quantities (added, quoted, ordered, "in your cart") and sizes stay allowed. A
+# paraphrase with no such word or count ("none of the 28L", "gone") is NOT caught: not a bare count.
 _MUST_PASS = [
     "Ridgeline 40L Daypack: 14 in stock.",
     "The Ridgeline 40L Daypack is $129.00. Ridgeline 40L Daypack: 14 in stock.",
@@ -745,6 +752,27 @@ _MUST_PASS = [
     "2L Hydration Bladder: out of stock.",
     "Ridgeline 28L Daypack: 6 in stock.",
     "The Lumen 400 Headlamp is $36.00.",
+    "Lumen 400 Headlamp: 25 in stock.",
+    "It is $22.00, and Merino Hiking Socks, 2 pairs: 50 in stock.",
+    # order quantities, sizes and policy are not stock
+    "I've added 2 to your order.",
+    "I've added 2 units to your order.",
+    "That's 2 units in your cart.",
+    "I've quoted 2 of the Ridgeline 40L Daypack.",
+    "The Cirrus 2-Person Tent has two doors.",
+    "The tent has 2 doors and weighs 2.1 kg.",
+    "The Ridgeline 40L Daypack has 40 litres and a padded hip belt.",
+    "It fits a 15-inch laptop sleeve.",
+    "Delivery is 3 to 5 business days.",
+    "The Cirrus 2-Person Tent is $289.00.",
+    "I have one suggestion.",
+    # vocabulary that is not a stock claim here
+    "The Ridgeline 40L Daypack is available in one colour.",
+    "The Pack Rain Cover is available with the 40L.",
+    "Here's what's available.",
+    "I'll check availability for you.",
+    "The 40L comes in one stock colour.",
+    "The pocket on the left holds two bottles.",
 ]
 _MUST_DROP = [
     # a count that is not this product's own phrase, in every shape the review found
@@ -780,22 +808,57 @@ _MUST_DROP = [
     "Ridgeline 40L Daypack: 14 in stock and the Pack Rain Cover is in stock too.",
     "Ridgeline 40L Daypack: 14 in stock, Ridgeline 28L Daypack: 14 in stock.",
     "Ridgeline 40L Daypack: 14 in stock, so six are left.",
+    # a bare count of what the shop has, no stock word at all
+    "We've got 6 of the 40L.",
+    "There are 6 of them.",
+    "The 40L is $129.00, and we have 14.",
+    "We have 14 ready to go.",
+    "I can only do 3 of the tent.",
+    "That's 2 of the Ridgeline 40L Daypack.",
+    "You can have up to 3.",
+    "We have six of the tent.",
+    "I've got 14.",
+    "There's 3.",
+    "Only 3 of the 28L.",
+    "We have a few of the 28L.",
+    "Ridgeline 40L Daypack: 14 in stock, and we have 6 of the 28L.",
 ]
 
 
 @pytest.mark.parametrize("sentence", _MUST_PASS)
-def test_a_sentence_with_only_this_turns_exact_stock_phrase_is_said(sentence):
+def test_a_sentence_with_the_exact_phrase_or_no_stock_claim_is_said(sentence):
     assert guards.claim_reason(sentence, _TURN) is None
 
 
 @pytest.mark.parametrize("sentence", _MUST_DROP)
-def test_any_other_stock_or_availability_claim_is_dropped(sentence):
+def test_a_stock_word_or_a_bare_count_outside_the_exact_phrase_is_dropped(sentence):
     assert guards.claim_reason(sentence, _TURN) is not None
 
 
 def test_a_stock_phrase_without_a_lookup_this_turn_is_dropped():
     assert guards.claim_reason("Ridgeline 40L Daypack: 14 in stock.", []) == "stock_unlooked"
     assert guards.claim_reason("It is in stock.", []) == "stock_unlooked"
+
+
+def test_the_over_stock_refusal_hands_the_rep_the_exact_phrase(visitor, shop_visit, engine):
+    engine.model = FakeModel(
+        [call("shop_quote", {"items": [{"sku": "LP-TN2", "qty": 5}]}), say("Sorry.")]
+    )
+    events, _ = _turn(visitor, "Add five tents")
+    tool = _of(events, "tool")[0]
+    assert tool["ok"] is False and "Cirrus 2-Person Tent: 3 in stock" in tool["text"]
+
+
+def test_the_over_stock_refusal_phrase_passes_the_guard():
+    from types import SimpleNamespace
+
+    text = "Nothing was quoted. Say why with the stock phrase, word for word: " \
+           '"Ridgeline 40L Daypack: 3 in stock".'
+    call_ = SimpleNamespace(name="shop_quote", ok=False, data=None, text=text)
+    said = "Ridgeline 40L Daypack: 3 in stock, fewer than the 5 you asked about."
+    assert guards.claim_reason(said, [call_]) is None
+    assert guards.claim_reason(said.replace("3 in", "4 in"), [call_]) is not None
+    assert guards.claim_reason("I can only do 3 of the tent.", [call_]) is not None
 
 
 def test_a_phrase_only_counts_for_a_product_this_turns_lookup_returned():

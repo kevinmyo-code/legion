@@ -97,19 +97,42 @@ _URGENCY = re.compile(
     r"almost gone|while (it|they|stocks?) lasts?|limited stock|won't last)\b",
     re.I,
 )
-# Stock is said only as the exact phrase shop_find gave (`catalogue.stock_phrase`). Any other
-# claim about how many there are, or whether there are any, is dropped (#547): free text cannot be
-# tied to the product a sentence is about, so there is no free-text rule to get right.
+# Stock is said only as the exact phrase shop_find gave (`catalogue.stock_phrase`). Outside that
+# phrase a sentence is dropped (#547) for: a stock word (in stock, out of stock, sold out, restock,
+# on hand, "available" on its own); a count with left, units, remaining or pieces; and a bare count
+# of what the shop has ("we have 14", "there are 6 of them", "I can only do 3 of the tent"). Order
+# quantities ("I've added 2 to your order") and sizes ("has two doors") are not stock and pass. A
+# paraphrase with no such word or count ("none of the 28L", "gone") is not caught.
 _NUMBER = (
     r"(?:\d+\+?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
     r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
     r"ninety|hundred|dozen|couple|few|several|handful|many|plenty|lots?)"
 )
+# A count of the shop's stock: any number but "one" ("I have one suggestion"), and "a few".
+_MANY = r"(?:a\s+(?:few|couple|dozen|handful)|" + _NUMBER[len("(?:"):].replace("|one|", "|", 1)
+_QTY_WORD = r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|dozen)"
+# An order quantity, not stock: it is stripped before the stock claims are read.
+_ORDER_QTY = re.compile(
+    r"\b(?:quoted|quoting|added|adding|put|putting|ordered|ordering|placed|placing)\s+(?:\w+\s+)?"
+    rf"{_QTY_WORD}\b(?:\s+units?)?"
+    rf"|\b{_QTY_WORD}(?:\s+units?)?\s+(?:to|in|into|on)\s+(?:your|the)\s+(?:order|cart|basket|quote)\b",
+    re.I,
+)
+_AFTER_COUNT = (
+    r"(?=\s*(?:$|[.,;:!?]|\b(?:of|more|ready|available|for|in|left|units?|pieces?|and|but|so|now|"
+    r"right|then)\b))"
+)
 _STOCK_CLAIM = re.compile(
-    r"\b(?:in stock|out of stock|stock|sold out|restock\w*|available|availability|on hand|"
-    r"in supply|in the warehouse)\b"
-    rf"|\b{_NUMBER}(?:\W+\w+){{0,3}}?\W+(?:left|units?|remaining|pieces?)\b"
-    rf"|\b(?:left|units?|remaining)\b(?:\W+\w+){{0,3}}?\W+{_NUMBER}\b",
+    r"\b(?:in stock|out of stock|sold out|restock\w*|on hand|in supply|in the warehouse)\b"
+    # "available" alone claims stock; "available in/with/at..." and "what's available" do not.
+    r"|(?<!what's )(?<!what is )(?<!what are )\bavailable\b"
+    r"(?!\s+(?:in|with|at|for|on|from|to|as)\b)"
+    rf"|\b{_NUMBER}(?:\W+\w+){{0,2}}?\W+(?:left|units?|remaining|pieces?)\b"
+    r"|\b(?:have|has|had|got|there(?:'s| is| are)|can (?:only )?(?:do|give|offer|get|supply)|"
+    r"only)\s+"
+    rf"(?:(?:about|around|up to|just|only|exactly|at most|a total of|a further|another)\s+)*"
+    rf"{_MANY}\b{_AFTER_COUNT}"
+    rf"|\b{_MANY}\s+of\s+(?:them|those|these|the|our|that|it)\b",
     re.I,
 )
 # Code speaks digits; a money or percentage figure in words cannot be checked, so it is not said.
@@ -197,6 +220,9 @@ def _turn_facts(calls) -> tuple[set[int], set[str] | None, bool]:
     bundled = False
     for c in calls:
         if not c.ok:
+            if c.name == "shop_quote":
+                # The over-stock refusal quotes the phrase it wants said (`tools._quote`).
+                counts = (counts or set()) | _phrases_in(c.text)
             continue
         _cents_in(c.data, cents)
         if c.name == LOOKUP_TOOL:
@@ -208,6 +234,15 @@ def _turn_facts(calls) -> tuple[set[int], set[str] | None, bool]:
             }
             bundled = bundled or bool(data.get("bundles"))
     return cents, counts, bundled
+
+
+def _phrases_in(text: str) -> set[str]:
+    """The exact stock phrases a tool's own text quoted."""
+    found: set[str] = set()
+    for product in catalogue.PRODUCTS:
+        name = re.escape(product.name)
+        found |= set(re.findall(rf"{name}: (?:\d+ in stock|out of stock)", text or ""))
+    return found
 
 
 def visit_cents(visit) -> set[int]:
@@ -301,12 +336,13 @@ def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | N
 
 
 def _stock_reason(text: str, phrases: set[str] | None) -> str | None:
-    """Stock may be said only as one of this turn's exact phrases, and nothing else in the
-    sentence may claim stock or availability."""
+    """Stock may be said only as one of this turn's exact phrases; outside them the sentence may
+    hold none of what `_STOCK_CLAIM` reads (see its comment for exactly what that is)."""
     rest = text
     for phrase in sorted(phrases or (), key=len, reverse=True):
         rest = re.sub(rf"(?<![\w$]){re.escape(phrase)}(?![\w])", " ", rest, flags=re.I)
-    if not _STOCK_CLAIM.search(_AMOUNT.sub(" ", rest)):
+    rest = _ORDER_QTY.sub(" ", _AMOUNT.sub(" ", rest))
+    if not _STOCK_CLAIM.search(rest):
         return None
     return "stock_unlooked" if phrases is None else "stock_claim"
 
