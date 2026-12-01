@@ -23,7 +23,8 @@ helper is one long turn:
   them); Write or Edit a data file (no script extension) inside its own task folder, or create
   its workflow's own report file; run THIS folder's `report.py`, `send_mail.py`, `fetch_file.py`,
   `to_xlsx.py` and `to_pdf.py`, alone. Every path it writes goes on the written list.
-- **What it may not**: Bash or PowerShell otherwise (ship.py and undo.py included), NotebookEdit,
+- **What it may not**: Bash or PowerShell otherwise (ship.py and undo.py included; open_pr.py is run
+  alone like them but refuses a tainted task itself, issue 550), NotebookEdit,
   a Write anywhere else, starting another helper (Agent), and reading the worker's own folder (by
   where the file is, not by its name) or a credential file (`CREDENTIAL_NAMES`).
 - **The written list** (`taint/written.json`) is laptop-wide: any shell command, from any task,

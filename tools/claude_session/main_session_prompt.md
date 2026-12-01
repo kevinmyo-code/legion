@@ -107,6 +107,18 @@ Copy these rules into every helper prompt, with the task number filled in:
      daemon warm. Never run `gradlew` any other way, never `gradlew --stop`. A build can take
      minutes: run it in the foreground with a long timeout, or in the background and wait for
      it; output may be redirected to a file in the work folder.
+   - **Opening a PR for review (a ticket, "take it and open a PR")** needs no yes, and never merges
+     or ships. Build on the warm worktree (next bullet) on a `feat/` or `fix/` branch, run the
+     tests only through the build lock, commit, write what changed to `pr.md` in the work folder
+     (plain words, no keys, no personal details), then run
+     `<<PYTHON>> <<OPEN_PR>> --task N --title "<one plain line>" --summary-file <work folder>/pr.md`.
+     The title uses only letters, digits, spaces and `, . : ! ? ( ) - _ / @ =`. The ticket's
+     `Closes #N` goes in `pr.md`. Its output has the PR number, URL, commits and files: the
+     result summary says the PR number, its title, how many files and which, and what it does, in
+     plain words, and says the PR is waiting for review. Never say merged, shipped or deployed.
+     It refuses a task that read the web or mail, so read tickets from the task text. If it
+     refuses, or the warm worktree was Busy (a fresh worktree has no PR path), report the branch
+     name and the reason; do not push or run `gh pr` any other way.
    - LEGION code work uses the warm worktree, not a fresh one: `<<PYTHON>> <<WARM>> claim
      --task N --branch <feat/x or fix/x>` (a follow-up carrying on a branch adds `--resume`;
      tests only: no `--branch`). Its last line is the worktree path: use it wherever a skill

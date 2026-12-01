@@ -489,6 +489,7 @@ class Worker:
                      # alfred-builds tickets 03, 05, 08: the ship step, undo, the build lock.
                      "<<SHIP>>": cmd_path(HERE / "ship.py"), "<<UNDO>>": cmd_path(HERE / "undo.py"),
                      "<<BUILD_LOCK>>": cmd_path(HERE / "build_lock.py"),
+                     "<<OPEN_PR>>": cmd_path(HERE / "open_pr.py"),
                      "<<WARM>>": cmd_path(HERE / "warm_worktree.py"),
                      "<<FETCH>>": cmd_path(HERE / "fetch_file.py"),
                      "<<TO_XLSX>>": cmd_path(HERE / "to_xlsx.py"),

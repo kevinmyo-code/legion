@@ -19,7 +19,9 @@ Decisions:
 - **The ship step** (map alfred-builds, ticket 03): `git push`, the engine deploy scripts,
   `release_apk.py` and `gcloud` are denied to every helper, a confirmed one included. They run
   only inside `ship.py` / `undo.py` (this folder's own copies, invoked alone), which check Kevin's
-  yes token themselves, the way `send_mail.py` does.
+  yes token themselves, the way `send_mail.py` does. The one other push is `open_pr.py` (issue
+  550, invoked alone): the task's own warm-worktree branch to `up/<branch>` plus a PR, never a
+  merge or a deploy, with its own checks instead of a token. A raw `git push` / `gh pr` stays denied.
 - **Kevin's worker skills** (`work/.claude`) are his files, not scratch: writing one, new or
   existing, asks like any of his files. **The worker's own files** (tokens, config, the agents map,
   the ship history `work/ships.jsonl`) are never a helper's to write: a hard denial, token or not.
@@ -193,6 +195,10 @@ SHIP_TOOLS = re.compile(
     r"\b(?:deploy|deploy_job|install_schedule)\.py\b|\brelease_apk\.py\b"
     r"|\bgcloud(?:\.cmd)?\b|\bupdate-traffic\b", re.I)
 SHIP_SCRIPTS = ("ship.py", "undo.py")
+# Issue 550: the one other script that pushes. It publishes the task's own warm-worktree branch to
+# `up/<branch>` and opens a PR, never merges or deploys, and checks its own limits (lease, branch
+# shape, repo, content, read-through), so the hook lets it run alone, the way it does ship.py.
+OPEN_PR_SCRIPT = "open_pr.py"
 # Writing verbs the delete/overwrite rules do not cover, for a command naming Kevin's skills:
 # a copy onto an existing SKILL.md overwrites it without any -f.
 SKILL_WRITE_RE = re.compile(
@@ -496,7 +502,8 @@ def _worker_files_reason() -> str:
 
 def _ship_reason() -> str:
     return ("SHIP STEP: pushing, deploying, publishing and gcloud run only through ship.py (undo.py "
-            "for an undo), after Kevin's yes to the ship question; no helper runs them directly, "
+            "for an undo), after Kevin's yes to the ship question; no helper runs them directly "
+            "(a pull request for review is open_pr.py, which never merges or deploys), "
             "even with a confirmation. Use the ship skill: ship.py ask, then report "
             "needs_confirmation with the question it prints; on the yes, ship.py run --token. Do not "
             "retry or work around it.")
@@ -820,7 +827,7 @@ def _listed_scope(tool: str, inp: dict, cwd: str, cfg: dict, paths: Paths) -> di
 # Kevin's yes to the question they print, fetch_file.py its download hosts, to_xlsx.py and
 # to_pdf.py their task folder; to_pdf.py also prints with no network and loads nothing).
 CONTAINED_SCRIPTS = ("report.py", "send_mail.py", "ship.py", "undo.py", "fetch_file.py",
-                     "to_xlsx.py", "to_pdf.py", "sessions.py")
+                     "to_xlsx.py", "to_pdf.py", "sessions.py", OPEN_PR_SCRIPT)
 # Kevin's other Claude sessions (alfred-sessions 1122): only through sessions.py, which reads a
 # bounded excerpt (tainting the task) and sends only on a token bound to the card Kevin saw.
 SESSIONS_SCRIPT = "sessions.py"
@@ -1119,6 +1126,10 @@ def decide(event: dict, paths: Paths, cfg: dict, now: float | None = None) -> tu
             tampered = _code_tampered(paths)
             # ship.py / undo.py check Kevin's yes token themselves
             return tampered, "integrity" if tampered else "ship"
+        if _is_our_lone_script(command, OPEN_PR_SCRIPT, task, tool):
+            tampered = _code_tampered(paths)
+            # open_pr.py checks the lease, the branch and the repo itself; no token (issue 550)
+            return tampered, "integrity" if tampered else "open_pr"
         if _is_our_lone_script(command, SESSIONS_SCRIPT, task, tool):
             tampered = _code_tampered(paths)
             # sessions.py send checks its card-bound token itself
