@@ -28,16 +28,6 @@ import com.kevin.legion.ui.theme.LegionType
 import com.kevin.legion.ui.theme.LocalLegionSemantics
 import kotlinx.coroutines.launch
 
-/** What the row shows: his choice, whether the engine could be read, and the latest sentence. */
-data class EngineBrainUi(
-    val loaded: Boolean = false,
-    /** The engine answered, so the switch can be used. */
-    val readable: Boolean = false,
-    /** His own choice, never the operator's override. */
-    val asked: Boolean = false,
-    val note: String? = null,
-)
-
 /**
  * Settings > Assistant > "Answer on the engine" (engine-brain ticket 04): the hands path (ADR 0035)
  * for the member's engine-brain setting, which lives on the engine and follows him to every device.
