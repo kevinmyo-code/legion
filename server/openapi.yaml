@@ -16805,12 +16805,14 @@ components:
       - money
       - car
       - news
+      - engine
       type: string
       description: |-
         * `canvas` - canvas
         * `money` - money
         * `car` - car
         * `news` - news
+        * `engine` - engine
     BriefSectionStatusEnum:
       enum:
       - ok

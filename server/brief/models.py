@@ -32,7 +32,7 @@ from django.db.models.functions import Now
 KEEP_DAYS = 14
 
 # The served shape of `sections` (`brief/compose.py`, `brief/views.py`).
-SECTION_KEYS: tuple[str, ...] = ("canvas", "money", "car", "news")
+SECTION_KEYS: tuple[str, ...] = ("canvas", "money", "car", "news", "engine")
 SECTION_STATUSES: tuple[str, ...] = ("ok", "empty", "failed")
 
 

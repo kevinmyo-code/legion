@@ -7162,9 +7162,10 @@ export interface components {
          *     * `money` - money
          *     * `car` - car
          *     * `news` - news
+         *     * `engine` - engine
          * @enum {string}
          */
-        BriefSectionKeyEnum: "canvas" | "money" | "car" | "news";
+        BriefSectionKeyEnum: "canvas" | "money" | "car" | "news" | "engine";
         /**
          * @description * `ok` - ok
          *     * `empty` - empty

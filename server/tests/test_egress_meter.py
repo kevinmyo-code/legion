@@ -221,3 +221,32 @@ def test_the_brief_says_nothing_new_while_the_meter_is_off(monkeypatch, househol
 
     monkeypatch.setenv(egress.METER_ENV, "off")
     assert engine_section(_member(household_a, "owner@example.com"), dt.date(2026, 12, 9)) is None
+
+
+@pytest.mark.django_db
+def test_a_real_query_through_the_connection_is_counted_by_the_wrapper(monkeypatch):
+    """The wrapper must be installed on the live connection and size a real PGresult: a break
+    there would leave the meter silently counting zero and never warning (review of #505)."""
+    from django.db import connection
+
+    monkeypatch.setenv(egress.METER_ENV, "on")
+    egress._pending.clear()
+    egress.install(connection=connection)
+    token = egress.set_label("job:probe")
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("select repeat('x', 1000) from generate_series(1, 200)")
+            cursor.fetchall()
+    finally:
+        egress._label.reset(token)
+    pending = {label: entry for (_, label), entry in egress._pending.items()}
+    egress._pending.clear()
+    nbytes, queries = pending["job:probe"]
+    assert 200_000 <= nbytes < 260_000
+    assert queries == 1
+
+
+def test_the_brief_contract_names_the_engine_section():
+    from brief.models import SECTION_KEYS
+
+    assert "engine" in SECTION_KEYS

@@ -24,6 +24,8 @@ stays the exact figure.
 queries). `LEGION_EGRESS_METER=off` is the kill switch in production. `LEGION_EGRESS_CAP_GB`
 (default 5) and `LEGION_EGRESS_CYCLE_DAY` (default 25; the day of the month Supabase's billing
 cycle starts, shown on its usage page) are plain numbers, not secrets.
+The cap is counted in GiB (1024^3). If Supabase's "5 GB" turns out to be decimal, set
+`LEGION_EGRESS_CAP_GB=4.65` (unchecked 2026-12-01; the usage page's own figure settles it).
 """
 
 from __future__ import annotations
