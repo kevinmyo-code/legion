@@ -1,6 +1,7 @@
 package com.kevin.legion.backend.engine
 
 import android.content.Context
+import com.kevin.legion.backend.BODY_NO_ENGINE
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,8 +55,8 @@ class EngineSyncNowFallbackTest {
 
         val report = syncNow.run()
 
-        assertTrue(report, report.lines().contains(EngineSyncNow.BODY_NO_ENGINE))
-        assertTrue(EngineSyncNow.BODY_NO_ENGINE.contains("stay on this phone"))
+        assertTrue(report, report.lines().contains(BODY_NO_ENGINE))
+        assertTrue(BODY_NO_ENGINE.contains("stay on this phone"))
     }
 
     @Test

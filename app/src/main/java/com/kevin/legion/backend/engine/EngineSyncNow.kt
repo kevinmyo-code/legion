@@ -1,9 +1,6 @@
 package com.kevin.legion.backend.engine
 
 import android.content.Context
-import com.kevin.legion.backend.BodyBackfill
-import com.kevin.legion.backend.BodyOutboxDrain
-import com.kevin.legion.backend.BodySync
 import com.kevin.legion.backend.ChecklistsBackfill
 import com.kevin.legion.backend.ChecklistsOutboxDrain
 import com.kevin.legion.backend.ChecklistsSync
@@ -14,6 +11,7 @@ import com.kevin.legion.backend.PlacesBackfill
 import com.kevin.legion.backend.PlacesSync
 import com.kevin.legion.backend.VoiceNotesBackfill
 import com.kevin.legion.backend.VoiceNotesSync
+import com.kevin.legion.backend.bodySyncNowLine
 
 /**
  * The debug Setup screen's "SYNC NOW" row: runs the engine's drain-then-backfill-then-pull for
@@ -43,7 +41,7 @@ class EngineSyncNow(
         lines += checklistsLine()
         lines += placesLine()
         lines += voiceNotesLine()
-        lines += bodyLine()
+        lines += bodySyncNowLine(app, backends.bodyBackend())
         lines += ledgerLine()
         return lines.joinToString("\n")
     }
@@ -167,24 +165,6 @@ class EngineSyncNow(
         return line ?: "Recordings: $failed"
     }
 
-    /** Body: drain the outbox, backfill, then pull, the order `MainActivity.onResume` uses. The engine
-     * is the only path (#511), so with no usable engine the line says what did NOT happen. */
-    private suspend fun bodyLine(): String {
-        val backend = backends.bodyBackend() ?: return BODY_NO_ENGINE
-        var failed: String? = null
-        val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
-            val drained = BodyOutboxDrain.drain(app, backend)
-            val backfilled = BodyBackfill.run(app, backend)
-            val pulled = BodySync.pull(app, backend)
-            "Body: pulled ${pulled.inserted} new, ${pulled.updated} updated, " +
-                "${pulled.tombstoned} removed; sent ${drained.succeeded} queued, " +
-                "${drained.stillPending} still queued, ${drained.poisoned} stuck; " +
-                "backfilled ${backfilled.pushed}" +
-                if (backfilled.failed.isEmpty()) "." else ", ${backfilled.failed.size} failed."
-        }
-        return line ?: "Body: $failed"
-    }
-
     /** The one sentence a run that ended early owes, shared by both new lines. A backfill reports a
      * stop rather than throwing (each one's rule 5), so a partial run has to be said in words here
      * or it reads as a clean pass - the same clause `checklistsLine` builds inline. */
@@ -301,11 +281,5 @@ class EngineSyncNow(
         const val VOICE_NOTES_NO_ENGINE =
             "Recordings: not synced. This phone has no engine address and sign-in, and the engine " +
                 "is the only place recordings sync to. They stay on this phone."
-
-        /** #511: with no engine address and sign-in there is no other place body data syncs to, so
-         * the line says what did NOT happen. Workouts, meals and sleep stay on this phone. */
-        const val BODY_NO_ENGINE =
-            "Body: not synced. This phone has no engine address and sign-in, and the engine is the " +
-                "only place workouts, meals and sleep sync to. They stay on this phone."
     }
 }
