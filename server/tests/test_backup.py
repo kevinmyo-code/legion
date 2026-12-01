@@ -209,13 +209,13 @@ def test_a_failure_mirrors_as_a_plain_failure(drive_login, household_a, househol
 
 
 @pytest.mark.django_db
-def test_retention_keeps_ninety_and_trashes_only_folders_this_job_made(drive_login):
+def test_retention_keeps_twelve_and_trashes_only_folders_this_job_made(drive_login):
     fake = FakeDrive()
     root = fake.create_folder(
         "LEGION backups", parent=None, app_properties={"legion_backup": "root"}
     )
-    start = DAY - datetime.timedelta(days=92)
-    for offset in range(92):  # 2026-06-27 .. 2026-09-26
+    start = DAY - datetime.timedelta(days=14)
+    for offset in range(14):  # 2026-09-13 .. 2026-09-26
         day = (start + datetime.timedelta(days=offset)).isoformat()
         fake.create_folder(
             day,
@@ -240,15 +240,15 @@ def test_retention_keeps_ninety_and_trashes_only_folders_this_job_made(drive_log
         for f in fake.live(legion_backup="day")
         if f["parents"] == [root["id"]] and f["appProperties"]["legion_backup_date"] != "x"
     )
-    assert len(days) == 90
-    assert days[0] == "2026-06-30" and days[-1] == "2026-09-27"
+    assert len(days) == backup.KEEP_BACKUPS == 12
+    assert days[0] == "2026-09-16" and days[-1] == "2026-09-27"
     trashed_dates = sorted(
         fake.files[i]["appProperties"].get("legion_backup_date") for i in fake.trashed
     )
-    assert trashed_dates == ["2026-06-27", "2026-06-28", "2026-06-29"]
+    assert trashed_dates == ["2026-09-13", "2026-09-14", "2026-09-15"]
     for survivor in (person_made, look_alike, elsewhere):
         assert fake.files[survivor["id"]]["trashed"] is False
-    assert "Retention trashed 3 day folder(s): 2026-06-27, 2026-06-28, 2026-06-29." in run.watermark
+    assert "Retention trashed 3 day folder(s): 2026-09-13, 2026-09-14, 2026-09-15." in run.watermark
 
 
 @pytest.mark.django_db
@@ -876,9 +876,26 @@ def test_restore_without_backups_set_up_says_so(household_a):
 # =============================================================================
 
 
-def test_the_crontab_runs_backup_nightly_at_three():
+def test_the_crontab_runs_the_backup_monthly_on_the_first_at_three():
+    # Kevin, 2026-11-30: monthly, to stay inside the free egress cap. The
+    # command keeps its name because the Cloud Scheduler job's args name it.
     crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "0 3 * * * python manage.py backup_nightly" in crontab.read_text().splitlines()
+    assert "0 3 1 * * python manage.py backup_nightly" in crontab.read_text().splitlines()
+
+
+def test_a_monthly_backup_is_not_stale_for_the_month_between_runs():
+    from ingest.freshness import STALE_AFTER
+
+    # A 36 hour line would call a healthy monthly backup stale for 29 days.
+    assert STALE_AFTER[Source.BACKUP] >= datetime.timedelta(days=32)
+    assert STALE_AFTER[Source.BACKUP] <= datetime.timedelta(days=40)
+
+
+def test_no_user_visible_backup_text_says_nightly():
+    assert "nightly" not in backup.MIRRORED_FAILED.lower()
+    from ingest.management.commands import backup_nightly
+
+    assert "nightly" not in backup_nightly.Command.help.lower()
 
 
 def test_the_image_installs_the_client_for_the_servers_major():

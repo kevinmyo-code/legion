@@ -40,7 +40,8 @@ STALE_AFTER: dict[str, datetime.timedelta] = {
     Source.CANVAS: datetime.timedelta(hours=2),
     Source.WEBASSIGN: datetime.timedelta(hours=36),
     Source.DRIVE_STATEMENTS: datetime.timedelta(hours=36),
-    Source.BACKUP: datetime.timedelta(hours=36),
+    # Monthly (the 1st at 03:00 UTC), so a missed month plus a few days is the line.
+    Source.BACKUP: datetime.timedelta(days=35),
     Source.OBD_ROLLUP: datetime.timedelta(hours=36),
     Source.HEARTBEAT: datetime.timedelta(hours=1),
     # Every five minutes, so three missed runs is the line.
@@ -55,7 +56,7 @@ STALE_AFTER: dict[str, datetime.timedelta] = {
 }
 
 
-# ADR 0041 gap: photos and recordings have no durable store, so the nightly
+# ADR 0041 gap: photos and recordings have no durable store, so the monthly
 # backup cannot include them (backend-etl ticket 03).
 BACKUP_MEDIA_GAP = "Photos and recordings are not in it yet."
 
@@ -266,8 +267,8 @@ class FreshnessView(APIView):
                     "One entry per scheduled source, always all of them, for the caller's "
                     "household only. Render `sentence` as it is; do not compose a phrase "
                     "from `last_ok_at`. `stale` is true when no run succeeded inside the "
-                    "source's threshold (canvas 2h, webassign/drive_statements/backup/"
-                    "obd_rollup 36h, heartbeat 1h), and false for a source the household "
+                    "source's threshold (canvas 2h, webassign/drive_statements/"
+                    "obd_rollup 36h, backup 35 days, heartbeat 1h), and false for a source the household "
                     "has not set up."
                 ),
             ),

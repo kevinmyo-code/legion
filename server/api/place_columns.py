@@ -74,7 +74,7 @@ def add_place_address(cursor) -> str | None:
 # anyone sees; reviving one goes through the serializer, which refuses it.
 #
 # The migration runs once, so it cannot be what validates later:
-# `backup_nightly` calls `converge_place_label_check` every night, which
+# `backup_nightly` calls `converge_place_label_check` on every run (monthly), which
 # validates once no live row is over 30 and warns with the count until then.
 LABEL_CHECK_NAME = "places_label_length"
 
@@ -122,7 +122,7 @@ def converge_place_label_check(cursor) -> str | None:
         return (
             f"places: {overlong} place label(s) over 30 characters, so "
             f"{LABEL_CHECK_NAME} holds new writes but is not validated. Rename or forget "
-            f"them and the nightly backup job validates it."
+            f"them and the monthly backup job validates it."
         )
     cursor.execute(f"alter table public.places validate constraint {LABEL_CHECK_NAME}")
     return None

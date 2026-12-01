@@ -56,7 +56,8 @@ from ingest.jobs import record_not_configured, run_job
 from ingest.models import IngestRun, Outcome, SessionSource, Source
 
 ROOT_FOLDER_NAME = "LEGION backups"
-KEEP_DAILY = 90
+# Monthly since 2026-11-30 (Kevin), so twelve is a year of history.
+KEEP_BACKUPS = 12
 DUMP_MIME = "application/octet-stream"
 
 # appProperties this job stamps on everything it creates. `kind` is one of
@@ -82,7 +83,7 @@ MEDIA_NOT_BACKED_UP = (
 )
 MIRRORED_OK = "The engine's database was backed up to the Drive of the household that runs it."
 MIRRORED_FAILED = (
-    "The engine's nightly backup did not complete. The household that runs this "
+    "The engine's monthly backup did not complete. The household that runs this "
     "engine has the details."
 )
 LOGIN_COMMAND = "tools/connect_session.py drive --backup"
@@ -322,8 +323,9 @@ def dumps_in(client: DriveClient, folder_id: str) -> list[dict]:
     ]
 
 
-def apply_retention(client: DriveClient, root_id: str, keep: int = KEEP_DAILY) -> list[str]:
-    """Trash every day folder this job made beyond the newest `keep`, by date.
+def apply_retention(client: DriveClient, root_id: str, keep: int = KEEP_BACKUPS) -> list[str]:
+    """Trash every day folder this job made beyond the newest `keep` (a backup per
+    month, so twelve is a year), by date.
     Returns the dates trashed. Anything without this job's appProperties is
     never touched, whatever Drive's query returned."""
     days = [f for f in _folders(client, f"'{root_id}' in parents") if _is_day_folder(f)]

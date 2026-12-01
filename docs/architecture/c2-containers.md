@@ -63,7 +63,7 @@ From `deploy/docker-compose.yml`, all built from the one `server/Dockerfile`:
 | Container | What it runs | Note |
 |---|---|---|
 | `web` | `server/entrypoint.sh` migrates, then gunicorn on `${PORT:-8000}` | Serves the JSON API **and** the built SPA at the site root |
-| `worker` | supercronic over `deploy/crontab` | The one schedule: Canvas poll, Drive statements, Plaid sync, nightly backup, Web Push. On Cloud Run the same lines become Cloud Scheduler entries (`deploy/cloudrun/install_schedule.py`) |
+| `worker` | supercronic over `deploy/crontab` | The one schedule: Canvas poll, Drive statements, Plaid sync, monthly backup, Web Push. On Cloud Run the same lines become Cloud Scheduler entries (`deploy/cloudrun/install_schedule.py`) |
 | `postgres` | The system of record | Only Django writes it |
 | `caddy` | TLS termination, per `deploy/Caddyfile` | |
 
