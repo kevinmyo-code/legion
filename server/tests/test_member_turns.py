@@ -94,23 +94,49 @@ def test_a_tool_turn_keeps_alfreds_spoken_words_and_only_the_tool_names(auth_cli
     }
 
 
+SECRET_USER = "what did Zed Quimby email me about the zebra invoice"
+SECRET_REPLY = "Zed Quimby says the zebra invoice is overdue."
+OUTSIDE_WORDS = ("Zed", "Quimby", "zebra", "invoice")
+
+
+def _every_stored_word() -> str:
+    return " ".join(
+        f"{r.user_text} {r.assistant_text} {r.tools}" for r in ConversationTurn.objects.all()
+    )
+
+
 @pytest.mark.parametrize(
-    "fields",
+    ("fields", "stub"),
     [
-        {"read_through": True},
-        {"tools": ["search_mail"]},
-        {"tools": ["web_search"]},
-        {"assistant_text": "[redacted: third-party content]"},
+        ({"read_through": True}, "Asked about something looked up."),
+        ({"tools": ["search_mail"]}, "Asked about email."),
+        ({"tools": ["read_mail", "ask_mail"]}, "Asked about email."),
+        ({"tools": ["web_search"]}, "Asked about something looked up on the web."),
+        ({"tools": ["get_sitrep"]}, "Asked about the weather or the news."),
+        (
+            {"tools": ["web_search", "get_sitrep"]},
+            "Asked about the weather or the news and something looked up on the web.",
+        ),
+        ({"tools": ["gmail_send_draft"]}, "Asked about email."),
+        ({"assistant_text": "[redacted: third-party content]"}, "Asked about something looked up."),
     ],
 )
-def test_a_read_through_turn_is_not_kept_not_even_his_words(auth_client, fields):
-    body = {"user_text": "what did Sam email me", "assistant_text": "Sam says hello.", **fields}
+def test_a_read_through_turn_is_stored_as_a_topic_stub_never_as_himself(auth_client, fields, stub):
+    body = {"user_text": SECRET_USER, "assistant_text": SECRET_REPLY, **fields}
     saved = _turn(auth_client, **body)
-    assert saved.status_code == 200
-    assert saved.data["kept"] is False
+    assert saved.status_code in (200, 201)
+    assert saved.data["kept"] is True
     assert saved.data["reason"] == "read_through"
-    assert "third-party" in saved.data["detail"]
-    assert ConversationTurn.objects.count() == 0
+    row = ConversationTurn.objects.get()
+    assert (row.user_text, row.assistant_text, row.tools) == (stub, "", ["read_through"])
+    for word in (*OUTSIDE_WORDS, "redacted", "search_mail", "web_search"):
+        assert word not in _every_stored_word()
+
+
+def test_every_read_through_tool_has_a_topic():
+    from member_memory import read_topics
+
+    assert read_topics.unmapped() == set()
 
 
 def test_a_crisis_phrase_deletes_the_whole_conversation(auth_client):
@@ -255,30 +281,59 @@ def test_an_engine_found_crisis_also_refuses_the_rest_of_the_conversation(auth_c
     assert ConversationTurn.objects.count() == 0
 
 
-def test_after_a_read_no_later_turn_of_the_conversation_is_kept(auth_client):
+def test_after_a_read_one_turn_is_a_stub_then_the_call_is_kept_again(auth_client):
     assert _turn(auth_client, 0, user_text="hello", assistant_text="Hi.").data["kept"] is True
     _turn(auth_client, 1, user_text="read my latest email", tools=["ask_mail"])
-    # A client that forgets the rule: no flag, no tool, the reply repeats the email.
-    later = _turn(auth_client, 2, user_text="who was it from", assistant_text="Sam, about lunch.")
-    assert (later.data["kept"], later.data["reason"]) == (False, "read_through")
-    assert [r["user_text"] for r in _listed(auth_client)] == ["hello"]
+    # A client that sends the next turn whole: no flag, no tool, the reply repeats the email.
+    carry = _turn(auth_client, 2, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    assert (carry.data["kept"], carry.data["reason"]) == (True, "read_through")
+    # The carry has cleared: this one is kept in full.
+    later = _turn(auth_client, 3, user_text="play jazz", assistant_text="Jazz it is.")
+    assert (later.data["kept"], later.data["reason"]) == (True, None)
+    rows = {r["turn"]: r for r in _listed(auth_client)}
+    assert rows[1]["user_text"] == "Asked about email."
+    assert rows[2]["user_text"] == "Followed up after a lookup. What was said is not kept."
+    assert (rows[2]["assistant_text"], rows[2]["tools"]) == ("", ["read_through_carry"])
+    assert rows[3]["user_text"] == "play jazz"
+    for word in OUTSIDE_WORDS:
+        assert word not in _every_stored_word()
     # The mark is per conversation: the next one is kept.
-    assert _turn(auth_client, 0, session="next", user_text="play jazz").data["kept"] is True
+    assert _turn(auth_client, 0, session="next", user_text="play jazz").data["reason"] is None
 
 
-def test_a_bare_read_mark_from_the_phone_refuses_the_rest_of_the_conversation(auth_client):
+def test_a_second_read_later_in_the_call_carries_too(auth_client):
+    _turn(auth_client, 0, tools=["get_sitrep"])
+    _turn(auth_client, 1, user_text="thanks", assistant_text="Welcome.")
+    _turn(auth_client, 2, user_text="and the news", tools=["brief_latest"])
+    after = _turn(auth_client, 3, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    assert after.data["reason"] == "read_through"
+    assert _turn(auth_client, 4, user_text="ok").data["reason"] is None
+    assert [r["tools"] for r in sorted(_listed(auth_client), key=lambda r: r["turn"])] == [
+        ["read_through"],
+        ["read_through_carry"],
+        ["read_through"],
+        ["read_through_carry"],
+        [],
+    ]
+
+
+def test_a_bare_read_mark_from_the_phone_is_a_wordless_stub_not_a_wiped_call(auth_client):
     mark = _turn(auth_client, 1, read_through=True)
     assert mark.data["reason"] == "read_through"
-    assert _turn(auth_client, 2, user_text="who was it from").data["kept"] is False
-    assert ConversationTurn.objects.count() == 0
+    row = ConversationTurn.objects.get()
+    assert (row.user_text, row.assistant_text) == ("", "")
+    # The turn after it is the carry; the one after that is kept.
+    assert _turn(auth_client, 2, user_text="who was it from").data["reason"] == "read_through"
+    assert _turn(auth_client, 3, user_text="play jazz").data["kept"] is True
+    assert ConversationTurn.objects.get(turn=3).user_text == "play jazz"
 
 
 def test_marks_are_private_to_the_member(auth_client, mia_client):
     auth_client.delete(f"{URL}?session=s1")
     _turn(auth_client, 0, session="read", read_through=True)
-    # Mia's conversations with the same ids are hers, and kept.
-    assert _turn(mia_client, 0, session="s1", user_text="hello").data["kept"] is True
-    assert _turn(mia_client, 0, session="read", user_text="hello").data["kept"] is True
+    # Mia's conversations with the same ids are hers: her turn 1 is no carry of his read.
+    assert _turn(mia_client, 0, session="read", user_text="hello").data["reason"] is None
+    assert _turn(mia_client, 1, session="read", user_text="hello").data["reason"] is None
 
 
 # The installed phone builds before the review fixes send no `member`, never send the turn that
@@ -323,12 +378,15 @@ def test_a_turn_claimed_for_another_member_is_not_kept(auth_client, mia_client):
     assert ConversationTurn.objects.count() == 0
 
 
-def test_a_read_that_arrives_after_later_turns_deletes_them_and_their_summary(auth_client):
+def test_a_read_that_arrives_after_later_turns_stubs_the_next_one_and_drops_its_summary(
+    auth_client,
+):
     from household.models import User
     from member_memory.models import ConversationSummary
 
     _turn(auth_client, 0, user_text="hello", assistant_text="Hi.")
-    _turn(auth_client, 2, user_text="who was it from", assistant_text="Sam, about lunch.")
+    _turn(auth_client, 2, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    _turn(auth_client, 3, user_text="play jazz", assistant_text="Jazz it is.")
     row = ConversationTurn.objects.get(turn=2)
     user = User.objects.get(pk=row.member_id)
     ConversationSummary.objects.create(
@@ -337,12 +395,36 @@ def test_a_read_that_arrives_after_later_turns_deletes_them_and_their_summary(au
         owner_user=user,
         session="s1",
         source="phone",
-        text="Sam wrote about lunch.",
+        text="Zed wrote about the zebra invoice.",
         ended_by="closed",
-        turns_read=2,
+        turns_read=3,
         started_at=row.spoken_at,
         ended_at=row.spoken_at,
     )
-    _turn(auth_client, 1, read_through=True)
-    assert [r["turn"] for r in _listed(auth_client)] == [0]
+    _turn(auth_client, 1, tools=["search_mail"])
+    by_turn = {r["turn"]: r for r in _listed(auth_client)}
+    assert by_turn[2]["tools"] == ["read_through_carry"]
+    assert by_turn[3]["user_text"] == "play jazz"
     assert ConversationSummary.objects.count() == 0
+    for word in OUTSIDE_WORDS:
+        assert word not in _every_stored_word()
+
+
+def test_a_turn_written_while_its_read_lands_is_stubbed_not_kept(auth_client, monkeypatch):
+    # The read at turn 1 lands between the carry turn's check and its write: the late check.
+    from member_memory import turns as turns_module
+
+    real = turns_module._follows_read
+    calls = {"n": 0}
+
+    def late(request, session, turn):
+        calls["n"] += 1
+        return False if calls["n"] == 1 else real(request, session, turn)
+
+    _turn(auth_client, 1, tools=["web_search"])
+    monkeypatch.setattr(turns_module, "_follows_read", late)
+    saved = _turn(auth_client, 2, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    assert saved.data["reason"] == "read_through"
+    assert ConversationTurn.objects.get(turn=2).tools == ["read_through_carry"]
+    for word in OUTSIDE_WORDS:
+        assert word not in _every_stored_word()

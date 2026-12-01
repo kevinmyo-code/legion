@@ -104,8 +104,9 @@ class TurnSavedSerializer(serializers.Serializer):
     reason = serializers.CharField(
         allow_null=True,
         help_text=(
-            "Why it was not kept: read_through, crisis, sensitive, empty, unclaimed or "
-            "wrong_member. Null when kept."
+            "Why it was not kept as said: read_through (it is then kept as a topic-only stub "
+            "and `kept` is true), crisis, sensitive, empty, unclaimed or wrong_member. "
+            "Null when kept in full."
         ),
     )
     detail = serializers.CharField(allow_null=True, help_text="The reason in words.")
@@ -155,9 +156,11 @@ class ConversationTurnsView(APIView):
         },
         description=(
             "Saves one finished turn for the caller the moment it ends. Saving the same session "
-            "and turn again rewrites it (200). A turn that read third-party text, holds a crisis "
-            "phrase (every turn of that session is then deleted), or looks like it holds an "
-            "identity or bank number is not kept: 200 with `kept: false`, never retry it."
+            "and turn again rewrites it (200). A turn that read third-party text, and the one "
+            "right after it, are stored as a one-line topic stub (never his words, the reply or "
+            "a result). A turn that holds a crisis phrase (every turn of that session is then "
+            "deleted), or looks like it holds an identity or bank number is not kept: 200 with "
+            "`kept: false`, never retry it."
         ),
     )
     def post(self, request):

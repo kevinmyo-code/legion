@@ -66,3 +66,26 @@ vault"*.
 - A hard delete leaves no tombstone, so a cache refreshes from the whole list.
 - The filter refuses any nine-digit run, so a nine-digit insurance policy number is refused too.
 - Head-unit conversation records are consolidated like the phone's; they are the same member.
+
+## AMENDED 2026-12-01 (Kevin, #549): a read-through turn leaves its topic, never its text
+
+Kevin ruled options 2 and 4 of the #549 diagnosis. A call about assignments, then the weather,
+then something else was recalled without the weather: the weather came through `get_sitrep`, a
+read-through tool, and the whole turn was dropped, so the chat summary and `search_past_chats`
+never saw the topic; the session mark then refused every later turn of the call too.
+
+- **A read-through turn is stored as a code-written stub, one sentence naming the topic** ("Asked
+  about the weather or the news."). The phrase comes from the tool NAMES through a fixed map
+  (`member_memory/read_topics.py`), never from his words (they may quote or react to outside
+  text), never from an argument or a result. Mail tools read "email" and name nothing else.
+  Consolidation is unchanged: it reads the conversation record, not these rows, and still drops a
+  read-through turn whole.
+- **The call is no longer wiped.** The `read_through` conversation mark is no longer written and
+  an old one is ignored. The turn right after a read is stored as a stub too (ADR 0090's one-turn
+  carry: the model still holds the text, so that reply may repeat it), then the carry clears and
+  later turns are kept in full. A second read later starts its own carry.
+- **How a stub is told from a turn he said:** its `tools` holds one marker (`read_through` for the
+  read, `read_through_carry` for the turn after), its reply is empty, and the summary and
+  `search_past_chats` read it as a line of the call like any other.
+- A forgotten (crisis) conversation, a vault-shaped turn and the unclaimed and wrong-member refusals
+  are unchanged.

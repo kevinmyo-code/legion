@@ -8276,3 +8276,12 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Phone:** the uploader, its reconcile, cursor and count, and the Setup backlog line are removed. Nothing writes Room `conversation_audit`; every row is deleted on each app start (`ConversationAuditPurge`), so a restored backup cannot bring them back. The table's schema is unchanged.
 - **Greeting gap:** it read `MAX(at)` over the audit table's user rows. It now reads one timestamp (`LastTalked`), seeded from that table before the first delete. Not the #450 turn log, which keeps no local history; not a bounded trim, which would have kept outside text in clear in Room. The export had no caller and was deleted.
 - **Not reached by the delete:** Drive backups and pre-migration database copies made before this build may still hold the rows.
+
+## 2026-12-01 - A read-through turn is kept as a topic stub; the mark stops wiping the call (Kevin, #549)
+
+- **Ruling (Kevin):** options 2 and 4 of the #549 diagnosis. A turn that called a read-through tool is stored as a fixed stub naming only its topic, and the session mark stops refusing every later turn, keeping ADR 0090's one-turn carry.
+- **Why:** a call with assignments, then the weather (`get_sitrep`, read-through), was recalled without the weather, and anything after the weather turn was lost too. The turn was dropped whole and the session marked.
+- **Built:** `turns.save_turn` writes the stub (`member_memory/read_topics.py`, a fixed tool-name to phrase map; never his words, a reply, an argument or a result). The turn after a read is a carry stub, then turns are kept normally. A stub's `tools` is the marker (`read_through`, `read_through_carry`). The `read_through` conversation mark is no longer written.
+- **Not changed:** consolidation (reads the conversation record, still drops a read-through turn whole), the crisis forget, the vault filter.
+- **Owed on the phone:** `TurnAssembler` still taints the whole session and sends every turn after a read as a bare mark with no tool names, so until it sends the read turn's tool names and clears its own taint after one turn, recall holds only an unnamed "something looked up" stub and the later turns of a call stay empty.
+- ADR 0075 amended 2026-12-01.

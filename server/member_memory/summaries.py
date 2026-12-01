@@ -86,8 +86,10 @@ household assistant, so a later conversation can pick up where this one left off
 In two to four plain sentences, in the third person, say what was talked about, what was decided,
 and anything the person or the assistant promised to do. Use only what is in the conversation
 below; never guess, never add advice. Leave out small talk, greetings and opinions about the
-assistant. Never write an identity or bank number (passport, NRIC, SSN, A-number, account or card
-number). If nothing of substance was said, say so in one short sentence.
+assistant. Name every separate topic, even one raised only briefly or by a one-line note such as
+"Asked about the weather." (a lookup whose answer is not kept). Never write an identity or bank
+number (passport, NRIC, SSN, A-number, account or card number). If nothing of
+substance was said, say so in one short sentence.
 
 Conversation:
 {transcript}

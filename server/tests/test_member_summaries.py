@@ -328,3 +328,52 @@ def test_a_conversation_forgotten_while_the_model_reads_it_keeps_no_summary_even
     answer = _end(auth_client)
     assert (answer["summarized"], answer["reason"]) == (False, "forgotten")
     assert ConversationSummary.objects.count() == 0
+
+
+def test_a_call_with_a_weather_lookup_in_the_middle_keeps_every_topic(
+    auth_client, model, household_user
+):
+    """Assignments, then the weather (a read-through turn), then the turn after it, then more.
+    A new call's "what did we just talk about" reads this summary and, if it opens the chat, the
+    saved lines: all three topics are there and none of the outside text is."""
+    from rest_framework.test import APIRequestFactory
+
+    from member_memory import past_chats
+
+    outside = "Glimmerton will see hail and a gale warning at Quartz Pier"
+    _turn(auth_client, 0, user_text="What is due this week?", assistant_text="Two essays.")
+    _turn(
+        auth_client,
+        1,
+        user_text="What is the weather like?",
+        assistant_text=outside,
+        tools=["get_sitrep"],
+    )
+    _turn(auth_client, 2, user_text="Is that hail bad for Quartz Pier?", assistant_text=outside)
+    _turn(auth_client, 3, user_text="Add milk to the list.", assistant_text="Milk added.")
+    _end(auth_client)
+
+    (prompt,) = model.prompts
+    assert "User: What is due this week?" in prompt
+    assert "User: Asked about the weather or the news." in prompt
+    assert "User: Add milk to the list." in prompt
+    for outside_word in ("Glimmerton", "hail", "gale", "Quartz"):
+        assert outside_word not in prompt
+    assert [r["text"] for r in _listed(auth_client)] == [SUMMARY]
+
+    request = APIRequestFactory().get("/")
+    request.user = household_user
+    chat = past_chats.open_chat(request, "s1")
+    assert chat.lines == [
+        "User: What is due this week?",
+        "Assistant: Two essays.",
+        "User: Asked about the weather or the news.",
+        "User: Followed up after a lookup. What was said is not kept.",
+        "User: Add milk to the list.",
+        "Assistant: Milk added.",
+    ]
+    stored = " ".join(
+        f"{t.user_text} {t.assistant_text}" for t in ConversationTurn.objects.all()
+    ) + " ".join(s.text for s in ConversationSummary.objects.all())
+    for outside_word in ("Glimmerton", "hail", "gale", "Quartz"):
+        assert outside_word not in stored

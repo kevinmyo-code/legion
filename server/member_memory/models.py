@@ -398,10 +398,11 @@ class ConversationTurn(models.Model):
     as one; the hourly `consolidate_memories` job still distils long-term facts from the
     conversation records, unchanged.
 
-    **What is never here** (CLAUDE.md section 7): a tool's arguments or result (only its name), a
-    turn that read third-party text (dropped whole, the person's words included, as consolidation
-    drops it), a turn carrying the redaction marker, a turn that looks like it holds a vault
-    identifier, and any part of a conversation in which a crisis phrase was heard (the whole
+    **What is never here** (CLAUDE.md section 7): a tool's arguments or result (only its name), the
+    words of a turn that read third-party text or of the one right after it (each is a code-written
+    topic stub instead, `member_memory.read_topics`, #549), a turn carrying the
+    redaction marker, a turn that looks like it holds a vault identifier,
+    and any part of a conversation in which a crisis phrase was heard (the whole
     session's turns are deleted, the ones said before it included: they are the same exchange).
 
     Private to the member who spoke it, like a memory review (`owner_user = member`, a check
@@ -535,7 +536,8 @@ class ConversationSummary(models.Model):
 
 # A per-conversation mark that outlives the conversation's turns: `forgotten` (a crisis forget,
 # asked by the client or found by the engine) and `read_through` (the conversation read
-# third-party text). Neither carries any words.
+# third-party text; no longer written since #549, which stores a read as a stub turn, and kept so
+# the check constraint and old rows stay valid). Neither carries any words.
 CONVERSATION_MARK_FORGOTTEN = "forgotten"
 CONVERSATION_MARK_READ_THROUGH = "read_through"
 CONVERSATION_MARKS: tuple[str, ...] = (CONVERSATION_MARK_FORGOTTEN, CONVERSATION_MARK_READ_THROUGH)
@@ -548,9 +550,9 @@ class ConversationMark(models.Model):
     Deleting a conversation's turns is not enough: a client that sends another turn of it later
     (one queued offline, or a client that does not know the rule) would start it again, and the
     summary sweep would write it up. So a forget leaves a `forgotten` mark and every later turn of
-    that session is refused. A turn that read third-party text leaves a `read_through` mark, and
-    every later turn of that session is refused as well: the model still holds the text, so any
-    later reply may repeat it.
+    that session is refused. (Until #549 a turn that read third-party text left a `read_through`
+    mark and every later turn was refused; now a read is a stub row and only the next turn is a
+    stub too, `member_memory.turns`.)
 
     Holds the session id and the kind, never any text. Private to its member like a turn
     (`owner_user = member`, a check constraint and the ADR 0052 owner guard).
@@ -562,7 +564,7 @@ class ConversationMark(models.Model):
     owner_user = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
     session = models.TextField()
     kind = models.TextField()
-    # A read: the turn that read; later turns that arrived first are deleted. Null for a forget.
+    # A read (no longer written, #549): the turn that read. Null for a forget.
     turn = models.IntegerField(null=True, blank=True)
     created_at = models.DateTimeField(db_default=Now())
 
