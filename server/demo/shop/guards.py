@@ -97,44 +97,106 @@ _URGENCY = re.compile(
     r"almost gone|while (it|they|stocks?) lasts?|limited stock|won't last)\b",
     re.I,
 )
-# Stock is said only as the exact phrase shop_find gave (`catalogue.stock_phrase`). Outside that
-# phrase a sentence is dropped (#547) for: a stock word (in stock, out of stock, sold out, restock,
-# on hand, "available" on its own); a count with left, units, remaining or pieces; and a bare count
-# of what the shop has ("we have 14", "there are 6 of them", "I can only do 3 of the tent"). Order
-# quantities ("I've added 2 to your order") and sizes ("has two doors") are not stock and pass. A
-# paraphrase with no such word or count ("none of the 28L", "gone") is not caught.
-_NUMBER = (
-    r"(?:\d+\+?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
-    r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
-    r"ninety|hundred|dozen|couple|few|several|handful|many|plenty|lots?)"
-)
-# A count of the shop's stock: any number but "one" ("I have one suggestion"), and "a few".
-_MANY = r"(?:a\s+(?:few|couple|dozen|handful)|" + _NUMBER[len("(?:"):].replace("|one|", "|", 1)
-_QTY_WORD = r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|dozen)"
-# An order quantity, not stock: it is stripped before the stock claims are read.
-_ORDER_QTY = re.compile(
-    r"\b(?:quoted|quoting|added|adding|put|putting|ordered|ordering|placed|placing)\s+(?:\w+\s+)?"
-    rf"{_QTY_WORD}\b(?:\s+units?)?"
-    rf"|\b{_QTY_WORD}(?:\s+units?)?\s+(?:to|in|into|on)\s+(?:your|the)\s+(?:order|cart|basket|quote)\b",
+# Stock is said only as the exact phrase shop_find gave (`catalogue.stock_phrase`), and every number
+# in a sentence must be explained (#547). Outside the exact phrases a sentence is dropped for:
+#   1. a stock word: in stock, out of stock, sold out, restock, on hand, in supply, in the
+#      warehouse, and "available" on its own ("available in/with/at/from/as" is not a claim);
+#   2. a number nothing explains. Numbers are digits and number words (one only as a count:
+#      "only one", "just one", "have one." and not "one suggestion"). A number is explained when it
+#      is a price (`_AMOUNT`), part of a product's own name, size or blurb figure ("40L",
+#      "Cirrus 2", "two doors", "40 litres"), a policy figure ("3 to 5 business days", "30
+#      days"), a quantity in this turn's quote or order call, or a number in the visitor's own
+#      words this turn.
+# Not caught: a claim with no number and no stock word ("none of the 28L", "gone", "plenty").
+_WORDS = {
+    "zero": 0, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+    "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+    "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80,
+    "ninety": 90, "hundred": 100, "dozen": 12,
+}
+_VAGUE = ("couple", "few", "several", "handful")
+_NUMBER = re.compile(
+    r"(?<![\w.])(?:\d[\d,]*(?:\.\d+)?\+?|" + "|".join((*_WORDS, *_VAGUE)) + r")(?!\w|-[A-Za-z])",
     re.I,
 )
-_AFTER_COUNT = (
-    r"(?=\s*(?:$|[.,;:!?]|\b(?:of|more|ready|available|for|in|left|units?|pieces?|and|but|so|now|"
-    r"right|then)\b))"
+# "one" is a number only where it states how many there are.
+_ONE_COUNT = re.compile(
+    r"\b(?:only|just)\s+one\b"
+    r"|\b(?:got|have|has|there's|there is|are|is)\s+one\s*(?:[.,;!?]|$|of\b|left\b|in\b|more\b)"
+    r"|\bone\s+(?:of\s+(?:them|those|these)|left|more|unit|units)\b",
+    re.I,
 )
+_PERCENT = re.compile(r"\d+(?:\.\d+)?\s*(?:%|percent)", re.I)
 _STOCK_CLAIM = re.compile(
     r"\b(?:in stock|out of stock|sold out|restock\w*|on hand|in supply|in the warehouse)\b"
-    # "available" alone claims stock; "available in/with/at..." and "what's available" do not.
     r"|(?<!what's )(?<!what is )(?<!what are )\bavailable\b"
-    r"(?!\s+(?:in|with|at|for|on|from|to|as)\b)"
-    rf"|\b{_NUMBER}(?:\W+\w+){{0,2}}?\W+(?:left|units?|remaining|pieces?)\b"
-    r"|\b(?:have|has|had|got|there(?:'s| is| are)|can (?:only )?(?:do|give|offer|get|supply)|"
-    r"only)\s+"
-    rf"(?:(?:about|around|up to|just|only|exactly|at most|a total of|a further|another)\s+)*"
-    rf"{_MANY}\b{_AFTER_COUNT}"
-    rf"|\b{_MANY}\s+of\s+(?:them|those|these|the|our|that|it)\b",
+    r"(?!\s+(?:in|with|at|from|as)\b)",
     re.I,
 )
+_FIGURE_IN_TEXT = re.compile(
+    r"\d[\d.]*(?:\s+to\s+\d[\d.]*)?[\s-]*[A-Za-z]+"
+    r"|\b(?:" + "|".join(_WORDS) + r")[\s-]+[A-Za-z]+",
+    re.I,
+)
+
+
+def _value(token: str) -> int | None:
+    low = token.lower().rstrip("+").replace(",", "")
+    if low in _WORDS:
+        return _WORDS[low]
+    try:
+        return int(float(low))
+    except ValueError:
+        return None
+
+
+def _figure_variants(phrase: str) -> set[str]:
+    """`phrase` with its number as digits and as a word ("Two doors" and "2 doors")."""
+    out = {phrase}
+    words = {v: k for k, v in _WORDS.items() if k != "dozen"}
+    first = phrase.split()[0].lower() if phrase.split() else ""
+    if first in _WORDS:
+        out.add(re.sub(r"^\w+", str(_WORDS[first]), phrase))
+    elif first.isdigit() and int(first) in words:
+        out.add(re.sub(r"^\d+", words[int(first)], phrase))
+    return out
+
+
+def _explained_text() -> list[re.Pattern]:
+    """Text that explains its own numbers: a product's name (and the name up to its number), the
+    figures its blurb states, and the shop's policy figures."""
+    phrases: set[str] = {catalogue.DELIVERY_WORDS, f"{catalogue.RETURN_DAYS} days"}
+    for p in catalogue.PRODUCTS:
+        tokens = p.name.split()
+        phrases.add(p.name)
+        for i, tok in enumerate(tokens):
+            if re.search(r"\d", tok):
+                phrases.add(" ".join(tokens[: i + 1]).rstrip(","))
+        for m in _FIGURE_IN_TEXT.finditer(p.blurb):
+            phrases |= _figure_variants(m.group(0).rstrip(" -"))
+    return [
+        re.compile(rf"(?<![\w$.]){re.escape(x)}(?:s)?(?![\w])", re.I)
+        for x in sorted(phrases, key=len, reverse=True)
+    ]
+
+
+_EXPLAINED = _explained_text()
+
+
+def _asked_numbers(calls, heard: str) -> set[int]:
+    """The numbers this turn gave: the quantities in its quote or order calls, and the visitor's
+    own words."""
+    out: set[int] = set()
+    for c in calls:
+        if getattr(c, "name", "") in ("shop_quote", "shop_place_order"):
+            for item in (getattr(c, "args", None) or {}).get("items") or []:
+                if isinstance(item, dict) and isinstance(item.get("qty"), int):
+                    out.add(item["qty"])
+    out |= {v for m in _NUMBER.finditer(heard or "") if (v := _value(m.group(0))) is not None}
+    return out
+
+
 # Code speaks digits; a money or percentage figure in words cannot be checked, so it is not said.
 _WORD_FIGURE = re.compile(
     r"\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
@@ -308,10 +370,13 @@ def _shipping_unbacked(text: str) -> bool:
     return bool(_TIMING.search(rest) or _FREE.search(rest))
 
 
-def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | None:
+def claim_reason(
+    sentence: str, calls, known: set[int] = frozenset(), heard: str = ""
+) -> str | None:
     """Why the rep's `sentence` must not be said, as a rule name (logged, never the text), or
     None when it may be. `calls` are this turn's door calls, as the cascade keeps them (name, ok,
-    data); `known` the visit's own order totals (`visit_cents`)."""
+    data); `known` the visit's own order totals (`visit_cents`); `heard` the visitor's words this
+    turn (the numbers in them are explained)."""
     text = sentence or ""
     turn, counts, bundled = _turn_facts(calls)
     said = amounts(text, loose=bool(products_named(text)))
@@ -332,21 +397,35 @@ def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | N
         return "bundle_unlisted"
     if _URGENCY.search(text):
         return "urgency"
-    return _stock_reason(text, counts)
+    return _stock_reason(text, counts, _asked_numbers(calls, heard))
 
 
-def _stock_reason(text: str, phrases: set[str] | None) -> str | None:
-    """Stock may be said only as one of this turn's exact phrases; outside them the sentence may
-    hold none of what `_STOCK_CLAIM` reads (see its comment for exactly what that is)."""
+def _stock_reason(
+    text: str, phrases: set[str] | None, given: set[int] = frozenset()
+) -> str | None:
+    """Stock may be said only as one of this turn's exact phrases, and every number outside them
+    must be explained (see the comment above `_WORDS` for exactly what is dropped)."""
     rest = text
     for phrase in sorted(phrases or (), key=len, reverse=True):
         rest = re.sub(rf"(?<![\w$]){re.escape(phrase)}(?![\w])", " ", rest, flags=re.I)
-    rest = _ORDER_QTY.sub(" ", _AMOUNT.sub(" ", rest))
-    if not _STOCK_CLAIM.search(rest):
-        return None
-    return "stock_unlooked" if phrases is None else "stock_claim"
+    # A percentage is the deal rule's business (`_PERCENT_OFF`), never a count of stock.
+    rest = _PERCENT.sub(" ", _AMOUNT.sub(" ", rest))
+    for explained in _EXPLAINED:
+        rest = explained.sub(" ", rest)
+    reason = "stock_unlooked" if phrases is None else "stock_claim"
+    if _STOCK_CLAIM.search(rest):
+        return reason
+    if _ONE_COUNT.search(rest):
+        return "unexplained_number"
+    for m in _NUMBER.finditer(rest):
+        value = _value(m.group(0))
+        if value is None or value not in given or m.group(0).endswith("+"):
+            return "unexplained_number"
+    return None
 
 
-def unbacked_claim(sentence: str, calls, known: set[int] = frozenset()) -> bool:
+def unbacked_claim(
+    sentence: str, calls, known: set[int] = frozenset(), heard: str = ""
+) -> bool:
     """True when the rep's `sentence` must not be said (`claim_reason`)."""
-    return claim_reason(sentence, calls, known) is not None
+    return claim_reason(sentence, calls, known, heard) is not None

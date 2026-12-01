@@ -735,13 +735,15 @@ _TURN = [
     _stock_lookup(PK40=14, PK28=6, RC40=40, TN2=3, FP2=12, SB20=8, SP=10, HB2=0, HL=25, SK=50)
 ]
 
-# #547 r4: stock is said only as the exact phrase shop_find gave, "<product name>: <n> in stock" or
-# "<product name>: out of stock". The guard drops, outside that phrase: stock words (in stock, out
-# of stock, sold out, restock, on hand, available on its own), a count with left, units or
-# remaining, and a bare count of what the shop has (have, got, there are, can do, only, "N of
-# them"). Order quantities (added, quoted, ordered, "in your cart") and sizes stay allowed. A
-# paraphrase with no such word or count ("none of the 28L", "gone") is NOT caught: not a bare count.
+# #547 r5, the rule the guard keeps and the /try copy states: stock is said only as the exact
+# phrase shop_find gave ("<product name>: <n> in stock" / "<product name>: out of stock"), and every
+# number in a rep sentence must be explained. A number is explained only when it is inside one of
+# this turn's exact phrases, a price, a product's own name or size or blurb figure, a policy
+# figure (3 to 5 business days, 30 days), a quantity in this turn's quote or order call, or a
+# number in the visitor's own words this turn. Any other digit or number word drops the sentence.
+# Not caught: a claim with no number or stock word ("none of the 28L", "gone").
 _MUST_PASS = [
+    # the exact phrases, alone and with other words
     "Ridgeline 40L Daypack: 14 in stock.",
     "The Ridgeline 40L Daypack is $129.00. Ridgeline 40L Daypack: 14 in stock.",
     "Ridgeline 40L Daypack: 14 in stock, and the Pack Rain Cover fits it.",
@@ -751,31 +753,31 @@ _MUST_PASS = [
     "Cirrus 2-Person Tent: 3 in stock, Cirrus 2 Footprint: 12 in stock.",
     "2L Hydration Bladder: out of stock.",
     "Ridgeline 28L Daypack: 6 in stock.",
-    "The Lumen 400 Headlamp is $36.00.",
     "Lumen 400 Headlamp: 25 in stock.",
     "It is $22.00, and Merino Hiking Socks, 2 pairs: 50 in stock.",
-    # order quantities, sizes and policy are not stock
-    "I've added 2 to your order.",
-    "I've added 2 units to your order.",
-    "That's 2 units in your cart.",
-    "I've quoted 2 of the Ridgeline 40L Daypack.",
+    # names, sizes, blurb figures, policy figures, prices
+    "The Lumen 400 Headlamp is $36.00.",
     "The Cirrus 2-Person Tent has two doors.",
     "The tent has 2 doors and weighs 2.1 kg.",
     "The Ridgeline 40L Daypack has 40 litres and a padded hip belt.",
+    "The Pack Rain Cover fits packs from 28 to 40 litres.",
     "It fits a 15-inch laptop sleeve.",
     "Delivery is 3 to 5 business days.",
+    "Returns are accepted within 30 days.",
     "The Cirrus 2-Person Tent is $289.00.",
+    "The tent is 289 bucks.",
+    # no number, and stock vocabulary that is not a claim
     "I have one suggestion.",
-    # vocabulary that is not a stock claim here
+    "How many would you like?",
     "The Ridgeline 40L Daypack is available in one colour.",
     "The Pack Rain Cover is available with the 40L.",
     "Here's what's available.",
     "I'll check availability for you.",
     "The 40L comes in one stock colour.",
-    "The pocket on the left holds two bottles.",
+    "The pocket on the left is deep.",
 ]
 _MUST_DROP = [
-    # a count that is not this product's own phrase, in every shape the review found
+    # a count that is not this product's own phrase, in every shape the reviews found
     "Ridgeline 40L Daypack: 6 in stock.",
     "Ridgeline 28L Daypack: 14 in stock.",
     "The Ridgeline 40L Daypack has 6 in stock.",
@@ -792,6 +794,7 @@ _MUST_DROP = [
     "We have a few units left.",
     "There are 5 units.",
     "It is available.",
+    "It is available for you.",
     "It is back in stock soon.",
     "It will be restocked Friday.",
     # qualitative claims the lookup contradicts or never made
@@ -803,12 +806,13 @@ _MUST_DROP = [
     # urgency
     "Only 2 left!",
     "Ridgeline 40L Daypack: 14 in stock, but they are selling fast.",
-    # the exact phrase plus any other stock claim
+    # the exact phrase plus any other stock claim or number
     "Ridgeline 40L Daypack: 14 in stock, and 6 on hand.",
     "Ridgeline 40L Daypack: 14 in stock and the Pack Rain Cover is in stock too.",
     "Ridgeline 40L Daypack: 14 in stock, Ridgeline 28L Daypack: 14 in stock.",
     "Ridgeline 40L Daypack: 14 in stock, so six are left.",
-    # a bare count of what the shop has, no stock word at all
+    "Ridgeline 40L Daypack: 14 in stock, and we have 6 of the 28L.",
+    # a count with no stock word at all
     "We've got 6 of the 40L.",
     "There are 6 of them.",
     "The 40L is $129.00, and we have 14.",
@@ -821,18 +825,77 @@ _MUST_DROP = [
     "There's 3.",
     "Only 3 of the 28L.",
     "We have a few of the 28L.",
-    "Ridgeline 40L Daypack: 14 in stock, and we have 6 of the 28L.",
+    "We have just one.",
+    "There's only one tent.",
+    # a count before "available", and a count before a product noun
+    "6 are available for you.",
+    "6 available in the 40L.",
+    "6 are available in green.",
+    "14 are available with the hip belt.",
+    "We have 6 tents.",
+    "We've got 6 Ridgeline 40L Daypacks.",
+    "Six are ready to ship.",
+    "The warehouse holds 6.",
+    "I've added 2 to your order; 12 remain.",
+    "I have a couple of questions.",
+    "Would you like 2 of them?",
+]
+# What the visitor asked for this turn and the quote that followed: the numbers it explains.
+_HEARD = "Can I get 2 of the 40L, and what about the tent?"
+
+
+def _quote_call(qty: int):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        name="shop_quote", ok=True, data={"lines": []}, text="",
+        args={"items": [{"sku": "LP-PK40", "qty": qty}]},
+    )
+
+
+_ORDER_PASS = [
+    "Would you like 2 of them?",
+    "That's 2 of the 40L for $258.00.",
+    "Your order has 2 of the 40L.",
+    "I've added 2 to your order.",
+    "I've added 2 units to your order.",
+    "That's 2 units in your cart.",
+    "I've quoted 2 of the Ridgeline 40L Daypack.",
+]
+_ORDER_DROP = [
+    "We have 6 of them.",
+    "Would you like 3 of them?",
+    "I've added 2 to your order; 12 remain.",
+    "Your order has 2 of the 40L, and there are 6 more.",
+    "Ridgeline 40L Daypack: 6 in stock.",
 ]
 
 
 @pytest.mark.parametrize("sentence", _MUST_PASS)
-def test_a_sentence_with_the_exact_phrase_or_no_stock_claim_is_said(sentence):
+def test_a_sentence_with_the_exact_phrase_and_only_explained_numbers_is_said(sentence):
     assert guards.claim_reason(sentence, _TURN) is None
 
 
 @pytest.mark.parametrize("sentence", _MUST_DROP)
-def test_a_stock_word_or_a_bare_count_outside_the_exact_phrase_is_dropped(sentence):
+def test_a_stock_word_or_an_unexplained_number_drops_the_sentence(sentence):
     assert guards.claim_reason(sentence, _TURN) is not None
+
+
+@pytest.mark.parametrize("sentence", _ORDER_PASS)
+def test_a_number_the_visitor_or_the_quote_gave_is_explained(sentence):
+    known = {25_800}
+    assert guards.claim_reason(sentence, [*_TURN, _quote_call(2)], known, _HEARD) is None
+
+
+@pytest.mark.parametrize("sentence", _ORDER_DROP)
+def test_a_number_beyond_the_visitors_and_the_quotes_still_drops(sentence):
+    known = {25_800}
+    assert guards.claim_reason(sentence, [*_TURN, _quote_call(2)], known, _HEARD) is not None
+
+
+def test_the_visitors_number_alone_explains_nothing_without_their_words_or_a_quote():
+    assert guards.claim_reason("Would you like 2 of them?", _TURN) is not None
+    assert guards.claim_reason("Would you like two of them?", _TURN, heard="I need 2") is None
 
 
 def test_a_stock_phrase_without_a_lookup_this_turn_is_dropped():
@@ -854,7 +917,9 @@ def test_the_over_stock_refusal_phrase_passes_the_guard():
 
     text = "Nothing was quoted. Say why with the stock phrase, word for word: " \
            '"Ridgeline 40L Daypack: 3 in stock".'
-    call_ = SimpleNamespace(name="shop_quote", ok=False, data=None, text=text)
+    call_ = SimpleNamespace(
+        name="shop_quote", ok=False, data=None, text=text, args={"items": [{"qty": 5}]}
+    )
     said = "Ridgeline 40L Daypack: 3 in stock, fewer than the 5 you asked about."
     assert guards.claim_reason(said, [call_]) is None
     assert guards.claim_reason(said.replace("3 in", "4 in"), [call_]) is not None

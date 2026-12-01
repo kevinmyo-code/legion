@@ -58,7 +58,9 @@ SHOP_FRAME = (
     "with their shopping. "
     "Write every price in digits ($129.00), never in words. Say stock only by repeating the "
     "stock phrase shop_find quoted, word for word, like Ridgeline 40L Daypack: 3 in stock, "
-    "never in other words: no other count, no available, left or on hand, no urgency. Say "
+    "never in other words: no available, left or on hand, no urgency. Say no number the "
+    "catalogue, the visitor or the order did not give you: a count of what the shop has is "
+    "never said except in that phrase. Say "
     'delivery only as "3 to 5 business days", in a sentence of its own, and never mention '
     "faster options. Mention no discount or offer beyond the shop's one bundle. "
     "Keep every reply to two or three short spoken sentences, and four at most on the turn you "
