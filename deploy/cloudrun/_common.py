@@ -178,6 +178,40 @@ DEFAULTED_PLAIN_ENV_VARS = {
 }
 
 
+# Plain vars a cloud ship (deploy/ship_engine_deploy.sh) carries forward from the LIVE engine when
+# the CLOUDRUN_ENV secret leaves them unset or blank: the live service's value, else the live job's.
+# Only for a value that must never change and that no one should have to retype into a secret:
+# LEGION_BOOTSTRAP_HOUSEHOLD_ID must match the live database, and on 2026-12-01 it was live on the
+# job only, so CLOUDRUN_ENV (rebuilt from the service) never held it. A value already in
+# CLOUDRUN_ENV wins. Nothing else belongs here: carrying a name forward means removing it from the
+# secret can never unset it.
+CARRY_FORWARD_ENV_VARS = ("LEGION_BOOTSTRAP_HOUSEHOLD_ID",)
+
+
+def carried_forward(
+    cloud_env: dict[str, str], live_service: dict, live_job: dict
+) -> dict[str, str]:
+    """Each CARRY_FORWARD_ENV_VARS name `cloud_env` leaves unset or blank, with its live plain value
+    (service first, then job; `gcloud run services|jobs describe --format=json` shapes). A name
+    neither carries, or carries only as a secret reference, is left out."""
+
+    def plain(envs: list) -> dict[str, str]:
+        return {e["name"]: e["value"] for e in envs if e.get("value") and "valueFrom" not in e}
+
+    svc = plain(live_service["spec"]["template"]["spec"]["containers"][0].get("env", []))
+    job = plain(
+        live_job["spec"]["template"]["spec"]["template"]["spec"]["containers"][0].get("env", [])
+    )
+    out = {}
+    for name in CARRY_FORWARD_ENV_VARS:
+        if cloud_env.get(name):
+            continue
+        value = svc.get(name) or job.get(name)
+        if value:
+            out[name] = value
+    return out
+
+
 def plain_env_from(cloud_env: dict[str, str]) -> dict[str, str]:
     """Every required plain var (blank if missing), each defaulted one (its default
     if missing), plus each optional one that is set."""

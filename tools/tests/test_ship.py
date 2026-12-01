@@ -162,6 +162,39 @@ def test_the_bootstrap_household_id_is_passed_only_when_set():
     assert name not in _common.plain_env_from({name: ""})
 
 
+def _svc(env):
+    return {"spec": {"template": {"spec": {"containers": [{"env": env}]}}}}
+
+
+def _job(env):
+    return {"spec": {"template": {"spec": {"template": {"spec": {"containers": [{"env": env}]}}}}}}
+
+
+def test_carried_forward_fills_the_bootstrap_id_from_the_live_job():
+    """2026-12-01: the id was live on the job only and CLOUDRUN_ENV never held it."""
+    name = "LEGION_BOOTSTRAP_HOUSEHOLD_ID"
+    assert name in _common.CARRY_FORWARD_ENV_VARS
+    job = _job([{"name": name, "value": "job-id"}, {"name": "MEDIA_ROOT", "value": "/tmp/x"}])
+    for site in ({}, {name: ""}):
+        carried = _common.carried_forward(site, _svc([]), job)
+        assert carried == {name: "job-id"}
+        assert name in _common.plain_env_from({**site, **carried})
+    # The secret's own value wins; the service's beats the job's.
+    assert _common.carried_forward({name: "site-id"}, _svc([]), job) == {}
+    assert _common.carried_forward({}, _svc([{"name": name, "value": "svc-id"}]), job) == {name: "svc-id"}
+    # Not live anywhere, or only as a secret reference: nothing carried (a fresh engine gains nothing).
+    assert _common.carried_forward({}, _svc([]), _job([])) == {}
+    ref = [{"name": name, "valueFrom": {"secretKeyRef": {"name": name, "key": "latest"}}}]
+    assert _common.carried_forward({}, _svc(ref), _job(ref)) == {}
+    # Only the keep-list: another live plain name the secret omits is not carried.
+    assert "MEDIA_ROOT" not in _common.carried_forward({}, _svc([]), job)
+
+
+def test_carry_forward_names_reach_cloud_run():
+    for name in _common.CARRY_FORWARD_ENV_VARS:
+        assert name in _common.OPTIONAL_PLAIN_ENV_VARS, f"{name} is carried forward but never passed"
+
+
 def test_refused_window():
     assert ship.in_refused_window(30) and ship.in_refused_window(45) and ship.in_refused_window(40)
     assert not ship.in_refused_window(29) and not ship.in_refused_window(46)

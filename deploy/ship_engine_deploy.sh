@@ -76,6 +76,36 @@ echo "live code: $LIVE_PROOF"
 for n in $SWITCHES; do
   ! grep -qE "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$ENV_FILE" || stop "$ENV_FILE names $n; it must be absent"
 done
+# Carry forward (_common.py CARRY_FORWARD_ENV_VARS): a value that must never change and that the
+# secret leaves unset or blank is copied from the live service, else the live job, into this run's
+# .env, masked first and never printed. The drop guard below still checks the resulting plan.
+SVC_JSON=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json)
+JOB_JSON=$(gcloud run jobs describe "$JOB" "${G[@]}" --format=json)
+CARRY=$(SVC_JSON="$SVC_JSON" JOB_JSON="$JOB_JSON" python3 - deploy/cloudrun "$ENV_FILE" <<'EOF'
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import _common as c
+values = {}
+for raw in open(sys.argv[2], encoding="utf-8").read().splitlines():
+    line = raw.strip()
+    if line and not line.startswith("#") and "=" in line:
+        k, _, v = line.partition("=")
+        values[k.strip()] = v.strip().strip("'\"")
+carried = c.carried_forward(values, json.loads(os.environ["SVC_JSON"]), json.loads(os.environ["JOB_JSON"]))
+for k, v in carried.items():
+    if "\n" in v or "\r" in v:
+        sys.exit(f"the live value of {k} spans lines; not carried")
+    print(f"{k}={v}")
+EOF
+) || stop "could not work out the carried-forward env"
+unset SVC_JSON JOB_JSON
+while IFS= read -r kv; do
+  [ -n "$kv" ] || continue
+  echo "::add-mask::${kv#*=}"
+  printf '%s\n' "$kv" >> "$ENV_FILE"
+  echo "carried ${kv%%=*} forward from the live engine (value masked, not printed)"
+done <<<"$CARRY"
+unset CARRY kv
 SVC_NAMES=$(gcloud run services describe "$SERVICE" "${G[@]}" --format='value(spec.template.spec.containers[0].env[].name)' | norm)
 JOB_NAMES=$(gcloud run jobs describe "$JOB" "${G[@]}" --format='value(spec.template.spec.template.spec.containers[0].env[].name)' | norm)
 [ -n "$SVC_NAMES" ] && [ -n "$JOB_NAMES" ] || stop "could not read the live env names"
