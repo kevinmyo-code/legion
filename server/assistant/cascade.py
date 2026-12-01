@@ -259,6 +259,7 @@ CHANGED_SO_FOR_YOU = (
 )
 NOT_FOR_ME_NO_WRITE = "Nothing was changed: that sentence was not for the assistant."
 NAMED_RESPONSE = "They said your name: it was for you. Answer them."
+TYPED_RESPONSE = "They typed this to you: it was for you. Answer them."
 # What the page shows (never says) when it is not sure the sentence was for it (section 10.4).
 UNSURE_CUE = "Were you talking to me? Say my name or tap to go on."
 _SECOND_PERSON = re.compile(
@@ -451,6 +452,11 @@ class WebDoor:
         # Section 10: the model said the sentence was not for it, and the code-read signals.
         self.not_for_me = False
         self.addressed: dict[str, bool] = {}
+        # Words typed into the page are always for the assistant: side talk is something a
+        # microphone hears. A typed turn the model called "not for me" got no reply and kept no
+        # line (#529), which reads as a hang. Set from the turn's own `spoken` flag, never from
+        # "there is no audio": an early-transcribed mic turn also arrives as text.
+        self.typed = False
         self._tools = None
         self._declarations = None
         # The carry (ADR 0090 amended, 2026-11-21): the turn after one that read outside text
@@ -536,7 +542,8 @@ class WebDoor:
         elif len(self.calls) >= MAX_TOOL_CALLS:
             ok, outcome, text, guard = False, Outcome.REFUSED, TOO_MANY_TOOLS, "limit"
         elif name == NOT_FOR_ME_TOOL:
-            named = self.addressed.get("named", False)
+            named = self.addressed.get("named", False) or self.typed
+            reply_text = NAMED_RESPONSE if self.addressed.get("named", False) else TYPED_RESPONSE
             if self.wrote():
                 # A turn in which a change went through was for the assistant, whatever the model
                 # says now: it must say what was done (round 2 finding 4).
@@ -546,7 +553,7 @@ class WebDoor:
                 ok, outcome, text, guard = (
                     True,
                     Outcome.OK,
-                    (NAMED_RESPONSE if named else NOT_FOR_ME_RESPONSE),
+                    (reply_text if named else NOT_FOR_ME_RESPONSE),
                     None,
                 )
         elif self.not_for_me and self._writes(name):
@@ -997,6 +1004,7 @@ def run_turn(
     report.door = door
     door.cancelled = cancelled
     door.on_write = on_write
+    door.typed = turn_input.audio is None and not turn_input.spoken and not turn_input.greet
     speaker = Speaker(speech, voice, enabled=speak, clock=clock)
     speaker.cancelled = cancelled
     speaker.cancelled_often = getattr(cancelled, "often", cancelled)

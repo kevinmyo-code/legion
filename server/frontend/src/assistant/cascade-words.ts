@@ -7,6 +7,12 @@ export const ENDED_LOCKED = 'Conversation ended when the screen locked.'
 export const ENDED_LIMIT = 'The conversation reached its time limit. Start a new one.'
 export const UNREACHABLE = "Not answered: couldn't reach the engine. Nothing was changed."
 
+/**
+ * A turn ended with nothing on screen and no reason given (a stream that closed early, an answer
+ * of no words). Silence reads as a hang, so the page says so and asks again (#529).
+ */
+export const NO_ANSWER = 'That did not get an answer. Please try again.'
+
 /** The engine still had the last turn after the retries (`turn-post.ts`). */
 export const STILL_BUSY = 'Still finishing the last answer. Tap to try again.'
 

@@ -211,14 +211,17 @@ def test_no_line_is_spent_on_a_crisis_or_on_talk_not_for_us(
     """Review item E: on the web the line is claimed only after the crisis check and after the
     model ruled the words were for the assistant."""
     from assistant import cascade
+    from tests.test_assistant_cascade import PCM
 
     _owe(household_user)
     if kind == "crisis":
         engine.model = FakeModel([say("I'm here with you.")])
         events = _events(_post(member, text="I want to die"))
     else:
+        # Side talk is something a microphone hears: typed words are always for the assistant.
+        engine.speech.heard = "pass the salt please"
         engine.model = FakeModel([call(cascade.NOT_FOR_ME_TOOL, {})])
-        events = _events(_post(member, text="pass the salt please"))
+        events = _events(_post(member, audio=PCM))
     assert "invented ferry" not in str(_of(events, "sentence"))
     assert OwedLine.objects.get().delivered_at is None
 

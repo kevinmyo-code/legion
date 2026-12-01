@@ -8,6 +8,7 @@ import {
   ENTRY_STALLED,
   TONE_RATE,
   SPEECH_STOPPED,
+  NO_ANSWER,
   TURN_STALLED,
   UNREACHABLE,
   closingTone,
@@ -1071,10 +1072,17 @@ export class CascadeClient {
     let open: number | null = null
     let end = false
     let offer: string | null = null
+    // Silence is only right for a spoken turn the engine ruled was not for it (room noise, an
+    // echo, a cancel). A typed turn always gets an answer or a message (#529).
+    let quiet = false
+    const linesBefore = this.state.lines.length
     try {
       for await (const event of start.events) {
         if (generation !== this.turnGeneration) return
         deadline.heard()
+        if (event.type === 'done' && !typed && (typeof event.data.ignored === 'string' || event.data.status === 'cancelled')) {
+          quiet = true
+        }
         if (event.type === 'done' && event.data.end === true) end = true
         if (event.type === 'done') {
           if (typeof event.data.cost_usd === 'number') {
@@ -1093,6 +1101,9 @@ export class CascadeClient {
         this.turnId = null
         deadline.clear()
         this.closeAi(open, false)
+        // Whatever the engine did, the person sees an answer, a tool line or a failure.
+        const answered = this.state.lines.slice(linesBefore).some((l) => l.kind !== 'me')
+        if (!answered && !quiet && !end) this.push({ kind: 'sys', text: NO_ANSWER })
         this.awaiting = false
         this.abort = null
         void this.record?.flush()
