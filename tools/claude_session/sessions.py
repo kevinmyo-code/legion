@@ -26,8 +26,8 @@
   receiver, so Kevin's yes on the card is the only approval. The result is "in its inbox", never
   "done": the courier exits at once and cannot see what the receiver does with it.
 
-- **mailbox** (issue 551): Kevin's other orchestrator sessions run under a second Claude login, which
-  the courier cannot reach. They read a file mailbox instead (config `mailbox_dir`, default
+- **mailbox** (issue 551): Kevin's other orchestrator sessions run under a second Claude login,
+  which the courier cannot reach. They read a file mailbox instead (config `mailbox_dir`, default
   `~/.legion/mailbox`, one folder per role). `list` shows each existing role folder as a target of
   kind "mailbox"; `ask` / `send` to one go through the SAME plan hash and yes token, and the send
   writes exactly one new file `<yyyymmdd-hhmmss>-alfred.md` in that existing role folder (created

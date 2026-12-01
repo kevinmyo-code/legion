@@ -67,7 +67,8 @@ DIFF_CAP = 20 * 1024 * 1024
 FILES_SHOWN = 40
 # A file name a public PR must never carry, however it got into a commit.
 SECRET_NAME_RE = re.compile(
-    r"(^|/)(\.env[^/]*|local\.properties|google-services\.json|\.git-credentials|id_(rsa|ed25519)[^/]*"
+    r"(^|/)(\.env[^/]*|local\.properties|google-services\.json|\.git-credentials"
+    r"|id_(rsa|ed25519)[^/]*"
     r"|[^/]*\.(pem|key|keystore|jks|p12|pfx))$", re.I)
 # A value that looks like a credential, on an ADDED line of any commit being published.
 SECRET_TEXT_RE = re.compile(
@@ -145,7 +146,8 @@ def check_checkout(world: World, wt: Path, branch: str) -> None:
     if _ok(world, wt, "symbolic-ref", "--short", "HEAD") != branch:
         raise Refused(f"the warm worktree is not on {branch}")
     if _ok(world, wt, "status", "--porcelain"):
-        raise Refused("the worktree has uncommitted changes; commit them first so the PR holds them")
+        raise Refused("the worktree has uncommitted changes; commit them first so the PR "
+                      "holds them")
     for push in (False, True):
         url = world.remote_url(wt, push)
         if slug_of(url) != REPO:
@@ -154,7 +156,8 @@ def check_checkout(world: World, wt: Path, branch: str) -> None:
 
 
 def check_content(world: World, wt: Path) -> tuple[list[str], list[str]]:
-    """(commit subjects, files) of origin/dev..HEAD, after the checks every published commit passes."""
+    """(commit subjects, files) of origin/dev..HEAD, after the checks every published commit
+    passes."""
     rng = f"origin/{BASE}..HEAD"
     subjects = [s for s in _ok(world, wt, "log", "--format=%s", rng).splitlines() if s]
     if not subjects:

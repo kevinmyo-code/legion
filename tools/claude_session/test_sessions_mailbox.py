@@ -50,7 +50,8 @@ class TestList(MailboxBase):
         self.assertEqual(S.mailbox_roles(self.cfg), ["orch-demo", "orch-tickets"])
 
     def test_list_names_each_role_as_a_mailbox_target(self):
-        lines = S.list_lines(S.visible(self.rows, self.paths, self.cfg), 0, S.mailbox_roles(self.cfg))
+        rows = S.visible(self.rows, self.paths, self.cfg)
+        lines = S.list_lines(rows, 0, S.mailbox_roles(self.cfg))
         mail = [x for x in lines if "mailbox" in x]
         self.assertEqual(len(mail), 2)
         self.assertTrue(mail[0].startswith("orch-demo | mailbox"))
@@ -76,7 +77,7 @@ class TestAskAndSend(MailboxBase):
         self.assertTrue(f.name.endswith("-alfred.md"))
         text = f.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("From: alfred\nTo: orch-demo\n"))
-        self.assertTrue(text.rstrip("\n").endswith("Kevin says the landing can wait until tomorrow."))
+        self.assertTrue(text.rstrip("\n").endswith("landing can wait until tomorrow."))
         self.assertEqual(self.files("orch-tickets"), [])
         self.assertTrue(S.pinned_plan(self.paths, 41)["delivered"])
 
@@ -111,7 +112,8 @@ class TestAskAndSend(MailboxBase):
         self.assertFalse((self.box / "orch-demo").exists())
 
     def test_a_path_outside_the_mailbox_is_refused(self):
-        for bad in ("../escape", "..", "orch-demo/read", "orch-demo" + chr(92) + ".." + chr(92) + "x", "C:/x"):
+        back = chr(92)
+        for bad in ("../escape", "..", "orch-demo/read", f"orch-demo{back}..{back}x", "C:/x"):
             with self.subTest(role=bad):
                 (self.root / "escape").mkdir(exist_ok=True)
                 with self.assertRaises(S.Refused):

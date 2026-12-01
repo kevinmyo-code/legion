@@ -21,7 +21,8 @@ Decisions:
   only inside `ship.py` / `undo.py` (this folder's own copies, invoked alone), which check Kevin's
   yes token themselves, the way `send_mail.py` does. The one other push is `open_pr.py` (issue
   550, invoked alone): the task's own warm-worktree branch to `up/<branch>` plus a PR, never a
-  merge or a deploy, with its own checks instead of a token. A raw `git push` / `gh pr` stays denied.
+  merge or a deploy, with its own checks instead of a token. A raw `git push` / `gh pr` stays
+  denied.
 - **Kevin's worker skills** (`work/.claude`) are his files, not scratch: writing one, new or
   existing, asks like any of his files. **The worker's own files** (tokens, config, the agents map,
   the ship history `work/ships.jsonl`) are never a helper's to write: a hard denial, token or not.

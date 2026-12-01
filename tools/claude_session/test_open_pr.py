@@ -47,7 +47,8 @@ class FakeWorld(OP.World):
             if argv[2] == "list":
                 return 0, json.dumps(self.open_prs)
             if argv[2] == "create":
-                self.created_body = Path(argv[argv.index("--body-file") + 1]).read_text(encoding="utf-8")
+                body = Path(argv[argv.index("--body-file") + 1])
+                self.created_body = body.read_text(encoding="utf-8")
                 return 0, "https://github.com/kevinmyo-code/legion/pull/77\n"
             return 1, "unexpected gh call"
         self.git_calls.append(argv)
@@ -109,7 +110,8 @@ class TestHappyPath(OpenPrBase):
         self.assertNotIn("dev", [c[-1].split(":")[-1].replace("refs/heads/", "") for c in pushes])
 
     def test_a_pr_already_open_for_the_branch_is_reused_not_duplicated(self):
-        self.world.open_prs = [{"number": 9, "url": "https://github.com/kevinmyo-code/legion/pull/9"}]
+        url = "https://github.com/kevinmyo-code/legion/pull/9"
+        self.world.open_prs = [{"number": 9, "url": url}]
         said = self.open()
         self.assertIn("PR #9", said)
         self.assertEqual([c[2] for c in self.world.gh], ["list"])
@@ -131,7 +133,8 @@ class TestHappyPath(OpenPrBase):
 
 class TestRefusals(OpenPrBase):
     def lease(self, branch):
-        write_json_atomic(WW.lease_path(self.paths), {"task": 41, "branch": branch, "at": time.time()})
+        write_json_atomic(WW.lease_path(self.paths),
+                          {"task": 41, "branch": branch, "at": time.time()})
 
     def test_a_protected_or_oddly_shaped_branch_is_never_pushed(self):
         for b in ("dev", "main", "integrate/land-1", "ship/x", "up/fix/thing", "feat/../x",
@@ -265,7 +268,8 @@ class TestHook(TH.Base):
         self.assertEqual(self.decide("Bash", {"command": self.call})[1], "open_pr")
 
     def test_raw_push_force_and_gh_writes_stay_denied(self):
-        for cmd in ("git push origin fix/thing:up/fix/thing", "git push --force origin up/fix/thing",
+        for cmd in ("git push origin fix/thing:up/fix/thing",
+                    "git push --force origin up/fix/thing",
                     "git push -f origin HEAD:up/x", "gh pr create --base dev --head up/x",
                     "gh pr merge 77 --rebase", "gh pr merge 77 --admin",
                     "gh pr review 77 --approve", "gh pr edit 77 --add-label deploy",
