@@ -699,9 +699,11 @@ class LedgerTransactionViewSet(_GatedLedgerViewSet):
         return with_display_description(with_effective_category(queryset))
 
     def list(self, request):
-        """The generic list, behind an ETag over what its bytes depend on (`api/ledger_etag.py`):
-        an unchanged table answers 304 before any row is read. `private, no-cache` lets a browser
-        keep the body and ask each time, so the web client gets this with no code of its own."""
+        # The generic list (its docstring is the published `since`/`active` description, so this
+        # override carries none), behind an ETag over what its bytes depend on
+        # (`api/ledger_etag.py`): an unchanged table answers 304 before any row is read.
+        # `private, no-cache` lets a browser keep the body and ask each time, so the web client
+        # gets this with no code of its own.
         etag = table_etag(self.household(), request.META.get("QUERY_STRING", ""))
         response = not_modified_or_none(request, etag) or super().list(request)
         response["ETag"] = etag
