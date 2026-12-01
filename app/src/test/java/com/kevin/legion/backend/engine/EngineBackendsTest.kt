@@ -281,9 +281,9 @@ class EngineBackendsTest {
         EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)
 
         // body is on Django and this device has an address and a token, so it is configured;
-        // pantry is still pinned to Supabase, which is not configured in this environment.
+        // fleet is still pinned to Supabase, which is not configured in this environment.
         assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_BODY))
-        assertTrue(!backends().isConfiguredFor(EngineBackends.ASPECT_PANTRY))
+        assertTrue(!backends().isConfiguredFor(EngineBackends.ASPECT_FLEET))
     }
 
     @Test
