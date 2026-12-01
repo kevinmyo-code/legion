@@ -195,7 +195,9 @@ def test_the_context_is_gone_thirty_minutes_after_the_last_turn_even_unswept(hou
     row, request, cid = _conversation(household_user)
     old = datetime.now(UTC) - turn_context.TTL - timedelta(seconds=1)
     turn_context.add_user(request, cid, old, "What does the web say?")
-    TurnContext.objects.create(conversation=row, kind="model", text=PAGE, at=old)
+    TurnContext.objects.create(
+        household=row.household, conversation=row, kind="model", text=PAGE, at=old
+    )
     assert turn_context.history(row, max_turns=5) == []
     assert turn_context.last_reply(row) == ""
     assert not TurnContext.objects.filter(conversation=row).exists()  # deleted at the read

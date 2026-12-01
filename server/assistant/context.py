@@ -56,6 +56,15 @@ def _row(request, conversation_id):
     return owned(request, conversation_id) if conversation_id is not None else None
 
 
+def _create(request, row, **fields):
+    """One context row, in the record's household; a recruiter visit's record has none, so the
+    visitor's own (demo) household, which visit cleanup deletes with it."""
+    from household.tenancy import household_of
+
+    household_id = row.household_id or household_of(request).id
+    return _model().objects.create(household_id=household_id, conversation=row, **fields)
+
+
 def _write(request, conversation_id, make) -> object | None:
     """Run `make(row)` on the caller's own conversation. Silent when it is not theirs or the
     database refuses: the turn has happened and must not fail on its context."""
@@ -84,7 +93,7 @@ def add_user(request, conversation_id, at: datetime.datetime, words: str) -> Non
     TurnContext = _model()
 
     def make(row):
-        TurnContext.objects.create(conversation=row, kind=TurnContext.USER, text=words, at=at)
+        _create(request, row, kind=TurnContext.USER, text=words, at=at)
         _trim(row)
 
     _write(request, conversation_id, make)
@@ -95,9 +104,7 @@ def add_tool(request, conversation_id, at: datetime.datetime, name: str, ok: boo
     _write(
         request,
         conversation_id,
-        lambda row: TurnContext.objects.create(
-            conversation=row, kind=TurnContext.TOOL, name=name, ok=ok, at=at
-        ),
+        lambda row: _create(request, row, kind=TurnContext.TOOL, name=name, ok=ok, at=at),
     )
 
 
@@ -106,9 +113,7 @@ def add_interrupted(request, conversation_id, at: datetime.datetime) -> None:
     _write(
         request,
         conversation_id,
-        lambda row: TurnContext.objects.create(
-            conversation=row, kind=TurnContext.INTERRUPTED, at=at
-        ),
+        lambda row: _create(request, row, kind=TurnContext.INTERRUPTED, at=at),
     )
 
 
@@ -129,8 +134,9 @@ class Reply:
         def make(row):
             if self.pk is None:
                 # Stamped at its first sentence: after his words and the tools the turn ran.
-                self.pk = TurnContext.objects.create(
-                    conversation=row,
+                self.pk = _create(
+                    self.request,
+                    row,
                     kind=TurnContext.MODEL,
                     text=text,
                     replay=replay,

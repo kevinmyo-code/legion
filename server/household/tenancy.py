@@ -137,6 +137,8 @@ TENANT_TABLES: tuple[str, ...] = (
     # (`assistant/models.py`).
     "assistant_companions",
     "assistant_calls",
+    # #475: an open web conversation's transient context (`assistant.context`).
+    "assistant_turn_context",
     # Kevin, 2026-10-15: a device's uploaded log batches, Django-managed and
     # born tenanted like `push_*` (`devicelogs/models.py`).
     "device_logs",
@@ -302,6 +304,7 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
         "purchases",
         "assistant_companions",
         "assistant_calls",
+        "assistant_turn_context",
         "device_logs",
         "game_matches",
         "briefs",
