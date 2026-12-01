@@ -160,9 +160,11 @@ export class OrbSwarm {
   /**
    * Send the swarm to `to`. A point at rest in the orb it leaves holds there and goes in turn, from
    * the rim facing `to` round to the far side; a point in the air (or just arrived) turns now, from
-   * where it is; a point still waiting to leave is home again.
+   * where it is. A point still waiting to leave the orb before is home again when `back` (`to` is
+   * that orb: the move was undone); when `to` is a third place it sets off now, from where it is,
+   * since the orb it waited in is no longer the one being left.
    */
-  go(to: Anchor) {
+  go(to: Anchor, back: boolean) {
     let cx = 0
     let cy = 0
     for (let i = 0; i < this.n; i++) {
@@ -177,24 +179,34 @@ export class OrbSwarm {
     for (let i = 0; i < this.n; i++) {
       if (!this.flies[i]) {
         // It stays behind: the orb it was fading into is now the one it fades out of. Mid-fade it
-        // turns at once; from rest it waits for the flyers to be on their way.
+        // turns at once (to a third place its share in the first orb has nowhere to be drawn, and
+        // goes); from rest it waits for the flyers to be on their way.
         const fading = this.mix[i] < 1
-        this.mix[i] = 1 - this.mix[i]
+        this.mix[i] = back ? 1 - this.mix[i] : 0
         this.mixAt[i] = fading ? t : t + STAY_DELAY_S
         continue
       }
       const st = this.state[i]
-      if (st === HOLDING) {
-        // It never left: it is in the orb it is going back to.
-        this.state[i] = BOUND
-        this.bindT[i] = -100
-        continue
-      }
       const around = Math.atan2(this.py[i] - cy, this.px[i] - cx) - toward
       const d = Math.abs(Math.atan2(Math.sin(around), Math.cos(around))) / Math.PI
       // Ribbons fan out sideways by where on the rim they left from.
       this.lat[i] = Math.sin(around) * Math.min(220, dist * 0.4) * (0.6 + 0.6 * this.rnd[i])
       this.dur[i] = Math.max(1.0, Math.min(1.6, dist / 520)) * (0.9 + 0.25 * this.rnd[i])
+      if (st === HOLDING) {
+        if (back) {
+          // It never left: it is in the orb it is going back to.
+          this.state[i] = BOUND
+          this.bindT[i] = -100
+        } else {
+          this.state[i] = FLYING
+          this.rel[i] = t
+          this.vx[i] = 0
+          this.vy[i] = 0
+          this.p0x[i] = this.px[i]
+          this.p0y[i] = this.py[i]
+        }
+        continue
+      }
       const springing = st === BOUND && t - this.bindT[i] < SETTLE_S
       if (st === FLYING || springing) {
         // Turn round from here, keeping its speed: no jump.

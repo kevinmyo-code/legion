@@ -5,12 +5,12 @@ import { OrbRenderer, orbPoints, paintPoints, type OrbMode } from '@/components/
 import type { OrbMark } from '@/components/assistant/orb-marks'
 import { glyphTargets, readColours } from '@/components/assistant/voice-orb'
 
-import { ORB_POINTS, type FlightRead, type Place } from './orb-flight'
+import { moveTo, ORB_POINTS, type FlightRead, type Leg } from './orb-flight'
 import { OrbSwarm, type Anchor } from './orb-swarm'
 
 /**
- * The /try page's one orb (ticket #532). It reads where the orb is from `read` (`useOrbFlight`)
- * every frame; when the place changes its points fly there as a swarm, leaving tails that fade from
+ * The /try page's one orb (tickets #532, #546). It reads where the orb is from `read` (`useOrbFlight`)
+ * every frame; whenever its spot changes its points fly there as a swarm, leaving tails that fade from
  * the glow colour at the head to the ink.
  *
  * What it costs: at rest the canvas is only the orb's square, moved by a transform, as the old
@@ -83,7 +83,7 @@ export function FlightOrb({
     // Two per point: one that stays behind is drawn in both orbs while it fades across.
     const paint = orbPoints(renderer.size() * 2)
 
-    let place: Place | null = null
+    let leg: Leg | null = null
     let colours = readColours(colourFrom.current ?? canvas)
     let coloursAt = 0
     // The canvas covers `box` (CSS pixels on screen) at `box.ratio` device pixels per CSS pixel.
@@ -131,20 +131,25 @@ export function FlightOrb({
       const level = levelsRef.current()
       renderer.step(dt, m === 'speaking' ? level.output : m === 'listening' ? level.input : 0, false)
 
-      const dest = where[where.place]
-      const src = where[where.place === 'stage' ? 'rest' : 'stage']
+      // Any change of spot is a flight: from the spot being left to the new one.
+      const move = moveTo(leg, where.spot)
+      leg = move.leg
+      const stage = where.at('stage')
+      const dest = where.at(leg.to)
+      const src = where.at(leg.from)
       to.n = 0
-      renderer.layout(to, dest.x, dest.y, dest.size, dotOf(dest, where.stage), true)
-      if (place === null) swarm.place(to)
-      else if (place !== where.place) swarm.go(dest)
-      place = where.place
+      renderer.layout(to, dest.x, dest.y, dest.size, dotOf(dest, stage), true)
+      if (move.first) swarm.place(to)
+      else if (move.go) swarm.go(dest, move.go.back)
+      // Where it is going, for a browser run to read.
+      if (canvas.dataset.spot !== leg.to) canvas.dataset.spot = leg.to
 
       const busy = swarm.busy()
       from.n = 0
-      if (busy) renderer.layout(from, src.x, src.y, src.size, dotOf(src, where.stage), true)
+      if (busy) renderer.layout(from, src.x, src.y, src.size, dotOf(src, stage), true)
       swarm.step(dt, to, busy ? from : null)
       paint.n = 0
-      swarm.paint(paint, to, busy ? from : null, dotOf(src, where.stage), dotOf(dest, where.stage))
+      swarm.paint(paint, to, busy ? from : null, dotOf(src, stage), dotOf(dest, stage))
 
       if (busy) tailLeft = TAIL_AFTER_S
       else tailLeft = Math.max(0, tailLeft - dt)

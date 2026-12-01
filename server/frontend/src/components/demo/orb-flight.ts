@@ -6,32 +6,41 @@ import type { Anchor } from './orb-swarm'
 
 /**
  * Where the page's one orb is (Kevin, 2026-11-22: from the middle of the page to its side place in
- * one flow, never vanishing; ticket #532: as a swarm). There is one drawn orb on the page. At the top
- * it sits exactly over the stage's orb and scrolls with it; once the page has scrolled a little way
- * past the stage it changes place, to beside the sections at desk width or into the foot bar on a
- * phone, and its points fly there as a swarm (`orb-swarm.ts`, drawn by `flight-orb.tsx`). Scrolling
- * back sends it home, reversing from wherever each point is.
+ * one flow, never vanishing; ticket #532: as a swarm; ticket #546: on every move). There is one
+ * drawn orb on the page. At the top it sits exactly over the stage's orb and scrolls with it; once
+ * the page has scrolled a little way past the stage it changes place, to beside the sections at
+ * desk width or into the foot bar on a phone. Beside the sections it changes side as each section
+ * crosses the middle of the screen. Every change of place is a `Spot`, and the drawing flies the
+ * points between the two spots as a swarm (`orb-swarm.ts`, drawn by `flight-orb.tsx`); a change
+ * back before they land reverses them from wherever each point is.
  *
  * What it costs per scroll: one passive listener schedules one animation frame, which moves the
- * orb's button (the tap target) to the current place. Every position it needs is measured on resize
+ * orb's button (the tap target) to the current spot. Every position it needs is measured on resize
  * only, so a frame reads no layout. Off under reduced motion: the page keeps the plain dock (the
  * caller does not mount this).
  */
 
 export type Rest = 'side' | 'dock'
 export type Place = 'stage' | 'rest'
+/** Every place the orb can be: over the stage orb, beside the sections on either side, the foot bar. */
+export type Spot = 'stage' | 'side-left' | 'side-right' | 'dock'
 
-/** Where the orb's two places are, in page and screen pixels; measured on resize. */
+/** Where the orb's places are, in page and screen pixels; measured on resize. */
 export interface FlightGeometry {
   /** The stage orb's centre in the page (document coordinates). */
   stageX: number
   stageY: number
   /** The stage orb's width. */
   size: number
-  /** The rest place's centre on screen, and the orb's width there. */
-  restX: number
-  restY: number
-  restSize: number
+  /** Beside the sections: the centre on either side, the height, the width there. */
+  sideLeftX: number
+  sideRightX: number
+  sideY: number
+  sideSize: number
+  /** The foot bar's orb slot on screen, and its width. */
+  dockX: number
+  dockY: number
+  dockSize: number
   /** How many pixels of scroll take the stage away. */
   travel: number
 }
@@ -49,10 +58,42 @@ export function flightPlace(scrollY: number, travel: number, now: Place): Place 
   return progress < RETURN_AT ? 'stage' : 'rest'
 }
 
-/** The orb at a place, on screen: the stage's scrolls with the page, the rest place stays put. */
-export function placeAnchor(g: FlightGeometry, place: Place, scrollX: number, scrollY: number): Anchor {
-  if (place === 'stage') return { x: g.stageX - scrollX, y: g.stageY - scrollY, size: g.size }
-  return { x: g.restX, y: g.restY, size: g.restSize }
+/** The spot for a place: at rest, the foot bar or the side of the section in view. */
+export function spotOf(place: Place, rest: Rest, side: OrbSide): Spot {
+  if (place === 'stage') return 'stage'
+  if (rest === 'dock') return 'dock'
+  return side === 'left' ? 'side-left' : 'side-right'
+}
+
+/** The orb at a spot, on screen: the stage's scrolls with the page, the others stay put. */
+export function spotAnchor(g: FlightGeometry, spot: Spot, scrollX: number, scrollY: number): Anchor {
+  switch (spot) {
+    case 'stage':
+      return { x: g.stageX - scrollX, y: g.stageY - scrollY, size: g.size }
+    case 'side-left':
+      return { x: g.sideLeftX, y: g.sideY, size: g.sideSize }
+    case 'side-right':
+      return { x: g.sideRightX, y: g.sideY, size: g.sideSize }
+    case 'dock':
+      return { x: g.dockX, y: g.dockY, size: g.dockSize }
+  }
+}
+
+/** The flight under way, or the last one: from the spot being left to the spot it is going to. */
+export interface Leg {
+  from: Spot
+  to: Spot
+}
+
+/**
+ * The orb is now at `spot`: whether that starts a flight, and the leg after. The first spot is
+ * where it simply is (`first`); a new spot sends it from the spot it was going to, and going back
+ * to the spot it was leaving is a reversal (`back`), which the swarm undoes from where each point is.
+ */
+export function moveTo(leg: Leg | null, spot: Spot): { leg: Leg; first: boolean; go: { back: boolean } | null } {
+  if (!leg) return { leg: { from: spot, to: spot }, first: true, go: null }
+  if (spot === leg.to) return { leg, first: false, go: null }
+  return { leg: { from: leg.to, to: spot }, first: false, go: { back: spot === leg.from } }
 }
 
 /** How many points the orb has, everywhere: the stage's density. */
@@ -81,14 +122,12 @@ export function flightTravel(stageBottom: number, viewportHeight: number): numbe
 }
 
 const SIDE_ORB_REM = 10
-// How fast the rest place follows a change of side: about 0.8 s to settle, like the words' glide.
-const SIDE_TAU_S = 0.16
 
-/** What the drawing reads each frame: the place, and where both places are on screen now. */
-export type FlightRead = () => { place: Place; stage: Anchor; rest: Anchor } | null
+/** What the drawing reads each frame: the spot the orb is at, and where any spot is on screen now. */
+export type FlightRead = () => { spot: Spot; at: (spot: Spot) => Anchor } | null
 
 /**
- * Moves `flyer` (the orb's button, a fixed element as large as the stage orb) to the orb's place:
+ * Moves `flyer` (the orb's button, a fixed element as large as the stage orb) to the orb's spot:
  * over the stage orb `stage`, or at its rest place. `slot` is the foot bar's empty orb slot (the
  * `dock` rest). Returns whether the orb is at rest (its words, chips and foot bar show then, and it
  * is the page's orb for the keyboard; the points may still be on their way) and `read` for the
@@ -110,19 +149,16 @@ export function useOrbFlight({
   slot: RefObject<HTMLElement | null>
 }): { landed: boolean; read: FlightRead } {
   const geometry = useRef<FlightGeometry | null>(null)
-  const sideX = useRef<{ now: number; goal: number } | null>(null)
   const place = useRef<Place>('stage')
+  const spot = useRef<Spot>('stage')
   const frame = useRef(0)
-  const last = useRef(0)
   const [landed, setLanded] = useState(false)
   const read = useRef<FlightRead>(() => {
     const g = geometry.current
     if (!g) return null
-    return {
-      place: place.current,
-      stage: placeAnchor(g, 'stage', window.scrollX, window.scrollY),
-      rest: placeAnchor(g, 'rest', window.scrollX, window.scrollY),
-    }
+    const x = window.scrollX
+    const y = window.scrollY
+    return { spot: spot.current, at: (s: Spot) => spotAnchor(g, s, x, y) }
   })
 
   useLayoutEffect(() => {
@@ -135,64 +171,44 @@ export function useOrbFlight({
     const measure = () => {
       const box = home.getBoundingClientRect()
       const size = box.width || 1
-      let restX: number
-      let restY: number
-      let restSize: number
-      if (rest === 'side') {
-        const goal = sideRestX(side, window.innerWidth, rem())
-        sideX.current = sideX.current ? { now: sideX.current.now, goal } : { now: goal, goal }
-        restX = sideX.current.now
-        restY = window.innerHeight / 2 - 2.5 * rem()
-        restSize = SIDE_ORB_REM * rem()
-      } else {
-        const spot = slot.current?.getBoundingClientRect()
-        restX = spot ? spot.left + spot.width / 2 : 40
-        restY = spot ? spot.top + spot.height / 2 : window.innerHeight - 32
-        restSize = spot?.width || 48
-      }
+      const r = rem()
+      const dock = rest === 'dock' ? slot.current?.getBoundingClientRect() : undefined
       const stageBottom = (home.closest('section') ?? home).getBoundingClientRect().bottom + window.scrollY
       geometry.current = {
         stageX: box.left + window.scrollX + box.width / 2,
         stageY: box.top + window.scrollY + box.height / 2,
         size,
-        restX,
-        restY,
-        restSize,
+        sideLeftX: sideRestX('left', window.innerWidth, r),
+        sideRightX: sideRestX('right', window.innerWidth, r),
+        sideY: window.innerHeight / 2 - 2.5 * r,
+        sideSize: SIDE_ORB_REM * r,
+        dockX: dock ? dock.left + dock.width / 2 : 40,
+        dockY: dock ? dock.top + dock.height / 2 : window.innerHeight - 32,
+        dockSize: dock?.width || 48,
         travel: flightTravel(stageBottom, window.innerHeight),
       }
       fly.style.width = `${size}px`
       fly.style.height = `${size}px`
     }
 
-    const paint = (now: number) => {
+    const paint = () => {
       frame.current = 0
       const g = geometry.current
       if (!g) return
-      // The side's rest place eases to a new side; the frame loop runs only while it is moving.
-      let moving = false
-      if (rest === 'side' && sideX.current) {
-        const dt = Math.min(0.05, Math.max(0, (now - (last.current || now)) / 1000))
-        const s = sideX.current
-        s.now += (s.goal - s.now) * (1 - Math.exp(-dt / SIDE_TAU_S))
-        if (Math.abs(s.goal - s.now) < 0.5) s.now = s.goal
-        else moving = true
-        g.restX = s.now
-      }
-      last.current = now
       place.current = flightPlace(window.scrollY, g.travel, place.current)
-      const at = placeAnchor(g, place.current, window.scrollX, window.scrollY)
+      // A new side is a new spot at once: the points fly there, and the button is there to tap.
+      spot.current = spotOf(place.current, rest, side)
+      const at = spotAnchor(g, spot.current, window.scrollX, window.scrollY)
       const scale = at.size / Math.max(1, g.size)
       fly.style.transform = `translate3d(${(at.x - g.size / 2).toFixed(1)}px, ${(at.y - g.size / 2).toFixed(1)}px, 0) scale(${scale.toFixed(4)})`
       setLanded(place.current === 'rest')
-      if (moving) frame.current = requestAnimationFrame(paint)
-      else last.current = 0
     }
     const schedule = () => {
       if (!frame.current) frame.current = requestAnimationFrame(paint)
     }
 
     measure()
-    paint(performance.now())
+    paint()
     const remeasure = () => {
       measure()
       schedule()
@@ -210,8 +226,7 @@ export function useOrbFlight({
       cancelAnimationFrame(frame.current)
       frame.current = 0
     }
-    // A new side re-runs this: the measure keeps where the rest place is and sets where it goes,
-    // and the first frame starts the glide there.
+    // A new side or rest re-runs this, and its first paint moves the orb to its new spot.
   }, [on, rest, stage, flyer, slot, side])
   return { landed: on && landed, read: read.current }
 }

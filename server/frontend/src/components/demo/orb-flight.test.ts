@@ -2,25 +2,83 @@ import { describe, expect, test } from 'vitest'
 
 import { markTargets, OrbRenderer } from '@/components/assistant/orb'
 
-import { flightPlace, flightTravel, flyingPoints, ORB_POINTS, placeAnchor, sideRestX, type FlightGeometry, type Place } from './orb-flight'
+import {
+  flightPlace,
+  flightTravel,
+  flyingPoints,
+  moveTo,
+  ORB_POINTS,
+  sideRestX,
+  spotAnchor,
+  spotOf,
+  type FlightGeometry,
+  type Leg,
+  type Place,
+  type Spot,
+} from './orb-flight'
 
 /**
  * Where the orb is, as numbers (Kevin, 2026-11-22: one orb from the middle of the page to its side
- * place, never vanishing; ticket #532: it changes place at a scroll threshold and its points fly).
- * The browser check measures the flight on screen; these pin the places and the threshold.
+ * place, never vanishing; ticket #532: it changes place at a scroll threshold and its points fly;
+ * ticket #546: it flies on every change of place). The browser check measures the flight on screen;
+ * these pin the places, the threshold and which changes are flights.
  */
 
 // A 1440 x 900 desk at 16 px to the rem: the stage orb 240 px wide, its centre 300 px down.
-const DESK: FlightGeometry = { stageX: 720, stageY: 300, size: 240, restX: 1440 - 128, restY: 450 - 40, restSize: 160, travel: 500 }
+const DESK: FlightGeometry = {
+  stageX: 720,
+  stageY: 300,
+  size: 240,
+  sideLeftX: 120,
+  sideRightX: 1440 - 128,
+  sideY: 450 - 40,
+  sideSize: 160,
+  dockX: 40,
+  dockY: 868,
+  dockSize: 48,
+  travel: 500,
+}
 
 describe('the places', () => {
   test('at the stage it sits exactly on the stage orb, at its size, and scrolls with it', () => {
-    expect(placeAnchor(DESK, 'stage', 0, 0)).toEqual({ x: 720, y: 300, size: 240 })
-    expect(placeAnchor(DESK, 'stage', 0, 120)).toEqual({ x: 720, y: 180, size: 240 })
+    expect(spotAnchor(DESK, 'stage', 0, 0)).toEqual({ x: 720, y: 300, size: 240 })
+    expect(spotAnchor(DESK, 'stage', 0, 120)).toEqual({ x: 720, y: 180, size: 240 })
   })
 
-  test('at rest it is 10rem wide in its place, wherever the page is', () => {
-    for (const y of [0, 500, 5000]) expect(placeAnchor(DESK, 'rest', 0, y)).toEqual({ x: DESK.restX, y: DESK.restY, size: 160 })
+  test('beside the sections it is 10rem wide on either side, and in the foot bar 48 px, wherever the page is', () => {
+    for (const y of [0, 500, 5000]) {
+      expect(spotAnchor(DESK, 'side-right', 0, y)).toEqual({ x: DESK.sideRightX, y: DESK.sideY, size: 160 })
+      expect(spotAnchor(DESK, 'side-left', 0, y)).toEqual({ x: DESK.sideLeftX, y: DESK.sideY, size: 160 })
+      expect(spotAnchor(DESK, 'dock', 0, y)).toEqual({ x: 40, y: 868, size: 48 })
+    }
+  })
+
+  test('the spot for each place: the stage, the side of the section in view, or the foot bar', () => {
+    expect(spotOf('stage', 'side', 'left')).toBe('stage')
+    expect(spotOf('stage', 'dock', 'right')).toBe('stage')
+    expect(spotOf('rest', 'side', 'left')).toBe('side-left')
+    expect(spotOf('rest', 'side', 'right')).toBe('side-right')
+    // On a phone the side of the section changes nothing: the orb stays in the foot bar.
+    expect(spotOf('rest', 'dock', 'left')).toBe('dock')
+    expect(spotOf('rest', 'dock', 'right')).toBe('dock')
+  })
+
+  test('every change of spot is a flight from where it was going; going back is a reversal', () => {
+    let leg: Leg | null = null
+    const at = (spot: Spot) => {
+      const m = moveTo(leg, spot)
+      leg = m.leg
+      return m
+    }
+    expect(at('stage')).toMatchObject({ first: true, go: null })
+    expect(at('stage')).toMatchObject({ first: false, go: null })
+    expect(at('side-right')).toEqual({ leg: { from: 'stage', to: 'side-right' }, first: false, go: { back: false } })
+    // The next section is on the left: a flight across the page, not a glide.
+    expect(at('side-left')).toEqual({ leg: { from: 'side-right', to: 'side-left' }, first: false, go: { back: false } })
+    // Straight back before it lands: a reversal.
+    expect(at('side-right')).toEqual({ leg: { from: 'side-left', to: 'side-right' }, first: false, go: { back: true } })
+    expect(at('side-right').go).toBeNull()
+    expect(at('stage')).toEqual({ leg: { from: 'side-right', to: 'stage' }, first: false, go: { back: false } })
   })
 
   test('it leaves at 30% of the way the stage takes to go, and comes back under 20%', () => {
