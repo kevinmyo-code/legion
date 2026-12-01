@@ -24,8 +24,9 @@ every admin save, so every `__str__` below names ids and states only.
 
 **The stored status is not the whole truth.** A running task past 30 minutes,
 or on a machine silent for 10, is failed; a machine silent for 180 s is
-offline (three 60 s beats, so one missed beat never flaps it). Both are computed at read time from the clock (`claude_session.state`),
-never written, so nothing has to run on a schedule for them to be true.
+offline (three 60 s beats, so one missed beat never flaps it). Both are computed at read time
+from the clock (`claude_session.state`), never written, so nothing
+has to run on a schedule for them to be true.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """LEGION Claude session worker (map claude-session, ticket 04). One per laptop.
 
 Runs in Kevin's logon session (Task Scheduler "LEGION Claude session", at logon, through a lock):
-- heartbeat to the engine every 20 s, claim queued tasks, keep the PC awake while on mains power;
+- heartbeat to the engine every 60 s (#544), claim queued tasks, keep the PC awake while on mains power;
 - one long-lived main Claude session (session.py) that gets `[task N]` messages and hands each to a
   background helper subagent; rotated daily, resumed with `--resume` after a restart;
 - drains report.py's queue and forwards each result to the engine (report.py is the source of

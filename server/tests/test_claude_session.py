@@ -1,6 +1,6 @@
 """`/api/claude/` (claude-session ticket 03, ADR 0067).
 
-The state machine, claim routing (ruling 4), the read-time clock rules (90 s
+The state machine, claim routing (ruling 4), the read-time clock rules (180 s
 offline, 30 min cap, 10 min silence), cancel both ways, the send-file round
 trip through the heartbeat, the work laptop's `listed` scope (ruling 5), the
 `deliver` flag (ruling 17), tenancy, and the 30 day prune.
@@ -100,7 +100,7 @@ def test_a_named_task_is_queued_for_that_machine_and_claimed_by_it(token_a):
 def test_unnamed_goes_to_the_only_machine_online(token_a):
     _beat(token_a, "Alienware")
     _beat(token_a, "work laptop", scope="listed")
-    _age_machine("work laptop", 120)  # offline
+    _age_machine("work laptop", 240)  # offline (past the 180 s mark)
     created = _create(token_a)
     assert created.data["status"] == "queued"
     assert created.data["machine"]["name"] == "Alienware"

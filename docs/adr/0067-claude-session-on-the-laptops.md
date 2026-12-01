@@ -65,7 +65,8 @@ can take several messages, start a background helper per task, stay free, and re
   summary keeps only the answer (CLAUDE.md section 7, carve-out 2026-11-04). The work laptop has
   no Gmail.
 - **Availability.** A locked laptop is on; powered off is off. A machine with no heartbeat for
-  180 s is offline (the worker beats every 60 s, #544). A running task is failed after 30 minutes, or after its machine is silent for
+  180 s is offline (the worker beats every 60 s, #544). A running task is failed after 30 minutes,
+  or after its machine is silent for
   10. All three are computed when read, never written by a job.
 - **Files.** A helper lists what it found; nothing uploads until Kevin says yes to "want it on your
   phone?". Files up to 25 MB, stored in Postgres beside the task because Cloud Run's filesystem

@@ -7,7 +7,7 @@ data class ClaudeMachine(
     val name: String,
     /** `full` (the Alienware) or `listed` (the work laptop: summaries only, never files). */
     val scope: String,
-    /** `idle`, `busy` or `offline` (no heartbeat for 90 s), computed by the engine at read time. */
+    /** `idle`, `busy` or `offline` (no heartbeat for 180 s), computed by the engine at read time. */
     val state: String,
     val lastSeenAt: Instant?,
     val running: List<Int>,
