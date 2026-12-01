@@ -1,4 +1,4 @@
-import { useRef, useState, type Ref } from 'react'
+import { useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 
 import type { DemoPhone, DemoPhoneClip } from '@/api/demo'
@@ -9,7 +9,9 @@ import type { OrbSide } from '@/components/demo/scroll-story'
  * 2026-11-19: "each section should be a separate video, like the old clips"), full width of the
  * column at 16:9, because the clips are landscape (Kevin's ruling, 2026-11-22: no phone frame,
  * a full-width video). A wide player cannot sit beside the texts, so it no longer pins or follows the
- * scroll: under it, each capability's text has a Play button that puts its clip in the player.
+ * scroll: under it sits one row of labelled tabs (a tablist), one per clip, and the chosen clip's
+ * text. The row is directly below the player so a visitor never scrolls to switch (Kevin,
+ * 2026-12-01).
  *
  * Nothing plays by itself. A clip with a `video` is a `<video>` with controls that loads nothing
  * until asked (`preload="none"`). It plays with sound when the visitor presses play, because the
@@ -26,15 +28,12 @@ export function safeHref(href: string | undefined): string | null {
   return /^https?:\/\//i.test(value) ? value : null
 }
 
-function reducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
 export function PhoneSection({ phone, side }: { phone: DemoPhone; side?: OrbSide }) {
   const { clips } = phone
   const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const player = useRef<HTMLVideoElement>(null)
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
 
   if (clips.length === 0) return null
   const shown = Math.min(active, clips.length - 1)
@@ -42,11 +41,25 @@ export function PhoneSection({ phone, side }: { phone: DemoPhone; side?: OrbSide
 
   // A tap is the visitor asking: the clip goes into the player now (flushSync, so its source is
   // set while the tap still counts as one, which a phone's browser needs to play with sound).
-  // Play first, then bring the player into view: at phone width the row sits below it.
-  const play = (index: number) => {
+  // The picker sits right under the player, so nothing scrolls: the page stays where it is.
+  const choose = (index: number, focus = false) => {
     flushSync(() => setActive(index))
-    void player.current?.play().catch(() => {})
-    box.current?.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
+    if (focus) tabs.current[index]?.focus({ preventScroll: true })
+    if (clips[index].video) void player.current?.play().catch(() => {})
+  }
+
+  // Arrow keys move along the row (roving tabindex), Home and End jump to the ends.
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = clips.length - 1
+    const next =
+      event.key === 'ArrowRight' || event.key === 'ArrowDown' ? (index === last ? 0 : index + 1)
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? (index === 0 ? last : index - 1)
+      : event.key === 'Home' ? 0
+      : event.key === 'End' ? last
+      : null
+    if (next === null) return
+    event.preventDefault()
+    choose(next, true)
   }
 
   return (
@@ -61,28 +74,32 @@ export function PhoneSection({ phone, side }: { phone: DemoPhone; side?: OrbSide
             {/* One player: a new source stops the last clip and loads nothing until asked. */}
             <Clip clip={clips[shown]} index={shown} videoRef={player} />
           </div>
-          <figcaption className="rc-stage-caption">
-            {shown + 1} of {clips.length}: {clips[shown].title}
-          </figcaption>
         </figure>
-        <div>
+        <div role="tablist" aria-label="Choose a clip" className="rc-clip-tabs">
           {clips.map((clip, index) => (
-            <div key={`${index}-${clip.title}`} className="rc-step">
-              <h3 className="rc-h3">{clip.title}</h3>
-              <p>{clip.body}</p>
-              {clip.video && (
-                <button
-                  type="button"
-                  className="rc-step-play"
-                  aria-label={`Play: ${clip.title}`}
-                  aria-current={index === shown ? 'true' : undefined}
-                  onClick={() => play(index)}
-                >
-                  Play
-                </button>
-              )}
-            </div>
+            <button
+              key={`${index}-${clip.title}`}
+              ref={(el) => {
+                tabs.current[index] = el
+              }}
+              type="button"
+              role="tab"
+              id={`phone-tab-${index}`}
+              aria-selected={index === shown}
+              aria-controls="phone-panel"
+              tabIndex={index === shown ? 0 : -1}
+              className="rc-clip-tab"
+              onClick={() => choose(index)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+            >
+              <span className="rc-clip-tab-n">{index + 1}</span>
+              {clip.title}
+            </button>
           ))}
+        </div>
+        <div role="tabpanel" id="phone-panel" aria-labelledby={`phone-tab-${shown}`} className="rc-step">
+          <h3 className="rc-h3">{clips[shown].title}</h3>
+          <p>{clips[shown].body}</p>
         </div>
       </div>
       {fullTake && (

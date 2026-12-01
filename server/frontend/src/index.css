@@ -1441,24 +1441,59 @@
         }
     }
 
-    /* The phone section (`try-phone.tsx`): each row's Play puts its clip in the one player. */
-    .recruiter .rc-step-play {
-        align-self: flex-start;
+    /* The phone section (`try-phone.tsx`): one row of clip tabs right under the player. */
+    .recruiter .rc-clip-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: calc(0.5 * var(--u));
+        margin: 0 0 calc(1 * var(--u));
+    }
+    .recruiter .rc-clip-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: calc(0.5 * var(--u));
         min-height: 44px;
-        margin-top: calc(0.5 * var(--u));
         padding: 0 calc(0.9 * var(--u));
         font: inherit;
-        font-size: calc(0.82 * var(--u));
+        font-size: calc(0.86 * var(--u));
         font-weight: 600;
+        text-align: left;
         color: var(--rc-ink);
         background: none;
         border: 1px solid var(--rc-ink);
         cursor: pointer;
     }
-    .recruiter .rc-step-play:hover,
-    .recruiter .rc-step-play[aria-current] {
+    /* At phone width the row stays ONE row: three equal columns, the number over the title. */
+    @media (max-width: 640px) {
+        .recruiter .rc-clip-tabs {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+            gap: calc(0.4 * var(--u));
+        }
+        .recruiter .rc-clip-tab {
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            gap: 0;
+            padding: calc(0.4 * var(--u)) calc(0.6 * var(--u));
+            font-size: calc(0.76 * var(--u));
+            line-height: 1.25;
+        }
+    }
+    .recruiter .rc-clip-tab-n {
+        opacity: 0.7;
+    }
+    .recruiter .rc-clip-tab:hover,
+    .recruiter .rc-clip-tab[aria-selected="true"] {
         color: var(--rc-paper);
         background: var(--rc-ink);
+    }
+    .recruiter .rc-clip-tab:focus-visible {
+        outline: 3px solid var(--rc-ink);
+        outline-offset: 2px;
+    }
+    .recruiter .rc-clip-tab[aria-selected="true"]:focus-visible {
+        outline-color: var(--rc-ink);
     }
 
     /* Live captions: a box of fixed height (the page under it never moves). Words that fit sit at
@@ -1680,7 +1715,7 @@
         margin-top: calc(1.2 * var(--u));
     }
     .rc-player-wrap {
-        margin: 0 0 calc(1.4 * var(--u));
+        margin: 0 0 calc(0.8 * var(--u));
     }
     .rc-player {
         position: relative;
@@ -1727,11 +1762,6 @@
     }
     .rc-clip-meta {
         font-size: calc(0.82 * var(--u));
-    }
-    .rc-prose .rc-stage-caption {
-        margin: calc(0.6 * var(--u)) 0 0;
-        font-size: calc(0.86 * var(--u));
-        color: var(--rc-meta);
     }
 
     /* Swipe hints: only where the row or frame actually scrolls, on a phone (below). */
