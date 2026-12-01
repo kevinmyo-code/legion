@@ -54,8 +54,12 @@ def _said(events) -> list[str]:
     return [s["text"] for s in _of(events, "sentence")]
 
 
-def _turn(client, text, conversation=None):
-    fields = {"text": text}
+def _turn(client, text, conversation=None, *, aloud=False):
+    """One typed turn, as the page posts it: `typed` always, and `spoken` too when `aloud` (the /try
+    page's `speakTyped`: the answer is spoken)."""
+    fields = {"text": text, "typed": "true"}
+    if aloud:
+        fields["spoken"] = "true"
     if conversation:
         fields["conversation_id"] = conversation
     events = _events(_post(client, **fields))
@@ -913,7 +917,9 @@ def test_a_typed_turn_the_model_calls_not_for_me_is_still_answered(visitor, shop
     engine.model = FakeModel([say("Hello.")])
     _, conversation = _turn(visitor, "Hi.")
     engine.model = FakeModel([call(cascade.NOT_FOR_ME_TOOL, {}), say("Anything else?")])
-    events, _ = _turn(visitor, "Put the cheaper one and the rain cover in an order.", conversation)
+    events, _ = _turn(
+        visitor, "Put the cheaper one and the rain cover in an order.", conversation, aloud=True
+    )
     assert _said(events) == ["Anything else?"]
     assert "ignored" not in _of(events, "done")[0]
     transcript = visitor.get("/api/demo/shop/call-card").data["transcript"]
@@ -927,3 +933,13 @@ def test_the_model_is_told_a_typed_turn_was_typed_not_that_its_name_was_said(
     _turn(visitor, "Add the rain cover.")
     sent = engine.model.requests[1].contents[-1]["parts"][0]["functionResponse"]["response"]
     assert sent["message"] == cascade.TYPED_RESPONSE
+
+
+def test_typed_words_are_answered_whether_or_not_the_answer_is_spoken(visitor, shop_visit, engine):
+    """The shop page posts text with `spoken` AND `typed`; so does a plain typed box without
+    `spoken`. Neither can be ruled side talk."""
+    for aloud in (True, False):
+        engine.model = FakeModel([call(cascade.NOT_FOR_ME_TOOL, {}), say("Yes.")])
+        events, _ = _turn(visitor, "Yes, confirm it.", aloud=aloud)
+        assert _said(events) == ["Yes."]
+        assert "ignored" not in _of(events, "done")[0]

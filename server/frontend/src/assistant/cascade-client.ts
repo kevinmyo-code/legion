@@ -67,6 +67,8 @@ export interface TurnRequest {
   text?: string
   /** `text` came from an early transcript of speech: answered aloud. */
   spoken?: boolean
+  /** `text` was typed or tapped (always for the assistant), whether or not it is answered aloud. */
+  typed?: boolean
   greet?: boolean
   greetingHistory?: GreetingHistory
   conversationId: string | null
@@ -184,6 +186,7 @@ type TurnInput = {
   text?: string
   greet?: boolean
   spoken?: boolean
+  typed?: boolean
   bargeIn?: boolean
   chip?: string
 }
@@ -560,7 +563,7 @@ export class CascadeClient {
     this.stopListening()
     if (aloud) {
       // The engine says it back as `heard`, which draws the line.
-      void this.afterPrepare(() => this.turn({ text, spoken: true, chip: chip.token }, true))
+      void this.afterPrepare(() => this.turn({ text, spoken: true, typed: true, chip: chip.token }, true))
     } else {
       this.push({ kind: 'me', text, via: 'typed', open: false })
       void this.afterPrepare(() => this.turn({ text, chip: chip.token }, false, true))
@@ -1003,7 +1006,10 @@ export class CascadeClient {
     this.typedEcho = typed ? given.text ?? null : null
     // Every upload passes here, so none is ever over the engine's cap.
     const { audio: raw, ...rest } = given
-    const input: TurnInput = raw ? { ...rest, audio: utterance(raw) } : rest
+    const input: TurnInput = {
+      ...(raw ? { ...rest, audio: utterance(raw) } : rest),
+      ...(typed ? { typed: true } : {}),
+    }
     this.strip = { tools: [], costUsd: null }
     // A new turn: the last answer's chips go (the next answer brings its own).
     this.chips = []

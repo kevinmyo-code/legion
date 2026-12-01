@@ -6732,6 +6732,8 @@ export interface components {
              * @default false
              */
             spoken: boolean;
+            /** @description With `text`: the person typed or tapped these words; they are always for the assistant (a microphone is what hears side talk). Sent by the page whether or not the answer is spoken (`spoken`). */
+            typed?: boolean;
             /** @description With `audio`: the utterance began while a reply was playing (a barge-in). Only such a turn is checked for the reply heard back (an echo): one that repeats the reply that was playing ends as no speech. A turn without it is never checked. */
             barge_in?: boolean;
             /**

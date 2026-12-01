@@ -862,6 +862,14 @@ class AssistantTurnRequestSerializer(serializers.Serializer):
             "/api/assistant/transcribe`) and the answer is spoken, as for `audio`."
         ),
     )
+    typed = serializers.BooleanField(
+        required=False,
+        help_text=(
+            "With `text`: the person typed or tapped these words; they are always for the "
+            "assistant (a microphone is what hears side talk). Sent by the page whether or not "
+            "the answer is spoken (`spoken`)."
+        ),
+    )
     barge_in = serializers.BooleanField(
         # Optional, with no default, so it is not required in the schema: old pages never send it
         # and the page sends it only on a barge-in turn.
@@ -1399,6 +1407,7 @@ class AssistantTurnView(_AssistantView):
                 greet=greet,
                 greeting_history=_greeting_history(data.get("greeting_history")),
                 spoken=bool(data.get("spoken")) and bool(text),
+                typed=bool(data.get("typed")) and bool(text) and audio is None,
                 barge_in=bool(data.get("barge_in")) and audio is not None,
                 last_reply=turn_context.last_reply(row),
                 chip=suggestions.chip_for(request.user, data.get("chip"), text),

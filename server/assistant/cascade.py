@@ -454,8 +454,7 @@ class WebDoor:
         self.addressed: dict[str, bool] = {}
         # Words typed into the page are always for the assistant: side talk is something a
         # microphone hears. A typed turn the model called "not for me" got no reply and kept no
-        # line (#529), which reads as a hang. Set from the turn's own `spoken` flag, never from
-        # "there is no audio": an early-transcribed mic turn also arrives as text.
+        # line (#529), which reads as a hang. Set from the page's explicit `typed` flag only.
         self.typed = False
         self._tools = None
         self._declarations = None
@@ -691,6 +690,10 @@ class TurnInput:
     # A text turn the page transcribed early and sends as spoken (the phone's speculation, spec
     # 33 adapted): answered aloud like an utterance, recorded as spoken.
     spoken: bool = False
+    # The person typed or tapped these words (the page says so): always for the assistant, so the
+    # model's "not for me" cannot silence it (#529). Never inferred from `spoken` or from a
+    # missing `audio`: an early-transcribed mic turn is text too.
+    typed: bool = False
     # The page marked this utterance a barge-in (it began while a reply played), and the reply
     # that was playing: only then is the transcript checked for an echo (round 4 ruling).
     barge_in: bool = False
@@ -1004,7 +1007,7 @@ def run_turn(
     report.door = door
     door.cancelled = cancelled
     door.on_write = on_write
-    door.typed = turn_input.audio is None and not turn_input.spoken and not turn_input.greet
+    door.typed = turn_input.typed
     speaker = Speaker(speech, voice, enabled=speak, clock=clock)
     speaker.cancelled = cancelled
     speaker.cancelled_often = getattr(cancelled, "often", cancelled)

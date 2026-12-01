@@ -15897,6 +15897,11 @@ components:
           default: false
           description: 'With `text`: the page transcribed the utterance early (`POST
             /api/assistant/transcribe`) and the answer is spoken, as for `audio`.'
+        typed:
+          type: boolean
+          description: 'With `text`: the person typed or tapped these words; they
+            are always for the assistant (a microphone is what hears side talk). Sent
+            by the page whether or not the answer is spoken (`spoken`).'
         barge_in:
           type: boolean
           description: 'With `audio`: the utterance began while a reply was playing

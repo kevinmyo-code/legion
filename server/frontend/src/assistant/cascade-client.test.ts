@@ -346,6 +346,25 @@ describe('CascadeClient', () => {
     expect(client.getState().lines.at(-1)).toMatchObject({ kind: 'sys', text: NO_ANSWER })
   })
 
+  it.each([
+    ['without speakTyped', {}],
+    ['with speakTyped (the /try page)', { speakTyped: true }],
+  ])('a typed turn says it was typed, %s, so it can never be ruled side talk (#529)', async (_why, options) => {
+    const { client, requests } = build([{ ok: true, events: stream(reply('Fine.')) }], options)
+    client.send('Yes, confirm it.')
+    await settle()
+    expect(requests[0]).toMatchObject({ text: 'Yes, confirm it.', typed: true })
+  })
+
+  it('a turn heard by the microphone is not marked typed', async () => {
+    const { client, audio, requests } = build([greeting(), { ok: true, events: stream(reply('Fine.')) }])
+    await open(client, audio)
+    feed(audio, LOUD, 300)
+    feed(audio, QUIET, SILENCE_MS + 20)
+    await settle()
+    expect(requests[1].typed).toBeUndefined()
+  })
+
   it('a typed turn that is answered gets no failure line', async () => {
     const { client } = build([{ ok: true, events: stream(reply('Done.')) }])
     client.send('Hi.')
