@@ -70,16 +70,13 @@ function serviceDetail(due: ServiceDue): ReactNode {
 /**
  * Everything "Worth a look" reads, as one hook, because the day sentence under
  * the greeting counts the same rows the section lists (CLAUDE.md section 1: a
- * sentence states its facts). Sources a demo visit may not use (the bank link)
- * are not even asked for.
+ * sentence states its facts).
  */
 export function useWorthALook({
-  recruiter,
   overdue,
   dueTasks,
   dueItems,
 }: {
-  recruiter: boolean
   /** Null when the calendar could not be read. */
   overdue: Occurrence[] | null
   dueTasks: Occurrence[] | null
@@ -89,9 +86,8 @@ export function useWorthALook({
   const schedules = useRows(maintenanceSchedules)
   const history = useRows(serviceHistory)
   const { query: txns } = useLedgerTransactions()
-  const bank = useBankStatus(!recruiter)
-  // A demo visit has no ingestion ledger (ticket 13): not asked for.
-  const files = useRows(ingestedFiles, !recruiter)
+  const bank = useBankStatus()
+  const files = useRows(ingestedFiles)
 
   const items: WorthItem[] = []
   const unreadable: string[] = []
@@ -197,46 +193,42 @@ export function useWorthALook({
     }
   }
 
-  // Bank files the gate held back: members only.
-  if (!recruiter) {
-    if (files.isPending) pending = true
-    else if (files.data === undefined) {
-      unreadable.push('Could not reach the engine, so whether any bank file is held for review is not known.')
-    } else {
-      const held = files.data.filter((file) => file.state === 'QUARANTINED')
-      if (held.length > 0) {
-        items.push({
-          key: 'files:held',
-          status: 'To confirm',
-          icon: FileWarning,
-          title: `${held.length} bank ${held.length === 1 ? 'file' : 'files'} held for review`,
-          detail: (
-            <span>
-              {held.map((file) => file.display_name ?? 'Unnamed file').join(', ')}. Nothing from{' '}
-              {held.length === 1 ? 'it was' : 'them was'} added.
-            </span>
-          ),
-          action: { label: 'See why', to: '/money', search: { tab: 'files' } },
-        })
-      }
+  // Bank files the gate held back.
+  if (files.isPending) pending = true
+  else if (files.data === undefined) {
+    unreadable.push('Could not reach the engine, so whether any bank file is held for review is not known.')
+  } else {
+    const held = files.data.filter((file) => file.state === 'QUARANTINED')
+    if (held.length > 0) {
+      items.push({
+        key: 'files:held',
+        status: 'To confirm',
+        icon: FileWarning,
+        title: `${held.length} bank ${held.length === 1 ? 'file' : 'files'} held for review`,
+        detail: (
+          <span>
+            {held.map((file) => file.display_name ?? 'Unnamed file').join(', ')}. Nothing from{' '}
+            {held.length === 1 ? 'it was' : 'them was'} added.
+          </span>
+        ),
+        action: { label: 'See why', to: '/money', search: { tab: 'files' } },
+      })
     }
   }
 
-  // The bank link: members only (ticket 13, ruling 1).
-  if (!recruiter) {
-    if (bank.isPending) pending = true
-    else if (bank.data === undefined) {
-      unreadable.push('Could not reach the engine, so whether the bank link is working is not known.')
-    } else if (bank.data.connected && bank.data.needs_sign_in) {
-      items.push({
-        key: 'bank',
-        status: 'Paused',
-        icon: Link2,
-        title: `The bank link${bank.data.institution_name ? ` to ${bank.data.institution_name}` : ''} needs signing in again`,
-        detail: <span>{bank.data.sentence}</span>,
-        action: { label: 'Reconnect', to: '/settings/bank' },
-      })
-    }
+  // The bank link.
+  if (bank.isPending) pending = true
+  else if (bank.data === undefined) {
+    unreadable.push('Could not reach the engine, so whether the bank link is working is not known.')
+  } else if (bank.data.connected && bank.data.needs_sign_in) {
+    items.push({
+      key: 'bank',
+      status: 'Paused',
+      icon: Link2,
+      title: `The bank link${bank.data.institution_name ? ` to ${bank.data.institution_name}` : ''} needs signing in again`,
+      detail: <span>{bank.data.sentence}</span>,
+      action: { label: 'Reconnect', to: '/settings/bank' },
+    })
   }
 
   return { items, pending, complete: !pending && unreadable.length === 0, unreadable }

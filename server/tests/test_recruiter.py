@@ -502,34 +502,55 @@ def test_read_only_routes_refuse_a_recruiters_write_in_words(recruiter_web):
 
 TOOL_ROUTES = [(p, c) for p, c in ROUTES if view_key(c) in RECRUITER_TOOL_ROUTES]
 
-# The app shell's own read and the run inspector: pages of the web app, no tool reaches them.
+# Pages of the web app that no demo tool dispatches to: denied outright, by hand and by tool.
 APP_ONLY_DENIED = (
     "household.households.HouseholdMeView",
     "procedures.views.ProcedureListView",
     "procedures.views.RunListView",
     "procedures.views.RunDetailView",
     "procedures.views.BranchReportView",
+    # #537: tool routes since #530, and no tool dispatches to them.
+    "api.changes.ChangesView",
+    "api.event_skips.EventSkipDetailView",
+    "api.fleet.MaintenanceScheduleViewSet",
+    "api.fleet.ObdSampleBatchView",
+    "api.fleet.ObdSampleCountView",
+    "api.fleet.ObdSampleListView",
+    "api.ledger.LedgerTransactionViewSet",
+    "api.ledger.StatementViewSet",
+    "api.ledger_spend.SpendView",
+    "api.pantry.ReceiptLineItemViewSet",
+    "api.pantry.ReceiptViewSet",
+    "api.suggestion_pin_views.SuggestionPinCreateView",
+    "api.suggestion_pin_views.SuggestionPinMineView",
+    "api.voice_notes.VoiceNoteViewSet",
+    "finance.figure_views.BudgetsView",
+    "finance.figure_views.CashFlowView",
+    "finance.figure_views.NetCashView",
+    "finance.figure_views.NetWorthView",
+    "finance.figure_views.RunwayView",
+    "finance.figure_views.SafeToSpendView",
+    "finance.views.FinanceAccountsView",
+    "finance.views.SnapshotsView",
+    "purchases.views.LastBoughtView",
 )
 
 
-def test_the_app_page_routes_are_tool_routes_and_the_rest_of_the_app_is_denied():
-    """Every page API behind Home, Lists, Calendar, Bought, Money, Pantry, Fleet, Places and
-    Notes is a tool route: only the demo assistant's own tools reach it. By hand a visit has
-    sign-out and `GET /api/auth/me`, and nothing else of the app."""
+def test_the_app_page_routes_are_denied_and_only_the_tools_own_routes_are_open():
+    """Of the web app's page APIs, only the routed views a demo assistant tool dispatches to
+    are tool routes (opened to that tool alone); every other one is denied outright. By hand a
+    visit has sign-out and `GET /api/auth/me`, and nothing else of the app."""
     for key in (
         "api.events.EventListCreateView",
         "checklists.views.ChecklistListCreateView",
         "purchases.views.PurchaseListCreateView",
-        "api.ledger.LedgerTransactionViewSet",
-        "finance.figure_views.NetCashView",
         "api.pantry.GroceryStapleViewSet",
         "api.fleet.VehicleViewSet",
         "api.places.PlaceViewSet",
-        "api.voice_notes.VoiceNoteViewSet",
-        "api.changes.ChangesView",
     ):
         assert key in RECRUITER_TOOL_ROUTES, key
     for key in APP_ONLY_DENIED:
+        assert key not in RECRUITER_TOOL_ROUTES, key
         assert RECRUITER_DENIED[key] == WEB_APP_REASON, key
     assert set(RECRUITER_ALLOWED) == {
         "household.views.LogoutView",
@@ -547,9 +568,9 @@ def test_every_app_page_route_refuses_a_recruiter_by_hand(
     from legacy.models.dates import Event
 
     client = recruiter_web if credential == "session" else recruiter_token_client
-    assert len(TOOL_ROUTES) > 40
+    assert len(TOOL_ROUTES) >= 20
     app_only = [(p, c) for p, c in ROUTES if view_key(c) in APP_ONLY_DENIED]
-    assert len(app_only) == len(APP_ONLY_DENIED)
+    assert {view_key(c) for _p, c in app_only} == set(APP_ONLY_DENIED)
     wrong = []
     for path, _cls in TOOL_ROUTES + app_only:
         for method in ("get", "post", "put", "patch", "delete"):
@@ -563,20 +584,62 @@ def test_every_app_page_route_refuses_a_recruiter_by_hand(
     assert not Event.objects.filter(household=visitor.household, title="by hand").exists()
 
 
+def _forgeries(attr: str) -> list[dict]:
+    """Every way a browser could try to say what only `call_route` says: the mark's REAL
+    attribute name (`engine_mcp.dispatch._TOOL_DISPATCH_ATTR`) and its header form, in a
+    header, a query parameter, a body field and a cookie."""
+    header = "HTTP_" + attr.upper().lstrip("_")
+    return [
+        {"headers": {header: "1", f"HTTP_{attr.upper()}": "1"}},
+        {"query": f"?{attr}=1&{attr.lstrip('_')}=true"},
+        {"body": {attr: True, attr.lstrip("_"): True}},
+        {"cookie": attr},
+    ]
+
+
 def test_a_forged_dispatch_mark_on_a_browser_request_is_still_refused(recruiter_web):
     """The mark lives on the Python request object `call_route` builds. Nothing a browser
-    sends (a header, a query parameter, a body field) can set it."""
-    for name in ("legion_tool_dispatch", "_legion_tool_dispatch"):
-        response = recruiter_web.get(
-            f"/api/places/?{name}=1",
-            HTTP_X_LEGION_TOOL_DISPATCH="1",
-            **{f"HTTP_{name.upper().lstrip('_')}": "1"},
+    sends (a header, a query parameter, a body field, a cookie) can set it. The name used is
+    the real one: a forgery under any other name proves nothing, which is how the first version
+    of this test passed whether or not the mark could be forged (#537)."""
+    from engine_mcp.dispatch import _TOOL_DISPATCH_ATTR
+
+    for forgery in _forgeries(_TOOL_DISPATCH_ATTR):
+        extra = dict(forgery.get("headers", {}))
+        if "cookie" in forgery:
+            recruiter_web.cookies[forgery["cookie"]] = "1"
+        read = recruiter_web.get(f"/api/places/{forgery.get('query', '')}", **extra)
+        assert read.status_code == 403, forgery
+        assert read.data["detail"] == WEB_APP_REFUSAL
+        body = {"title": "x", **forgery.get("body", {})}
+        write = recruiter_web.post(
+            f"/api/events{forgery.get('query', '')}", body, format="json", **extra
         )
-        assert response.status_code == 403
-        assert response.data["detail"] == WEB_APP_REFUSAL
-        response = recruiter_web.post("/api/events", {"title": "x", name: True}, format="json")
-        assert response.status_code == 403
-        assert response.data["detail"] == WEB_APP_REFUSAL
+        assert write.status_code == 403, forgery
+        assert write.data["detail"] == WEB_APP_REFUSAL
+
+
+def test_only_the_python_attribute_marks_a_request_as_a_tool_dispatch():
+    """`is_tool_dispatch` reads the attribute and nothing else: not META, GET, POST, COOKIES,
+    the session, and not a truthy non-True value."""
+    from django.test.client import RequestFactory
+
+    from engine_mcp.dispatch import _TOOL_DISPATCH_ATTR, is_tool_dispatch
+
+    forged = RequestFactory().post(
+        f"/api/places/?{_TOOL_DISPATCH_ATTR}=1",
+        {_TOOL_DISPATCH_ATTR: "1"},
+        **{"HTTP_" + _TOOL_DISPATCH_ATTR.upper().lstrip("_"): "1"},
+    )
+    forged.COOKIES[_TOOL_DISPATCH_ATTR] = "1"
+    forged.session = {_TOOL_DISPATCH_ATTR: True}
+    assert is_tool_dispatch(forged) is False
+    forged.META[_TOOL_DISPATCH_ATTR] = True
+    assert is_tool_dispatch(forged) is False
+    setattr(forged, _TOOL_DISPATCH_ATTR, "yes")
+    assert is_tool_dispatch(forged) is False
+    setattr(forged, _TOOL_DISPATCH_ATTR, True)
+    assert is_tool_dispatch(forged) is True
 
 
 def test_the_try_page_doors_still_answer_a_recruiter(visitor, google):  # noqa: F811
@@ -610,6 +673,105 @@ def test_the_try_page_doors_still_answer_a_recruiter(visitor, google):  # noqa: 
     assert listed.status_code == 200 and listed.data["is_error"] is False, listed.data
     written = _tool(recruiter_web, "add_event", {"fields": {"title": "Through the tool"}})
     assert written.status_code == 200 and written.data["is_error"] is False, written.data
+
+
+def _drive_every_dispatching_demo_tool(client):
+    """Runs each demo tool that reaches a routed view (`engine_mcp.dispatch.call_route`) as the
+    visitor, on rows the visit made itself, and returns every call's (tool, is_error)."""
+    results = []
+
+    def run(name, args):
+        response = _tool(client, name, args)
+        assert response.status_code == 200, (name, response.status_code, response.data)
+        results.append((name, response.data["is_error"], response.data["text"]))
+        return response.data
+
+    run("create_checklist", {"name": "Trip"})
+    from checklists.models import Checklist
+
+    cl = Checklist.objects.get(name="Trip")
+    run("add_checklist_item", {"checklist_id": str(cl.id), "text": "tent"})
+    item = cl.items.get(text="tent")
+    ids = {"checklist_id": str(cl.id), "item_id": str(item.id)}
+    run("tick_checklist_item", {**ids, "date": "2026-10-02"})
+    run("untick_checklist_item", {**ids, "date": "2026-10-02"})
+    run("remove_checklist_item", ids)
+    run("archive_checklist", {"checklist_id": str(cl.id)})
+    run("add_event", {"fields": {"title": "Standup", "starts_at": "2026-10-06T09:00:00Z",
+                                 "repeat_kind": "WEEKLY", "repeat_every": 1,
+                                 "repeat_days_of_week": "TUESDAY", "repeat_end_kind": "NEVER"}})
+    from legacy.models.dates import Event
+
+    event = Event.objects.get(title="Standup")
+    run("update_event", {"id": str(event.id), "fields": {"title": "Standup 2"}})
+    run("skip_event_occurrence", {"id": str(event.id), "date": "2026-10-13"})
+    run("delete_event", {"id": str(event.id)})
+    run("log_purchase", {"item": "shampoo", "date": "2026-10-02"})
+    from purchases.models import Purchase
+
+    purchase = Purchase.objects.get(item="shampoo")
+    run("delete_purchase", {"id": str(purchase.id)})
+    run("write_record", {"table": "places", "identity": "home",
+                         "fields": {"latitude": 1.5, "longitude": 2.5}})
+    run("rename_place", {"from": "home", "to": "cottage"})
+    run("delete_record", {"table": "places", "identity": "cottage"})
+    return results
+
+
+def _any_identity(viewset) -> str:
+    kind = viewset.identity_url_converter
+    return str(uuid.uuid4()) if kind == "uuid" else "1" if kind == "int" else "x"
+
+
+def test_every_demo_tool_that_dispatches_still_works_for_a_visitor(visitor, google, monkeypatch):  # noqa: F811
+    token, _raw = _visitor_token(visitor)
+    client = _recruiter_browser(visitor, token)
+    assert _start(client).status_code == 200
+    results = _drive_every_dispatching_demo_tool(client)
+    failed = [(name, text) for name, is_error, text in results if is_error]
+    assert failed == []
+    assert {name for name, _e, _t in results} == {
+        "create_checklist", "add_checklist_item", "tick_checklist_item",
+        "untick_checklist_item", "remove_checklist_item", "archive_checklist", "add_event",
+        "update_event", "skip_event_occurrence", "delete_event", "log_purchase",
+        "delete_purchase", "write_record", "rename_place", "delete_record",
+    }
+
+
+def test_the_tool_routes_are_exactly_the_views_the_demo_tools_dispatch_to(
+    visitor, google, monkeypatch  # noqa: F811
+):
+    """Narrow-only (#537): a view named in `RECRUITER_TOOL_ROUTES` that no demo tool reaches
+    is attack surface for nothing. The fence is spied on, every recruiter tool that calls
+    `call_route` is run, and the views it was asked about are the whole table."""
+    from engine_mcp.tools import DELETABLE, WRITABLE
+    from household import permissions
+
+    seen: set[str] = set()
+    real = permissions.route_refusal
+
+    def spy(view, method, safe_methods, *, tool_dispatch=False):
+        if tool_dispatch:
+            seen.add(view_key(view))
+        return real(view, method, safe_methods, tool_dispatch=tool_dispatch)
+
+    monkeypatch.setattr(permissions, "route_refusal", spy)
+    token, _raw = _visitor_token(visitor)
+    client = _recruiter_browser(visitor, token)
+    assert _start(client).status_code == 200
+    _drive_every_dispatching_demo_tool(client)
+    # The record tools reach whichever table's own viewset: every table a visit may name.
+    for table in sorted(RECRUITER_TABLES):
+        if table in WRITABLE:
+            _tool(client, "write_record", {"table": table, "fields": {},
+                                           "identity": _any_identity(WRITABLE[table])})
+        if table in DELETABLE:
+            _tool(client, "delete_record", {"table": table,
+                                            "identity": _any_identity(DELETABLE[table])})
+    assert seen == set(RECRUITER_TOOL_ROUTES), (
+        sorted(set(RECRUITER_TOOL_ROUTES) - seen),
+        sorted(seen - set(RECRUITER_TOOL_ROUTES)),
+    )
 
 
 def _dispatching_request(visitor, token):

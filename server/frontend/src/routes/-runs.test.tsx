@@ -123,7 +123,7 @@ describe("a recruiter's visit (#530: /try only)", () => {
     const engine = visit()
     const { router } = renderApp('/runs', engine)
     await waitFor(() => expect(router.state.location.pathname).toBe('/try'))
-    expect(screen.queryByText(RUNS_COPY.introVisit)).toBeNull()
+    expect(screen.queryByText(RUNS_COPY.intro)).toBeNull()
     expect(Object.keys(engine.calls).some((key) => key.includes('/api/procedures'))).toBe(false)
   })
 })

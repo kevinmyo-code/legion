@@ -27,7 +27,6 @@ import {
   type RunSummary,
 } from '@/api/procedures'
 import { BriefingSection, Card, Quiet } from '@/components/briefing/parts'
-import { useIsRecruiter } from '@/lib/recruiter'
 import { cn } from '@/lib/utils'
 
 /**
@@ -39,16 +38,13 @@ import { cn } from '@/lib/utils'
  * it was taken here, the never-taken ones marked with a word. Read-only.
  *
  * **A status is an icon AND a word** (ADR 0053), and a step a model steered says
- * "A model chose" (ruling 02). A recruiter's visit sees its own runs only; the
- * engine enforces that, this page only says so (ruling 07).
+ * "A model chose" (ruling 02).
  */
 
 export const RUNS_COPY = {
   intro: 'How LEGION answered: every procedure run in this household, newest first.',
-  introVisit: 'How LEGION answered on this visit: every procedure run you asked for, newest first.',
   empty:
-    'No procedure has run here in the last 60 days. A run appears here when the phone, the head unit, the web assistant or a visit asks for one.',
-  emptyVisit: 'No procedure has run on this visit yet. Ask the assistant something like "how is the car?" and the run appears here.',
+    'No procedure has run here in the last 60 days. A run appears here when the phone, the head unit or the web assistant asks for one.',
   noProcedures: 'No procedure is available here yet, so there is nothing to report on.',
   neverTaken: 'Never taken',
   endsRun: 'ends the run',
@@ -152,14 +148,13 @@ function Unreadable({ lead, error }: { lead: string; error: Error | null }) {
 // =============================================================================
 
 export function RunsScreen() {
-  const recruiter = useIsRecruiter()
   const runs = useRuns()
   const procedures = useProcedures()
 
   return (
     <Page>
       <Header title="Runs">
-        <Lead>{recruiter ? RUNS_COPY.introVisit : RUNS_COPY.intro}</Lead>
+        <Lead>{RUNS_COPY.intro}</Lead>
       </Header>
 
       <BriefingSection n={1} id="runs-list" title="Runs">
@@ -169,7 +164,7 @@ export function RunsScreen() {
           <Unreadable lead={CANT_READ_RUNS} error={runs.error} />
         ) : runs.data.results.length === 0 ? (
           <Card>
-            <Quiet>{recruiter ? RUNS_COPY.emptyVisit : RUNS_COPY.empty}</Quiet>
+            <Quiet>{RUNS_COPY.empty}</Quiet>
           </Card>
         ) : (
           <Card className="px-0 py-1.5 @2xl:px-0">
