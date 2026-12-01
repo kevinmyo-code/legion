@@ -4,11 +4,13 @@ import android.content.Context
 import com.kevin.legion.backend.engine.EngineConfig
 import com.kevin.legion.backend.engine.EngineHttp
 import com.kevin.legion.service.LiveLatency
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The warm call (issue 10, Kevin 2026-12-01): `HEAD /api/agents/warm`, sent the moment a
@@ -33,8 +35,20 @@ internal class EngineWarmCall(
     fun fire(http: EngineHttp, reason: String): Job? {
         if (!http.isUsable() || !claim()) return null
         return scope.launch {
-            val result = http.head(PATH)
-            LiveLatency.log(LiveLatency.TAG, "warm_call reason=$reason ok=${result.isSuccess}")
+            // Why a blanket catch: this runs on its own scope with no exception handler, so anything
+            // that escapes reaches the thread's uncaught handler and kills the app over a courtesy
+            // request. EngineHttp catches only IOException by design. Cancellation is rethrown.
+            val outcome = try {
+                // The call timeout belongs to this request alone: the shared client keeps its own.
+                // Longer than the ~12 s cold start, so ok=false means a failure, not a slow start.
+                withTimeoutOrNull(CALL_TIMEOUT_MS) { http.head(PATH).isSuccess }?.toString() ?: "timeout"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // The class only: a message can carry the URL.
+                "error:${e.javaClass.simpleName}"
+            }
+            LiveLatency.log(LiveLatency.TAG, "warm_call reason=$reason ok=$outcome")
         }
     }
 
@@ -49,6 +63,7 @@ internal class EngineWarmCall(
     companion object {
         const val PATH = "/api/agents/warm"
         const val MIN_GAP_MS = 60_000L
+        const val CALL_TIMEOUT_MS = 15_000L
 
         private val shared = EngineWarmCall()
 

@@ -4,6 +4,8 @@ import com.kevin.legion.backend.engine.EngineConfig
 import com.kevin.legion.backend.engine.EngineHttp
 import com.kevin.legion.backend.engine.EngineTestSupport
 import com.kevin.legion.testutil.MainSource
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -63,6 +65,16 @@ class EngineWarmCallTest {
     @Test fun `a refusing engine is silent too`() = runBlocking {
         val e = EngineTestSupport.RecordingEngine { respond("", HttpStatusCode.NotFound) }
         val job = call.fire(http(e), "a")!!
+        job.join()
+        assertTrue(job.isCompleted && !job.isCancelled)
+    }
+
+    @Test fun `a failure that is not an IOException is swallowed too`() = runBlocking {
+        val broken = EngineHttp(
+            EngineTestSupport.signedInConfig(context),
+            HttpClient(MockEngine { throw IllegalStateException("boom") }),
+        )
+        val job = call.fire(broken, "a")!!
         job.join()
         assertTrue(job.isCompleted && !job.isCancelled)
     }
