@@ -33,9 +33,9 @@ credential to Google.
   tool marks the request before it runs (`read_through.before_tool`) and every write after it in
   the same request is refused in words by `run_engine_tool`. The turn is also marked on the
   record (`read_through.set_turn` with this turn's number, never None), as the Live door does.
-- **History** is the conversation record's own engine-written `user` / `assistant` lines
-  (`web_conversation.history`), last `HISTORY_TURNS` exchanges: no new table, and a browser upload
-  can never put words in the assistant's mouth.
+- **History** is the conversation's transient context (`assistant.context.history`, #475), last
+  `HISTORY_TURNS` exchanges, written only by the engine, so a browser upload can never put words
+  in the assistant's mouth. The record keeps his words and never the assistant's.
 - **Speech**: each sentence to speech as soon as it is whole, at most two at once, played in order
   (spec 5). A filler line from memory when the model goes to a slow tool before saying anything
   (spec 22); a reply that opens with exactly a filler line loses it (spec 23, first half).
@@ -156,10 +156,11 @@ from agents.voice.stage import (  # noqa: F401 - prices read as cascade.X
     transcribe,
     turn_cost_usd,
 )
+from assistant import context as turn_context
 from assistant import echo, fillers, read_through, speech_tags, spoken_figures, web_greeting
 from assistant.models import AssistantCall
 from assistant.surface import off_registry_tool, refusal_for, tools_for
-from demo import suggestions
+from demo import call_debug, suggestions
 from demo.budget import tester_visit
 from demo.shop import guards as shop_guards
 from demo.shop import scenario as shop_scenario
@@ -602,6 +603,7 @@ class WebDoor:
         # Known at once: whatever fails after this, the turn knows the write went through.
         self.calls.append(DoorCall(name, ok, outcome, text, None, None, 0))
         self._audit(outcome, name)
+        ended = datetime.now(UTC)
         web_conversation.record_tool(
             self.request,
             self.conversation_id,
@@ -609,11 +611,12 @@ class WebDoor:
             name=name,
             args=args,
             started=started,
-            ended=datetime.now(UTC),
+            ended=ended,
             success=ok,
             outcome=outcome,
             text=text,
         )
+        turn_context.add_tool(self.request, self.conversation_id, ended, name, ok)
         card = cards.for_viewer(result.card, self.recruiter) if result is not None else None
         spoken = _verbatim(name, result) if ok else None
         if spoken is not None and spoken.for_model:
@@ -1140,6 +1143,7 @@ def _answer(
             conversation_id_of(door),
             [web_conversation.engine_user_line(heard_at, words, typed=not speak)],
         )
+        turn_context.add_user(request, conversation_id_of(door), heard_at, words)
 
     # An ordinary visitor's "that sounded robotic" is just words (the marker is the strip's).
     if door.strip and is_robotic_remark(words):
@@ -1558,6 +1562,8 @@ def _answer(
             money_dropped=money_dropped,
             verbatim=int(verbatim_said),
             filler=int(task_said),
+            # The rounds' own numbers, for the recruiter's debug panel (`demo/call_debug.py`).
+            _rounds=call_debug.slim_rounds(rounds),
         )
         _meter(request, model_name, rounds)
 
@@ -1609,6 +1615,7 @@ def _answer(
                 yield say(text, tagged)
         report.rounds = len(rounds)
         timings["rounds"] = len(rounds)
+        timings["_rounds"] = call_debug.slim_rounds(rounds)
         _meter(request, model_name, rounds[-1:])
     # A change ADR 0090 held back (`agents/legion/closing.py`).
     guard_refused = closing.guard_refused(door.calls)
@@ -1834,6 +1841,7 @@ def _greet(
         output_tokens=sum(r["output_tokens"] for r in rounds),
         first_sentence_ms=int((clock() - t0) * 1000),
         sentences=1,
+        _rounds=call_debug.slim_rounds(rounds),
     )
     _meter(request, model_name, rounds)
     yield ev.Event("greeting", {"kind": kind, "text": text})

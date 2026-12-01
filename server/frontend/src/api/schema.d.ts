@@ -2762,6 +2762,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demo/call-debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The debug and audit log of this visit's latest conversation (reads only) */
+        get: operations["api_demo_call_debug_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo/chips": {
         parameters: {
             query?: never;
@@ -7367,6 +7384,29 @@ export interface components {
          * @enum {string}
          */
         CallCardOutcomeEnum: "order_placed" | "needs_human" | "quoted_not_placed" | "browsing";
+        CallDebug: {
+            /** @description `none`: no conversation on this visit yet. `unchanged`: the record has not grown since `since`; nothing else is sent. `ok`: the whole parsed log. */
+            state: string;
+            /** @description Send back as `since` to skip an unchanged log. */
+            cursor: string;
+            conversation_id?: string;
+            started_at?: string;
+            updated_at?: string | null;
+            /** @description No end has been recorded yet. */
+            open?: boolean;
+            route?: string;
+            model?: string | null;
+            end_reason?: string | null;
+            /** @description Where tool results come from: which are invented and which are Kevin's own. */
+            source_words?: string[];
+            /** @description What this path does not measure. */
+            not_measured?: string[];
+            totals?: components["schemas"]["DebugTotals"];
+            turns?: components["schemas"]["DebugTurn"][];
+            events?: components["schemas"]["DebugEvent"][];
+            in_flight?: components["schemas"]["DebugInFlight"] | null;
+            opened_at?: string | null;
+        };
         CallLine: {
             who: components["schemas"]["WhoEnum"];
             text: string;
@@ -8341,6 +8381,104 @@ export interface components {
             protein_g: number;
             /** Format: date */
             effective_from: string;
+        };
+        DebugBrowser: {
+            reply_ms: number | null;
+            first_audio_ms: number | null;
+        };
+        DebugEvent: {
+            at: string;
+            kind: string;
+            detail: string;
+        };
+        DebugFiller: {
+            kind: string;
+            /** @description Ms into the turn. */
+            at_ms: number | null;
+            line: string | null;
+        };
+        DebugGuard: {
+            /** @description The rule that fired. Never the sentence it blocked. */
+            name: string;
+            count: number;
+        };
+        DebugInFlight: {
+            heard: string | null;
+            heard_typed: boolean;
+            tools: components["schemas"]["DebugTool"][];
+            guards: components["schemas"]["DebugGuard"][];
+        };
+        DebugRound: {
+            model?: string;
+            first_token_ms?: number;
+            total_ms?: number;
+            prompt_tokens?: number;
+            cached_tokens?: number;
+            output_tokens?: number;
+            finish_reason?: string;
+        };
+        DebugStages: {
+            /** @description Length of the audio heard. */
+            audio_ms: number | null;
+            /** @description Speech-to-text, whole utterance. */
+            stt_ms: number | null;
+            model_first_token_ms: number | null;
+            model_total_ms: number | null;
+            first_sentence_ms: number | null;
+            tts_first_audio_ms: number | null;
+            /** @description Engine side: the words reaching the engine to the first sound. */
+            first_sound_ms: number | null;
+            turn_ms: number | null;
+        };
+        DebugTokens: {
+            prompt: number | null;
+            cached: number | null;
+            output: number | null;
+        };
+        DebugTool: {
+            id: string;
+            name: string;
+            at: string;
+            ok: boolean | null;
+            /** @description `ok`, `refused`, `failed`... */
+            outcome: string | null;
+            ms: number | null;
+            refused: boolean;
+            /** @description `shop`, `profile` or `household`. */
+            source: string;
+            /** @description Where this tool's data comes from, in words. */
+            source_words: string;
+        };
+        DebugTotals: {
+            turns: number;
+            tool_calls: number;
+            refusals: number;
+            guards_fired: number;
+            median_first_sound_ms: number | null;
+        };
+        DebugTurn: {
+            n: number;
+            /** @description `greeting` or `turn`. */
+            kind: string;
+            status: string;
+            status_words: string;
+            at: string;
+            spoken: boolean;
+            /** @description The final transcript. */
+            heard: string | null;
+            heard_typed: boolean;
+            /** @description How many characters the assistant said. Its words are never stored. */
+            said_chars: number | null;
+            stages: components["schemas"]["DebugStages"];
+            browser: components["schemas"]["DebugBrowser"];
+            model: string | null;
+            rounds: components["schemas"]["DebugRound"][];
+            tokens: components["schemas"]["DebugTokens"];
+            tools: components["schemas"]["DebugTool"][];
+            guards: components["schemas"]["DebugGuard"][];
+            fillers: components["schemas"]["DebugFiller"][];
+            interrupted: boolean;
+            addressed: string | null;
         };
         Delivered: {
             answers: number;
@@ -19708,6 +19846,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_demo_call_debug_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The `cursor` the last answer carried; an unchanged log answers `unchanged` without its body. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallDebug"];
+                };
+            };
+            /** @description Not a recruiter's visit. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoRefusal"];
                 };
             };
         };

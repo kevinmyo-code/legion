@@ -18,6 +18,7 @@ import {
   type ShopState,
 } from '@/lib/store-rep'
 
+import { CallDebugPanel } from '../call-debug/call-debug-panel'
 import { CallCardView } from './call-card'
 import { ShopMark } from './shop-mark'
 import { useShopVoice } from './use-shop-voice'
@@ -130,6 +131,8 @@ export function StoreRepSection() {
             : `The orb becomes the rep of ${data.shop_name}, a made-up outdoor shop. Nothing is charged or shipped.`}
         </p>
       </div>
+      {/* The live debug and audit panel (ticket 522): this visit's own call, collapsed on a phone. */}
+      <CallDebugPanel />
       <Catalogue state={data} />
       {data.orders.length > 0 && <Orders state={data} />}
       {data.active && <Callback state={data} />}

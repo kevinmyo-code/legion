@@ -80,6 +80,10 @@ function useSvg(card: DiagramCard, size?: Size) {
   const highlight = useMemo(() => new Set(highlightKey ? highlightKey.split('\u0000') : []), [highlightKey])
   // Layout effects: the picture is drawn and sized before the browser paints, so opening the
   // dialog is one paint, never an empty panel first.
+  // The picture is drawn on the SVG alone. The highlight is a class on its nodes, set by the next
+  // effect: showing the same view again with other parts pointed at (#518, "the diagrams spaz
+  // out") redrew the whole picture, and the pin below did not run again, so the new copy came up
+  // unsized for a paint.
   useLayoutEffect(() => {
     if (!host) return
     const svg = cleanSvg(card.svg)
@@ -91,10 +95,12 @@ function useSvg(card: DiagramCard, size?: Size) {
     imported.removeAttribute('width')
     imported.removeAttribute('height')
     imported.style.removeProperty('max-width')
-    for (const node of Array.from(imported.querySelectorAll<SVGGElement>('[data-node]'))) {
+    host.appendChild(imported)
+  }, [host, card.svg])
+  useLayoutEffect(() => {
+    for (const node of Array.from(host?.querySelectorAll<SVGGElement>('[data-node]') ?? [])) {
       node.classList.toggle(HIGHLIGHT_CLASS, highlight.has(node.getAttribute('data-node') ?? ''))
     }
-    host.appendChild(imported)
   }, [host, card.svg, highlight])
   const width = size?.width
   const height = size?.height

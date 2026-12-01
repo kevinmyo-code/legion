@@ -13,14 +13,21 @@ Who writes what:
 - **The mint** (`POST /api/assistant/session`) opens the row: `batch_id` is a fresh conversation
   id, handed back to the browser, and the first line is `session_start model=<the model>`.
 - **The tool door** (`POST /api/assistant/tool`) writes each tool call itself, `tool_call` with
-  the arguments and `tool_result` with the outcome, the engine's words (trimmed) and the latency it
-  measured. The engine ran the tool, so it is the authority; a tab that dies mid-conversation
-  still leaves every tool call on the record.
-- **The browser** (`POST /api/assistant/conversation`) sends what only it hears: the visitor's and
-  the assistant's words (Gemini's input and output transcriptions, or the typed text), turn ends,
+  its name and `tool_result` with how it ended and the latency it measured. The engine ran the
+  tool, so it is the authority; a tab that dies mid-conversation still leaves every tool call on
+  the record.
+- **The browser** (`POST /api/assistant/conversation`) sends what only it hears: the visitor's
+  words (Gemini's input transcription, or the typed text), that the assistant spoke, turn ends,
   interruptions, cancelled tool calls, mic changes, the end, and two timings (cold start, reply).
   It sends EVENTS, never lines: this module writes every line, so a browser cannot forge a tool
   line or a tag the parser would believe.
+
+**What the record never holds (#475, CLAUDE.md section 7).** The assistant's words, a tool's
+arguments and a tool's reply, in any turn: a reply can be built on a web search, the brief's news
+or a GitHub title, which other people wrote, and a reply or an argument can carry that text on.
+The record keeps his own words, tool names with how they ended, times and markers. What the live
+turn needs to carry the conversation on is `assistant.context`: transient, deleted within the
+hour, never in a backup.
 
 No audio, ever. The `pid tid` columns of a line name its writer: `0 1` the browser, `0 2` the
 engine. Times are UTC. A browser's times are its own clock plus `clock_offset_ms`, measured once at
@@ -80,10 +87,28 @@ def word(text: str, cap: int = 100) -> str:
     return _WORD.sub("_", text.strip())[:cap] or "-"
 
 
+# Every character `str.splitlines` breaks on. JSON escapes the ones below U+0020 but keeps U+0085,
+# U+2028 and U+2029 raw (`ensure_ascii=False`), so a tool's reply holding one could forge a line
+# of its own in the stored record (the #160 review). Each is written as its JSON escape, which a
+# JSON field decodes back and which never splits a line.
+_BREAKS = re.compile(r"[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+
+
+def _no_breaks(msg: str) -> str:
+    return _BREAKS.sub(lambda m: f"\\u{ord(m.group(0)):04x}", msg)
+
+
+def lines_of(body: str) -> list[str]:
+    """A stored record's lines: split on newline only, the one separator this module writes."""
+    return [text for text in body.split("\n") if text]
+
+
 def line(at: datetime.datetime, tid: int, tag: str, msg: str) -> str:
-    """One threadtime line, the shape `voice_audit._LINE` reads, in UTC."""
+    """One threadtime line, the shape `voice_audit._LINE` reads, in UTC. A line break inside
+    `msg` is escaped, so one message is always one line."""
     at = at.astimezone(datetime.UTC)
-    return f"{at:%m-%d %H:%M:%S}.{at.microsecond // 1000:03d}  0  {tid} I {tag}: {msg}"
+    stamp = f"{at:%m-%d %H:%M:%S}.{at.microsecond // 1000:03d}"
+    return f"{stamp}  0  {tid} I {tag}: {_no_breaks(msg)}"
 
 
 def _ms(at: datetime.datetime) -> int:
@@ -164,7 +189,7 @@ def append(row: DeviceLog, stamped: list[tuple[datetime.datetime, str]]) -> int:
     store. Returns how many lines were new. Raises TooLarge, storing nothing, past the cap."""
     from devicelogs.views import inflate_capped
 
-    existing = inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace").splitlines()
+    existing = lines_of(inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace"))
     seen = set(existing)
     fresh: list[str] = []
     latest = row.window_end
@@ -203,25 +228,18 @@ def tool_lines(
     outcome: str,
     text: str,
 ) -> list[tuple[datetime.datetime, str]]:
-    """The engine's lines for one tool call: the call with its arguments, its latency, and the
-    result with the outcome and the engine's words, trimmed."""
+    """The engine's lines for one tool call: the call by name, its latency, and how it ended.
+    Never its arguments or the engine's words (module doc): `args` and `text` are taken so every
+    door can hand over the whole call, and are dropped here."""
+    del args, text
     ms = max(int((ended - started).total_seconds() * 1000), 0)
     call, tool = word(call_id), word(name)
-    try:
-        args_json = json.dumps(args, ensure_ascii=False, separators=(",", ":"), default=str)
-    except (TypeError, ValueError):
-        args_json = json.dumps(str(args))
-    response = json.dumps(
-        {"success": success, "outcome": outcome, "message": _trim(text, CAP_TOOL)},
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
     flag = "true" if success else "false"
-    called = f"tool_call id={call} name={tool} async=false args={_trim(args_json, CAP_TOOL)}"
+    called = f"tool_call id={call} name={tool} async=false"
     timed = f"tool_ms={ms} tool={tool} sent=true async=false"
     result = (
         f"tool_result id={call} name={tool} success={flag} ms={ms} scheduling=none "
-        f"sent=true response={response}"
+        f"sent=true outcome={word(outcome or '-', 40)}"
     )
     return [
         (started, line(started, TID_ENGINE, AUDIT, called)),
@@ -316,7 +334,7 @@ def event_line(event: dict, at: datetime.datetime) -> str | None:
         text = event.get("text") or ""
         if not text.strip():
             return None
-        msg = f"assistant text={quoted(text, CAP_TURN)}"
+        msg = assistant_msg(text)
     elif kind == "interrupted":
         msg = f"interrupted source={word(event.get('reason') or 'server')}"
     elif kind == "turn_complete":
@@ -368,14 +386,21 @@ def prune_visit_records(now: datetime.datetime | None = None) -> int:
 #
 # On the cascade path the ENGINE heard the words (it transcribed them) and wrote the reply, so it
 # writes the `user` and `assistant` lines itself, as `0 2` lines, the way the tool door writes tool
-# calls. The browser no longer sends them for a cascade conversation. The same lines are the
-# conversation's history for the next turn (`history`): only engine-written lines count, so a
-# browser upload (`0 1`) can never put words in the assistant's mouth.
+# calls. The browser no longer sends them for a cascade conversation. The next turn's history is
+# `assistant.context`, never these lines; they still count his turns (`user_turns`), which number
+# the read-through marks and the carry, so the count never restarts when the context expires.
 
-_ENGINE_TURN = re.compile(
-    r"^\S+ \S+  0  " + str(TID_ENGINE) + r" I " + AUDIT + r": "
-    r"(?:(?P<user>user final=true(?: typed=true)?)|(?P<ai>assistant)) text=(?P<text>\".*\")$"
+_ENGINE_USER = re.compile(
+    r"^\S+ \S+  0  " + str(TID_ENGINE) + r" I " + AUDIT + r": user final=true(?: typed=true)? text="
 )
+
+
+def user_turns(row: DeviceLog) -> int:
+    """How many of his turns the record holds (engine-written lines only)."""
+    from devicelogs.views import inflate_capped
+
+    body = inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace")
+    return sum(1 for text in lines_of(body) if _ENGINE_USER.match(text))
 
 
 def engine_user_line(at: datetime.datetime, text: str, *, typed: bool) -> tuple:
@@ -383,15 +408,13 @@ def engine_user_line(at: datetime.datetime, text: str, *, typed: bool) -> tuple:
     return (at, line(at, TID_ENGINE, AUDIT, f"user final=true{flag} text={quoted(text, CAP_TURN)}"))
 
 
+def assistant_msg(text: str) -> str:
+    """That the assistant spoke, and how much: never what it said (module doc)."""
+    return f"assistant kept=false chars={len(text.strip())}"
+
+
 def engine_assistant_line(at: datetime.datetime, text: str) -> tuple:
-    return (at, line(at, TID_ENGINE, AUDIT, f"assistant text={quoted(text, CAP_TURN)}"))
-
-
-def engine_replay_line(at: datetime.datetime, text: str) -> tuple:
-    """What `history` replays for the assistant line that follows it, in place of its words: a
-    marker for sentences the model must never be handed again (his profile, 2026-11-18). Written
-    just before that line; empty means replay nothing for it."""
-    return (at, line(at, TID_ENGINE, AUDIT, f"assistant_replay text={quoted(text, CAP_TURN)}"))
+    return (at, line(at, TID_ENGINE, AUDIT, assistant_msg(text)))
 
 
 def engine_read_through_line(at: datetime.datetime, source: str) -> tuple:
@@ -437,7 +460,7 @@ def utterances_received(row: DeviceLog) -> int:
     body = inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace")
     return sum(
         1
-        for text in body.splitlines()
+        for text in lines_of(body)
         if "cascade_turn status=" in text
         and "cascade_turn status=greeting" not in text
         # The assistant's own reply heard back is not an utterance (the echo layer), and nor is
@@ -446,117 +469,3 @@ def utterances_received(row: DeviceLog) -> int:
         and "cascade_turn status=nothing_heard" not in text
     )
 
-
-def last_reply(row: DeviceLog) -> str:
-    """The assistant's most recent reply in this conversation, as one record line said it: the
-    reply that was playing, never several merged (round 4: the echo check compares against it)."""
-    from devicelogs.views import inflate_capped
-
-    body = inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace").splitlines()
-    for text in reversed(body):
-        match = _ENGINE_TURN.match(text)
-        if match is None or not match.group("ai"):
-            continue
-        try:
-            words = json.loads(match.group("text"))
-        except ValueError:
-            continue
-        if isinstance(words, str) and words.strip():
-            return words
-    return ""
-
-
-CUT_OFF_NOTE = "(They spoke over this reply and stopped it here.)"
-
-
-_WRITE_DONE = re.compile(r" tool_result id=\S+ name=(?P<name>\S+) success=true ")
-_REPLAY = re.compile(
-    r"^\S+ \S+  0  "
-    + str(TID_ENGINE)
-    + r" I "
-    + AUDIT
-    + r": assistant_replay text=(?P<text>\".*\")$"
-)
-
-
-def history(
-    row: DeviceLog, *, max_turns: int, opened_line: str = "", writes: frozenset[str] = frozenset()
-) -> tuple[list[dict], int]:
-    """(the last `max_turns` exchanges as model contents, how many user turns the record holds).
-
-    Only engine-written words: the person's as `user`, the reply as `model`, in time order. Tool
-    calls and their results are not replayed (the model asks again when it needs a figure), so a
-    figure from an earlier turn is never re-read as fresh."""
-    from devicelogs.views import inflate_capped
-
-    body = inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace").splitlines()
-    turns: list[dict] = []
-    users = 0
-
-    def note(words: str) -> None:
-        if turns and turns[-1]["role"] == "model":
-            turns[-1]["parts"][0]["text"] += " " + words
-        else:
-            turns.append({"role": "model", "parts": [{"text": words}]})
-
-    replay: str | None = None
-    for text in body:
-        found = _REPLAY.match(text)
-        if found is not None:
-            try:
-                replay = json.loads(found.group("text"))
-            except ValueError:
-                replay = ""
-            continue
-        done = _WRITE_DONE.search(text) if writes else None
-        if done is not None and done.group("name") in writes:
-            # A change that went through is part of the history even when its reply never reached
-            # the page (a hang-up mid-turn, finding 5), so a repeated ask is not made twice.
-            note(f"(Done: {done.group('name')}.)")
-            continue
-        if "interrupted source=" in text:
-            # The person talked over the reply: the model is told, so the next answer picks up
-            # what they said instead of finishing or repeating this one (voice-persona section 8).
-            if turns and turns[-1]["role"] == "model":
-                said = turns[-1]["parts"][0]
-                if not said["text"].endswith(CUT_OFF_NOTE):
-                    said["text"] += " " + CUT_OFF_NOTE
-            continue
-        match = _ENGINE_TURN.match(text)
-        if match is None:
-            continue
-        try:
-            words = json.loads(match.group("text"))
-        except ValueError:
-            continue
-        role = "user" if match.group("user") else "model"
-        if role == "model" and replay is not None:
-            # The marker written before this line stands in for its words.
-            words, replay = replay, None
-        if not isinstance(words, str) or not words.strip():
-            continue
-        if role == "user":
-            users += 1
-        if turns and turns[-1]["role"] == role:
-            turns[-1]["parts"][0]["text"] += " " + words
-        else:
-            turns.append({"role": role, "parts": [{"text": words}]})
-    # Keep whole exchanges from the end, starting on a user turn.
-    kept: list[dict] = []
-    seen = 0
-    for content in reversed(turns):
-        kept.append(content)
-        if content["role"] == "user":
-            seen += 1
-            if seen >= max_turns:
-                break
-    kept.reverse()
-    if kept and kept[0]["role"] != "user":
-        # The conversation opened with the assistant's greeting (ADR 0102): the page's
-        # open stands in as the turn it answered, so contents still start with a user turn.
-        if opened_line:
-            kept.insert(0, {"role": "user", "parts": [{"text": opened_line}]})
-        else:
-            while kept and kept[0]["role"] != "user":
-                kept.pop(0)
-    return kept, users

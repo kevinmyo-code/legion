@@ -11,7 +11,6 @@ import { SpendNotes } from '@/components/workbench/spent-by-account'
 import { daysLeftInMonth, latestBalances, money, runningTotal } from '@/lib/briefing'
 import { parseDay, todayDay } from '@/lib/figures'
 import { monthLabel } from '@/lib/ledger'
-import { useIsRecruiter } from '@/lib/recruiter'
 
 /** "Spent 1 to 2 November" for the current month; "Spent in October 2026" for another. */
 function spentLabel(month: string, today: string): string {
@@ -140,15 +139,13 @@ function SpentCard() {
 function BalancesCard() {
   const rows = useRows(statements)
   const { query: txns } = useLedgerTransactions()
-  // The bank link's own balances, for members only: a demo visit has no bank
-  // link and never asks (ticket 13). A failed or absent read leaves the card
-  // on the statements and rows alone.
-  const recruiter = useIsRecruiter()
-  const bank = useBankStatus(!recruiter)
+  // The bank link's own balances. A failed or absent read leaves the card on
+  // the statements and rows alone.
+  const bank = useBankStatus()
   const pending = rows.isPending || txns.isPending
   const failed = !pending && (rows.data === undefined || txns.data === undefined)
   const balances =
-    !pending && !failed ? latestBalances(rows.data!, txns.data!, recruiter ? [] : (bank.data?.accounts ?? [])) : []
+    !pending && !failed ? latestBalances(rows.data!, txns.data!, bank.data?.accounts ?? []) : []
 
   return (
     <Card>

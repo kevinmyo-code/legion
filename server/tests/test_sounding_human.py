@@ -10,7 +10,6 @@ import pytest
 
 from agents.runtime.model import FakeModel, call, say
 from assistant import cascade, fillers
-from devicelogs import web_conversation
 from tests.test_assistant_cascade import (  # noqa: F401 - fixtures
     PCM,
     FakeSpeech,
@@ -166,15 +165,18 @@ def test_after_an_interruption_the_model_is_told_the_reply_was_cut(member, engin
     events = _events(_post(member, text="Tell me everything."))
     conversation = _of(events, "turn")[0]["conversation_id"]
     from datetime import UTC, datetime
+    from types import SimpleNamespace
 
+    from assistant import context as turn_context
     from devicelogs.models import DeviceLog
 
     row = DeviceLog.objects.get(batch_id=conversation)
-    web_conversation.append(row, [web_conversation.engine_interrupted_line(datetime.now(UTC))])
+    # The cut lands in the conversation's context (#475), where the next turn's history is read.
+    turn_context.add_interrupted(SimpleNamespace(user=row.user), conversation, datetime.now(UTC))
     engine.model = FakeModel([say("Sure.")])
     _events(_post(member, text="Actually, just the car.", conversation_id=conversation))
     history = str(engine.model.requests[0].contents)
-    assert web_conversation.CUT_OFF_NOTE in history
+    assert turn_context.CUT_OFF_NOTE in history
 
 
 # ---- the robotic marker -------------------------------------------------------------------------

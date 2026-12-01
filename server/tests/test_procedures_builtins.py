@@ -646,7 +646,27 @@ def _money_by_hand(mcp) -> str:
     return f"Spending: {spend}\n\n{balances}\n\nGroceries: {groceries}"
 
 
-def test_money_check_on_the_demo_seed_is_the_three_tools_words(mcp, demo):
+def _pin_the_day(monkeypatch, day: dt.date) -> None:
+    """The engine reads "this month" from the database clock (`statement_timestamp()`) and hands
+    it to `api.spend.resolve_month`; there is no clock seam above that, so pin the instant it
+    is handed. The demo is seeded for the same `day`, so the two always agree."""
+    from api import spend
+
+    real = spend.resolve_month
+    noon = dt.datetime.combine(day, dt.time(12, 0), tzinfo=dt.UTC)
+    monkeypatch.setattr(spend, "resolve_month", lambda raw, tz, _now: real(raw, tz, noon))
+
+
+# The day the month turns is the day the demo has nothing in the new month yet: statements
+# exist only for months that have ended and the card feed covers the 30 days BEFORE today.
+# 2026-12-01 failed CI on the real calendar (run 46583101403) for exactly that reason.
+@pytest.mark.parametrize(
+    "day",
+    [dt.date(2026, 11, 15), dt.date(2026, 11, 30), dt.date(2026, 12, 31), dt.date(2027, 1, 31)],
+)
+def test_money_check_on_the_demo_seed_is_the_three_tools_words(mcp, household_a, monkeypatch, day):
+    _pin_the_day(monkeypatch, day)
+    demo_seed.seed_household(household_a, today=day)
     is_error, text, _, row = run(mcp, "money_check")
     assert not is_error, text
     assert text == _money_by_hand(mcp) + "\n\n" + footer(
@@ -657,6 +677,27 @@ def test_money_check_on_the_demo_seed_is_the_three_tools_words(mcp, demo):
     assert "Demo Rewards Card (ending 0917, USD): no statement on file" in text
     assert "UNVERIFIED transaction(s)" in text
     assert run(mcp, "money_check")[1] == text
+
+
+@pytest.mark.parametrize("day", [dt.date(2026, 12, 1), dt.date(2027, 1, 1)])
+def test_money_check_on_the_first_of_the_month_says_the_month_is_empty(
+    mcp, household_a, monkeypatch, day
+):
+    """On the 1st the new month has no rows on file. The tool says so in words, still reads the
+    balances, and names the (same) month for the grocery window: no budget line is invented."""
+    _pin_the_day(monkeypatch, day)
+    demo_seed.seed_household(household_a, today=day)
+    is_error, text, structured, _ = run(mcp, "money_check")
+    assert not is_error, text
+    assert text == _money_by_hand(mcp) + "\n\n" + footer(
+        "money_check", "spend, month, balances, groceries, answer"
+    )
+    month = day.strftime("%Y-%m")
+    assert f"found no USD spend for {month}. That is an empty month on file" in text
+    assert "Against the household's budget" not in text
+    assert "Demo Everyday Checking (ending 4821, USD): Now: $" in text
+    window = steps.month_window(month)
+    assert window == {"from": day.isoformat(), "to": window["to"]}
 
 
 def test_money_check_on_a_kevin_like_household(mcp, kevin):

@@ -586,6 +586,32 @@ def test_device_logs_are_scoped_by_household(token_a, token_b, household_a, hous
     assert "bravo-line" in out and "alpha-line" not in out
 
 
+def test_turn_context_is_scoped_by_household(household_a, household_b, household_user, user_b):
+    """#475: an open web conversation's transient context. Its rows carry the writer's household;
+    another household's member naming the same conversation writes nothing and reads nothing."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from assistant import context as turn_context
+    from assistant.models import TurnContext
+    from devicelogs import web_conversation
+
+    a = SimpleNamespace(user=household_user)
+    row = web_conversation.start(a, model="cascade/x", client_now_ms=None)
+    turn_context.add_user(a, row.batch_id, datetime.now(UTC), "alpha-words")
+    reply = turn_context.Reply(a, row.batch_id)
+    reply.said("alpha-reply")
+    assert set(TurnContext.objects.values_list("household_id", flat=True)) == {household_a.id}
+
+    b = SimpleNamespace(user=user_b)
+    turn_context.add_user(b, row.batch_id, datetime.now(UTC), "bravo-words")
+    turn_context.Reply(b, row.batch_id).said("bravo-reply")
+    assert not TurnContext.objects.filter(household=household_b).exists()
+    assert not TurnContext.objects.filter(text__startswith="bravo").exists()
+    # B cannot reach A's row, so B's turn never reads A's context.
+    assert web_conversation.owned(b, row.batch_id) is None
+
+
 def test_game_matches_are_scoped_by_household(
     token_a, token_b, household_a, household_b, household_user, user_b, monkeypatch
 ):

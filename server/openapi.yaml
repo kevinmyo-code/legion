@@ -6575,6 +6575,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/Detail'
           description: That file is not loaded.
+  /api/demo/call-debug:
+    get:
+      operationId: api_demo_call_debug_retrieve
+      summary: The debug and audit log of this visit's latest conversation (reads
+        only)
+      parameters:
+      - in: query
+        name: since
+        schema:
+          type: string
+        description: The `cursor` the last answer carried; an unchanged log answers
+          `unchanged` without its body.
+      tags:
+      - demo
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallDebug'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoRefusal'
+          description: Not a recruiter's visit.
   /api/demo/chips:
     post:
       operationId: api_demo_chips_create
@@ -17253,6 +17283,66 @@ components:
         * `needs_human` - needs_human
         * `quoted_not_placed` - quoted_not_placed
         * `browsing` - browsing
+    CallDebug:
+      type: object
+      properties:
+        state:
+          type: string
+          description: '`none`: no conversation on this visit yet. `unchanged`: the
+            record has not grown since `since`; nothing else is sent. `ok`: the whole
+            parsed log.'
+        cursor:
+          type: string
+          description: Send back as `since` to skip an unchanged log.
+        conversation_id:
+          type: string
+        started_at:
+          type: string
+        updated_at:
+          type: string
+          nullable: true
+        open:
+          type: boolean
+          description: No end has been recorded yet.
+        route:
+          type: string
+        model:
+          type: string
+          nullable: true
+        end_reason:
+          type: string
+          nullable: true
+        source_words:
+          type: array
+          items:
+            type: string
+          description: 'Where tool results come from: which are invented and which
+            are Kevin''s own.'
+        not_measured:
+          type: array
+          items:
+            type: string
+          description: What this path does not measure.
+        totals:
+          $ref: '#/components/schemas/DebugTotals'
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugTurn'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugEvent'
+        in_flight:
+          allOf:
+          - $ref: '#/components/schemas/DebugInFlight'
+          nullable: true
+        opened_at:
+          type: string
+          nullable: true
+      required:
+      - cursor
+      - state
     CallLine:
       type: object
       properties:
@@ -19482,6 +19572,285 @@ components:
       - calories_kcal
       - effective_from
       - protein_g
+    DebugBrowser:
+      type: object
+      properties:
+        reply_ms:
+          type: integer
+          nullable: true
+        first_audio_ms:
+          type: integer
+          nullable: true
+      required:
+      - first_audio_ms
+      - reply_ms
+    DebugEvent:
+      type: object
+      properties:
+        at:
+          type: string
+        kind:
+          type: string
+        detail:
+          type: string
+      required:
+      - at
+      - detail
+      - kind
+    DebugFiller:
+      type: object
+      properties:
+        kind:
+          type: string
+        at_ms:
+          type: integer
+          nullable: true
+          description: Ms into the turn.
+        line:
+          type: string
+          nullable: true
+      required:
+      - at_ms
+      - kind
+      - line
+    DebugGuard:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The rule that fired. Never the sentence it blocked.
+        count:
+          type: integer
+      required:
+      - count
+      - name
+    DebugInFlight:
+      type: object
+      properties:
+        heard:
+          type: string
+          nullable: true
+        heard_typed:
+          type: boolean
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugTool'
+        guards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugGuard'
+      required:
+      - guards
+      - heard
+      - heard_typed
+      - tools
+    DebugRound:
+      type: object
+      properties:
+        model:
+          type: string
+        first_token_ms:
+          type: integer
+        total_ms:
+          type: integer
+        prompt_tokens:
+          type: integer
+        cached_tokens:
+          type: integer
+        output_tokens:
+          type: integer
+        finish_reason:
+          type: string
+    DebugStages:
+      type: object
+      properties:
+        audio_ms:
+          type: integer
+          nullable: true
+          description: Length of the audio heard.
+        stt_ms:
+          type: integer
+          nullable: true
+          description: Speech-to-text, whole utterance.
+        model_first_token_ms:
+          type: integer
+          nullable: true
+        model_total_ms:
+          type: integer
+          nullable: true
+        first_sentence_ms:
+          type: integer
+          nullable: true
+        tts_first_audio_ms:
+          type: integer
+          nullable: true
+        first_sound_ms:
+          type: integer
+          nullable: true
+          description: 'Engine side: the words reaching the engine to the first sound.'
+        turn_ms:
+          type: integer
+          nullable: true
+      required:
+      - audio_ms
+      - first_sentence_ms
+      - first_sound_ms
+      - model_first_token_ms
+      - model_total_ms
+      - stt_ms
+      - tts_first_audio_ms
+      - turn_ms
+    DebugTokens:
+      type: object
+      properties:
+        prompt:
+          type: integer
+          nullable: true
+        cached:
+          type: integer
+          nullable: true
+        output:
+          type: integer
+          nullable: true
+      required:
+      - cached
+      - output
+      - prompt
+    DebugTool:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        at:
+          type: string
+        ok:
+          type: boolean
+          nullable: true
+        outcome:
+          type: string
+          nullable: true
+          description: '`ok`, `refused`, `failed`...'
+        ms:
+          type: integer
+          nullable: true
+        refused:
+          type: boolean
+        source:
+          type: string
+          description: '`shop`, `profile` or `household`.'
+        source_words:
+          type: string
+          description: Where this tool's data comes from, in words.
+      required:
+      - at
+      - id
+      - ms
+      - name
+      - ok
+      - outcome
+      - refused
+      - source
+      - source_words
+    DebugTotals:
+      type: object
+      properties:
+        turns:
+          type: integer
+        tool_calls:
+          type: integer
+        refusals:
+          type: integer
+        guards_fired:
+          type: integer
+        median_first_sound_ms:
+          type: integer
+          nullable: true
+      required:
+      - guards_fired
+      - median_first_sound_ms
+      - refusals
+      - tool_calls
+      - turns
+    DebugTurn:
+      type: object
+      properties:
+        n:
+          type: integer
+        kind:
+          type: string
+          description: '`greeting` or `turn`.'
+        status:
+          type: string
+        status_words:
+          type: string
+        at:
+          type: string
+        spoken:
+          type: boolean
+        heard:
+          type: string
+          nullable: true
+          description: The final transcript.
+        heard_typed:
+          type: boolean
+        said_chars:
+          type: integer
+          nullable: true
+          description: How many characters the assistant said. Its words are never
+            stored.
+        stages:
+          $ref: '#/components/schemas/DebugStages'
+        browser:
+          $ref: '#/components/schemas/DebugBrowser'
+        model:
+          type: string
+          nullable: true
+        rounds:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugRound'
+        tokens:
+          $ref: '#/components/schemas/DebugTokens'
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugTool'
+        guards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugGuard'
+        fillers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugFiller'
+        interrupted:
+          type: boolean
+        addressed:
+          type: string
+          nullable: true
+      required:
+      - addressed
+      - at
+      - browser
+      - fillers
+      - guards
+      - heard
+      - heard_typed
+      - interrupted
+      - kind
+      - model
+      - n
+      - rounds
+      - said_chars
+      - spoken
+      - stages
+      - status
+      - status_words
+      - tokens
+      - tools
     Delivered:
       type: object
       properties:

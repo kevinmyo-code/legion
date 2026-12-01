@@ -19,7 +19,7 @@
  * silence-only end of turn at the phone's 700 ms base (`smartAvailable` false). With Smart Turn, a
  * "finished" verdict ends the turn at 500 ms (`WEB_FINISHED_MS`); no verdict yet keeps the 700 ms base.
  */
-import { BargeInGate, peakLevel, type GateEvent } from './barge-in-gate'
+import { BargeInGate, LEARN_DELAY_WINDOWS, peakLevel, type GateEvent } from './barge-in-gate'
 import { BASE_MS, EndOfTurnPolicy, WEB_FINISHED_MS, WINDOW_MS, type Action, type Reason } from './eot-policy'
 import type { FromWorker, ToWorker } from './turn.worker'
 
@@ -109,7 +109,7 @@ export async function loadTurnDetector(deps: DetectorDeps, timeoutMs = 20_000): 
 
 class ModelDetector implements TurnDetector {
   readonly kind = 'models' as const
-  readonly gate = new BargeInGate()
+  readonly gate = Object.assign(new BargeInGate(), { learnDelayWindows: LEARN_DELAY_WINDOWS })
   readonly loadMs: number
   readonly sileroMs: number
   readonly smartMs: number | null

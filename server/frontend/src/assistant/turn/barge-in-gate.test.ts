@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   BargeInGate,
   DEFAULT_ECHO_FLOOR,
+  LEARN_DELAY_WINDOWS,
   ECHO_MARGIN,
   LEARN_WINDOWS,
   MIN_LEVEL,
@@ -292,5 +293,49 @@ describe('the verdict after a paused reply (review 2026-11-17: echo still in fli
     const g = gate()
     feed(g, windows, 0.95, loud)
     expect(verdicts(feed(g, 60, 0.9, 20_000))[0].selfInterrupt).toBe(false)
+  })
+})
+
+describe('the web additions (#523): a late echo, and silence before the echo arrives', () => {
+  it('an echo 700 ms past the fire is still not a person (the real-room tail)', () => {
+    const g = gate()
+    feed(g, windows, 0.95, loud)
+    // 22 windows (704 ms) of echo, then quiet: inside the 800 ms grace, so no person.
+    expect(22 * WINDOW_MS).toBeLessThan(VERDICT_GRACE_MS)
+    const v = verdicts([...feed(g, 22, 0.95, loud), ...feed(g, 60, 0.05, 300)])[0]
+    expect(v.selfInterrupt).toBe(true)
+  })
+
+  it('the phone gate learns from silence at once; the web gate not until the delay has passed', () => {
+    const phone = gate()
+    feed(phone, LEARN_WINDOWS + 2, 0.02, 0)
+    expect(phone.echoFloor()).toBe(0)
+    const web = gate()
+    web.learnDelayWindows = LEARN_DELAY_WINDOWS
+    feed(web, LEARN_WINDOWS + 2, 0.02, 0)
+    expect(web.echoFloor()).toBe(DEFAULT_ECHO_FLOOR)
+    // After the delay, silence is the floor (headphones: a threshold of MIN_LEVEL).
+    feed(web, LEARN_DELAY_WINDOWS + LEARN_WINDOWS, 0.02, 0)
+    expect(web.echoFloor()).toBe(0)
+    expect(web.threshold()).toBe(MIN_LEVEL)
+  })
+
+  it('echo-like windows (speech, under the threshold) are learned from the first window, delay or not', () => {
+    const web = gate()
+    web.learnDelayWindows = LEARN_DELAY_WINDOWS
+    feed(web, LEARN_WINDOWS + 2, 0.9, 4_000)
+    expect(web.echoFloor()).toBe(4_000)
+  })
+})
+
+describe('an early verdict (#523): a person is known once enough speech follows the grace', () => {
+  it('is returned about 160 ms past the grace, not at the end of the window', () => {
+    const g = gate()
+    feed(g, windows, 0.95, loud)
+    // Grace (800 ms) plus 160 ms of speech is 30 windows; the window is 51.
+    const v = verdicts(feed(g, 40, 0.9, 20_000))
+    expect(v).toHaveLength(1)
+    expect(v[0].selfInterrupt).toBe(false)
+    expect(Math.ceil(VERDICT_MS / WINDOW_MS)).toBeGreaterThan(40)
   })
 })

@@ -173,9 +173,10 @@ Absences worth knowing, because each was a choice and each gets proposed again o
   `server/legion/settings.py` names this as an open gap, not a design.
 - **No WorkManager, JobScheduler, or CoroutineWorker.** `androidx.work` is not a dependency.
   `AlarmManager` via `notes/AlarmScheduler.kt` is the only OS scheduler on the phone.
-- **No embedding API call.** `data/local/CompanionMemory.kt` has `embeddingVector` and
-  `embeddingModel` columns and nothing populates them. Memory recall in `ai/AriaBrain.kt` is lexical,
-  written so one term can be swapped for cosine similarity later.
+- **No embedding call by default.** Memory recall is word matching. The engine's embedding path
+  (`server/member_memory/embeddings.py`) sits behind `LEGION_MEMORY_EMBEDDINGS`, which is off until
+  its similarity floor is calibrated. The phone's `data/local/CompanionMemory.kt` has
+  `embeddingVector` and `embeddingModel` columns that nothing populates.
 - **No FusedLocationProvider.** `location/LocationController.kt` uses raw `LocationManager` GPS and
   NETWORK providers. `play-services-location` is in the build only for geofencing
   (`location/GeofenceManager.kt`).

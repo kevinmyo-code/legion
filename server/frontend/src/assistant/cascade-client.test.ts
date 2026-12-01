@@ -145,6 +145,17 @@ describe('CascadeClient', () => {
     expect(requests).toHaveLength(1)
   })
 
+  it('without barge-in (the household page) a quick answer right after the tail is heard, whatever the output latency (#523)', async () => {
+    const { client, audio, requests } = build([greeting(), { ok: true, events: stream([{ type: 'done', data: { status: 'done' } }]) }])
+    ;(audio as unknown as { outputLatencyMs: () => number }).outputLatencyMs = () => 400
+    await open(client, audio)
+    feed(audio, LOUD, 400)
+    feed(audio, QUIET, SILENCE_MS + 100)
+    await settle()
+    expect(requests).toHaveLength(2)
+    expect(requests[1].audio).toBeDefined()
+  })
+
   it('sends an utterance after the silence window and listens again after the answer', async () => {
     const spoken: SseEvent[] = [
       { type: 'turn', data: { conversation_id: 'c-1', turn: 1 } },

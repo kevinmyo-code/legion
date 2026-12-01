@@ -14,7 +14,7 @@ import pytest
 from django.utils import timezone
 
 from household.models import HouseholdMember, User
-from household.recruiter_routes import RECRUITER_READ_ONLY
+from household.recruiter_routes import RECRUITER_DENIED, WEB_APP_REASON, WEB_APP_REFUSAL
 from procedures.models import ProcedureRun, ProcedureStep, RunStatus
 from tests import test_procedures_runner as runner_tests
 from tests import test_recruiter as recruiter_tests
@@ -213,40 +213,34 @@ def test_the_report_counts_every_members_runs_with_no_content(member_web, househ
         assert "Nothing to report." not in text and "inputs" not in text and "args" not in text
 
 
-def test_a_recruiter_sees_only_their_own_visits_runs(
+def test_the_inspector_is_closed_to_a_recruiter(
     recruiter_web, visitor, demo_household, household_a, household_user
 ):
+    """#530 (2026-12-01): a visit gets /try and not the web app, so the run inspector that
+    ticket 14 opened on the visit's own runs is refused, in words, on every route."""
     version = install(three_steps())
     kevins = _direct_run(version, household_a, household_user)
     own = _direct_run(version, demo_household, visitor, caller_kind="recruiter")
-    # Another visit, another visitor: never visible to this one.
-    other_visit = demo_household.__class__.objects.create(name="Other visit", is_demo_visit=True)
-    stranger = User.objects.create_user(email="other-visitor@demo.invalid")
-    HouseholdMember.objects.create(
-        user=stranger, household=other_visit, role=HouseholdMember.RECRUITER
-    )
-    others = _direct_run(version, other_visit, stranger, caller_kind="recruiter")
-
-    listing = recruiter_web.get("/api/procedures/runs")
-    assert listing.status_code == 200, listing.data
-    assert [r["id"] for r in listing.data["results"]] == [str(own.id)]
-    assert recruiter_web.get(f"/api/procedures/runs/{own.id}").status_code == 200
-    for run_id in (kevins.id, others.id):
-        assert recruiter_web.get(f"/api/procedures/runs/{run_id}").status_code == 404
-    report = recruiter_web.get("/api/procedures/report?name=checklist_check").data
-    assert report["runs"] == 1
-
-
-def test_the_inspector_routes_are_read_only_for_a_recruiter(recruiter_web):
     for key in (
         "procedures.views.ProcedureListView",
         "procedures.views.RunListView",
         "procedures.views.RunDetailView",
         "procedures.views.BranchReportView",
     ):
-        assert key in RECRUITER_READ_ONLY
-    refused = recruiter_web.post("/api/procedures/runs", {}, format="json")
-    assert refused.status_code == 403 and refused.data["detail"].startswith("Nothing was written.")
+        assert RECRUITER_DENIED[key] == WEB_APP_REASON
+    for path in (
+        "/api/procedures/",
+        "/api/procedures/runs",
+        f"/api/procedures/runs/{own.id}",
+        f"/api/procedures/runs/{kevins.id}",
+        "/api/procedures/report?name=checklist_check",
+    ):
+        for method in ("get", "post"):
+            response = getattr(recruiter_web, method)(path, {}, format="json")
+            if response.status_code == 405:
+                continue
+            assert response.status_code == 403, (method, path, response.status_code)
+            assert response.data["detail"] == WEB_APP_REFUSAL, (method, path)
 
 
 # =============================================================================

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import type { AssistantState } from '@/assistant/live-client'
 import { loudness } from '@/assistant/web-audio'
 
-import { OrbRenderer, orbMode, parseColour } from './orb'
+import { OrbRenderer, orbMode, orbPoints, parseColour } from './orb'
 
 const base: AssistantState = {
   phase: 'idle',
@@ -52,6 +52,50 @@ describe('OrbRenderer', () => {
     orb.setMode('speaking')
     for (let i = 0; i < 200; i++) orb.step(0.05, 1, true)
     expect(orb.params()[2]).toBeCloseTo(1, 3)
+  })
+
+  /** Reduced motion changes the orb's place by a crossfade (ticket #532): 0.6 s, nothing moves. */
+  test('it fades in and out over 0.6 s, at any frame rate, and the still orb does not move', () => {
+    for (const frame of [1 / 60, 1 / 24]) {
+      const orb = new OrbRenderer(50)
+      orb.setPresent(true, 0)
+      const first = orbPoints(50)
+      orb.layout(first, 100, 100, 200, 1.7, true)
+      // Whole frames, then the remainder: exactly `seconds`, whatever the frame length.
+      const steps = (seconds: number) => {
+        const whole = Math.floor(seconds / frame + 1e-9)
+        for (let i = 0; i < whole; i++) orb.step(frame, 1, true)
+        const rest = seconds - whole * frame
+        if (rest > 1e-9) orb.step(rest, 1, true)
+      }
+      steps(0.3)
+      expect(orb.opacity()).toBeCloseTo(0.5, 1)
+      steps(0.3)
+      expect(orb.opacity()).toBeCloseTo(1, 5)
+      const later = orbPoints(50)
+      orb.layout(later, 100, 100, 200, 1.7, true)
+      expect(Array.from(later.x)).toEqual(Array.from(first.x))
+      expect(Array.from(later.y)).toEqual(Array.from(first.y))
+      orb.setPresent(false)
+      steps(0.6)
+      expect(orb.opacity()).toBeCloseTo(0, 5)
+      // Gone is not drawn: nothing left to paint.
+      const gone = orbPoints(50)
+      orb.layout(gone, 100, 100, 200, 1.7)
+      expect(gone.n).toBe(0)
+    }
+  })
+
+  test('laid out aligned, point i of the orb is entry i, centred where asked', () => {
+    const orb = new OrbRenderer(200)
+    const out = orbPoints(200)
+    orb.layout(out, 400, 300, 240, 1.7, true)
+    expect(out.n).toBe(200)
+    const cx = out.x.reduce((a, b) => a + b, 0) / 200
+    const cy = out.y.reduce((a, b) => a + b, 0) / 200
+    expect(Math.abs(cx - 400)).toBeLessThan(10)
+    expect(Math.abs(cy - 300)).toBeLessThan(10)
+    for (let i = 0; i < 200; i++) expect(Math.hypot(out.x[i] - 400, out.y[i] - 300)).toBeLessThan(240 * 0.34 * 1.2)
   })
 })
 

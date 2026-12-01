@@ -44,7 +44,8 @@ vault"*.
   newer one is forgotten.
 - **Recall is the phone's score on the engine** (recency + importance/10 + relevance, top 6,
   rehearsal), lexical, with two decay classes: `durable` 0.999/hour, `episodic` 0.99/hour (the
-  first is an estimate). Embeddings are the next ticket; the test cluster has no pgvector.
+  first is an estimate). Word matching is the default. Embeddings sit behind
+  `LEGION_MEMORY_EMBEDDINGS`, off until the similarity floor is calibrated.
 - **Tools:** `recall_memory`, `list_memories`, `remember`, `forget_memory`, on `/mcp` and the web
   assistant. The three legacy tables stay out of the generic record tools.
 - **Who:** members, and the Claude worker on the Alienware, which may read AND write (*"claude

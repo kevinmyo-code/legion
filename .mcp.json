@@ -88,7 +88,8 @@
         "--",
         "npx",
         "-y",
-        "@playwright/mcp@0.0.80"
+        "@playwright/mcp@0.0.80",
+        "--headless"
       ]
     },
     "chrome-devtools": {
@@ -98,7 +99,8 @@
         "--",
         "npx",
         "-y",
-        "chrome-devtools-mcp@1.9.0"
+        "chrome-devtools-mcp@1.9.0",
+        "--headless"
       ]
     }
   }

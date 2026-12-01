@@ -166,6 +166,13 @@ export interface CascadeOptions {
 
 /** After the reply ends, this much audio is not listened to: its tail is still in the room. */
 export const ECHO_TAIL_MS = 300
+/**
+ * The same, with barge-in on (the /try demo, #523): the speaker, the room and the mic buffer outlast
+ * 300 ms, and a late echo came through as an ordinary turn in the real-room runs
+ * (`e2e/bargein.spec.ts`). The output's own latency is added. Without barge-in a quick "yes" right
+ * after a reply must still be heard, so the household page keeps ECHO_TAIL_MS.
+ */
+export const ECHO_TAIL_BARGE_MS = 500
 /** Pre-roll kept ahead of the first voiced chunk (20 ms chunks), so the first word is not clipped. */
 const PREROLL_CHUNKS = 15
 
@@ -716,7 +723,7 @@ export class CascadeClient {
     if (!keepTurn) {
       this.speechStarted = false
       this.detector?.reset()
-      this.tailLeftMs = ECHO_TAIL_MS
+      this.tailLeftMs = this.deps.bargeIn === true ? ECHO_TAIL_BARGE_MS + (this.audioIO?.outputLatencyMs?.() ?? 0) : ECHO_TAIL_MS
       this.bargeTurn = false
     }
     this.set({ mic: 'on', phase: this.state.phase === 'idle' ? 'live' : this.state.phase })

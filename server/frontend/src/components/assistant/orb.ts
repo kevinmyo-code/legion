@@ -46,6 +46,43 @@ export interface OrbColours {
 }
 
 const POINTS = 1500
+// Under reduced motion an orb that comes or goes crossfades over this long; nothing travels.
+const FADE_S = 0.6
+
+/**
+ * Points ready to paint: centre, size, alpha (0..1) and how far toward the accent each is coloured
+ * (0 ink, 1 accent). The orb lays itself out into one; the swarm fills one from several orbs.
+ */
+export interface OrbPoints {
+  n: number
+  x: Float32Array
+  y: Float32Array
+  s: Float32Array
+  a: Float32Array
+  h: Float32Array
+}
+
+export function orbPoints(capacity: number): OrbPoints {
+  return {
+    n: 0,
+    x: new Float32Array(capacity),
+    y: new Float32Array(capacity),
+    s: new Float32Array(capacity),
+    a: new Float32Array(capacity),
+    h: new Float32Array(capacity),
+  }
+}
+
+/** Add a point to `out`, unless it is invisible or `out` is full. */
+export function pushPoint(out: OrbPoints, x: number, y: number, s: number, a: number, h: number) {
+  if (a <= 0.004 || out.n >= out.x.length) return
+  const k = out.n++
+  out.x[k] = x
+  out.y[k] = y
+  out.s[k] = s
+  out.a[k] = a
+  out.h[k] = h
+}
 
 export class OrbRenderer {
   private readonly pts: Float32Array
@@ -60,6 +97,11 @@ export class OrbRenderer {
   private markGoal = 0
   private morph = 0
   private still = false
+  // Whether the orb is here, and how much of it shows (0..1): under reduced motion the foot dock
+  // that takes over from the stage fades in while the stage's orb fades out (ticket #532).
+  private present = true
+  private shown = 1
+  private readonly own: OrbPoints
 
   private readonly dotScale: number
 
@@ -74,6 +116,8 @@ export class OrbRenderer {
       const th = i * 2.399963
       this.pts.set([Math.cos(th) * r, y, Math.sin(th) * r, fract(Math.sin(i * 12.9898) * 43758.5453)], i * 4)
     }
+    // Two per point: under reduced motion a mark crossfades in over the sphere.
+    this.own = orbPoints(count * 2)
   }
 
   setMode(mode: OrbMode) {
@@ -84,6 +128,20 @@ export class OrbRenderer {
   setMark(targets: Float32Array | null) {
     if (targets) this.mark = targets
     this.markGoal = targets ? 1 : 0
+  }
+
+  /**
+   * Fade the orb in (true) or out (false) over 0.6 s; `from` sets where it starts (an orb that
+   * arrives fades in from nothing). A fade, never a move: reduced motion's way to change places.
+   */
+  setPresent(present: boolean, from?: number) {
+    this.present = present
+    if (from !== undefined) this.shown = Math.min(1, Math.max(0, from))
+  }
+
+  /** How much of the orb shows, 0..1 (tests read this). */
+  opacity(): number {
+    return this.shown
   }
 
   /** How many points it draws. */
@@ -115,6 +173,9 @@ export class OrbRenderer {
     // About a second to gather or scatter; under reduced motion the same time, as a crossfade.
     this.morph += (this.markGoal - this.morph) * (1 - Math.pow(0.004, d))
     if (Math.abs(this.markGoal - this.morph) < 0.002) this.morph = this.markGoal
+    // Linear, so the fade takes its 0.6 s whatever the frame rate.
+    const fade = d / FADE_S
+    this.shown = this.present ? Math.min(1, this.shown + fade) : Math.max(0, this.shown - fade)
     this.still = still
     if (still) {
       this.level = 0
@@ -125,24 +186,27 @@ export class OrbRenderer {
     this.level += (Math.min(1, Math.max(0, sound)) - this.level) * (1 - Math.pow(0.0005, d))
   }
 
-  draw(ctx: CanvasRenderingContext2D, size: number, colours: OrbColours, pixelRatio: number) {
+  /**
+   * The orb centred at `cx`, `cy`, `size` wide, `dot` the base size of a point, added to `out`.
+   * With `aligned`, point i of the orb is entry `out.n + i` whatever its alpha, so the swarm can hand
+   * each point from one orb to the same point of the next; the mark's reduced-motion crossfade is
+   * left out then, since nothing flies under reduced motion.
+   */
+  layout(out: OrbPoints, cx: number, cy: number, size: number, dot: number, aligned = false) {
     const [, wobble, ripple, band, scatter, bright, sz, react] = this.cur
     const t = this.t
     const lv = this.level * react
-    const cx = size / 2
     const R = size * 0.34 * sz * (1 + lv * 0.06)
-    ctx.clearRect(0, 0, size, size)
     const cr = Math.cos(this.rot)
     const sr = Math.sin(this.rot)
     const ct = Math.cos(0.38)
     const st = Math.sin(0.38)
-    const dot = pixelRatio * 1.7 * this.dotScale
-    const { ink, accent } = colours
     const pts = this.pts
     const mark = this.morph > 0 ? this.mark : null
     // Smoothstep, so the gather starts and lands softly.
     const m = mark ? this.morph * this.morph * (3 - 2 * this.morph) : 0
-    const fade = this.still && mark !== null
+    const fade = this.still && mark !== null && !aligned
+    const shown = this.shown
     for (let i = 0; i < pts.length; i += 4) {
       let x = pts[i]
       let y = pts[i + 1]
@@ -164,41 +228,98 @@ export class OrbRenderer {
       const z2 = y * st + z1 * ct
       const depth = (z2 + 1.3) / 2.6
       const twinkle = 0.75 + 0.25 * Math.sin(t * 2 + seed * 40)
-      const alpha = Math.min(1, (0.12 + 0.88 * depth * depth) * bright * twinkle + sweep * 0.6)
-      const hot = Math.min(1, sweep + (rip > 0 ? ripple * lv * 0.9 : 0))
-      const c0 = Math.round(ink[0] + (accent[0] - ink[0]) * hot)
-      const c1 = Math.round(ink[1] + (accent[1] - ink[1]) * hot)
-      const c2 = Math.round(ink[2] + (accent[2] - ink[2]) * hot)
+      let alpha = Math.min(1, (0.12 + 0.88 * depth * depth) * bright * twinkle + sweep * 0.6)
+      let hot = Math.min(1, sweep + (rip > 0 ? ripple * lv * 0.9 : 0))
       const s = dot * (0.55 + depth * 0.9)
       let px = cx + x1 * R
-      let py = cx + y2 * R
+      let py = cy + y2 * R
       if (mark) {
         const j = (i / 4) * 2
         // The mark is flat and still alive: each point shimmers a little around its place.
         const mx = cx + (mark[j] + Math.sin(t * 1.3 + seed * 30) * 0.012) * R * 1.15
-        const my = cx + (mark[j + 1] + Math.cos(t * 1.1 + seed * 30) * 0.012) * R * 1.15
+        const my = cy + (mark[j + 1] + Math.cos(t * 1.1 + seed * 30) * 0.012) * R * 1.15
         const ma = Math.min(1, (0.7 + 0.3 * twinkle) * Math.max(bright, 0.6))
         if (fade) {
           // Reduced motion: nothing travels; the sphere fades out as the mark fades in.
-          ctx.fillStyle = `rgba(${c0},${c1},${c2},${(alpha * (1 - m)).toFixed(3)})`
-          ctx.fillRect(px - s / 2, py - s / 2, s, s)
-          ctx.fillStyle = `rgba(${accent[0]},${accent[1]},${accent[2]},${(ma * m).toFixed(3)})`
-          ctx.fillRect(mx - s / 2, my - s / 2, s, s)
+          pushPoint(out, px, py, s, alpha * (1 - m) * shown, hot)
+          pushPoint(out, mx, my, s, ma * m * shown, 1)
           continue
         }
         px += (mx - px) * m
         py += (my - py) * m
-        const a = alpha + (ma - alpha) * m
-        const r0 = Math.round(c0 + (accent[0] - c0) * m)
-        const r1 = Math.round(c1 + (accent[1] - c1) * m)
-        const r2 = Math.round(c2 + (accent[2] - c2) * m)
-        ctx.fillStyle = `rgba(${r0},${r1},${r2},${a.toFixed(3)})`
-        ctx.fillRect(px - s / 2, py - s / 2, s, s)
-        continue
+        alpha += (ma - alpha) * m
+        hot += (1 - hot) * m
       }
-      ctx.fillStyle = `rgba(${c0},${c1},${c2},${alpha.toFixed(3)})`
-      ctx.fillRect(px - s / 2, py - s / 2, s, s)
+      if (aligned) {
+        const k = out.n++
+        out.x[k] = px
+        out.y[k] = py
+        out.s[k] = s
+        out.a[k] = alpha * shown
+        out.h[k] = hot
+      } else pushPoint(out, px, py, s, alpha * shown, hot)
     }
+  }
+
+  draw(ctx: CanvasRenderingContext2D, size: number, colours: OrbColours, pixelRatio: number) {
+    ctx.clearRect(0, 0, size, size)
+    const own = this.own
+    own.n = 0
+    this.layout(own, size / 2, size / 2, size, pixelRatio * 1.7 * this.dotScale)
+    paintPoints(ctx, own, colours)
+  }
+}
+
+// Alpha and colour in steps, so a frame is a few dozen fills rather than one per point.
+const ALPHA_STEPS = 16
+const HOT_STEPS = 8
+const BUCKETS = ALPHA_STEPS * HOT_STEPS
+let bucketOf = new Uint8Array(0)
+let order = new Int32Array(0)
+const counts = new Int32Array(BUCKETS)
+const starts = new Int32Array(BUCKETS)
+
+/** Paint `pts` as squares, ink to accent by each point's `h`, in at most 128 fills. */
+export function paintPoints(ctx: CanvasRenderingContext2D, pts: OrbPoints, colours: OrbColours) {
+  const n = pts.n
+  if (n === 0) return
+  if (bucketOf.length < n) {
+    bucketOf = new Uint8Array(n)
+    order = new Int32Array(n)
+  }
+  counts.fill(0)
+  for (let k = 0; k < n; k++) {
+    const a = Math.min(ALPHA_STEPS - 1, Math.floor(pts.a[k] * ALPHA_STEPS))
+    const h = Math.min(HOT_STEPS - 1, Math.round(pts.h[k] * (HOT_STEPS - 1)))
+    const b = h * ALPHA_STEPS + a
+    bucketOf[k] = b
+    counts[b]++
+  }
+  let acc = 0
+  for (let b = 0; b < BUCKETS; b++) {
+    starts[b] = acc
+    acc += counts[b]
+  }
+  for (let k = 0; k < n; k++) order[starts[bucketOf[k]]++] = k
+  const { ink, accent } = colours
+  let end = 0
+  for (let b = 0; b < BUCKETS; b++) {
+    const begin = end
+    end += counts[b]
+    if (begin === end) continue
+    const hk = Math.floor(b / ALPHA_STEPS) / (HOT_STEPS - 1)
+    const alpha = ((b % ALPHA_STEPS) + 0.5) / ALPHA_STEPS
+    const r = Math.round(ink[0] + (accent[0] - ink[0]) * hk)
+    const g = Math.round(ink[1] + (accent[1] - ink[1]) * hk)
+    const bl = Math.round(ink[2] + (accent[2] - ink[2]) * hk)
+    ctx.fillStyle = `rgba(${r},${g},${bl},${alpha.toFixed(3)})`
+    ctx.beginPath()
+    for (let o = begin; o < end; o++) {
+      const k = order[o]
+      const s = pts.s[k]
+      ctx.rect(pts.x[k] - s / 2, pts.y[k] - s / 2, s, s)
+    }
+    ctx.fill()
   }
 }
 

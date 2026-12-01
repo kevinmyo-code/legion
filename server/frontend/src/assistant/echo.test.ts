@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { CascadeClient, type CascadeDeps, type TurnRequest, type TurnStart } from './cascade-client'
-import { VOICE_BARGE_IN } from './deps'
+import { DEMO_VOICE_BARGE_IN, VOICE_BARGE_IN, createCascadeDeps } from './deps'
 import { pcm16ToBase64 } from './pcm'
 import type { SseEvent } from './sse'
 import { loadTurnDetector, type TurnDetector } from './turn/detector'
@@ -287,6 +287,60 @@ describe('the reply heard back by the microphone', () => {
   })
 })
 
+describe('two cuts the engine calls no speech switch barge-in off (the page side of the loud-speaker limit, #523)', () => {
+  it('fire, person verdict, cut, flagged post, engine says no_speech: twice, then half-duplex', async () => {
+    const room = new Room()
+    const noSpeech = (): TurnStart => ({
+      ok: true,
+      events: (async function* () {
+        yield { type: 'turn', data: { conversation_id: 'c-1', turn: 9 } } as SseEvent
+        yield { type: 'done', data: { ignored: 'no_speech' } } as SseEvent
+      })(),
+    })
+    const answers: TurnStart[] = [spokenReply(tone(200), 'Hi.', 0), pacedReply(room, tone(8_000), 1), noSpeech(), pacedReply(room, tone(8_000), 2), noSpeech()]
+    const requests: TurnRequest[] = []
+    const cancels: string[] = []
+    const deps: CascadeDeps = {
+      startTurn: async (request) => {
+        requests.push(request)
+        return answers.shift() ?? { ok: true, events: (async function* () {})() }
+      },
+      cancelTurn: (id) => cancels.push(id),
+      audio: () => room,
+      now: () => Date.now(),
+      utcOffsetMinutes: () => 0,
+      bargeIn: true,
+      turnDetector: () => loadTurnDetector({ makeWorker: () => new FakeWorker(), sileroUrl: 's', smartUrl: 't' }, 1000),
+    }
+    const client = new CascadeClient(deps, { companionName: 'Alfred', sessionMinutes: null, endOnHidden: () => false })
+    client.attach()
+    const run = async (ticks: number, until?: () => boolean) => {
+      for (let t = 0; t < ticks && !(until?.() ?? false); t++) {
+        room.tick()
+        await microtasks()
+      }
+    }
+    void client.startVoice()
+    await microtasks()
+    await run(60)
+    for (let round = 1; round <= 2; round++) {
+      expect(client.fullDuplex).toBe(true)
+      client.send('Tell me everything.')
+      await microtasks()
+      await run(40)
+      // Something loud and long over the reply: the gate fires and the verdict calls it a person.
+      room.say(tone(2_500, 20_000))
+      await run(600, () => requests.filter((r) => r.bargeIn).length === round)
+      expect(requests.filter((r) => r.bargeIn)).toHaveLength(round)
+      // The engine ends it as no speech: the page listens again, counting one self-interrupt.
+      await run(120)
+    }
+    expect(cancels.length).toBeGreaterThanOrEqual(2)
+    expect(client.fullDuplex).toBe(false)
+    client.dispose()
+  })
+})
+
 describe('voice barge-in off (the shipped default, deps.ts VOICE_BARGE_IN)', () => {
   function room(answers: (r: Room) => TurnStart[]) {
     const r = new Room()
@@ -316,8 +370,12 @@ describe('voice barge-in off (the shipped default, deps.ts VOICE_BARGE_IN)', () 
     return { room: r, client, requests, cancels, run }
   }
 
-  it('is off', () => {
+  it('is off for the household page and on for the /try demo (#523), and a caller may say either', () => {
     expect(VOICE_BARGE_IN).toBe(false)
+    expect(DEMO_VOICE_BARGE_IN).toBe(true)
+    expect(createCascadeDeps().bargeIn).toBe(false)
+    expect(createCascadeDeps({ bargeIn: DEMO_VOICE_BARGE_IN }).bargeIn).toBe(true)
+    expect(createCascadeDeps({ funnelRef: 'acme' }).bargeIn).toBe(false)
   })
 
   it.each([

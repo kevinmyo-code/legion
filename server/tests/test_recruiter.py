@@ -44,8 +44,10 @@ from household.permissions import (
 from household.recruiter_routes import (
     RECRUITER_ALLOWED,
     RECRUITER_DENIED,
-    RECRUITER_DENIED_ASPECTS,
     RECRUITER_READ_ONLY,
+    RECRUITER_TOOL_ROUTES,
+    WEB_APP_REASON,
+    WEB_APP_REFUSAL,
     WRITE_REFUSAL_HEAD,
     denied_refusal,
     unclassified_refusal,
@@ -363,9 +365,14 @@ def test_the_route_walk_found_the_api():
 
 def test_every_guarded_route_is_classified_for_recruiters():
     """A route added later fails here until someone puts its view in
-    `RECRUITER_ALLOWED`, `RECRUITER_READ_ONLY` or `RECRUITER_DENIED` (with a
-    reason). Until then it is refused at run time anyway."""
-    tables = (set(RECRUITER_ALLOWED), set(RECRUITER_READ_ONLY), set(RECRUITER_DENIED))
+    `RECRUITER_ALLOWED`, `RECRUITER_READ_ONLY`, `RECRUITER_TOOL_ROUTES` or
+    `RECRUITER_DENIED` (with a reason). Until then it is refused at run time anyway."""
+    tables = (
+        set(RECRUITER_ALLOWED),
+        set(RECRUITER_READ_ONLY),
+        set(RECRUITER_TOOL_ROUTES),
+        set(RECRUITER_DENIED),
+    )
     for a, b in itertools.combinations(tables, 2):
         assert not a & b, a & b
     unclassified = sorted(
@@ -427,7 +434,9 @@ def test_the_doors_a_view_opens_to_recruiters_itself_are_named():
     section's models name, from the visitor's own version of the content, like the asset door
     (`tests/test_recruiter_media.py`). The store-rep doors (2026-11-22, `demo/shop/views.py`) read
     the visit's own scenario, orders and conversation record, switch its own scenario, and take
-    one callback form behind `LEGION_DEMO_HANDOFF` (`tests/test_demo_store_rep.py`)."""
+    one callback form behind `LEGION_DEMO_HANDOFF` (`tests/test_demo_store_rep.py`). The call-debug
+    door (2026-12-01, ticket 522, `demo/call_debug_views.py`) reads only the caller's own latest
+    conversation record, with no id to point elsewhere (`tests/test_demo_call_debug.py`)."""
     opened = {p for p, c in ROUTES if _guarded(c) and getattr(c, "allows_recruiter", False)}
     assert opened == {
         "/api/assistant/companion",
@@ -439,6 +448,7 @@ def test_the_doors_a_view_opens_to_recruiters_itself_are_named():
         "/api/assistant/turn",
         "/api/assistant/turn/cancel",
         "/api/demo/asset/x",
+        "/api/demo/call-debug",
         "/api/demo/chips",
         "/api/demo/content",
         "/api/demo/media/x",
@@ -484,48 +494,343 @@ def test_every_denied_route_refuses_a_recruiter_in_words(
 def test_read_only_routes_refuse_a_recruiters_write_in_words(recruiter_web):
     me = recruiter_web.get("/api/auth/me")
     assert me.status_code == 200 and me.data["role"] == "recruiter"
-    assert recruiter_web.get("/api/households/me").status_code == 200
-    for path, body in (
-        ("/api/auth/me", {"name": "Mallory"}),
-        ("/api/households/me", {"name": "Renamed"}),
+    response = recruiter_web.patch("/api/auth/me", {"name": "Mallory"}, format="json")
+    assert response.status_code == 403, response.data
+    assert response.data["detail"].startswith(WRITE_REFUSAL_HEAD), response.data
+
+
+# =============================================================================
+# Issue #530: a visit gets /try (videos, resume, the assistant), never the web app
+# =============================================================================
+
+TOOL_ROUTES = [(p, c) for p, c in ROUTES if view_key(c) in RECRUITER_TOOL_ROUTES]
+
+# Pages of the web app that no demo tool dispatches to: denied outright, by hand and by tool.
+APP_ONLY_DENIED = (
+    "household.households.HouseholdMeView",
+    "procedures.views.ProcedureListView",
+    "procedures.views.RunListView",
+    "procedures.views.RunDetailView",
+    "procedures.views.BranchReportView",
+    # #537: tool routes since #530, and no tool dispatches to them.
+    "api.changes.ChangesView",
+    "api.event_skips.EventSkipDetailView",
+    "api.fleet.MaintenanceScheduleViewSet",
+    "api.fleet.ObdSampleBatchView",
+    "api.fleet.ObdSampleCountView",
+    "api.fleet.ObdSampleListView",
+    "api.ledger.LedgerTransactionViewSet",
+    "api.ledger.StatementViewSet",
+    "api.ledger_spend.SpendView",
+    "api.pantry.ReceiptLineItemViewSet",
+    "api.pantry.ReceiptViewSet",
+    "api.suggestion_pin_views.SuggestionPinCreateView",
+    "api.suggestion_pin_views.SuggestionPinMineView",
+    "api.voice_notes.VoiceNoteViewSet",
+    "finance.figure_views.BudgetsView",
+    "finance.figure_views.CashFlowView",
+    "finance.figure_views.NetCashView",
+    "finance.figure_views.NetWorthView",
+    "finance.figure_views.RunwayView",
+    "finance.figure_views.SafeToSpendView",
+    "finance.views.FinanceAccountsView",
+    "finance.views.SnapshotsView",
+    "purchases.views.LastBoughtView",
+)
+
+
+def test_the_app_page_routes_are_denied_and_only_the_tools_own_routes_are_open():
+    """Of the web app's page APIs, only the routed views a demo assistant tool dispatches to
+    are tool routes (opened to that tool alone); every other one is denied outright. By hand a
+    visit has sign-out and `GET /api/auth/me`, and nothing else of the app."""
+    for key in (
+        "api.events.EventListCreateView",
+        "checklists.views.ChecklistListCreateView",
+        "purchases.views.PurchaseListCreateView",
+        "api.pantry.GroceryStapleViewSet",
+        "api.fleet.VehicleViewSet",
+        "api.places.PlaceViewSet",
     ):
-        response = recruiter_web.patch(path, body, format="json")
-        assert response.status_code == 403, (path, response.data)
-        assert response.data["detail"].startswith(WRITE_REFUSAL_HEAD), response.data
+        assert key in RECRUITER_TOOL_ROUTES, key
+    for key in APP_ONLY_DENIED:
+        assert key not in RECRUITER_TOOL_ROUTES, key
+        assert RECRUITER_DENIED[key] == WEB_APP_REASON, key
+    assert set(RECRUITER_ALLOWED) == {
+        "household.views.LogoutView",
+        "household.views.SessionLogoutView",
+    }
+    assert set(RECRUITER_READ_ONLY) == {"household.views.MeView"}
+    assert WEB_APP_REFUSAL == denied_refusal(WEB_APP_REASON)
 
 
 @pytest.mark.parametrize("credential", ["session", "token"])
-def test_no_allowed_route_refuses_a_recruiter_as_a_recruiter(
-    credential, recruiter_web, recruiter_token_client
+def test_every_app_page_route_refuses_a_recruiter_by_hand(
+    credential, recruiter_web, recruiter_token_client, visitor
 ):
-    """Every route on the allow list reads for a recruiter (a 403 here would
-    be the fence, which these must not hit)."""
-    client = recruiter_web if credential == "session" else recruiter_token_client
-    fenced = []
-    for path, cls in ROUTES:
-        if view_key(cls) not in RECRUITER_ALLOWED:
-            continue
-        response = client.get(path)
-        detail = str((getattr(response, "data", None) or {}).get("detail", ""))
-        if response.status_code == 403 and "demo visit" in detail:
-            fenced.append((path, detail))
-    assert fenced == []
-
-
-def test_a_recruiter_writes_on_an_allowed_route_through_its_session(recruiter_web, visitor):
+    """403, in words, on every method of every page API, by session and by token alike."""
     from legacy.models.dates import Event
 
-    response = recruiter_web.post(
-        "/api/events", {"title": "Recruiter's own event"}, format="json"
+    client = recruiter_web if credential == "session" else recruiter_token_client
+    assert len(TOOL_ROUTES) >= 20
+    app_only = [(p, c) for p, c in ROUTES if view_key(c) in APP_ONLY_DENIED]
+    assert {view_key(c) for _p, c in app_only} == set(APP_ONLY_DENIED)
+    wrong = []
+    for path, _cls in TOOL_ROUTES + app_only:
+        for method in ("get", "post", "put", "patch", "delete"):
+            response = getattr(client, method)(path, {"title": "by hand"}, format="json")
+            if response.status_code == 405:
+                continue
+            detail = (getattr(response, "data", None) or {}).get("detail")
+            if response.status_code != 403 or detail != WEB_APP_REFUSAL:
+                wrong.append((method.upper(), path, response.status_code, detail))
+    assert wrong == []
+    assert not Event.objects.filter(household=visitor.household, title="by hand").exists()
+
+
+def _forgeries(attr: str) -> list[dict]:
+    """Every way a browser could try to say what only `call_route` says: the mark's REAL
+    attribute name (`engine_mcp.dispatch._TOOL_DISPATCH_ATTR`) and its header form, in a
+    header, a query parameter, a body field and a cookie."""
+    header = "HTTP_" + attr.upper().lstrip("_")
+    return [
+        {"headers": {header: "1", f"HTTP_{attr.upper()}": "1"}},
+        {"query": f"?{attr}=1&{attr.lstrip('_')}=true"},
+        {"body": {attr: True, attr.lstrip("_"): True}},
+        {"cookie": attr},
+    ]
+
+
+def test_a_forged_dispatch_mark_on_a_browser_request_is_still_refused(recruiter_web):
+    """The mark lives on the Python request object `call_route` builds. Nothing a browser
+    sends (a header, a query parameter, a body field, a cookie) can set it. The name used is
+    the real one: a forgery under any other name proves nothing, which is how the first version
+    of this test passed whether or not the mark could be forged (#537)."""
+    from engine_mcp.dispatch import _TOOL_DISPATCH_ATTR
+
+    for forgery in _forgeries(_TOOL_DISPATCH_ATTR):
+        extra = dict(forgery.get("headers", {}))
+        if "cookie" in forgery:
+            recruiter_web.cookies[forgery["cookie"]] = "1"
+        read = recruiter_web.get(f"/api/places/{forgery.get('query', '')}", **extra)
+        assert read.status_code == 403, forgery
+        assert read.data["detail"] == WEB_APP_REFUSAL
+        body = {"title": "x", **forgery.get("body", {})}
+        write = recruiter_web.post(
+            f"/api/events{forgery.get('query', '')}", body, format="json", **extra
+        )
+        assert write.status_code == 403, forgery
+        assert write.data["detail"] == WEB_APP_REFUSAL
+
+
+def test_only_the_python_attribute_marks_a_request_as_a_tool_dispatch():
+    """`is_tool_dispatch` reads the attribute and nothing else: not META, GET, POST, COOKIES,
+    the session, and not a truthy non-True value."""
+    from django.test.client import RequestFactory
+
+    from engine_mcp.dispatch import _TOOL_DISPATCH_ATTR, is_tool_dispatch
+
+    forged = RequestFactory().post(
+        f"/api/places/?{_TOOL_DISPATCH_ATTR}=1",
+        {_TOOL_DISPATCH_ATTR: "1"},
+        **{"HTTP_" + _TOOL_DISPATCH_ATTR.upper().lstrip("_"): "1"},
     )
-    assert response.status_code == 201, response.data
-    assert Event.objects.get(title="Recruiter's own event").household_id == visitor.household.id
+    forged.COOKIES[_TOOL_DISPATCH_ATTR] = "1"
+    forged.session = {_TOOL_DISPATCH_ATTR: True}
+    assert is_tool_dispatch(forged) is False
+    forged.META[_TOOL_DISPATCH_ATTR] = True
+    assert is_tool_dispatch(forged) is False
+    setattr(forged, _TOOL_DISPATCH_ATTR, "yes")
+    assert is_tool_dispatch(forged) is False
+    setattr(forged, _TOOL_DISPATCH_ATTR, True)
+    assert is_tool_dispatch(forged) is True
+
+
+def test_the_try_page_doors_still_answer_a_recruiter(visitor, google):  # noqa: F811
+    """What /try and its assistant call from the browser (traced 2026-12-01 from
+    `routes/try.tsx` and its imports), as a literal list. The heavier POST doors are pinned
+    as a recruiter by their own suites: the turn (`test_assistant_cascade.py`), chips
+    (`test_demo_suggestions.py`), the shop (`test_demo_store_rep.py`), media and assets
+    (`test_recruiter_media.py`, `test_demo_modals.py`), the conversation record
+    (`test_web_conversation.py`) and enter (`test_demo_enter.py`)."""
+    from demo.models import DemoVisit, RecruiterContent
+    from tests.test_recruiter_content import fake_content
+
+    RecruiterContent.objects.create(content=fake_content())
+    token, _raw = _visitor_token(visitor)
+    DemoVisit.objects.create(
+        user=visitor, token=token, household=visitor.household, expires_at=token.expires_at
+    )
+    recruiter_web = _recruiter_browser(visitor, token)
+    for path in (
+        "/api/auth/csrf",
+        "/api/auth/me",
+        "/api/demo/session",
+        "/api/demo/content",
+        "/api/assistant/companion",
+        "/api/assistant/session",
+    ):
+        response = recruiter_web.get(path)
+        assert response.status_code == 200, (path, response.status_code, response.content[:300])
+    assert _start(recruiter_web).status_code == 200
+    listed = _tool(recruiter_web, "list_events", {})
+    assert listed.status_code == 200 and listed.data["is_error"] is False, listed.data
+    written = _tool(recruiter_web, "add_event", {"fields": {"title": "Through the tool"}})
+    assert written.status_code == 200 and written.data["is_error"] is False, written.data
+
+
+def _drive_every_dispatching_demo_tool(client):
+    """Runs each demo tool that reaches a routed view (`engine_mcp.dispatch.call_route`) as the
+    visitor, on rows the visit made itself, and returns every call's (tool, is_error)."""
+    results = []
+
+    def run(name, args):
+        response = _tool(client, name, args)
+        assert response.status_code == 200, (name, response.status_code, response.data)
+        results.append((name, response.data["is_error"], response.data["text"]))
+        return response.data
+
+    run("create_checklist", {"name": "Trip"})
+    from checklists.models import Checklist
+
+    cl = Checklist.objects.get(name="Trip")
+    run("add_checklist_item", {"checklist_id": str(cl.id), "text": "tent"})
+    item = cl.items.get(text="tent")
+    ids = {"checklist_id": str(cl.id), "item_id": str(item.id)}
+    run("tick_checklist_item", {**ids, "date": "2026-10-02"})
+    run("untick_checklist_item", {**ids, "date": "2026-10-02"})
+    run("remove_checklist_item", ids)
+    run("archive_checklist", {"checklist_id": str(cl.id)})
+    run("add_event", {"fields": {"title": "Standup", "starts_at": "2026-10-06T09:00:00Z",
+                                 "repeat_kind": "WEEKLY", "repeat_every": 1,
+                                 "repeat_days_of_week": "TUESDAY", "repeat_end_kind": "NEVER"}})
+    from legacy.models.dates import Event
+
+    event = Event.objects.get(title="Standup")
+    run("update_event", {"id": str(event.id), "fields": {"title": "Standup 2"}})
+    run("skip_event_occurrence", {"id": str(event.id), "date": "2026-10-13"})
+    run("delete_event", {"id": str(event.id)})
+    run("log_purchase", {"item": "shampoo", "date": "2026-10-02"})
+    from purchases.models import Purchase
+
+    purchase = Purchase.objects.get(item="shampoo")
+    run("delete_purchase", {"id": str(purchase.id)})
+    run("write_record", {"table": "places", "identity": "home",
+                         "fields": {"latitude": 1.5, "longitude": 2.5}})
+    run("rename_place", {"from": "home", "to": "cottage"})
+    run("delete_record", {"table": "places", "identity": "cottage"})
+    return results
+
+
+def _any_identity(viewset) -> str:
+    kind = viewset.identity_url_converter
+    return str(uuid.uuid4()) if kind == "uuid" else "1" if kind == "int" else "x"
+
+
+def test_every_demo_tool_that_dispatches_still_works_for_a_visitor(visitor, google, monkeypatch):  # noqa: F811
+    token, _raw = _visitor_token(visitor)
+    client = _recruiter_browser(visitor, token)
+    assert _start(client).status_code == 200
+    results = _drive_every_dispatching_demo_tool(client)
+    failed = [(name, text) for name, is_error, text in results if is_error]
+    assert failed == []
+    assert {name for name, _e, _t in results} == {
+        "create_checklist", "add_checklist_item", "tick_checklist_item",
+        "untick_checklist_item", "remove_checklist_item", "archive_checklist", "add_event",
+        "update_event", "skip_event_occurrence", "delete_event", "log_purchase",
+        "delete_purchase", "write_record", "rename_place", "delete_record",
+    }
+
+
+def test_the_tool_routes_are_exactly_the_views_the_demo_tools_dispatch_to(
+    visitor, google, monkeypatch  # noqa: F811
+):
+    """Narrow-only (#537): a view named in `RECRUITER_TOOL_ROUTES` that no demo tool reaches
+    is attack surface for nothing. The fence is spied on, every recruiter tool that calls
+    `call_route` is run, and the views it was asked about are the whole table."""
+    from engine_mcp.tools import DELETABLE, WRITABLE
+    from household import permissions
+
+    seen: set[str] = set()
+    real = permissions.route_refusal
+
+    def spy(view, method, safe_methods, *, tool_dispatch=False):
+        if tool_dispatch:
+            seen.add(view_key(view))
+        return real(view, method, safe_methods, tool_dispatch=tool_dispatch)
+
+    monkeypatch.setattr(permissions, "route_refusal", spy)
+    token, _raw = _visitor_token(visitor)
+    client = _recruiter_browser(visitor, token)
+    assert _start(client).status_code == 200
+    _drive_every_dispatching_demo_tool(client)
+    # The record tools reach whichever table's own viewset: every table a visit may name.
+    for table in sorted(RECRUITER_TABLES):
+        if table in WRITABLE:
+            _tool(client, "write_record", {"table": table, "fields": {},
+                                           "identity": _any_identity(WRITABLE[table])})
+        if table in DELETABLE:
+            _tool(client, "delete_record", {"table": table,
+                                            "identity": _any_identity(DELETABLE[table])})
+    assert seen == set(RECRUITER_TOOL_ROUTES), (
+        sorted(set(RECRUITER_TOOL_ROUTES) - seen),
+        sorted(seen - set(RECRUITER_TOOL_ROUTES)),
+    )
+
+
+def _dispatching_request(visitor, token):
+    """The outer request a recruiter's tool door hands `call_route`: the visitor, signed in by
+    a session tied to its live visitor token."""
+    from django.contrib.sessions.backends.db import SessionStore
+    from django.test.client import RequestFactory
+    from rest_framework.request import Request
+
+    raw = RequestFactory().post("/api/assistant/tool")
+    raw._force_auth_user = visitor
+    raw._force_auth_token = None
+    session = SessionStore()
+    session[DEMO_TOKEN_SESSION_KEY] = token.pk
+    session.create()
+    raw.session = session
+    return Request(raw)
+
+
+def test_a_tool_dispatch_reaches_a_page_route_and_never_a_denied_one(visitor):
+    from engine_mcp.dispatch import call_route
+    from legacy.models.dates import Event
+
+    token, _raw = _visitor_token(visitor)
+    outer = _dispatching_request(visitor, token)
+    assert call_route(outer, "GET", "/api/places/").status_code == 200
+    created = call_route(outer, "POST", "/api/events", {"title": "From a tool"})
+    assert created.status_code == 201, created.data
+    assert Event.objects.get(title="From a tool").household_id == visitor.household.id
+    for path, key in (
+        ("/api/body/bodyweight_logs/", "api.body.BodyweightLogViewSet"),
+        ("/api/households/me", "household.households.HouseholdMeView"),
+        ("/api/procedures/runs", "procedures.views.RunListView"),
+    ):
+        response = call_route(outer, "GET", path)
+        assert response.status_code == 403, path
+        assert response.data["detail"] == denied_refusal(RECRUITER_DENIED[key]), path
+
+
+def test_a_tool_dispatch_after_the_visit_ended_is_refused(visitor):
+    from engine_mcp.dispatch import call_route
+
+    token, _raw = _visitor_token(visitor)
+    outer = _dispatching_request(visitor, token)
+    token.revoked_at = timezone.now()
+    token.save(update_fields=["revoked_at"])
+    response = call_route(outer, "GET", "/api/places/")
+    assert response.status_code == 403
+    assert response.data["detail"] == RECRUITER_VISIT_OVER
 
 
 def test_the_read_scoped_visitor_token_still_cannot_write(recruiter_token_client):
+    """The web-app fence answers first now (#530); the token's read scope stays behind it."""
     response = recruiter_token_client.post("/api/events", {"title": "x"}, format="json")
     assert response.status_code == 403
-    assert "read-only" in response.data["detail"]
+    assert response.data["detail"] == WEB_APP_REFUSAL
 
 
 def test_mcp_refuses_a_recruiter_token(recruiter_token_client, settings):
@@ -540,30 +845,28 @@ def test_mcp_refuses_a_recruiter_token(recruiter_token_client, settings):
     assert response.data["detail"] == denied_refusal(RECRUITER_DENIED[view_key(McpView)])
 
 
-def test_an_unclassified_view_is_refused(recruiter_web, monkeypatch):
-    """Run-time default deny: take a view off the allow list and the fence
-    refuses it, in words, even though the route exists."""
+def test_an_unclassified_view_is_refused(visitor, monkeypatch):
+    """Run-time default deny: take a view off the tool routes and the fence
+    refuses it, in words, even to a tool's own dispatch."""
+    from engine_mcp.dispatch import call_route
     from household import recruiter_routes
 
     monkeypatch.setattr(
         recruiter_routes,
-        "RECRUITER_ALLOWED",
-        recruiter_routes.RECRUITER_ALLOWED - {"api.places.PlaceViewSet"},
+        "RECRUITER_TOOL_ROUTES",
+        recruiter_routes.RECRUITER_TOOL_ROUTES - {"api.places.PlaceViewSet"},
     )
-    response = recruiter_web.get("/api/places/")
+    token, _raw = _visitor_token(visitor)
+    response = call_route(_dispatching_request(visitor, token), "GET", "/api/places/")
     assert response.status_code == 403
     assert response.data["detail"] == unclassified_refusal()
 
 
-def test_changes_feed_refuses_body_by_name_and_omits_it_by_default(recruiter_web):
-    named = recruiter_web.get("/api/changes", {"aspects": "body"})
-    assert named.status_code == 403
-    assert named.data["detail"] == denied_refusal(RECRUITER_DENIED_ASPECTS["body"])
-    everything = recruiter_web.get("/api/changes")
-    assert everything.status_code == 200
-    for table in ("bodyweight_logs", "memories", "ingested_files"):
-        assert table not in everything.data
-    assert "places" in everything.data and "events" in everything.data
+def test_changes_feed_refuses_a_recruiter_by_hand(recruiter_web):
+    for params in ({"aspects": "body"}, {}):
+        response = recruiter_web.get("/api/changes", params)
+        assert response.status_code == 403
+        assert response.data["detail"] == WEB_APP_REFUSAL
 
 
 def test_a_recruiter_outside_a_demo_visit_household_is_refused_everywhere(db):
