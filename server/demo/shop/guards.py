@@ -177,11 +177,11 @@ def products_named(sentence: str) -> set[str]:
     }
 
 
-def _turn_facts(calls) -> tuple[set[int], set[int] | None, bool]:
-    """(the cents this turn's shop tools returned, the stock counts its lookups returned or None
-    when no lookup ran, a lookup listed a bundle)."""
+def _turn_facts(calls) -> tuple[set[int], dict[str, int] | None, bool]:
+    """(the cents this turn's shop tools returned, the stock count of each SKU its lookups
+    returned or None when no lookup ran, a lookup listed a bundle)."""
     cents: set[int] = set()
-    counts: set[int] | None = None
+    counts: dict[str, int] | None = None
     bundled = False
     for c in calls:
         if not c.ok:
@@ -189,7 +189,7 @@ def _turn_facts(calls) -> tuple[set[int], set[int] | None, bool]:
         _cents_in(c.data, cents)
         if c.name == LOOKUP_TOOL:
             data = c.data or {}
-            counts = (counts or set()) | {i.get("in_stock") for i in data.get("items") or []}
+            counts = {**(counts or {}), **{i.get("sku"): i.get("in_stock") for i in data.get("items") or []}}
             bundled = bundled or bool(data.get("bundles"))
     return cents, counts, bundled
 
@@ -285,9 +285,36 @@ def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | N
     bare = _AMOUNT.sub(" ", text)
     if counts is None:
         return "stock_unlooked" if _STOCK.search(text) or _IN_STOCK_COUNT.search(bare) else None
-    if any(int(m.group(1)) not in counts for m in _IN_STOCK_COUNT.finditer(bare)):
+    if any(not _count_backed(int(m.group(1)), text, counts) for m in _IN_STOCK_COUNT.finditer(bare)):
         return "stock_count"
     return None
+
+
+def _closest_named(text: str) -> set[str]:
+    """The SKUs the sentence names most specifically: products share name words ("Ridgeline",
+    "Daypack"), so the ones matching the most aliases win ("Ridgeline 40L Daypack" is the 40L)."""
+    low = (text or "").lower()
+    scores = {
+        sku: sum(
+            bool(re.search(rf"(?<![\w-]){re.escape(a)}(?:s|es)?(?![\w-])", low)) for a in aliases
+        )
+        for sku, aliases in catalogue.ALIASES.items()
+    }
+    top = max(scores.values(), default=0)
+    return {sku for sku, n in scores.items() if top and n == top}
+
+
+def _count_backed(count: int, text: str, counts: dict[str, int]) -> bool:
+    """A spoken count is the one this turn's lookup returned FOR the product the sentence names;
+    naming none, or several, it must be every candidate's count (ambiguous means dropped)."""
+    named = _closest_named(text)
+    if named:
+        if not named <= counts.keys():
+            return False
+        candidates = named
+    else:
+        candidates = set(counts)
+    return bool(candidates) and all(counts[s] == count for s in candidates)
 
 
 def unbacked_claim(sentence: str, calls, known: set[int] = frozenset()) -> bool:

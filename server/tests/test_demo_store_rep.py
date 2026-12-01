@@ -735,6 +735,41 @@ def test_the_page_copy_rule_a_stock_count_is_dropped_only_when_the_lookup_did_no
     assert guards.claim_reason("There are 14 in stock.", []) == "stock_unlooked"
 
 
+def _lookup_rows(**counts: int):
+    from types import SimpleNamespace
+
+    skus = {"PK40": "LP-PK40", "PK28": "LP-PK28", "RC40": "LP-RC40", "TN2": "LP-TN2"}
+    items = [{"sku": skus[k], "price_cents": 100, "in_stock": v} for k, v in counts.items()]
+    return SimpleNamespace(name="shop_find", ok=True, data={"items": items, "bundles": []})
+
+
+def test_a_stock_count_is_tied_to_the_product_the_sentence_names():
+    # #547 r2: 6 is the 28L's count, so it is no count for the 40L.
+    call = [_lookup_rows(PK40=14, PK28=6)]
+    assert guards.claim_reason("The Ridgeline 40L Daypack has 14 in stock.", call) is None
+    assert guards.claim_reason("The Ridgeline 28L Daypack has 6 in stock.", call) is None
+    assert guards.claim_reason("The Ridgeline 40L Daypack has 6 in stock.", call) == "stock_count"
+    assert guards.claim_reason("The Ridgeline 28L Daypack has 14 in stock.", call) == "stock_count"
+
+
+def test_a_stock_count_naming_no_product_needs_every_lookup_row_to_agree():
+    assert guards.claim_reason("There are 14 in stock.", [_lookup_rows(PK40=14)]) is None
+    assert guards.claim_reason("There are 14 in stock.", [_lookup_rows(PK40=14, PK28=6)]) == "stock_count"
+    assert guards.claim_reason("There are 6 in stock.", [_lookup_rows(PK40=6, PK28=6)]) is None
+
+
+def test_a_stock_count_naming_a_product_the_lookup_did_not_return_is_dropped():
+    call = [_lookup_rows(PK40=14)]
+    assert guards.claim_reason("The Pack Rain Cover has 14 in stock.", call) == "stock_count"
+
+
+def test_a_stock_count_naming_two_products_needs_both_to_agree():
+    # Ambiguous in one sentence: a count is not tied to a name, so differing counts are dropped.
+    call = [_lookup_rows(PK40=14, PK28=6, TN2=3, RC40=3)]
+    assert guards.claim_reason("The Cirrus 2-Person Tent and the Pack Rain Cover each have 3 in stock.", call) is None
+    assert guards.claim_reason("The 40L pack has 14 in stock, and the tent has 3 in stock.", call) == "stock_count"
+
+
 def test_a_shipping_answer_in_a_lookup_turn_is_said(visitor, shop_visit, engine):
     engine.model = FakeModel(
         [
