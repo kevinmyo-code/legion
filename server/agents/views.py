@@ -20,8 +20,10 @@
   answer names the brain that answers its member's turns. Same switch as the turn: 404 while off,
   nothing stored. A browser session is not a limb (403). A recruiter is denied the route.
 - `HEAD /api/agents/warm`: an empty 204, sent by a limb at wake so a cold instance starts while
-  he is still speaking (plan 1116 section 4.5). Reads and writes nothing past authentication. Same
-  switch: 404 while off.
+  he is still speaking (plan 1116 section 4.5). Reads and writes nothing past authentication.
+  NOT behind the switch (issue 10, 2026-12-01): the cascade phone sends it at wake today, and the
+  switch is unset on prod, so a 404 there would warm nothing. It starts an instance and nothing
+  else; a recruiter is still denied by the route list.
 - `GET /api/agents/probe/sse`: five events 200 ms apart, each with the server's clock, for
   measuring whether Cloud Run delivers a stream unbuffered (ticket 01). Reads and writes nothing.
 
@@ -769,8 +771,8 @@ class AgentLimbView(_SwitchedAgentsView):
         return Response(limbs.attach(request, body.validated_data))
 
 
-class AgentWarmView(_SwitchedAgentsView):
-    # HEAD only, and drf-spectacular leaves HEAD out of `openapi.yaml`; the route is described in
+class AgentWarmView(_AgentsView):
+    # Not `_SwitchedAgentsView`: see the module docstring. HEAD only, and drf-spectacular leaves HEAD out of `openapi.yaml`; the route is described in
     # this module's docstring instead.
     def head(self, request):
         return Response(status=status.HTTP_204_NO_CONTENT)

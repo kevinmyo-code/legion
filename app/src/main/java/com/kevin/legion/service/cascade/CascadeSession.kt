@@ -620,6 +620,9 @@ internal class CascadeSession(
         }
         val config = VoiceEngineSettings.laptop(ctx)
         CascadeWarmup.conversationOpen = true
+        // Every way in (wake word, tap, Call) opens here: start the engine instance now so it is up
+        // by the time he has said a sentence. Not awaited; silent on failure (issue 10).
+        EngineWarmCall.atOpen(ctx, opening.name.lowercase())
         // Never for a test conversation: the engine has no test mode yet, and its own writes would
         // pass by the phone's TestTurnPolicy.
         if (listens && test == null) {

@@ -6,6 +6,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
+import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
@@ -339,6 +340,12 @@ class EngineHttp(
                 contentType(ContentType.Application.Json)
                 setBody(jsonBody)
             }
+        }
+
+    /** `HEAD <path>`: an authorised request read only for its status (the wake's warm call). */
+    suspend fun head(path: String): Result<EngineOk> =
+        send(path) { url ->
+            client.head(url) { authorize() }
         }
 
     suspend fun delete(path: String): Result<EngineOk> =
