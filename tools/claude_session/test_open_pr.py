@@ -31,6 +31,8 @@ GOOD_URL = "https://github.com/kevinmyo-code/legion.git"
 class FakeWorld(OP.World):
     """Real git against the temp origin; GitHub's address and gh are scripted and logged."""
 
+    file_protocol = "always"  # the temp origin is a folder; the real World says "never"
+
     def __init__(self):
         self.url = GOOD_URL
         self.gh: list[list[str]] = []
@@ -70,6 +72,12 @@ class FakeWorld(OP.World):
 
 
 class OpenPrBase(GitBase):
+    @staticmethod
+    def pr(number, url, owner="kevinmyo-code", title="Add Thing", ref="up/fix/thing"):
+        """One row of `gh pr list --json ...`, as the fake returns it."""
+        return {"number": number, "url": url, "title": title, "headRefName": ref,
+                "headRepositoryOwner": {"login": owner}}
+
     def setUp(self):
         super().setUp()
         write_json_atomic(self.paths.state, {"tasks": {"41": {"id": 41, "status": "running"}}})
@@ -152,7 +160,7 @@ class TestHappyPath(OpenPrBase):
 
     def test_a_pr_already_open_for_the_branch_is_reused_not_duplicated(self):
         url = "https://github.com/kevinmyo-code/legion/pull/9"
-        self.world.open_prs = [{"number": 9, "url": url}]
+        self.world.open_prs = [self.pr(9, url)]
         said = self.open()
         self.assertIn("PR #9", said)
         self.assertEqual([c[2] for c in self.world.gh], ["list"])
@@ -275,6 +283,145 @@ class TestRefusals(OpenPrBase):
         for title in ("", "x" * 101, "two\nlines"):
             with self.subTest(title=title):
                 self.assertRefused("title", title=title)
+
+
+class TestReviewFixRound(OpenPrBase):
+    """The worker-open-pr review (RED): B1 B2 B3 and M2 M3 M4."""
+
+    def bad_commit(self, rel, text="on: push\n"):
+        git(self.wt, "checkout", "-q", "-B", "fix/thing", "origin/dev")
+        commit(self.wt, "app/Thing.kt", "class Thing\n", "Add Thing")
+        f = self.wt / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+        git(self.wt, "add", "-f", rel)
+        git(self.wt, "commit", "-q", "-m", "bad")
+
+    def test_b1_a_non_ascii_name_does_not_hide_a_workflow_a_secret_or_an_ignored_file(self):
+        cases = [(".github/workflows/\u00e9.yml", ".github/"),
+                 ("deploy/cl\u00e9.pem", "secrets file"),
+                 ("deploy/\u00e9/.env", "secrets file"),
+                 ("build/\u00e9.txt", "git ignores"),
+                 (".GitHub/workflows/x.yml", ".github/")]
+        for rel, why in cases:
+            with self.subTest(file=rel):
+                self.bad_commit(rel)
+                self.assertRefused(why)
+
+    def test_b1_the_read_back_lists_a_non_ascii_name_as_it_is_written(self):
+        commit(self.wt, "app/caf\u00e9.kt", "class Cafe\n", "Cafe")
+        self.assertIn("app/caf\u00e9.kt", self.ask())
+
+    def test_b2_a_merge_commit_is_refused_so_nothing_hides_in_one(self):
+        git(self.wt, "checkout", "-q", "-b", "side", "origin/dev")
+        commit(self.wt, "app/Side.kt", "class Side\n", "Side")
+        git(self.wt, "checkout", "-q", "fix/thing")
+        git(self.wt, "merge", "-q", "--no-ff", "-m", "merge", "side")
+        # the evil part of an evil merge: a workflow added in the merge's own resolution
+        wf = self.wt / ".github" / "workflows" / "x.yml"
+        wf.parent.mkdir(parents=True)
+        wf.write_text("on: push\n", encoding="utf-8")
+        git(self.wt, "add", "-f", ".github/workflows/x.yml")
+        git(self.wt, "commit", "-q", "--amend", "--no-edit")
+        self.assertRefused("merge commit")
+
+    def test_b2_a_local_branch_named_origin_dev_cannot_move_the_base(self):
+        self.bad_commit(".github/workflows/x.yml")
+        git(self.wt, "branch", "origin/dev", "HEAD")  # git prefers it to the remote-tracking ref
+        self.assertRefused(".github/")
+
+    def test_b3_the_summary_is_read_back_whole_and_the_body_is_exactly_it(self):
+        words = "Adds Thing. " + "More words here. " * 20 + "Closes #12."
+        self.summary.write_text(words, encoding="utf-8")
+        said = self.ask()
+        self.assertIn(words, said)
+        self.run_yes(*self.confirm())
+        self.assertEqual(self.world.created_body, OP.compose_body(words))
+
+    def test_b3_a_summary_longer_than_the_cap_is_refused_not_cut(self):
+        self.summary.write_text("x" * (OP.SUMMARY_MAX + 1), encoding="utf-8")
+        with self.assertRaises(OP.Refused) as e:
+            self.ask()
+        self.assertIn("at most", str(e.exception))
+        self.assertIsNone(S.pinned_plan(self.paths, 41))
+
+    def test_b3_invisible_characters_in_the_summary_or_title_are_refused(self):
+        for bad in ("a\u200bb", "a\u202eb", "a\u2800b", "a\u00a0b", "a\x07b"):
+            with self.subTest(bad=bad):
+                self.summary.write_text("Adds Thing " + bad, encoding="utf-8")
+                with self.assertRaises(OP.Refused):
+                    self.ask()
+        self.summary.write_text("Adds Thing.", encoding="utf-8")
+        with self.assertRaises(OP.Refused):
+            self.ask("Add\u200b Thing")
+
+    def test_b3_the_plan_hash_covers_the_full_title_and_body(self):
+        self.ask()
+        plan = S.pinned_plan(self.paths, 41)
+        self.assertEqual(plan["bind"][1], "Add Thing")
+        body = OP.compose_body("Adds Thing. Ping @​someone about it.")
+        self.assertEqual(plan["bind"][2], body)
+        plan["bind"][2] += "extra"
+        write_json_atomic(S.plan_path(self.paths, 41), plan)
+        self.assertIsNone(S.pinned_plan(self.paths, 41), "a body edited on disk breaks the hash")
+
+    def test_m2_every_git_command_is_told_to_ignore_the_repos_own_config(self):
+        flags = self.world.git_config()
+        for w in ("core.fsmonitor=false", "credential.helper=", "push.followTags=false",
+                  "protocol.file.allow=always", "core.sshCommand=ssh", "http.proxy=",
+                  f"credential.helper={OP.CREDENTIAL_HELPER}"):
+            self.assertIn(w, flags)
+        self.assertTrue(any(f.startswith("core.hooksPath=") for f in flags))
+        self.assertEqual(OP.World().file_protocol, "never")
+
+    def test_m2_a_planted_fsmonitor_does_not_run_on_status(self):
+        marker = self.tmp / "ran.txt"
+        git(self.wt, "config", "core.fsmonitor", f'echo x > "{marker.as_posix()}"')
+        # refused first by name; and with the name check out of the way git is told not to run it
+        with self.assertRaises(OP.Refused) as e:
+            self.ask()
+        self.assertIn("core.fsmonitor", str(e.exception))
+        self.world.run(["git", "-C", self.wt, "status", "--porcelain"])
+        self.assertFalse(marker.exists(), "git status ran the planted command")
+
+    def test_m2_repo_config_that_runs_commands_or_redirects_the_push_is_refused(self):
+        plants = [("include.path", "../evil"), ("includeIf.gitdir:/.path", "../evil"),
+                  ("alias.push", "!echo"), ("filter.x.clean", "evil"),
+                  ("credential.helper", "!evil"), ("http.proxy", "http://evil"),
+                  ("core.sshCommand", "evil"), ("core.hooksPath", "hooks"),
+                  ("diff.external", "evil"), ("remote.origin.pushurl", "https://evil"),
+                  ("url.https://evil/.insteadOf", "https://github.com/")]
+        for key, value in plants:
+            with self.subTest(key=key):
+                git(self.wt, "config", key, value)
+                with self.assertRaises(OP.Refused) as e:
+                    self.ask()
+                self.assertIn("git config", str(e.exception))
+                git(self.wt, "config", "--unset-all", key)
+        self.ask()  # and with them gone it asks
+
+    def test_m3_the_bound_commit_is_what_is_pushed_not_a_later_head(self):
+        bound = git(self.wt, "rev-parse", "HEAD")
+        commit(self.wt, "app/Later.kt", "class Later\n", "Later")
+        OP.push(self.world, self.wt, "fix/thing", bound)
+        self.assertEqual(git(self.origin, "rev-parse", "refs/heads/up/fix/thing"), bound)
+        (push,) = [c for c in self.world.git_calls if "push" in c]
+        self.assertEqual(push[-1], f"{bound}:refs/heads/up/fix/thing")
+
+    def test_m4_a_pr_from_a_fork_of_the_same_branch_name_is_not_ours(self):
+        fork = self.pr(5, "https://github.com/stranger/legion/pull/5", owner="stranger")
+        self.world.open_prs = [fork]
+        said = self.open()
+        self.assertIn("Opened PR #77", said)
+        self.assertEqual([c[2] for c in self.world.gh], ["list", "create"])
+
+    def test_m4_an_existing_own_pr_with_another_title_is_said_to_keep_its_own(self):
+        own = self.pr(9, "https://github.com/kevinmyo-code/legion/pull/9", title="Old title")
+        self.world.open_prs = [own]
+        said = self.open()
+        self.assertIn("PR #9", said)
+        self.assertIn("Old title", said)
+        self.assertIn("not Kevin's approved", said)
 
 
 class TestYesPerPr(OpenPrBase):
