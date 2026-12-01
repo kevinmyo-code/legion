@@ -402,4 +402,5 @@ def test_the_database_cosine_is_the_dot_product_and_skips_a_wrong_size(auth_clie
     found = embeddings.cosines_in_db([kept["id"], short["id"]], query)
     stored = embeddings.unpack(MemberMemory.objects.get(pk=kept["id"]).embedding)
     assert len(found) == 1
-    assert next(iter(found.values())) == pytest.approx(sum(a * b for a, b in zip(query, stored)))
+    expected = sum(a * b for a, b in zip(query, stored, strict=True))
+    assert next(iter(found.values())) == pytest.approx(expected)
