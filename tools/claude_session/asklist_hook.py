@@ -21,8 +21,9 @@ Decisions:
   only inside `ship.py` / `undo.py` (this folder's own copies, invoked alone), which check Kevin's
   yes token themselves, the way `send_mail.py` does. The one other push is `open_pr.py` (issue
   550, invoked alone): the task's own warm-worktree branch to `up/<branch>` plus a PR, never a
-  merge or a deploy, with its own checks instead of a token. A raw `git push` / `gh pr` stays
-  denied.
+  merge or a deploy, with its own checks and, since 2026-12-01, Kevin's yes per PR (`ask`, then
+  `run --token`). Its `ticket` subcommand is the one narrow read of Kevin's own issue text. A raw
+  `git push` / `gh pr` stays denied.
 - **Kevin's worker skills** (`work/.claude`) are his files, not scratch: writing one, new or
   existing, asks like any of his files. **The worker's own files** (tokens, config, the agents map,
   the ship history `work/ships.jsonl`) are never a helper's to write: a hard denial, token or not.
@@ -1129,7 +1130,9 @@ def decide(event: dict, paths: Paths, cfg: dict, now: float | None = None) -> tu
             return tampered, "integrity" if tampered else "ship"
         if _is_our_lone_script(command, OPEN_PR_SCRIPT, task, tool):
             tampered = _code_tampered(paths)
-            # open_pr.py checks the lease, the branch and the repo itself; no token (issue 550)
+            # open_pr.py checks the lease, the branch, the repo and (run) Kevin's yes token
+            # itself (issue 550); its `ticket` read never reaches `gh` through this hook, so it
+            # taints nothing, while a typed `gh issue view` / `gh api` still does
             return tampered, "integrity" if tampered else "open_pr"
         if _is_our_lone_script(command, SESSIONS_SCRIPT, task, tool):
             tampered = _code_tampered(paths)

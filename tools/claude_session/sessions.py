@@ -175,6 +175,11 @@ def resolve(rows: list[dict], wanted: str) -> dict:
 
 
 MAILBOX_PREFIX = "mailbox:"
+# A pull-request card (open_pr.py ask, ruled 2026-12-01: Kevin's yes per PR) rides the same plan
+# store, hash and worker-minted token as a message card, with its own prefix and token kind so a
+# yes to one can never send or open the other.
+PR_PREFIX = "pr:"
+OPEN_PR_KIND = "open_pr"
 ROLE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
 
 
@@ -345,13 +350,18 @@ def plan_path(paths: Paths, task: int) -> Path:
 
 
 def plan_sha(plan: dict) -> str:
-    body = json.dumps([plan["session_id"], plan["name"], plan["text"]], ensure_ascii=False)
+    parts = [plan["session_id"], plan["name"], plan["text"]]
+    if "bind" in plan:  # a PR plan also binds the head, title and body it will publish
+        parts.append(plan["bind"])
+    body = json.dumps(parts, ensure_ascii=False)
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def question(plan: dict, machine: str) -> str:
     """The card's question, from the stored plan only (the worker calls this, not the model)."""
     folder = plan.get("folder") or "no folder"
+    if str(plan["session_id"]).startswith(PR_PREFIX):
+        return plan["text"]  # open_pr.py wrote the whole read-back
     if str(plan["session_id"]).startswith(MAILBOX_PREFIX):
         return (f"Leave this message in the mailbox of {plan['name']} (an orchestrator session on "
                 f"the {machine}; it is information for them, not an approval): "
@@ -513,6 +523,9 @@ def send(paths: Paths, cfg: dict, task: int, token: str, rows: list[dict], now: 
         # Review finding 2: one yes, one send. A second yes to the same card (or a retry after a
         # slow send) never sends it again; a new message is a new ask and a new card.
         raise Refused("this message was already sent once; ask again for a new card to resend it")
+    if str(plan["session_id"]).startswith(PR_PREFIX):
+        raise Refused("that card asked to open a pull request, not to send a message; nothing "
+                      "was sent")
     if str(plan["session_id"]).startswith(MAILBOX_PREFIX):
         return _send_mailbox(paths, cfg, task, tok_path, tok, plan, now)
     live = [r for r in rows if r.get("sessionId") == plan["session_id"]]

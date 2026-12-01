@@ -303,6 +303,11 @@ def helper_python() -> str:
     return str(exe)
 
 
+def is_pr_plan(plan: dict) -> bool:
+    """A pinned plan that asks to open a pull request (open_pr.py ask), not to send a message."""
+    return str(plan.get("session_id", "")).startswith(sessions.PR_PREFIX)
+
+
 def cmd_path(p) -> str:
     """A path written so it runs as the first word in both Bash and PowerShell."""
     s = str(p).replace("\\", "/")
@@ -776,8 +781,9 @@ class Worker:
         plan = sessions.pinned_plan(self.paths, parent)
         if not plan or plan.get("sha256") != p["send_plan_sha"]:
             return None
-        if str(plan.get("session_id", "")).startswith(sessions.MAILBOX_PREFIX):
-            return None  # a mailbox file has no transcript to watch for a reply (issue 551)
+        if str(plan.get("session_id", "")).startswith((sessions.MAILBOX_PREFIX,
+                                                       sessions.PR_PREFIX)):
+            return None  # a mailbox file or a pull request has no transcript to watch (551, 550)
         return plan if plan.get("delivered") is True else None
 
     def watching_replies(self) -> bool:
@@ -1018,13 +1024,14 @@ class Worker:
             return {}
         if status == "needs_confirmation":
             plan = sessions.pinned_plan(self.paths, t["id"])
-            if plan is not None:
+            if plan is not None and not is_pr_plan(plan):
                 return {"session_id": plan["session_id"], "session_text": plan["text"]}
         parent = t.get("parent")
         if parent and t.get("confirms"):
             p = self._task(parent) or {}
             plan = sessions.pinned_plan(self.paths, parent) if p.get("send_plan_sha") else None
-            if plan is not None and plan.get("sha256") == p.get("send_plan_sha"):
+            if (plan is not None and plan.get("sha256") == p.get("send_plan_sha")
+                    and not is_pr_plan(plan)):
                 return {"session_id": plan["session_id"]}
         return {}
 
@@ -1464,25 +1471,41 @@ class Worker:
             if plan_sha and p.get("send_answered"):
                 # Review finding 2: one card, one yes, one token. A second yes to the same card
                 # mints nothing; sessions.py also refuses a plan that was already sent.
-                if (sessions.pinned_plan(self.paths, parent) or {}).get("delivered"):
-                    lines.append(f"Kevin already said yes to task {parent}'s message card once and "
-                                 "it was delivered. Do not send anything. Report done saying the "
-                                 "message was already sent.")
+                pinned = sessions.pinned_plan(self.paths, parent) or {}
+                noun = "pull request" if is_pr_plan(pinned) else "message"
+                if pinned.get("delivered"):
+                    lines.append(f"Kevin already said yes to task {parent}'s {noun} card once and "
+                                 f"it was delivered. Do not send or open anything. Report done "
+                                 f"saying the {noun} was already handled.")
                 else:  # re-review 5: never "handled" when it never went
-                    lines.append(f"Kevin already used his yes to task {parent}'s message card, and "
-                                 "that message was not delivered. Do not send anything. Report "
-                                 "done saying: not delivered, ask again for a new card.")
+                    lines.append(f"Kevin already used his yes to task {parent}'s {noun} card, and "
+                                 f"that {noun} was not delivered. Do not send or open anything. "
+                                 "Report done saying: not delivered, ask again for a new card.")
             elif plan_sha:
                 p["send_answered"] = True
                 self.dirty = True
                 # A yes to a message card unlocks that one message and nothing else: no `yes`
                 # token, so ship.py, send_mail.py and the ask list stay shut (alfred-sessions).
-                tok = self.issue_token(tid, parent, sessions.SEND_KIND, plan_sha=plan_sha)
-                lines.append(f"This is Kevin's answer to task {parent}'s question, which asked to "
-                             "send a message to one of his Claude sessions. If it is a clear yes, "
-                             f"run only: {cmd_path(helper_python())} {cmd_path(HERE / 'sessions.py')} "
-                             f"send --task {tid} --token={tok} and put its last line in the "
-                             "summary. Not a clear yes: do not run it, report what Kevin said.")
+                if is_pr_plan(sessions.pinned_plan(self.paths, parent) or {}):
+                    # Kevin's yes per pull request (ruled 2026-12-01): the open_pr token, bound to
+                    # that plan's hash, unlocks open_pr.py run for this one PR and nothing else.
+                    tok = self.issue_token(tid, parent, sessions.OPEN_PR_KIND, plan_sha=plan_sha)
+                    lines.append(f"This is Kevin's answer to task {parent}'s question, which asked "
+                                 "to open one pull request. If it is a clear yes, run only: "
+                                 f"{cmd_path(helper_python())} {cmd_path(HERE / 'open_pr.py')} "
+                                 f"run --task {tid} --token={tok} and put its output in the "
+                                 "summary (PR number, title, files, what it does; never say "
+                                 "merged or shipped). Not a clear yes: do not run it, report "
+                                 "what Kevin said.")
+                else:
+                    tok = self.issue_token(tid, parent, sessions.SEND_KIND, plan_sha=plan_sha)
+                    lines.append(f"This is Kevin's answer to task {parent}'s question, which "
+                                 "asked to send a message to one of his Claude sessions. If it is "
+                                 "a clear yes, run only: "
+                                 f"{cmd_path(helper_python())} {cmd_path(HERE / 'sessions.py')} "
+                                 f"send --task {tid} --token={tok} and put its last line in the "
+                                 "summary. Not a clear yes: do not run it, report what Kevin "
+                                 "said.")
             elif t.get("confirms"):  # the phone marked this as Kevin's answer to task P's question
                 tok = self.issue_token(tid, parent, "yes")
                 lines.append(f"This is Kevin's answer to task {parent}'s question. If it is a clear "

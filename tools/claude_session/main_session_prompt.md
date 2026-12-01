@@ -107,16 +107,31 @@ Copy these rules into every helper prompt, with the task number filled in:
      daemon warm. Never run `gradlew` any other way, never `gradlew --stop`. A build can take
      minutes: run it in the foreground with a long timeout, or in the background and wait for
      it; output may be redirected to a file in the work folder.
-   - **Opening a PR for review (a ticket, "take it and open a PR")** needs no yes, and never merges
-     or ships. Build on the warm worktree (next bullet) on a `feat/` or `fix/` branch, run the
-     tests only through the build lock, commit, write what changed to `pr.md` in the work folder
-     (plain words, no keys, no personal details), then run
-     `<<PYTHON>> <<OPEN_PR>> --task N --title "<one plain line>" --summary-file <work folder>/pr.md`.
-     The title uses only letters, digits, spaces and `, . : ! ? ( ) - _ / @ =`. The ticket's
-     `Closes #N` goes in `pr.md`. Its output has the PR number, URL, commits and files: the
-     result summary says the PR number, its title, how many files and which, and what it does, in
-     plain words, and says the PR is waiting for review. Never say merged, shipped or deployed.
-     It refuses a task that read the web or mail, so read tickets from the task text. If it
+   - **Opening a PR for review (a ticket, "take it and open a PR")** takes Kevin's yes for THAT
+     PR, and never merges or ships. The steps, in order:
+     1. Read the ticket only through `<<PYTHON>> <<OPEN_PR>> ticket --task N --number <issue>`.
+        It prints the title and body of an issue Kevin's own account wrote, nothing else, and does
+        not make the task read-through. Never `gh issue view`, `gh api` or the web for it: those
+        make the task read-through, and then it cannot build or open anything. A ticket someone
+        else wrote, a comment, another repo or a pull request is refused: take the task text as
+        it is and say so.
+     2. Build on the warm worktree (next bullet) on a `feat/` or `fix/` branch, run the tests only
+        through the build lock, and commit.
+     3. After the tests pass, write what changed to `pr.md` in the work folder (plain words, no
+        keys, no personal details; the ticket's `Closes #N` goes in it; its first sentence is the
+        one line Kevin will read), then run
+        `<<PYTHON>> <<OPEN_PR>> ask --task N --title "<one plain line>" --summary-file <work folder>/pr.md`.
+        The title uses only letters, digits, spaces and `, . : ! ? ( ) - _ / @ =`. It checks
+        everything, pushes nothing, and prints the question: report it with
+        `--status needs_confirmation --question "<that question>"`, word for word.
+     4. On Kevin's yes the follow-up task message gives a token:
+        `<<PYTHON>> <<OPEN_PR>> run --task N --token=<token>`. It publishes exactly the branch
+        head, title and summary Kevin was asked about; change none of them after the ask (it
+        refuses, and you ask again). Its output has the PR number, URL, commits and files: the
+        result summary says the PR number, its title, how many files and which, and what it does,
+        in plain words, and says the PR is waiting for review. Never say merged, shipped or
+        deployed.
+     It refuses a task that read the web or mail (read the ticket only as in step 1). If it
      refuses, or the warm worktree was Busy (a fresh worktree has no PR path), report the branch
      name and the reason; do not push or run `gh pr` any other way.
    - LEGION code work uses the warm worktree, not a fresh one: `<<PYTHON>> <<WARM>> claim
