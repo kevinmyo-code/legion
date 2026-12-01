@@ -2,8 +2,9 @@ package com.kevin.legion.backend
 
 /**
  * A `public.voice_notes` row as Postgres reports it
- * (`supabase/migrations/20260901000100_voice_notes.sql`) - the shape [SupabaseVoiceNotesBackend]
- * hands back after every write. Field-for-field mirror of that migration's own header comment,
+ * (`supabase/migrations/20260901000100_voice_notes.sql`) - the shape
+ * [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend] hands back after every write (the
+ * Supabase backend that used to share it was deleted in #510). Field-for-field mirror of that migration's own header comment,
  * same role [RemoteEvent] plays for `public.events`.
  *
  * **There is no `audioPath` here, deliberately.** The audio file never leaves the phone (ticket 02,
@@ -50,16 +51,15 @@ data class VoiceNoteFields(
 )
 
 /**
- * The voice-notes Phase 2 seam, mirroring [EventsBackend]'s shape (narrow, no
- * [io.github.jan.supabase.SupabaseClient] in any signature, every function returns [Result]).
+ * The voice-notes Phase 2 seam, mirroring [EventsBackend]'s shape (narrow, no client type in any
+ * signature, every function returns [Result]).
  * ticket 04's `voice/VoiceNoteController.kt` is the intended production caller - unlike
  * [EventsBackend], nothing calls this yet, since ticket 02's own scope is "where a voice note
  * lives", not the controller that reads and writes through it.
  *
- * **The dual path is the CALLER's responsibility, not this interface's** - same posture as
- * [EventsBackend] itself. `SupabaseClientProvider.get(context)` returning null means unconfigured,
- * and the intended caller writes straight to [com.kevin.legion.data.local.VoiceNoteDao] in that
- * case rather than ever constructing a [SupabaseVoiceNotesBackend] at all - matching
+ * **There is one implementation since #510** ([com.kevin.legion.backend.engine.DjangoVoiceNotesBackend]).
+ * No usable engine means no backend: the caller writes straight to
+ * [com.kevin.legion.data.local.VoiceNoteDao] in that case - matching
  * `notes/NotesController.kt`'s own "else null meaning not configured" branch
  * ([NotesController]'s own doc comment describes the identical shape for events).
  */
@@ -84,17 +84,16 @@ interface VoiceNotesBackend {
     suspend fun softDelete(serverId: String): Result<Boolean>
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseVoiceNotesBackend] for every failure branch -
- * owned by this package, never a raw supabase-kt/Ktor exception, same posture as
+/** Thrown (wrapped in [Result.failure]) by [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend] for every failure branch -
+ * owned by this package, never a raw Ktor/OkHttp exception, same posture as
  * [EventsBackendException]. */
 class VoiceNotesBackendException(message: String) : Exception(message)
 
 /**
  * The incremental, tombstone-carrying voice-notes pull. Separate from [VoiceNotesBackend] for
  * exactly the reason [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend.fetchChangedSince]'s
- * own doc comment already gives for keeping that function off the interface: adding it to
- * [VoiceNotesBackend] would oblige [SupabaseVoiceNotesBackend] to grow an implementation with no
- * caller on that transport. See [PlacesIncrementalPull], which is the same seam for the same
+ * own doc comment already gives for keeping that function off the interface: kept as its own seam so
+ * a fake of [VoiceNotesBackend] need not implement a pull it never uses. See [PlacesIncrementalPull], which is the same seam for the same
  * reason.
  *
  * **The audio has nothing to do with any of this**, and cannot acquire anything to do with it:

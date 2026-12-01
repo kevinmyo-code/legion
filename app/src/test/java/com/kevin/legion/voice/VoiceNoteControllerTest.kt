@@ -4,11 +4,8 @@ import com.kevin.legion.backend.RemoteVoiceNote
 import com.kevin.legion.backend.VoiceNoteFields
 import com.kevin.legion.backend.VoiceNotesBackend
 import com.kevin.legion.backend.VoiceNotesBackendException
-import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.VoiceNote
 import com.kevin.legion.data.local.VoiceNoteKind
@@ -343,19 +340,12 @@ class VoiceNoteControllerTest {
         )
     }
 
-    /** Flips `voice_notes` to the engine. The override supplies the BACKEND; the transport supplies
-     * the ORDER, and they are separate knobs on purpose - the same split `BodyWriteThrough.write`'s
-     * own doc comment records. */
-    private fun voiceNotesOnDjango() =
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_VOICE_NOTES, Transport.DJANGO)
-
     @Test
     fun `on Django a refused rename writes nothing to Room and hands back the server's sentence`() =
         runControllerTest {
             // The A25 defect of 2026-09-07: rename did `dao.update` FIRST and swallowed the push
             // failure into a Log.w, then returned true regardless. Room kept a title the server had
             // rejected, and the user was told it worked.
-            voiceNotesOnDjango()
             val backend = FakeVoiceNotesBackend()
             VoiceNoteController.backendOverride = backend
             val started = VoiceNoteController.start(context, VoiceNoteKind.SOLO) as VoiceNoteStartResult.Started
@@ -388,7 +378,6 @@ class VoiceNoteControllerTest {
     @Test
     fun `on Django an unreachable engine renames locally and says the server does not have it`() =
         runControllerTest {
-            voiceNotesOnDjango()
             val backend = FakeVoiceNotesBackend()
             VoiceNoteController.backendOverride = backend
             val started = VoiceNoteController.start(context, VoiceNoteKind.SOLO) as VoiceNoteStartResult.Started
@@ -426,7 +415,6 @@ class VoiceNoteControllerTest {
         // Verified working on the A25 and required to stay that way. The guarantee is structural -
         // VoiceNoteFields has no audio field and `public.voice_notes` has no such column - and this
         // asserts the push shape the new server-first path actually builds rather than trusting it.
-        voiceNotesOnDjango()
         val backend = FakeVoiceNotesBackend()
         VoiceNoteController.backendOverride = backend
         val started = VoiceNoteController.start(context, VoiceNoteKind.SOLO) as VoiceNoteStartResult.Started
@@ -448,22 +436,15 @@ class VoiceNoteControllerTest {
     }
 
     @Test
-    fun `on Supabase a rename behaves exactly as it did before this ticket`() = runControllerTest {
-        // No setTransport call: voice_notes defaults to SUPABASE and this install has not flipped.
-        assertEquals(
-            Transport.SUPABASE,
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_VOICE_NOTES),
-        )
-        val backend = FakeVoiceNotesBackend()
-        VoiceNoteController.backendOverride = backend
+    fun `with no engine a rename is local-first and still reports Renamed`() = runControllerTest {
+        // No backendOverride and no engine configured: backend() resolves to null (#510: there is
+        // no Supabase backend to fall to).
         val started = VoiceNoteController.start(context, VoiceNoteKind.SOLO) as VoiceNoteStartResult.Started
         VoiceNoteController.stop(context)
 
-        backend.upsertResult = Result.failure(VoiceNotesBackendException("simulated network failure"))
         val result = VoiceNoteController.rename(context, started.noteId, "Standup notes")
 
-        // The old behaviour, unchanged and deliberately so: local write first, push after, failure
-        // logged and swallowed, and the caller told the rename happened.
+        // Local write, nothing to push, and the caller told the rename happened.
         assertEquals(VoiceNoteController.RenameResult.Renamed, result)
         assertEquals("Standup notes", dao().getById(started.noteId)!!.title)
     }

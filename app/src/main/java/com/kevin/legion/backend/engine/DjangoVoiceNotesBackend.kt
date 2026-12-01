@@ -70,8 +70,8 @@ private data class DjangoVoiceNoteRow(
  * a 400 naming an unknown field rather than dropping it).
  *
  * Every nullable property is deliberately REQUIRED (no `= null` default), for the reason
- * [engineSyncedJson]'s own doc comment and `SupabaseVoiceNotesBackend`'s `VoiceNoteUpsertDto`
- * both spell out: an omitted key leaves the stored value in place, so clearing a title would
+ * [engineSyncedJson]'s own doc comment spells out (and, until #510 deleted it, so did the
+ * Supabase backend's upsert DTO): an omitted key leaves the stored value in place, so clearing a title would
  * silently not happen.
  */
 @Serializable
@@ -139,9 +139,10 @@ class DjangoVoiceNotesBackend(http: EngineHttp) : VoiceNotesBackend, VoiceNotesI
      * written against a pull that already exists". [com.kevin.legion.backend.VoiceNotesSync] is
      * that owed sync and it exists now (built 2026-09-07, after the A25 run found this function
      * with no caller and voice notes with no server-to-phone path at all). What has NOT changed is
-     * why it stays off [VoiceNotesBackend]: adding it there would oblige
-     * [com.kevin.legion.backend.SupabaseVoiceNotesBackend] to grow an implementation with no caller
-     * on that transport. It is declared on [VoiceNotesIncrementalPull] instead, which only this
+     * why it stays off [VoiceNotesBackend]: (when a Supabase
+     * backend existed) adding it there would have obliged that backend to grow an implementation
+     * with no caller. It is kept separate so a fake of [VoiceNotesBackend] need not implement a
+     * pull it never uses. It is declared on [VoiceNotesIncrementalPull] instead, which only this
      * class implements - see that interface's own doc comment.
      *
      * **Tombstones are not filtered.** A soft-deleted row is precisely what a merge's tombstone

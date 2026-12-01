@@ -1,8 +1,5 @@
 package com.kevin.legion.backend
 
-import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.VoiceNote
 import com.kevin.legion.data.local.VoiceNoteKind
@@ -232,22 +229,7 @@ class VoiceNotesSyncTest {
     }
 
     @Test
-    fun `maybeAutoPull does nothing at all on the Supabase transport`() = runBlocking {
-        assertEquals(
-            Transport.SUPABASE,
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_VOICE_NOTES),
-        )
-        val id = localNote(serverId = "srv-1", title = "Standup", transcript = "text")
-
-        VoiceNotesSync.maybeAutoPull(context)
-
-        assertEquals("no watermark may even be created", 0L, VoiceNotesPullCursor.lastPulledAtMs(context))
-        assertEquals("Standup", dao().getById(id)!!.title)
-    }
-
-    @Test
-    fun `maybeAutoPull on Django with no engine configured is a silent no-op`() = runBlocking {
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_VOICE_NOTES, Transport.DJANGO)
+    fun `maybeAutoPull with no engine configured is a silent no-op`() = runBlocking {
 
         VoiceNotesSync.maybeAutoPull(context)
 

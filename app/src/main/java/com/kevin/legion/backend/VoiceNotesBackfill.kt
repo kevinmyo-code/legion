@@ -5,8 +5,6 @@ import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.backend.engine.engineRefusalSentence
 import com.kevin.legion.backend.engine.guardingForeground
 import com.kevin.legion.data.local.CarDatabase
@@ -292,9 +290,8 @@ object VoiceNotesBackfill {
      * ordering every sibling backfill uses and for the same reason: an unsent local row must reach
      * the engine before a pull weighs anything against an engine copy that does not know about it.
      *
-     * No-ops silently on Supabase and on a device with no engine token - the transport check is the
-     * same one [VoiceNotesSync.maybeAutoPull] makes, so an install that has not flipped the
-     * `voice_notes` transport row behaves exactly as it did before this file existed.
+     * No-ops silently on a device with no usable engine (the Setup SYNC NOW line says so in words) -
+     * the same check [VoiceNotesSync.maybeAutoPull] makes. There is no Supabase path to fall to.
      */
     suspend fun maybeAutoRun(context: Context) {
         val app = context.applicationContext
@@ -304,9 +301,7 @@ object VoiceNotesBackfill {
         // `dueBackend`. Reading order unchanged. **The throttle slot is spent only when a real run
         // follows**, so a device with no engine token never burns it.
         val throttled = now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS
-        val onDjango =
-            EngineTransport(app).transportFor(EngineBackends.ASPECT_VOICE_NOTES) == Transport.DJANGO
-        val backend = if (throttled || !onDjango) null else EngineBackends(app).voiceNotesBackend()
+        val backend = if (throttled) null else EngineBackends(app).voiceNotesBackend()
         if (backend == null) return
         lastAutoRunAt = now
         guardingForeground(onFailure = { MidnightEvents.voiceNotesBackfillFailed(it) }) {

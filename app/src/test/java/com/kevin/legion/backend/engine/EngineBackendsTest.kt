@@ -99,6 +99,8 @@ class EngineBackendsTest {
         assertNull(backends.eventsBackendNow())
         assertNull(backends.checklistsBackend())
         assertTrue(!backends.isConfiguredFor(EngineBackends.ASPECT_EVENTS))
+        // #510: no engine, no voice-notes backend at all (there is no Supabase one to fall to).
+        assertNull(backends.voiceNotesBackend())
     }
 
     @Test
@@ -186,7 +188,9 @@ class EngineBackendsTest {
         // engine still answers. Nothing else may be left for it to resolve to.
         transport.setTransport(EngineBackends.ASPECT_PLACES, Transport.SUPABASE)
         assertTrue(backends().placesBackend() is DjangoPlacesBackend)
-        assertTrue(backends().voiceNotesBackend() !is DjangoVoiceNotesBackend)
+        // Voice notes are the same (#510): no Supabase path left, a stored SUPABASE row from an old
+        // build is tolerated and ignored - the engine still serves them.
+        assertTrue(backends().voiceNotesBackend() is DjangoVoiceNotesBackend)
         assertTrue(backends().bodyBackend() !is DjangoBodyBackend)
         assertTrue(backends().memoryBackend() !is DjangoMemoryBackend)
     }

@@ -150,9 +150,8 @@ class EngineSyncNow(
      * **Nothing on this path touches the `.m4a`** - see
      * [com.kevin.legion.backend.VoiceNotesBackfill]'s own class doc. */
     private suspend fun voiceNotesLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_VOICE_NOTES)
         val backend = backends.voiceNotesBackend() as? DjangoVoiceNotesBackend
-            ?: return "Recordings: not on the engine (transport is Supabase, or no token on this device).$note"
+            ?: return VOICE_NOTES_NO_ENGINE
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             val backfilled = VoiceNotesBackfill.run(app, backend)
@@ -161,7 +160,7 @@ class EngineSyncNow(
                 "${pulled.tombstoned} removed; ${voiceNotesBackfillPhrase(backfilled)}." +
                 stoppedNote(backfilled.stopped)
         }
-        return (line ?: "Recordings: $failed") + note
+        return line ?: "Recordings: $failed"
     }
 
     /** The one sentence a run that ended early owes, shared by both new lines. A backfill reports a
@@ -272,5 +271,13 @@ class EngineSyncNow(
             "backfilled ${report.pushed} (${report.unsyncableTotal} the engine will not take, " +
                 "kept on this phone and never sent)"
         else -> "backfilled ${report.pushed}"
+    }
+
+    internal companion object {
+        /** #510: with no engine address and sign-in there is no other place recordings sync to,
+         * so the line says what did NOT happen. The audio and transcripts stay on this phone. */
+        const val VOICE_NOTES_NO_ENGINE =
+            "Recordings: not synced. This phone has no engine address and sign-in, and the engine " +
+                "is the only place recordings sync to. They stay on this phone."
     }
 }

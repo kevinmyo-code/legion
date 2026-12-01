@@ -159,7 +159,6 @@ class EngineTransport(
             "body",
             "memory",
             "fleet",
-            "voice_notes",
         )
     }
 }

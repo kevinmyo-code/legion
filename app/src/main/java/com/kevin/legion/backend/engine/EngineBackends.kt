@@ -19,7 +19,6 @@ import com.kevin.legion.backend.SupabaseLedgerBackend
 import com.kevin.legion.backend.SupabaseLedgerConfigBackend
 import com.kevin.legion.backend.SupabaseMemoryBackend
 import com.kevin.legion.backend.SupabasePantryBackend
-import com.kevin.legion.backend.SupabaseVoiceNotesBackend
 import com.kevin.legion.backend.VoiceNotesBackend
 
 /**
@@ -153,13 +152,13 @@ class EngineBackends(
     fun placesBackend(): PlacesBackend? =
         engineHttp().takeIf { it.isUsable() }?.let { DjangoPlacesBackend(it) }
 
-    /** The voice-notes backend for whatever transport `voice_notes` is set to, or null. Same
-     * no-auth-wait shape as [placesBackend] - `VoiceNoteController` resolves its backend inside a
-     * stop-recording path that must not block. */
-    fun voiceNotesBackend(): VoiceNotesBackend? = when (transport.transportFor(ASPECT_VOICE_NOTES)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseVoiceNotesBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoVoiceNotesBackend(it) }
-    }
+    /** The voice-notes backend: the engine's, or null when this device has no usable engine
+     * (address plus token). **There is no other path (#510):** the Supabase backend is gone, so
+     * the `voice_notes` transport row is not consulted at all and a stored SUPABASE value from an
+     * old build is simply ignored. No-auth-wait shape as [placesBackend] - `VoiceNoteController`
+     * resolves its backend inside a stop-recording path that must not block. */
+    fun voiceNotesBackend(): VoiceNotesBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoVoiceNotesBackend(it) }
 
     /**
      * The body backend for whatever transport `body` is set to, or null.

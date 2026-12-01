@@ -8,8 +8,6 @@ import com.kevin.legion.backend.VoiceNotesBackend
 import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.backend.engine.engineRefusalSentence
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.VoiceNote
@@ -57,8 +55,8 @@ object VoiceNoteController {
      * "resolve normally"; production code never sets this.
      *
      * This comment used to name `SupabaseClientProvider` as the thing a fake stands in for; since
-     * [backend] resolves through [com.kevin.legion.backend.engine.EngineBackends], the thing being
-     * avoided is now either a Supabase client or an engine token, depending on the transport. */
+     * [backend] resolves through [com.kevin.legion.backend.engine.EngineBackends], and (#510) only
+     * to the engine, the thing being avoided is an engine token. */
     @Volatile
     internal var backendOverride: VoiceNotesBackend? = null
 
@@ -116,15 +114,13 @@ object VoiceNoteController {
      * device - the signal every sync-touching function below branches on. Never performs network
      * I/O itself.
      *
-     * **This used to read `SupabaseClientProvider.get(context) ?: return null` followed by
-     * `SupabaseVoiceNotesBackend(client)`, i.e. Supabase or nothing.** It now asks
-     * [com.kevin.legion.backend.engine.EngineBackends] which transport `voice_notes` is on and
-     * gets that same Supabase backend, a `DjangoVoiceNotesBackend`, or null when neither is
-     * configured (django-engine Phase 5). `voice_notes` still DEFAULTS to Supabase, so an
-     * untouched install behaves exactly as it did.
+     * **Engine or nothing (#510).** This used to pick between a Supabase backend and the engine's
+     * by the `voice_notes` transport row; the Supabase backend is deleted, so it asks
+     * [com.kevin.legion.backend.engine.EngineBackends] for the engine's backend, which is null
+     * with no usable engine.
      *
-     * **The audio file is not affected by any of this**, on either transport: neither backend has
-     * an audio field to send, because `public.voice_notes` has no such column. The file stays on
+     * **The audio file is not affected by any of this**: the backend has
+     * no audio field to send, because `public.voice_notes` has no such column. The file stays on
      * the phone and [com.kevin.legion.data.local.VoiceNoteStore] owns its lifetime.
      */
     private fun backend(context: Context): VoiceNotesBackend? {
@@ -420,16 +416,16 @@ object VoiceNoteController {
     /**
      * Renames a note by [id].
      *
-     * **Server-first on the Django transport, exactly as `BodyWriteThrough`/`MemoryWriteThrough`
+     * **Server-first whenever an engine backend resolves, exactly as `BodyWriteThrough`/`MemoryWriteThrough`
      * now are** (`.scratch/django-engine/issues/15-*`): the push happens BEFORE the local write, a
      * refusal writes nothing at all, and the server's own sentence comes back for the caller to
      * relay. This closes the shape ticket 14 names as the reason six other Kotlin guards cannot yet
      * be deleted - a local-first write lets Room accept a row the server will refuse forever, while
      * the user has already been told it worked.
      *
-     * **Unchanged on Supabase and on an unconfigured install**, deliberately: local write first,
-     * push after, failure logged, [RenameResult.Renamed] either way. That path has never said
-     * anything else and this ticket's brief freezes it.
+     * **Unchanged on an install with no usable engine** (no backend resolves), deliberately: local
+     * write first, [RenameResult.Renamed] either way, nothing to push. The Supabase half of this
+     * sentence is gone with that backend (#510).
      *
      * **The audio is not involved on any branch.** [syncToBackend] builds a [VoiceNoteFields] with
      * no audio in it because neither [VoiceNoteFields] nor `public.voice_notes` has such a field;
@@ -439,16 +435,14 @@ object VoiceNoteController {
         val note = dao(context).getById(id) ?: return RenameResult.NotFound
         val updated = note.copy(title = newTitle)
         val backend = backend(context)
-        val serverFirst = backend != null &&
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_VOICE_NOTES) == Transport.DJANGO
-        return if (serverFirst) {
-            renameServerFirst(context, updated, backend!!)
+        return if (backend != null) {
+            renameServerFirst(context, updated, backend)
         } else {
             renameLocalFirst(context, updated)
         }
     }
 
-    /** Supabase, or an unconfigured install: byte-for-byte the behaviour [rename] has always had -
+    /** An install with no usable engine: byte-for-byte the behaviour [rename] has always had -
      * local write, then a push whose failure is logged and swallowed, and `Renamed` either way.
      * [syncToBackend] is a no-op when no backend is configured. Split out of [rename] only to keep
      * each function under detekt's `ReturnCount`; nothing about the path changed. */
