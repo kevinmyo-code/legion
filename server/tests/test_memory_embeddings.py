@@ -381,3 +381,25 @@ def test_pack_and_unpack_round_trip():
     assert embeddings.unpack(None) is None
     assert embeddings.unpack(["not a number"]) is None
     assert embeddings._unit([0.0, 0.0]) is None
+
+
+def test_recall_never_loads_a_vector_into_python(auth_client, fake, monkeypatch):
+    # The dot product is taken by the database: no row's 768 floats cross the wire (egress, #504).
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a vector was read into Python")
+
+    monkeypatch.setattr(embeddings, "unpack", refuse)
+    assert _recall(auth_client, "where do I usually work out") == ["Kevin's gym is on Main Street"]
+
+
+def test_the_database_cosine_is_the_dot_product_and_skips_a_wrong_size(auth_client, fake):
+    kept = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    short = _save_and_sweep(auth_client, "Kevin's sister lives in Austin")
+    MemberMemory.objects.filter(pk=short["id"]).update(embedding=[0.5, 0.5])
+    query = embeddings._unit(_vector("gym"))
+    found = embeddings.cosines_in_db([kept["id"], short["id"]], query)
+    stored = embeddings.unpack(MemberMemory.objects.get(pk=kept["id"]).embedding)
+    assert len(found) == 1
+    assert next(iter(found.values())) == pytest.approx(sum(a * b for a, b in zip(query, stored)))

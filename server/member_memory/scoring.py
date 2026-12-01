@@ -108,22 +108,20 @@ class Scored:
     semantic: float = 0.0
 
 
-def score_rows(rows, query: str, now: datetime, query_vector=None) -> list[Scored]:
+def score_rows(rows, query: str, now: datetime, cosines=None) -> list[Scored]:
     """Every row that passes the relevance gate, best first. Ties go to the newer row.
 
-    `query_vector`, the query's unit embedding, turns on hybrid relevance (#272)."""
-    from member_memory import embeddings
-
+    `cosines`, a map of row pk to its cosine with the query's embedding (computed in the database,
+    so no vector crosses the wire), turns on hybrid relevance (#272). A row missing from it, or
+    holding None, has no meaning share."""
     query_terms = terms(query or "")
-    use_meaning = bool(query_terms) and query_vector is not None
+    use_meaning = bool(query_terms) and cosines is not None
     scored = []
     for row in rows:
         lexical = relevance(query_terms, row.text)
         meaning = 0.0
         if use_meaning:
-            vector = embeddings.row_vector(row)
-            if vector is not None:
-                meaning = semantic(embeddings.cosine(query_vector, vector))
+            meaning = semantic(cosines.get(row.pk))
         rel = max(lexical, meaning)
         if query_terms and rel <= 0:
             continue

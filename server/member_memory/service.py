@@ -321,6 +321,7 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
     # Hybrid recall (#272): the query's meaning joins its words when it has any words to match.
     # No key or no answer within the short budget gives None, and recall stays lexical.
     query_vector = None
+    cosines = None
     # Only worth a call when some scanned row has a vector to compare with (not so right after a
     # deploy before the backfill, or after a model change).
     if (
@@ -342,15 +343,10 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
         except Exception:  # noqa: BLE001 - recall never fails because its embedding did
             query_vector = None
     if query_vector is not None:
-        # Only now are the vectors read: a recall that goes lexical never loads them.
-        stored = dict(
-            MemberMemory.objects.filter(
-                pk__in=[r.pk for r in rows], embedding_model=embeddings.MODEL_TAG
-            ).values_list("pk", "embedding")
-        )
-        for r in rows:
-            r.embedding = stored.get(r.pk)
-    best = scoring.score_rows(rows, query or "", now, query_vector=query_vector)[:limit]
+        # The database takes the dot product, so only (pk, number) pairs come back, never a
+        # 768-float vector per row (egress, #504). A lexical recall never reaches this.
+        cosines = embeddings.cosines_in_db([r.pk for r in rows], query_vector)
+    best = scoring.score_rows(rows, query or "", now, cosines=cosines)[:limit]
     if best:
         MemberMemory.objects.filter(pk__in=[s.memory.pk for s in best]).update(
             last_recalled_at=now, recall_count=F("recall_count") + 1
