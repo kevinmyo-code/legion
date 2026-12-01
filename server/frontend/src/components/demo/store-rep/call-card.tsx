@@ -3,16 +3,20 @@ import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { type CallCard, firstAudioLabel, latencyRows, OUTCOME_TONE } from '@/lib/store-rep'
+import type { Line } from '@/assistant/live-client'
+import { type CallCard, firstAudioLabel, latencyRows, OUTCOME_TONE, transcriptView } from '@/lib/store-rep'
 
 /**
  * The after-call card (`server/demo/shop/call_card.py`): what a business system would receive when
  * the call ends. Every word and number is the engine's, built by code from the conversation's own
- * record; nothing here is worked out in the browser but the table's labels.
+ * record; nothing here is worked out in the browser but the table's labels and the transcript's rep
+ * lines. The engine keeps no assistant text (#475), so those come from `live`: the lines this page
+ * itself received during the call (page memory only, never sent anywhere).
  */
-export function CallCardView({ card }: { card: CallCard }) {
+export function CallCardView({ card, live }: { card: CallCard; live?: readonly Line[] }) {
   const rows = latencyRows(card.turns)
   const first = firstAudioLabel(card)
+  const transcript = transcriptView(card, live)
   return (
     <div className="flex min-h-0 flex-col gap-4" data-testid="call-card">
       <div className="flex flex-wrap items-center gap-3">
@@ -44,16 +48,18 @@ export function CallCardView({ card }: { card: CallCard }) {
         </TabsContent>
         <TabsContent value="transcript">
           <ol className="flex max-h-[45vh] flex-col gap-2 overflow-y-auto pr-1">
-            {card.transcript.map((line, index) => (
-              <li key={`${index}-${line.at}`} className="flex flex-col gap-0.5">
+            {transcript.rows.map((line, index) => (
+              <li key={index} className="flex flex-col gap-0.5">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {line.who === 'visitor' ? 'Caller' : 'Rep'}
                   {line.typed && line.who === 'visitor' ? ' (typed)' : ''}
+                  {line.cut ? ' (cut off)' : ''}
                 </span>
                 <span className="text-[0.9375rem]">{line.text}</span>
               </li>
             ))}
           </ol>
+          {transcript.note && <p className="pt-2 text-sm text-muted-foreground">{transcript.note}</p>}
         </TabsContent>
         <TabsContent value="latency">
           <table className="w-full text-left text-sm">

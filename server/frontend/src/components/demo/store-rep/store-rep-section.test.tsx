@@ -258,6 +258,22 @@ describe('StoreRepSection', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  test('the after-call transcript shows the rep reply the page streamed, which the engine does not keep (#541)', async () => {
+    const log: string[] = []
+    serve({ ...STATE, active: true }, log)
+    mount(log)
+    await screen.findByRole('button', { name: 'Back to the LEGION guide' })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'send' }))
+      await settle()
+    })
+    await screen.findByTestId('call-card')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Transcript' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Transcript' }))
+    expect(screen.getByText('Thanks, that will be all.')).toBeInTheDocument()
+    expect(screen.getByText('Thanks for shopping.')).toBeInTheDocument()
+  })
+
   test("the shop's mark is drawn; a caller with no visit gets the mark and a line, no controls", async () => {
     vi.stubGlobal('fetch', async () => new Response('{"detail":"no"}', { status: 403 }))
     mount([])

@@ -3,6 +3,7 @@ import { PhoneCall, ReceiptText } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { useAssistant } from '@/assistant/assistant-context'
+import type { Line } from '@/assistant/live-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -41,6 +42,11 @@ export function StoreRepSection() {
   const shop = useQuery({ queryKey: SHOP_STATE_KEY, queryFn: fetchShopState, staleTime: 5_000 })
   const [card, setCard] = useState<CallCard | null>(null)
   const [cardAsked, setCardAsked] = useState(false)
+  // This page's own lines for the call, in memory only (#541): the engine keeps no rep text. Kept
+  // from the last render that had any, because ending or restarting a call clears `state.lines`.
+  const seenLines = useRef<readonly Line[]>([])
+  if (state.lines.length > 0) seenLines.current = state.lines
+  const [cardLines, setCardLines] = useState<readonly Line[]>([])
   const [leaving, setLeaving] = useState(false)
   const [leaveError, setLeaveError] = useState<string | null>(null)
 
@@ -68,7 +74,9 @@ export function StoreRepSection() {
   }, [state.phase])
 
   async function showCard() {
+    const lines = seenLines.current
     setCard(await fetchCallCard())
+    setCardLines(lines)
     setCardAsked(true)
   }
 
@@ -144,7 +152,7 @@ export function StoreRepSection() {
               <p className="rc-store-hint">
                 What a business system would receive from this call, built by code from the engine&apos;s own log.
               </p>
-              <CallCardView card={card} />
+              <CallCardView card={card} live={cardLines} />
             </>
           ) : (
             <p className="rc-store-hint">No store-rep call on this visit yet.</p>
