@@ -86,6 +86,8 @@ class TypedChat(
         val history = TextChatEngine.capHistory(panelNow.textHistory())
         // A spoken mail or web reply in the panel is in the model's history: this turn may repeat it.
         val heldRead = panelNow.holdsReadThrough
+        // ADR 0090: the typed turn right after a spoken read starts marked, so no write runs in it.
+        val carried = panelNow.carriesReadThroughToNextTurn
         updatePanel { it.withSpeaker(speakerName()).typedSent(typed) }
         inFlight = true
         onInFlightChanged(true)
@@ -101,6 +103,7 @@ class TypedChat(
                     declarations = declarations(),
                     executor = { name, args, readThrough -> runTool(name, args, readThrough, turnSeq, typed) },
                     onToolResult = { name, response -> showToolLine(name, response) },
+                    startReadThrough = carried,
                 )
             } catch (e: CancellationException) {
                 throw e

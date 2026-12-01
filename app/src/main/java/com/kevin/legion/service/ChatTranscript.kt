@@ -69,6 +69,16 @@ data class ChatTranscript(
     val holdsReadThrough: Boolean get() = entries.any { it.readThrough }
 
     /**
+     * The person's next turn is still under the ADR 0090 carry: the last answer in the panel was a
+     * spoken one from a conversation that read outside text, so it is in the model's history and a
+     * write in the next turn must refuse. One turn only: a typed reply (answered turn) becomes the
+     * last answer and ends it, while a turn that failed adds no answer and leaves it standing.
+     */
+    val carriesReadThroughToNextTurn: Boolean
+        get() = entries.lastOrNull { it.kind == ChatEntry.Kind.ASSISTANT }
+            ?.let { it.readThrough && it.via == ChatEntry.Via.SPOKEN } == true
+
+    /**
      * The person typed [text] and it was sent to the text model. Opens the pending reply. A panel a
      * voice socket ended is continued, not wiped: the text model reads it as history.
      */

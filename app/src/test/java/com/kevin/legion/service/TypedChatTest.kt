@@ -36,6 +36,7 @@ class TypedChatTest {
     private var crises = 0
     private var hasKey = true
     private val toolRuns = mutableListOf<String>()
+    private val toolMarks = mutableListOf<Boolean>()
 
     private fun textReply(t: String) = RestOutcome.Ok(
         JSONObject().put(
@@ -87,7 +88,7 @@ class TypedChatTest {
             isCrisis = { it.contains("end it all") },
             systemParts = { listOf("BASE") },
             declarations = { JSONArray() },
-            runTool = { name, _, _, _, _ -> toolRuns.add(name); toolResult(name) },
+            runTool = { name, _, readThrough, _, _ -> toolRuns.add(name); toolMarks.add(readThrough); toolResult(name) },
             speakerName = { "Alfred" },
             onCrisis = { crises++ },
             onInFlightChanged = { inFlightEvents.add(it) },
@@ -274,5 +275,47 @@ class TypedChatTest {
         assertEquals(TypedTurnPolicy.Decision.Ignore, c.onTyped("   "))
         assertTrue(panel.entries.isEmpty())
         assertTrue(inFlightEvents.isEmpty())
+    }
+
+    @Test
+    fun `the typed turn right after a spoken read hands its write tool the read-through mark, and only that turn`() =
+        runTest {
+            panel = panel.turnComplete("read my latest email", "It is from Sam.", typed = false, readThrough = true)
+            val c = chat(
+                replies = arrayOf(
+                    toolCall("log_meal"), textReply("Not now."),
+                    toolCall("log_meal"), textReply("Logged."),
+                ),
+            )
+            c.onTyped("log that as lunch")
+            advanceUntilIdle()
+            assertEquals(listOf(true), toolMarks)
+            c.onTyped("log it as lunch")
+            advanceUntilIdle()
+            assertEquals(listOf(true, false), toolMarks)
+        }
+
+    @Test
+    fun `a failed typed turn after a spoken read does not spend the carry`() = runTest {
+        panel = panel.turnComplete("read my latest email", "It is from Sam.", typed = false, readThrough = true)
+        val c = chat(
+            replies = arrayOf(
+                RestOutcome.Network,
+                toolCall("log_meal"), textReply("Not now."),
+            ),
+        )
+        c.onTyped("hello")
+        advanceUntilIdle()
+        c.onTyped("log it as lunch")
+        advanceUntilIdle()
+        assertEquals(listOf(true), toolMarks)
+    }
+
+    @Test
+    fun `a typed write with no spoken read in the panel runs unmarked`() = runTest {
+        val c = chat(replies = arrayOf(toolCall("log_meal"), textReply("Logged.")))
+        c.onTyped("log it as lunch")
+        advanceUntilIdle()
+        assertEquals(listOf(false), toolMarks)
     }
 }

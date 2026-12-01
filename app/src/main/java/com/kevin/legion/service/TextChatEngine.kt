@@ -107,7 +107,9 @@ class TextChatEngine(
     /**
      * Answers [message] given [history] (oldest first, already capped by the caller with
      * [capHistory]). [systemParts] become the system instruction's parts in order. [onToolResult]
-     * fires once per completed tool call, for the panel's tool line.
+     * fires once per completed tool call, for the panel's tool line. [startReadThrough]: the turn
+     * starts marked read-through (ADR 0090 carry), so every write refuses from its first call; the
+     * mark is logged as `carry`.
      */
     suspend fun answer(
         systemParts: List<String>,
@@ -116,8 +118,13 @@ class TextChatEngine(
         declarations: JSONArray,
         executor: TextToolExecutor,
         onToolResult: (name: String, response: JSONObject) -> Unit = { _, _ -> },
+        startReadThrough: Boolean = false,
     ): TextTurnResult {
         val state = TurnState()
+        if (startReadThrough) {
+            state.readThrough = true
+            onReadThrough(GeminiLiveSession.READ_THROUGH_CARRY, null)
+        }
         val result = try {
             withTimeoutOrNull(budgetMs) {
                 loop(systemParts, history, message, declarations, executor, onToolResult, state)
