@@ -386,6 +386,9 @@ internal class CascadeSession(
      * the next conversation ([RewakeCarry]), so neither that text nor its write taint outlives it.
      */
     private var outsideTextRead = false
+
+    /** This turn read outside text, or the conversation did: every later reply may repeat it. */
+    private val readThroughNow: Boolean get() = outsideTextRead || turn?.readThrough == true
     private var carry = ""
     private val readThroughCarry = ReadThroughCarry()
     private var turn: TurnRecord? = null
@@ -2907,8 +2910,7 @@ internal class CascadeSession(
                 // The call is answered when its first audio starts, as a phone's timer is: idempotent,
                 // so a later clip never restarts it.
                 if (callLineUp.get()) CallLine.answered(callId, System.currentTimeMillis())
-                // Once the conversation read outside text, every later reply may repeat it.
-                audit.assistant(text, readThrough = turn?.readThrough == true || outsideTextRead)
+                audit.assistant(text, readThrough = readThroughNow)
                 // The voice sheet and the talk strip read the caption, as for Live's subtitles.
                 CompanionPhase.setCaption(text.takeLast(CAPTION_CHARS))
             },

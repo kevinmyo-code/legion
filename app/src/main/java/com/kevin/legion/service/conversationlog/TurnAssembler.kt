@@ -20,6 +20,8 @@ internal data class TurnBody(
     @SerialName("spoken_at") val spokenAt: String,
     /** The conversation read third-party text in or before this turn: the engine keeps none of it. */
     @SerialName("read_through") val readThrough: Boolean = false,
+    /** The sign-in it was made under, set by [TurnSender] as it sends; the engine refuses another's. */
+    val member: String = "",
 )
 
 /** `POST /api/member-memories/turns/end` (issue #451): a conversation ended, so summarize it. */
@@ -109,7 +111,7 @@ internal class TurnAssembler(
     private var discarding = false
 
     fun sessionStart() {
-        closeTurn()
+        turnComplete()
         sawSessionEvents = true
         session = newSession()
         turn = 0
@@ -120,7 +122,7 @@ internal class TurnAssembler(
 
     /** [reason] is the session's own close reason, as `LiveAudit` logs it. */
     fun sessionEnd(reason: String = "") {
-        closeTurn()
+        turnComplete()
         val id = session
         if (id != null && savedAny && !crisis) emit(TurnAction.End(EndBody(id, endedBy(reason))))
         session = null
@@ -128,16 +130,16 @@ internal class TurnAssembler(
     }
 
     fun user(text: String, final: Boolean) {
-        if (!final) return
         val cleaned = text.trim().replace(WHITESPACE, " ")
-        if (cleaned.isEmpty()) return
-        if (isCrisis(cleaned)) {
-            crisis()
-            return
+        when {
+            !final || cleaned.isEmpty() -> Unit
+            isCrisis(cleaned) -> crisis()
+            else -> {
+                // New words start a new turn: what was discarded stays discarded.
+                if (discarding) takeTurn()
+                user += cleaned
+            }
         }
-        // New words start a new turn: what was discarded stays discarded.
-        if (discarding) takeTurn()
-        user += cleaned
     }
 
     fun assistant(chunk: String, readThroughTurn: Boolean) {
@@ -153,8 +155,6 @@ internal class TurnAssembler(
     fun readThrough() {
         readThrough = true
     }
-
-    fun turnComplete() = closeTurn()
 
     /**
      * A crisis phrase was heard: the turn closes now and the conversation is forgotten at once,
@@ -182,37 +182,42 @@ internal class TurnAssembler(
         discarding = true
     }
 
-    private fun closeTurn() {
+    fun turnComplete() {
         val closed = takeTurn() ?: return
-        if (crisis) return
-        if (isCrisis(closed.reply)) {
-            crisis()
-            return
+        when {
+            crisis -> Unit
+            isCrisis(closed.reply) -> crisis()
+            closed.discarded -> Unit
+            else -> keep(closed)
         }
-        if (closed.discarded) return
+    }
+
+    /** Sends a closed turn: in full, or only its place when the conversation read third-party text. */
+    private fun keep(closed: Closed) {
         val id = session ?: newSession().also { session = it }
         val index = turn++
         val spokenAt = Instant.ofEpochMilli(now()).toString()
-        if (tainted) {
-            emit(TurnAction.Save(readThroughMark(id, index, spokenAt)))
-            return
-        }
-        if (closed.silent) return
-        savedAny = true
-        emit(
-            TurnAction.Save(
-                TurnBody(
-                    session = id,
-                    turn = index,
-                    userText = LiveAudit.scrub(closed.user),
-                    assistantText = LiveAudit.scrub(closed.reply),
-                    tools = closed.tools,
-                    spokenAt = spokenAt,
-                ),
-            ),
-        )
-        for (fact in RememberAsk.facts(closed.user)) {
-            emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
+        when {
+            tainted -> emit(TurnAction.Save(readThroughMark(id, index, spokenAt)))
+            closed.silent -> Unit
+            else -> {
+                savedAny = true
+                emit(
+                    TurnAction.Save(
+                        TurnBody(
+                            session = id,
+                            turn = index,
+                            userText = LiveAudit.scrub(closed.user),
+                            assistantText = LiveAudit.scrub(closed.reply),
+                            tools = closed.tools,
+                            spokenAt = spokenAt,
+                        ),
+                    ),
+                )
+                for (fact in RememberAsk.facts(closed.user)) {
+                    emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
+                }
+            }
         }
     }
 

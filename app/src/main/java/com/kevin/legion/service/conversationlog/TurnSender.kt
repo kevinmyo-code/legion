@@ -31,7 +31,7 @@ internal data class QueuedTurn(val action: TurnAction, val owner: TurnOwner)
  * Crisis forgets that have not reached the engine yet, kept on disk so an app restart cannot lose
  * one: a forget that never arrives leaves the conversation it should have removed summarized,
  * loaded into the next chat and searchable. Written when the forget is made, removed only once
- * the engine has answered it.
+ * the engine has carried it out.
  */
 internal interface PendingForgets {
     fun all(): Map<String, TurnOwner>
@@ -51,7 +51,7 @@ internal interface PendingForgets {
  * under this sign-in, kept until its own signs in again ([held]). Sending it here would make one
  * member's words another's turns, summaries and memories.
  *
- * **Forgets are durable.** [forgets] holds every forget until the engine answers it, the bounded
+ * **Forgets are durable.** [forgets] holds every forget until the engine carries it out, the bounded
  * queue never evicts one, and [restore] queues them again after an app restart. Everything else
  * lives in memory only: the conversation record ([ConversationLog]) is still the durable path.
  */
@@ -102,21 +102,30 @@ internal class TurnSender(
         while (i < pending.size) {
             val item = pending[i]
             if (item.owner == owner) {
-                if (sendOne(item.action) == TurnSendResult.RETRY) return
+                val result = sendOne(item)
+                if (result == TurnSendResult.RETRY) return
                 pending.removeAt(i)
-                // SENT or a refusal in words: either way the engine has answered this forget.
-                if (item.action is TurnAction.Forget) forgets.remove(item.action.session)
+                // Only a forget the engine carried out leaves the disk; a refused one (an engine
+                // without the route) is tried again at the next start.
+                if (item.action is TurnAction.Forget && result == TurnSendResult.SENT) {
+                    forgets.remove(item.action.session)
+                }
             } else {
                 i++
             }
         }
     }
 
-    private suspend fun sendOne(action: TurnAction): TurnSendResult = when (action) {
-        is TurnAction.Save -> transport.save(turnJson.encodeToString(TurnBody.serializer(), action.body))
+    private suspend fun sendOne(item: QueuedTurn): TurnSendResult = when (val action = item.action) {
+        is TurnAction.Save -> {
+            // The claim of whose turn it is: the engine refuses one without it, or with another's.
+            val body = action.body.copy(member = item.owner.member)
+            transport.save(turnJson.encodeToString(TurnBody.serializer(), body))
+        }
         is TurnAction.Forget -> transport.forget(action.session)
         is TurnAction.End -> transport.end(turnJson.encodeToString(EndBody.serializer(), action.body))
-        is TurnAction.Remember -> transport.remember(turnJson.encodeToString(RememberBody.serializer(), action.body))
+        is TurnAction.Remember ->
+            transport.remember(turnJson.encodeToString(RememberBody.serializer(), action.body))
     }
 
     companion object {

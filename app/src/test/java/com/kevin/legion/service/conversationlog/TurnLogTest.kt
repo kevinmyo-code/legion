@@ -346,7 +346,17 @@ class TurnLogTest {
         val json = turnJson.encodeToString(TurnBody.serializer(), body)
         val fields = Json.parseToJsonElement(json).jsonObject
         assertEquals(
-            setOf("session", "turn", "source", "user_text", "assistant_text", "tools", "spoken_at", "read_through"),
+            setOf(
+                "session",
+                "turn",
+                "source",
+                "user_text",
+                "assistant_text",
+                "tools",
+                "spoken_at",
+                "read_through",
+                "member",
+            ),
             fields.keys,
         )
         assertEquals("phone", fields["source"]!!.jsonPrimitive.content)
@@ -432,8 +442,11 @@ class TurnLogTest {
 
     private class FakeTransport(var result: TurnSendResult = TurnSendResult.SENT) : TurnTransport {
         val calls = mutableListOf<String>()
+        val claims = mutableListOf<String>()
         override suspend fun save(json: String): TurnSendResult {
-            calls += "save:" + Json.parseToJsonElement(json).jsonObject["turn"]!!.jsonPrimitive.content
+            val body = Json.parseToJsonElement(json).jsonObject
+            claims += body["member"]!!.jsonPrimitive.content
+            calls += "save:" + body["turn"]!!.jsonPrimitive.content
             return result
         }
         override suspend fun forget(session: String): TurnSendResult {
@@ -506,6 +519,22 @@ class TurnLogTest {
         TurnSender(online, { owner }, disk).restore()
         assertEquals(listOf("forget:s1"), online.calls)
         assertTrue(disk.stored.isEmpty())
+    }
+
+    @Test
+    fun `each turn goes with the claim of the member it was made under`() = runBlocking {
+        val transport = FakeTransport(TurnSendResult.SENT)
+        TurnSender(transport, { owner }).send(save(0))
+        assertEquals(listOf("member-k"), transport.claims)
+    }
+
+    @Test
+    fun `a forget the engine refused stays on disk for the next start`() = runBlocking {
+        val disk = FakeForgets(mutableMapOf("s1" to owner))
+        val sender = TurnSender(FakeTransport(TurnSendResult.DROP), { owner }, disk)
+        sender.restore()
+        assertEquals(0, sender.waiting)
+        assertEquals(setOf("s1"), disk.stored.keys)
     }
 
     @Test

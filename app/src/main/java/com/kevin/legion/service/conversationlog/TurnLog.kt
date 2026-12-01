@@ -28,7 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * Every action is stamped with the sign-in it was made under ([TurnOwner]) as it is submitted, and
  * goes only under that sign-in ([TurnSender]). Made while signed out, it has no one to go to and is
- * dropped. A forget is written to disk here, before it is queued, so a restart cannot lose it.
+ * dropped, except a forget, which is held for the last sign-in seen. A forget is written to disk
+ * here, before it is queued, so a restart cannot lose it.
  * While anything waits, the queue is tried again every [RETRY_MS], so a forget made offline goes
  * once the engine is back even if nothing more is ever said.
  */
@@ -40,6 +41,9 @@ object TurnLog {
     @Volatile private var queue: Channel<QueuedTurn>? = null
     @Volatile private var signedInNow: () -> TurnOwner? = { null }
     @Volatile private var forgets: PendingForgets? = null
+
+    /** The last sign-in an action was stamped with: a forget made signed out still goes to it. */
+    @Volatile private var lastStamp: TurnOwner? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val heldNow = MutableStateFlow(0)
 
@@ -64,8 +68,12 @@ object TurnLog {
     internal fun submit(action: TurnAction) {
         val channel = queue ?: return
         val alwaysSent = action is TurnAction.Forget || action is TurnAction.Remember
-        if (!alwaysSent && !ConversationLog.keepAndSend) return
-        val stamp = signedInNow() ?: return
+        val now = signedInNow()
+        if (now != null) lastStamp = now
+        // A forget made signed out belongs to whoever sent the turns it forgets: held for them.
+        val stamp = (now ?: lastStamp?.takeIf { action is TurnAction.Forget })
+            ?.takeIf { alwaysSent || ConversationLog.keepAndSend }
+            ?: return
         if (action is TurnAction.Forget) forgets?.add(action.session, stamp)
         channel.trySend(QueuedTurn(action, stamp))
     }
