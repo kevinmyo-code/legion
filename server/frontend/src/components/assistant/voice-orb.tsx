@@ -21,6 +21,8 @@ export function VoiceOrb({
   points,
   dot,
   mark = null,
+  present = true,
+  fadeIn = false,
 }: {
   mode: OrbMode
   /** Read once a frame: the mic while listening, the reply while speaking. */
@@ -32,16 +34,26 @@ export function VoiceOrb({
   /** A mark the points gather into (`orb-marks.ts`: the finance demo's Q, the made-up shop's
    * pine and larkspur), or none. */
   mark?: OrbMark | null
+  /** Whether it shows: it fades out and back in over 0.6 s (reduced motion's change of place). */
+  present?: boolean
+  /** Fade in from nothing when it first draws, rather than appear at once. */
+  fadeIn?: boolean
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rendererRef = useRef<OrbRenderer | null>(null)
   const modeRef = useRef(mode)
   const levelsRef = useRef(levels)
+  const presentRef = useRef(present)
+  const fadeInRef = useRef(fadeIn)
 
   useEffect(() => {
     modeRef.current = mode
     rendererRef.current?.setMode(mode)
   }, [mode])
+  useEffect(() => {
+    presentRef.current = present
+    rendererRef.current?.setPresent(present)
+  }, [present])
   useEffect(() => {
     levelsRef.current = levels
   }, [levels])
@@ -58,6 +70,7 @@ export function VoiceOrb({
     if (!canvas || !ctx) return
     const renderer = (rendererRef.current ??= new OrbRenderer(points, dot))
     renderer.setMode(modeRef.current)
+    renderer.setPresent(presentRef.current, fadeInRef.current || !presentRef.current ? 0 : 1)
     if (markRef.current) renderer.setMark(glyphTargets(markRef.current, renderer.size()))
 
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -108,7 +121,7 @@ export function VoiceOrb({
   return <canvas ref={canvasRef} aria-hidden="true" data-chat="orb-canvas" className={className} />
 }
 
-function readColours(element: HTMLElement): OrbColours {
+export function readColours(element: HTMLElement): OrbColours {
   const style = getComputedStyle(element)
   const ink = parseColour(style.color) ?? [29, 26, 22]
   const accent = parseColour(style.getPropertyValue('--orb-accent')) ?? ink
@@ -123,7 +136,7 @@ const glyphCache = new Map<string, Float32Array>()
  * finance voice demo draws its Q (a letter in a system font, no logo file), sampled to one target
  * per point. No 2D canvas (jsdom): a ring.
  */
-function glyphTargets(mark: OrbMark, count: number): Float32Array {
+export function glyphTargets(mark: OrbMark, count: number): Float32Array {
   const key = `${mark}:${count}`
   const cached = glyphCache.get(key)
   if (cached) return cached
