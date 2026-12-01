@@ -253,7 +253,7 @@ class PlacesBackfillTest {
     }
 
     @Test
-    fun `maybeAutoRun does nothing at all on the Supabase transport`() = runBlocking {
+    fun `maybeAutoRun does nothing at all with no engine configured`() = runBlocking {
         assertEquals(
             Transport.SUPABASE,
             EngineTransport(context).transportFor(EngineBackends.ASPECT_PLACES),

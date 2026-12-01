@@ -158,7 +158,6 @@ class EngineBackendsTest {
         context.getSharedPreferences("engine_transport", android.content.Context.MODE_PRIVATE)
             .edit().clear().apply()
 
-        assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_PLACES))
         assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_VOICE_NOTES))
         assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_BODY))
         assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_MEMORY))

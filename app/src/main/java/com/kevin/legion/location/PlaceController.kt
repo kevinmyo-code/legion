@@ -578,10 +578,10 @@ object PlaceController {
      * **Both halves are load-bearing, and dropping either one reopens ticket 14's trap.** The
      * transport must be the engine (#509 deleted the Supabase path, whose `public.places` had
      * `check (length(trim(label)) > 0)` and no length bound at all, so a resolved backend now
-     * always IS the engine), AND a backend must actually have resolved - a device set to Django with no engine address or token resolves to `null`
-     * here and falls through to the unconfigured branch, which writes STRAIGHT INTO ROOM with no
-     * server anywhere in the path. Testing only the transport would let a misheard sentence be
-     * stored as a place name on exactly that device.
+     * always IS the engine), AND a backend must actually have resolved - a device set to Django with no
+     * engine address or token resolves to `null` here and falls through to the unconfigured
+     * branch, which writes STRAIGHT INTO ROOM with no server anywhere in the path.
+     * Testing only the transport would let a misheard sentence be stored as a place name on exactly that device.
      *
      * This used to also read the `places` transport row, back when a resolved backend could be the
      * Supabase one. #509 deleted that backend, so any resolved backend (a [backendOverride] fake
