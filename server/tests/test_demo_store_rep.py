@@ -726,6 +726,15 @@ def test_a_stock_count_must_be_the_one_this_turns_lookup_returned():
     assert guards.unbacked_claim("There are 14 in stock.", [])
 
 
+def test_the_page_copy_rule_a_stock_count_is_dropped_only_when_the_lookup_did_not_return_it():
+    # #547: the /try copy must say exactly this. A count the turn's lookup returned is spoken; any
+    # other count is dropped, and so is any count when the turn looked nothing up.
+    assert not guards.unbacked_claim("There are 6 available.", [_lookup(6)])
+    assert guards.unbacked_claim("There are 14 available.", [_lookup(6)])
+    assert guards.claim_reason("There are 14 in stock.", [_lookup(6)]) == "stock_count"
+    assert guards.claim_reason("There are 14 in stock.", []) == "stock_unlooked"
+
+
 def test_a_shipping_answer_in_a_lookup_turn_is_said(visitor, shop_visit, engine):
     engine.model = FakeModel(
         [
