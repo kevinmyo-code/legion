@@ -148,7 +148,7 @@ class WorkerCase(unittest.TestCase):
         return [x["msg"] for x in self.fake_lines() if "msg" in x]
 
 
-class TestPollInterval(unittest.TestCase):
+class TestPollInterval(WorkerCase):
     """#544: the worker beats every 60 s (egress). The engine's offline mark must survive a missed
     beat, or a slow request flaps the machine offline and Kevin's task is routed away."""
 
@@ -165,6 +165,50 @@ class TestPollInterval(unittest.TestCase):
         # intervals, plus the request timeout that ate the failed one and the loop tick.
         gap = 2 * W.DEFAULTS["heartbeat_s"] + EngineClient("http://x", "t").timeout + W.DEFAULTS["tick_s"]
         self.assertGreater(self.engine_offline_mark(), gap)
+
+    def test_two_failed_contacts_in_a_row_read_as_offline(self):
+        # Drives contact_engine on a simulated clock at the shipped 60 s interval. A good beat at
+        # t=0, then the engine refuses twice: tries at 60 s and 120 s fail (backoff 60 then 120), so
+        # the next good beat is at 240 s. That gap is past the engine's mark, so the machine
+        # reads offline until it lands; a single failure (next good beat at 120 s) does not.
+        class Down:
+            def __init__(self):
+                self.up = True
+
+            def heartbeat(self, body):
+                if not self.up:
+                    raise W.EngineDown("down")
+                return {}
+
+            def claim(self, name):
+                return []
+
+        cfg = {**self.cfg, "heartbeat_s": W.DEFAULTS["heartbeat_s"],
+               "backoff_max_s": W.DEFAULTS["backoff_max_s"]}
+        engine = Down()
+        w = W.Worker(self.paths, cfg, power=NoPower(), today=lambda: self.day,
+                     drives=lambda: ["C:\\", "D:\\"], base_env=self.env, engine=engine)
+        beats: list[float] = []
+
+        def contact(now: float, up: bool) -> None:
+            engine.up = up
+            before = w.next_contact
+            w.contact_engine(now)
+            if up and w.next_contact != before:
+                beats.append(now)
+
+        contact(0.0, True)
+        self.assertEqual(w.next_contact, 60.0)
+        contact(60.0, False)
+        self.assertEqual(w.next_contact, 120.0)
+        # One failed contact: the retry at 120 s lands, a gap under the mark.
+        one_gap = 120.0 - 0.0
+        self.assertLess(one_gap, self.engine_offline_mark())
+        contact(120.0, False)
+        self.assertEqual(w.next_contact, 240.0)
+        contact(240.0, True)
+        self.assertEqual(beats, [0.0, 240.0])
+        self.assertGreater(beats[1] - beats[0], self.engine_offline_mark())
 
 
 class TestTasks(WorkerCase):
