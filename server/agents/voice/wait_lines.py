@@ -23,6 +23,9 @@ Neutral holding lines only: each promises nothing and claims nothing ("Still on 
 done."), so none of them can state an outcome the turn did not observe (CLAUDE.md section 7). No
 line twice in one turn, and the task line's own words count as said.
 
+The /try demo's two doors pass their own gaps (`assistant/filler_timing.py`); the table below is
+the phone's.
+
 Pure: no clock, no audio, no request. A door passes the clock in and keeps the audio itself.
 """
 

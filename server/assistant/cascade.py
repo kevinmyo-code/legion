@@ -1357,7 +1357,7 @@ def _answer(
     sentences = 0
 
     # The first lookup of the turn and when it started; its line waits for FILLER_WAIT_S.
-    lookup: tuple[str, float, float, int | None] | None = None
+    lookup: tuple[str, float, float] | None = None
     cancelled_often = getattr(door.cancelled, "often", door.cancelled)
 
     def model_streaming() -> bool:
@@ -1369,12 +1369,10 @@ def _answer(
         if lookup is None or task_said or sentences or not speak or held.capped:
             return None
         if demo_timing:
-            # The demo: due when the silence would otherwise go dead, and none for an answer the
-            # first round's speed says is near; never over a model already streaming.
-            due = filler_timing.lookup_line_due(
-                last_end=held.last_end, tool_end=lookup[2], first_round_ms=lookup[3]
-            )
-            if due is None or clock() < due or model_streaming() or cancelled_often():
+            # The demo: due when the silence would otherwise go dead (an answer in hand sooner
+            # finds it not yet due); never over a model already streaming.
+            due = filler_timing.lookup_line_due(last_end=held.last_end, tool_end=lookup[2])
+            if clock() < due or model_streaming() or cancelled_often():
                 return None
         elif clock() - lookup[1] < FILLER_WAIT_S or cancelled_often():
             # Never after a cancel. Asked only once the line is due, through the door's rate-limited
@@ -1580,13 +1578,7 @@ def _answer(
                     # A lookup returned and the answer is not in hand yet: its line is due if the
                     # answer still is not, FILLER_WAIT_S after the lookup started.
                     now = clock()
-                    first = rounds[0] if rounds else {}
-                    lookup = (
-                        done.name,
-                        now - done.ms / 1000,
-                        now,
-                        first.get("first_token_ms", first.get("total_ms")),
-                    )
+                    lookup = (done.name, now - done.ms / 1000, now)
                 line = yield from lookup_line()
                 task_said = task_said or line is not None
                 if line is None:

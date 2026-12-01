@@ -11,10 +11,10 @@ Rules (applied in `assistant.cascade`):
   `ToolFillers.FAST_DELAY_MS`) after it started (Kevin, 2026-11-19,
   perf/try-faster-first-word): a quick answer, or one code speaks at
   once (his profile), gets none, so a line never holds an answer up behind it.
-  **The /try demo's doors (#524) time that line from the turn's own stage timings instead**
-  (`assistant/filler_timing.py`): none when the first round's speed says the answer lands inside a
-  1.2 s gap, else when the silence reaches 1.2 s; and nothing over a model already streaming. Never once an answer
-  sentence is ready, and never after the first question's acknowledgement (one line per turn).
+  **The /try demo's doors (#524) say it when the silence since the last sound reaches 1.2 s**
+  (`assistant/filler_timing.py`), and nothing over a model already streaming. Never once an
+  answer sentence is ready, and never after the first question's acknowledgement (one line per
+  turn).
 - **Never twice running, and one TASK line a turn.** Two or three light variants each. The holding
   lines that fill a long wait are chained, up to six fillers of all kinds in a turn, and their rule
   is `agents/voice/wait_lines.py` (the phone's `WaitFillers`), not this table's.

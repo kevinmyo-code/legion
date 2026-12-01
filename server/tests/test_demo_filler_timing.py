@@ -76,26 +76,13 @@ def _ask(client, engine, model, heard="Calendar today?"):
 # ---- the pure rule ----------------------------------------------------------------------------
 
 
-def test_a_fast_first_round_predicts_an_answer_before_the_gap_goes_dead():
-    # Tool back at 0.4 s, first round took 0.3 s: audio expected at 0.4 + 0.3 + 0.8 = 1.5 s, which
-    # is inside a 1.2 s budget from a sound that ended at 0.5 s (deadline 1.7 s): no task line.
-    assert filler_timing.lookup_line_due(last_end=0.5, tool_end=0.4, first_round_ms=300) is None
-
-
-def test_a_slow_first_round_gets_its_line_when_the_silence_reaches_the_budget():
-    # Audio expected at 1.0 + 2.0 + 0.8 = 3.8 s; the budget runs out at 0.5 + 1.2 = 1.7 s.
-    due = filler_timing.lookup_line_due(last_end=0.5, tool_end=1.0, first_round_ms=2000)
-    assert due == pytest.approx(1.7)
+def test_a_lookup_line_is_due_when_the_silence_reaches_the_budget():
+    # The last sound ended at 0.5 s: the budget runs out at 1.7 s.
+    assert filler_timing.lookup_line_due(last_end=0.5, tool_end=1.0) == pytest.approx(1.7)
 
 
 def test_a_line_is_never_due_before_its_tool_has_returned():
-    due = filler_timing.lookup_line_due(last_end=0.0, tool_end=3.0, first_round_ms=2500)
-    assert due == pytest.approx(3.0)
-
-
-def test_an_unmeasured_first_round_is_treated_as_slow():
-    due = filler_timing.lookup_line_due(last_end=0.0, tool_end=0.2, first_round_ms=None)
-    assert due == pytest.approx(1.2)
+    assert filler_timing.lookup_line_due(last_end=0.0, tool_end=3.0) == pytest.approx(3.0)
 
 
 def test_the_demo_gaps_stay_inside_the_budget_and_never_pass_the_phones():
@@ -116,13 +103,15 @@ def test_turn_fillers_default_to_the_phones_gaps_and_take_their_own():
 # ---- the doors ---------------------------------------------------------------------------------
 
 
-def test_a_demo_turns_first_holding_line_comes_before_the_phones_gap(
+def test_a_demo_turns_first_holding_line_comes_at_the_demos_gap_not_the_phones(
     visitor, visitor_user, engine, monkeypatch
 ):
     _warm(monkeypatch, engine, visitor_user)
-    at = _first_wait_s(visitor, engine, SlowModel([say("It is clear.")], [1.9]))
-    # Phone rule: no earlier than 1.5 s. The demo's: 1.2 s plus a tick.
-    assert at is not None and 1.1 < at < 1.45, at
+    # The demo's gap is shortened so the margin to the phone's 1.5 s is a full second: a loaded
+    # runner cannot push the line across it. The rule under test is which gap a door uses.
+    monkeypatch.setattr(filler_timing, "DEMO_FIRST_GAP_MS", 300)
+    at = _first_wait_s(visitor, engine, SlowModel([say("It is clear.")], [2.4]))
+    assert at is not None and at < 1.2, at
 
 
 def test_a_member_turns_holding_line_keeps_the_phones_gap(
@@ -133,24 +122,22 @@ def test_a_member_turns_holding_line_keeps_the_phones_gap(
     assert at is not None and at >= 1.45, at
 
 
-def test_a_lookup_the_model_will_answer_quickly_gets_no_task_line_on_the_demo(
+def test_a_lookup_answered_before_the_gap_goes_dead_gets_no_task_line_on_the_demo(
     visitor, visitor_user, engine, monkeypatch
 ):
-    # First round about 0 ms, so the answer is expected inside the budget: no line naming the
-    # lookup, even though this answer round happens to run a full second (the old rule said one
-    # 0.7 s after the tool started).
+    # The old rule said a line 0.7 s after the tool started; this answer lands at 0.8 s, inside the
+    # 1.2 s budget, so the line is never due.
     _warm(monkeypatch, engine, visitor_user)
-    model = SlowModel([call("list_events", {}), say("Your day is clear.")], [0.0, 1.0])
+    model = SlowModel([call("list_events", {}), say("Your day is clear.")], [0.0, 0.8])
     events = _ask(visitor, engine, model)
     assert _fillers(events) == []
 
 
-def test_a_lookup_after_a_slow_first_round_still_gets_its_task_line_on_the_demo(
+def test_a_lookup_whose_answer_is_late_gets_its_task_line_on_the_demo(
     visitor, visitor_user, engine, monkeypatch
 ):
     _warm(monkeypatch, engine, visitor_user)
-    monkeypatch.setattr(filler_timing, "SILENCE_BUDGET_S", 0.4)
-    model = SlowModel([call("list_events", {}), say("Your day is clear.")], [1.0, 2.0])
+    model = SlowModel([call("list_events", {}), say("Your day is clear.")], [0.0, 2.2])
     events = _ask(visitor, engine, model)
     assert _fillers(events) == ["list_events"]
 
