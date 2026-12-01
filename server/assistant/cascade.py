@@ -157,7 +157,15 @@ from agents.voice.stage import (  # noqa: F401 - prices read as cascade.X
     turn_cost_usd,
 )
 from assistant import context as turn_context
-from assistant import echo, fillers, read_through, speech_tags, spoken_figures, web_greeting
+from assistant import (
+    echo,
+    filler_timing,
+    fillers,
+    read_through,
+    speech_tags,
+    spoken_figures,
+    web_greeting,
+)
 from assistant.models import AssistantCall
 from assistant.surface import off_registry_tool, refusal_for, tools_for
 from demo import call_debug, suggestions
@@ -880,10 +888,19 @@ class Ticking:
     def __init__(self, inner, every: float | None = None):
         self.inner = inner
         self.every = TICK_S if every is None else every
+        self.last_text_at: float | None = None
+
+    @property
+    def streaming(self) -> bool:
+        """The model is talking right now: text arrived within `filler_timing.STREAM_FRESH_S`. A
+        line over a model that is already streaming would only sit in front of its answer."""
+        at = self.last_text_at
+        return at is not None and time.monotonic() - at < filler_timing.STREAM_FRESH_S
 
     def stream(self, req):
         items: queue.Queue = queue.Queue()
         stop = threading.Event()
+        self.last_text_at = None
 
         def read() -> None:
             stream = self.inner.stream(req)
@@ -915,6 +932,8 @@ class Ticking:
                     return
                 if isinstance(item, Exception):
                     raise item
+                if isinstance(item, TextDelta):
+                    self.last_text_at = time.monotonic()
                 yield item
         finally:
             stop.set()
@@ -1210,7 +1229,14 @@ def _answer(
         return
     # This turn's fillers of every kind: the acknowledgement, the task line and the chained wait
     # lines, counted together against one cap (`agents/voice/wait_lines.py`, the phone's rule).
-    held = wait_lines.TurnFillers(last_end=clock())
+    # The /try demo's two doors time their lines from the turn's stage timings
+    # (`filler_timing`); members and the phone keep the phone's gaps and `FILLER_WAIT_S`.
+    demo_timing = door.recruiter
+    held = wait_lines.TurnFillers(
+        last_end=clock(),
+        first_gap_ms=filler_timing.DEMO_FIRST_GAP_MS if demo_timing else None,
+        next_gap_ms=filler_timing.DEMO_NEXT_GAP_MS if demo_timing else None,
+    )
     # Why no acknowledgement was said, for the turn's log; None once one was.
     ack_skip = fillers.ack_skip(
         from_user=True,
@@ -1331,15 +1357,26 @@ def _answer(
     sentences = 0
 
     # The first lookup of the turn and when it started; its line waits for FILLER_WAIT_S.
-    lookup: tuple[str, float] | None = None
+    lookup: tuple[str, float, float, int | None] | None = None
     cancelled_often = getattr(door.cancelled, "often", door.cancelled)
+
+    def model_streaming() -> bool:
+        return demo_timing and bool(getattr(model, "streaming", False))
 
     def lookup_line():
         """The lookup's line, once FILLER_WAIT_S has passed since it started with nothing said;
         never once an answer sentence is ready, never a second TASK line in the turn."""
         if lookup is None or task_said or sentences or not speak or held.capped:
             return None
-        if clock() - lookup[1] < FILLER_WAIT_S or cancelled_often():
+        if demo_timing:
+            # The demo: due when the silence would otherwise go dead, and none for an answer the
+            # first round's speed says is near; never over a model already streaming.
+            due = filler_timing.lookup_line_due(
+                last_end=held.last_end, tool_end=lookup[2], first_round_ms=lookup[3]
+            )
+            if due is None or clock() < due or model_streaming() or cancelled_often():
+                return None
+        elif clock() - lookup[1] < FILLER_WAIT_S or cancelled_often():
             # Never after a cancel. Asked only once the line is due, through the door's rate-limited
             # check: a due line with no clip in hand is asked again on every tick.
             return None
@@ -1381,6 +1418,9 @@ def _answer(
         if not speak or filler_skip is not None or cancelled_often():
             return None
         if speaker.first_audio_ms is not None or not held.due_now(clock()):
+            return None
+        if model_streaming():
+            # The model is already talking: its sentence is on the way, a line would sit in front.
             return None
         ready = held.ready(lambda line: filler_audio.get(voice, line) is not None)
         if not ready:
@@ -1539,7 +1579,14 @@ def _answer(
                 elif speak and done.ok and lookup is None:
                     # A lookup returned and the answer is not in hand yet: its line is due if the
                     # answer still is not, FILLER_WAIT_S after the lookup started.
-                    lookup = (done.name, clock() - done.ms / 1000)
+                    now = clock()
+                    first = rounds[0] if rounds else {}
+                    lookup = (
+                        done.name,
+                        now - done.ms / 1000,
+                        now,
+                        first.get("first_token_ms", first.get("total_ms")),
+                    )
                 line = yield from lookup_line()
                 task_said = task_said or line is not None
                 if line is None:

@@ -72,6 +72,10 @@ class TurnFillers:
     said: int = 0
     wait_said: int = 0
     words: set[str] = field(default_factory=set)
+    # A door with its own gaps (the /try demo, `assistant/filler_timing.py`) passes them; None is
+    # the phone's, read at call time.
+    first_gap_ms: int | None = None
+    next_gap_ms: int | None = None
 
     def note(self, line: str, clip_ms: int, now: float, *, wait: bool) -> None:
         """A line was pushed now: it counts, and the next gap runs from the end of its audio."""
@@ -105,7 +109,10 @@ class TurnFillers:
         """
         if self.capped or self.wait_said >= len(LINES):
             return None
-        gap = FIRST_GAP_MS if self.wait_said == 0 else NEXT_GAP_MS
+        if self.wait_said == 0:
+            gap = FIRST_GAP_MS if self.first_gap_ms is None else self.first_gap_ms
+        else:
+            gap = NEXT_GAP_MS if self.next_gap_ms is None else self.next_gap_ms
         return self.last_end + gap / 1000
 
     def due_now(self, now: float) -> bool:
