@@ -76,12 +76,12 @@ echo "live code: $LIVE_PROOF"
 for n in $SWITCHES; do
   ! grep -qE "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$ENV_FILE" || stop "$ENV_FILE names $n; it must be absent"
 done
-# Carry forward (_common.py CARRY_FORWARD_ENV_VARS): a value that must never change and that the
-# secret leaves unset or blank is copied from the live service, else the live job, into this run's
-# .env, masked first and never printed. The drop guard below still checks the resulting plan.
-SVC_JSON=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json)
+# Carry forward (_common.py JOB_ONLY_PLAIN_ENV_VARS): a job-only value that must never change and
+# that the secret leaves unset or blank is copied from the live JOB into this run's .env, masked
+# first and never printed. Only deploy_job.py passes it on; the service plan never holds it. The
+# drop guard below still checks the resulting plan.
 JOB_JSON=$(gcloud run jobs describe "$JOB" "${G[@]}" --format=json)
-CARRY=$(SVC_JSON="$SVC_JSON" JOB_JSON="$JOB_JSON" python3 - deploy/cloudrun "$ENV_FILE" <<'EOF'
+CARRY=$(JOB_JSON="$JOB_JSON" python3 - deploy/cloudrun "$ENV_FILE" <<'EOF'
 import json, os, sys
 sys.path.insert(0, sys.argv[1])
 import _common as c
@@ -91,14 +91,14 @@ for raw in open(sys.argv[2], encoding="utf-8").read().splitlines():
     if line and not line.startswith("#") and "=" in line:
         k, _, v = line.partition("=")
         values[k.strip()] = v.strip().strip("'\"")
-carried = c.carried_forward(values, json.loads(os.environ["SVC_JSON"]), json.loads(os.environ["JOB_JSON"]))
+carried = c.carried_forward(values, json.loads(os.environ["JOB_JSON"]))
 for k, v in carried.items():
     if "\n" in v or "\r" in v:
         sys.exit(f"the live value of {k} spans lines; not carried")
     print(f"{k}={v}")
 EOF
 ) || stop "could not work out the carried-forward env"
-unset SVC_JSON JOB_JSON
+unset JOB_JSON
 while IFS= read -r kv; do
   [ -n "$kv" ] || continue
   echo "::add-mask::${kv#*=}"
@@ -125,12 +125,20 @@ for raw in open(sys.argv[2], encoding="utf-8").read().splitlines():
         k, _, v = line.partition("=")
         values[k.strip()] = v.strip().strip("'\"")
 conc, mx, _ = d.connection_plan(values, int(values.get("CLOUD_RUN_MAX_INSTANCES", "4")))
-names = sorted(set(c.plain_env_from(values)) | set(c.secret_names_for(values)))
+svc = set(c.plain_env_from(values))
+# The service and the job together, as the guard below has always compared them.
+names = sorted(svc | set(c.job_plain_env_from(values)) | set(c.secret_names_for(values)))
 print(f"{mx} {d.REQUEST_TIMEOUT_SECONDS} {conc}")
 print(" ".join(names))
+print(" ".join(c.JOB_ONLY_PLAIN_ENV_VARS))
+bad = sorted(svc & set(c.JOB_ONLY_PLAIN_ENV_VARS))
+if bad:
+    sys.exit(f"the service plan holds job-only env: {' '.join(bad)}")
 EOF
-)
+) || stop "could not compute the deploy plan"
 PLAN_RUNTIME=$(echo "$PLAN" | sed -n 1p); WILL=$(echo "$PLAN" | sed -n 2p | norm)
+JOB_ONLY=$(echo "$PLAN" | sed -n 3p | norm)
+for n in $JOB_ONLY; do case " $SVC_NAMES " in *" $n "*) stop "the live service carries job-only $n";; esac; done
 for n in $SWITCHES; do case " $WILL " in *" $n "*) stop "the deploy plan would set $n";; esac; done
 LOST=""; for n in $SVC_NAMES $JOB_NAMES; do case " $WILL " in *" $n "*) ;; *) LOST="$LOST $n";; esac; done
 [ -z "$LOST" ] || stop "the deploy would drop live env:$LOST"
@@ -209,6 +217,9 @@ for n in $SVC_NAMES; do case " $REV_NAMES " in *" $n "*) ;; *) echo "::error::en
 for n in $JOB_NAMES; do case " $JOB_NOW " in *" $n "*) ;; *) echo "::error::env $n is gone from the job"; echo "$REST"; exit 1;; esac; done
 for n in $SWITCHES; do
   case " $REV_NAMES $JOB_NOW " in *" $n "*) echo "::error::$n is set after the deploy"; echo "$REST"; exit 1;; esac
+done
+for n in $JOB_ONLY; do
+  case " $REV_NAMES " in *" $n "*) echo "::error::job-only $n is on $NEW_REV"; echo "$REST"; exit 1;; esac
 done
 NEW_RUNTIME=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json | python3 -c "import json,sys
 t = json.load(sys.stdin)['spec']['template']

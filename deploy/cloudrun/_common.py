@@ -123,11 +123,6 @@ PLAIN_ENV_VARS = ("ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "MEDIA_ROOT", "DJANGO
 # Supabase egress cut 4 (2026-11-23): LEGION_DEMO_MEDIA_BUCKET names the private bucket the
 #   recruiter page's media files live in (`demo.media_store`). Unset, their bytes come out of
 #   Postgres as before. Not listed here, a line in `.env` never reached Cloud Run.
-# LEGION_BOOTSTRAP_HOUSEHOLD_ID: the household every pre-tenancy row carries (household/tenancy.py),
-#   which the nightly backup and the engine-owner fence resolve by. It must match the live database
-#   (deploy/vm/PROVISION.md). Not a secret, but never minted: unset, those fall back to "the only
-#   real household" and refuse when there is more than one. Until 2026-12-01 it was missing here, so
-#   every deploy_job.py run replaced the job's env without it and ships restored it by hand.
 OPTIONAL_PLAIN_ENV_VARS = (
     "LEGION_MCP", "LEGION_MCP_RATE", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT", "LEGION_APK_BUCKET",
     "LEGION_MEMORY_REVIEW", "LEGION_MEMORY_REVIEW_CAP", "LEGION_CLAUDE_FILES_BUCKET",
@@ -145,7 +140,7 @@ OPTIONAL_PLAIN_ENV_VARS = (
     "LEGION_ASSISTANT_TURN_IP_RATE", "LEGION_WEB_EARLY_TRANSCRIPTS", "LEGION_DEMO_REFS",
     "LEGION_DEMO_COST_PER_SPEECH_REQUEST_USD",
     "LEGION_BOARD", "LEGION_BOARD_ACTIONS", "LEGION_DEMO_MEDIA_BUCKET",
-    "LEGION_MEMORY_EMBEDDINGS", "LEGION_BOOTSTRAP_HOUSEHOLD_ID",
+    "LEGION_MEMORY_EMBEDDINGS",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because
@@ -178,38 +173,31 @@ DEFAULTED_PLAIN_ENV_VARS = {
 }
 
 
-# Plain vars a cloud ship (deploy/ship_engine_deploy.sh) carries forward from the LIVE engine when
-# the CLOUDRUN_ENV secret leaves them unset or blank: the live service's value, else the live job's.
-# Only for a value that must never change and that no one should have to retype into a secret:
-# LEGION_BOOTSTRAP_HOUSEHOLD_ID must match the live database, and on 2026-12-01 it was live on the
-# job only, so CLOUDRUN_ENV (rebuilt from the service) never held it. A value already in
-# CLOUDRUN_ENV wins. Nothing else belongs here: carrying a name forward means removing it from the
-# secret can never unset it.
-CARRY_FORWARD_ENV_VARS = ("LEGION_BOOTSTRAP_HOUSEHOLD_ID",)
+# Plain vars set on the legion-worker JOB only, never on the service, each only when set.
+# LEGION_BOOTSTRAP_HOUSEHOLD_ID: the household every pre-tenancy row carries (household/tenancy.py),
+#   which the nightly backup resolves by; it must match the live database (deploy/vm/PROVISION.md).
+#   Live on the job alone, so on the service the default-household lookup (ADR 0045, ADR 0069) stays
+#   "the only real household". Giving it to the service is a tenancy change with its own ruling,
+#   never a deploy side effect. Until 2026-12-01 it was in no list here, so every deploy_job.py run
+#   replaced the job's env without it and ships restored it by hand.
+# A cloud ship (deploy/ship_engine_deploy.sh) carries each forward from the LIVE job when the
+# CLOUDRUN_ENV secret leaves it unset or blank (`carried_forward`): a value that must never change
+# and that nobody should retype into a secret. A value already in CLOUDRUN_ENV wins. A name here can
+# never be unset by removing it from the secret, so keep this list to such values.
+JOB_ONLY_PLAIN_ENV_VARS = ("LEGION_BOOTSTRAP_HOUSEHOLD_ID",)
 
 
-def carried_forward(
-    cloud_env: dict[str, str], live_service: dict, live_job: dict
-) -> dict[str, str]:
-    """Each CARRY_FORWARD_ENV_VARS name `cloud_env` leaves unset or blank, with its live plain value
-    (service first, then job; `gcloud run services|jobs describe --format=json` shapes). A name
-    neither carries, or carries only as a secret reference, is left out."""
-
-    def plain(envs: list) -> dict[str, str]:
-        return {e["name"]: e["value"] for e in envs if e.get("value") and "valueFrom" not in e}
-
-    svc = plain(live_service["spec"]["template"]["spec"]["containers"][0].get("env", []))
-    job = plain(
-        live_job["spec"]["template"]["spec"]["template"]["spec"]["containers"][0].get("env", [])
-    )
-    out = {}
-    for name in CARRY_FORWARD_ENV_VARS:
-        if cloud_env.get(name):
-            continue
-        value = svc.get(name) or job.get(name)
-        if value:
-            out[name] = value
-    return out
+def carried_forward(cloud_env: dict[str, str], live_job: dict) -> dict[str, str]:
+    """Each JOB_ONLY_PLAIN_ENV_VARS name `cloud_env` leaves unset or blank, with the live job's
+    plain value (`gcloud run jobs describe --format=json` shape). A name the job does not carry, or
+    carries only as a secret reference, is left out."""
+    envs = live_job["spec"]["template"]["spec"]["template"]["spec"]["containers"][0].get("env", [])
+    live = {e["name"]: e["value"] for e in envs if e.get("value") and "valueFrom" not in e}
+    return {
+        name: live[name]
+        for name in JOB_ONLY_PLAIN_ENV_VARS
+        if not cloud_env.get(name) and live.get(name)
+    }
 
 
 def plain_env_from(cloud_env: dict[str, str]) -> dict[str, str]:
@@ -220,6 +208,13 @@ def plain_env_from(cloud_env: dict[str, str]) -> dict[str, str]:
         {name: cloud_env.get(name) or default for name, default in DEFAULTED_PLAIN_ENV_VARS.items()}
     )
     env.update({name: cloud_env[name] for name in OPTIONAL_PLAIN_ENV_VARS if cloud_env.get(name)})
+    return env
+
+
+def job_plain_env_from(cloud_env: dict[str, str]) -> dict[str, str]:
+    """The job's plain env: the service's (`plain_env_from`) plus each job-only var that is set."""
+    env = plain_env_from(cloud_env)
+    env.update({name: cloud_env[name] for name in JOB_ONLY_PLAIN_ENV_VARS if cloud_env.get(name)})
     return env
 
 

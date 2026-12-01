@@ -115,7 +115,7 @@ Fill in `deploy/.env`:
 | `COMPOSE_PROFILES` | `full` |
 | `LEGION_DOMAIN` | `legion.<your-domain>` (no scheme) |
 | `LEGION_ACME_EMAIL` | your address — with it, Caddy also configures ZeroSSL as a fallback issuer |
-| **`LEGION_BOOTSTRAP_HOUSEHOLD_ID`** | **`052aa119-aed0-4d80-b9ee-63f44ad65c27`** — must match the live database, every existing row carries it |
+| **`LEGION_BOOTSTRAP_HOUSEHOLD_ID`** | **the live engine's own id**, copied from its config (the `legion-worker` job's env), never a new uuid — must match the live database, every existing row carries it |
 | `LEGION_BOOTSTRAP_HOUSEHOLD_NAME` | `Home` |
 
 `chmod 600 deploy/.env`, and `chmod +x deploy/vm/deploy.sh server/entrypoint.sh` — the repo is

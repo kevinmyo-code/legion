@@ -776,8 +776,12 @@ class Ship:
                     f"to Cloud Run (a line that would silently not ship). stop"
                 )
         self.plain_env = c.plain_env_from(fp.values)
+        # The job also gets the job-only vars (_common.JOB_ONLY_PLAIN_ENV_VARS); a target _common.py
+        # older than 2026-12-01 has none, and its job takes the service's env.
+        self.job_plain_env = getattr(c, "job_plain_env_from", c.plain_env_from)(fp.values)
         self.secret_names = c.secret_names_for(fp.values)
         will = set(self.plain_env) | set(self.secret_names)
+        job_will = set(self.job_plain_env) | set(self.secret_names)
         for name, val in fp.on.items():
             self.say(f"flag {name}={val}")
             for sec, switch in c.OPTIONAL_SECRET_ENV_VARS.items():
@@ -787,8 +791,10 @@ class Ship:
             self.say(f"flag {name}: unset (must stay unset)")
         for line in fp.owed:
             self.say(f"owed: {line}")
-        for side, live in (("service", self.live_svc_env), ("job", self.live_job_env)):
-            lost = env_drop(live, will)
+        for side, live, plan in (
+            ("service", self.live_svc_env, will), ("job", self.live_job_env, job_will)
+        ):
+            lost = env_drop(live, plan)
             if lost:
                 raise Stop(
                     f"the deploy would drop live {side} env: {' '.join(sorted(lost))}. Add them "
@@ -801,6 +807,7 @@ class Ship:
         unused = sorted(
             set(env)
             - passed
+            - set(getattr(c, "JOB_ONLY_PLAIN_ENV_VARS", ()))
             - {"GOOGLE_CLOUD_PROJECT", "CLOUD_RUN_REGION", "CLOUD_RUN_MAX_INSTANCES"}
         )
         if unused:
@@ -1051,10 +1058,10 @@ class Ship:
         )
         self.say(f"deploying by digest: {self.image}")
 
-    def _env_file(self, prefix: str) -> str:
+    def _env_file(self, prefix: str, env: dict[str, str]) -> str:
         if self.dry:
             return "<temp .yaml>"
-        return str(self.common.write_env_vars_file(self.plain_env, prefix))
+        return str(self.common.write_env_vars_file(env, prefix))
 
     def quiet_window(self) -> None:
         rows = parse_crontab_text(self.crontab_text)
@@ -1084,7 +1091,7 @@ class Ship:
             self.say("job already on this digest")
         else:
             self.quiet_window()
-            env_file = self._env_file(a.job)
+            env_file = self._env_file(a.job, self.job_plain_env)
             cmd = self.job_mod.job_deploy_command(
                 self.gcloud,
                 a.job,
@@ -1139,7 +1146,7 @@ class Ship:
             self.say("service already on this digest")
             return
         sec = self.common.secrets_flag_value(self.secret_names)
-        env_file = self._env_file(a.service)
+        env_file = self._env_file(a.service, self.plain_env)
         env_values = read_env_text(self.env_text)
         max_inst = int(env_values.get("CLOUD_RUN_MAX_INSTANCES", "4"))
         plan_kw = {}

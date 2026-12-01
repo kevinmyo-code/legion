@@ -27,7 +27,7 @@ import argparse
 
 from _common import (
     PLAIN_ENV_VARS,
-    plain_env_from,
+    job_plain_env_from,
     secret_names_for,
     capture,
     die,
@@ -124,7 +124,8 @@ def main() -> int:
     # service's plain env vars - a Job that read Django settings
     # differently from the service it shares an image with would be its
     # own bug.
-    plain_env = plain_env_from(cloud_env)
+    # Plus the job-only vars (_common.JOB_ONLY_PLAIN_ENV_VARS), which the service never gets.
+    plain_env = job_plain_env_from(cloud_env)
     missing_plain = [n for n in PLAIN_ENV_VARS if not plain_env[n] and n != "CSRF_TRUSTED_ORIGINS"]
     if missing_plain and not args.dry_run:
         die(
