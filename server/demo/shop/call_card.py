@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import statistics
 
 from demo.models import CallbackRequest, ShopOrder
 from demo.shop import catalogue
@@ -65,6 +66,43 @@ def _text(raw: str) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _skus_of(tool: str, args: dict) -> list[str]:
+    """The products one tool call was about. The rep usually looks things up by words, so its
+    arguments carry a query and no SKU (#528): the same catalogue search names what came back.
+    A lookup with neither words nor SKU returns the catalogue's first rows, which nobody
+    discussed."""
+    if tool == "shop_find":
+        query, sku = str(args.get("query") or ""), str(args.get("sku") or "").strip()
+        # The same split `catalogue.find` uses: a blank or one-letter query has no terms and
+        # returns the catalogue's first rows, which nobody discussed.
+        if sku or any(len(t) > 1 for t in re.split(r"[^a-z0-9]+", query.lower())):
+            return [p.sku for p in catalogue.find(query, sku)]
+        return []
+    found = [
+        str(item.get("sku", "")).strip().upper()
+        for item in args.get("items") or []
+        if isinstance(item, dict)
+    ]
+    if args.get("sku"):
+        found.append(str(args["sku"]).strip().upper())
+    return [sku for sku in found if sku in catalogue.BY_SKU]
+
+
+def first_audio(turns: list[dict]) -> tuple[int | None, int]:
+    """(median first-audio ms, how many turns it is over). Only a spoken reply is a sample: a
+    typed turn's row reads "not spoken" and its acknowledgement was never heard as the answer
+    (#528: a 414 ms median beside one 485 ms row), and the greeting answers no one (its row is
+    still in the table). With one sample the value is that sample."""
+    samples = sorted(
+        t["first_audio_ms"]
+        for t in turns
+        if t["spoken"] and t["kind"] == "turn" and t["first_audio_ms"] is not None
+    )
+    if not samples:
+        return None, 0
+    return round(statistics.median(samples)), len(samples)
+
+
 def parse(body: str) -> dict:
     """The record's lines as transcript, tool calls and per-turn timings."""
     transcript, tools, turns = [], [], []
@@ -87,11 +125,7 @@ def parse(body: str) -> dict:
                 args = json.loads(c.group("args"))
             except ValueError:
                 args = {}
-            for item in (args.get("items") or []) if isinstance(args, dict) else []:
-                if isinstance(item, dict) and item.get("sku") in catalogue.BY_SKU:
-                    skus.append(item["sku"])
-            if isinstance(args, dict) and args.get("sku") in catalogue.BY_SKU:
-                skus.append(args["sku"])
+            skus.extend(_skus_of(c.group("name"), args if isinstance(args, dict) else {}))
         elif (r := _RESULT.match(msg)) is not None:
             for call in reversed(tools):
                 if call["name"] == r.group("name") and call["ok"] is None:
@@ -203,7 +237,7 @@ def build(user) -> dict | None:
         outcome = QUOTED
     else:
         outcome = BROWSING
-    measured = [t["first_audio_ms"] for t in parsed["turns"] if t["first_audio_ms"] is not None]
+    first_audio_ms, first_audio_samples = first_audio(parsed["turns"])
     record = {
         "record_type": "call",
         "channel": "web_voice_demo",
@@ -229,6 +263,7 @@ def build(user) -> dict | None:
         "summary": _summary(outcome, parsed, orders, callback),
         "transcript": parsed["transcript"],
         "turns": parsed["turns"],
-        "median_first_audio_ms": sorted(measured)[len(measured) // 2] if measured else None,
+        "median_first_audio_ms": first_audio_ms,
+        "first_audio_samples": first_audio_samples,
         "record": record,
     }

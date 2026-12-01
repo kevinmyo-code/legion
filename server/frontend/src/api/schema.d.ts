@@ -7329,7 +7329,10 @@ export interface components {
             summary: string[];
             transcript: components["schemas"]["CallLine"][];
             turns: components["schemas"]["CallTurn"][];
+            /** @description Over the spoken turns only; with one sample it is that sample. */
             median_first_audio_ms: number | null;
+            /** @description How many spoken turns it is over. */
+            first_audio_samples: number;
             /** @description What a CRM would receive: a plain JSON record. */
             record: {
                 [key: string]: unknown;

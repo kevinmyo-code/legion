@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { type CallCard, latencyRows, OUTCOME_TONE } from '@/lib/store-rep'
+import { type CallCard, firstAudioLabel, latencyRows, OUTCOME_TONE } from '@/lib/store-rep'
 
 /**
  * The after-call card (`server/demo/shop/call_card.py`): what a business system would receive when
@@ -12,6 +12,7 @@ import { type CallCard, latencyRows, OUTCOME_TONE } from '@/lib/store-rep'
  */
 export function CallCardView({ card }: { card: CallCard }) {
   const rows = latencyRows(card.turns)
+  const first = firstAudioLabel(card)
   return (
     <div className="flex min-h-0 flex-col gap-4" data-testid="call-card">
       <div className="flex flex-wrap items-center gap-3">
@@ -21,9 +22,9 @@ export function CallCardView({ card }: { card: CallCard }) {
         >
           {card.outcome_words}
         </span>
-        {card.median_first_audio_ms !== null && (
+        {first && (
           <span className="text-sm text-muted-foreground">
-            First audio, median: <strong className="text-foreground">{card.median_first_audio_ms} ms</strong>
+            {first.label}: <strong className="text-foreground">{first.ms} ms</strong> ({first.over})
           </span>
         )}
       </div>

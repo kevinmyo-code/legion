@@ -118,7 +118,11 @@ class CallCardSerializer(serializers.Serializer):
     summary = serializers.ListField(child=serializers.CharField())
     transcript = CallLineSerializer(many=True)
     turns = CallTurnSerializer(many=True)
-    median_first_audio_ms = serializers.IntegerField(allow_null=True)
+    median_first_audio_ms = serializers.IntegerField(
+        allow_null=True,
+        help_text="Over the spoken turns only; with one sample it is that sample.",
+    )
+    first_audio_samples = serializers.IntegerField(help_text="How many spoken turns it is over.")
     record = serializers.DictField(help_text="What a CRM would receive: a plain JSON record.")
 
 

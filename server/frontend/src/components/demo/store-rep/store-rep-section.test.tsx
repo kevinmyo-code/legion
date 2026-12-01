@@ -34,6 +34,7 @@ const CARD = {
   transcript: [{ who: 'visitor', text: 'Hi', typed: true, at: '11-22 10:00:00.000' }],
   turns: [],
   median_first_audio_ms: null,
+  first_audio_samples: 0,
   record: { record_type: 'call', outcome: 'browsing' },
 }
 

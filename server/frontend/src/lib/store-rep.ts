@@ -75,6 +75,20 @@ export function latencyRows(turns: readonly CallTurn[]): LatencyRow[] {
   })
 }
 
+/**
+ * The card's one-line latency summary. One measured turn is shown as that turn, never as a median;
+ * with more it is the median and says over how many (#528). Nothing spoken, nothing to show.
+ */
+export function firstAudioLabel(card: Pick<CallCard, 'median_first_audio_ms' | 'first_audio_samples'>) {
+  if (card.median_first_audio_ms === null || card.first_audio_samples < 1) return null
+  const n = card.first_audio_samples
+  return {
+    label: n === 1 ? 'First audio' : 'First audio, median',
+    ms: card.median_first_audio_ms,
+    over: `${n} spoken ${n === 1 ? 'turn' : 'turns'}`,
+  }
+}
+
 export const OUTCOME_TONE: Record<CallCard['outcome'], string> = {
   order_placed: 'bg-primary-container text-primary-container-foreground',
   needs_human: 'bg-destructive-container text-destructive-container-foreground',

@@ -11,6 +11,7 @@ import pytest
 from django.utils import timezone
 
 from agents.runtime.model import FakeModel, call, say
+from assistant import cascade
 from demo.models import CallbackRequest, DemoCallbackDay, DemoVisit, ShopOrder
 from demo.shop import callback, catalogue, guards
 from demo.shop import tools as shop_tools
@@ -590,6 +591,72 @@ def test_the_after_call_card_is_built_from_the_record(visitor, shop_visit, engin
     assert any("Placed" in line for line in data["summary"])
 
 
+def test_products_discussed_come_from_the_calls_lookups_not_only_their_sku_arguments(
+    visitor, shop_visit, engine
+):
+    """#528: the rep looks products up by words ("daypack"), so the call's arguments carry a
+    query and no SKU. What the lookup returned is what was discussed."""
+    engine.model = FakeModel([call("shop_find", {"query": "daypack"}), say("Two packs.")])
+    _turn(visitor, "I need a daypack.")
+    data = visitor.get("/api/demo/shop/call-card").data
+    assert data["record"]["products_discussed"] == ["LP-PK40", "LP-PK28"]
+    assert any("Ridgeline 40L Daypack" in line for line in data["summary"])
+
+
+@pytest.mark.parametrize("args", [{}, {"query": ""}, {"query": " "}, {"query": "a"}])
+def test_a_lookup_with_no_words_names_no_product(visitor, shop_visit, engine, args):
+    """A blank or one-letter query returns the catalogue's first rows: nobody discussed those."""
+    engine.model = FakeModel([call("shop_find", args), say("What are you after?")])
+    _turn(visitor, "Hi.")
+    assert visitor.get("/api/demo/shop/call-card").data["record"]["products_discussed"] == []
+
+
+def _timing(status, spoken, first_sound_ms):
+    return (
+        f"01-01 00:00:00.000  0  2 I LIVE_LATENCY: cascade_turn status={status} "
+        f"spoken={spoken} first_sound_ms={first_sound_ms} stt_ms=-1 tts_first_audio_ms=-1 "
+        "turn_ms=900"
+    )
+
+
+def test_first_audio_counts_only_spoken_turns_and_says_how_many():
+    """#528: a typed turn's acknowledgement is not a measured first audio (its row says "not
+    spoken") and the greeting answers no one, so neither is a sample. One sample is that sample,
+    not a median."""
+    from demo.shop import call_card
+
+    parsed = call_card.parse(
+        "\n".join(
+            [
+                _timing("greeting", "true", 485),
+                _timing("done", "false", 414),
+                _timing("done", "true", 520),
+                _timing("done", "false", 380),
+            ]
+        )
+    )
+    assert call_card.first_audio(parsed["turns"]) == (520, 1)
+    assert call_card.first_audio(call_card.parse(_timing("greeting", "true", 485))["turns"]) == (
+        None,
+        0,
+    )
+
+
+def test_first_audio_of_several_spoken_turns_is_their_median():
+    from demo.shop import call_card
+
+    body = "\n".join(_timing("done", "true", ms) for ms in (300, 900, 500, 700))
+    assert call_card.first_audio(call_card.parse(body)["turns"]) == (600, 4)
+    assert call_card.first_audio([]) == (None, 0)
+
+
+def test_the_card_reports_the_first_audio_sample_count(visitor, shop_visit, engine):
+    engine.model = FakeModel([say("Hello.")])
+    _turn(visitor, "Hi.")
+    data = visitor.get("/api/demo/shop/call-card").data
+    assert data["first_audio_samples"] == 0 and data["median_first_audio_ms"] is None
+
+
 def test_no_conversation_no_card(visitor, visit):
     assert visitor.get("/api/demo/shop/call-card").status_code == 404
 
@@ -832,3 +899,31 @@ def test_each_dropped_sentence_is_recorded_by_rule_name_only(visitor, shop_visit
 )
 def test_claim_reason_names_the_rule(sentence, reason):
     assert guards.claim_reason(sentence, []) == reason
+
+
+# =============================================================================
+# A typed turn is always for the rep (#529)
+# =============================================================================
+
+
+def test_a_typed_turn_the_model_calls_not_for_me_is_still_answered(visitor, shop_visit, engine):
+    """#529: typed turns 3 and 4 of a QA call got no reply and no message. The model judged
+    "Yes, confirm it" side talk, and the engine honoured that by saying nothing and not even
+    keeping the line. Someone who typed into the rep's box is not talking to the room."""
+    engine.model = FakeModel([say("Hello.")])
+    _, conversation = _turn(visitor, "Hi.")
+    engine.model = FakeModel([call(cascade.NOT_FOR_ME_TOOL, {}), say("Anything else?")])
+    events, _ = _turn(visitor, "Put the cheaper one and the rain cover in an order.", conversation)
+    assert _said(events) == ["Anything else?"]
+    assert "ignored" not in _of(events, "done")[0]
+    transcript = visitor.get("/api/demo/shop/call-card").data["transcript"]
+    assert sum(t["who"] == "visitor" for t in transcript) == 2
+
+
+def test_the_model_is_told_a_typed_turn_was_typed_not_that_its_name_was_said(
+    visitor, shop_visit, engine
+):
+    engine.model = FakeModel([call(cascade.NOT_FOR_ME_TOOL, {}), say("Sure.")])
+    _turn(visitor, "Add the rain cover.")
+    sent = engine.model.requests[1].contents[-1]["parts"][0]["functionResponse"]["response"]
+    assert sent["message"] == cascade.TYPED_RESPONSE

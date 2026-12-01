@@ -160,6 +160,7 @@ const CARD = {
     { kind: 'turn', spoken: true, first_audio_ms: 760, answer_audio_ms: 760, stt_ms: 280, turn_ms: 1500 },
   ],
   median_first_audio_ms: 760,
+  first_audio_samples: 1,
   record: { record_type: 'call', outcome: 'order_placed', orders: [{ ref: 'LP-1234', total_cents: 15300 }] },
 }
 

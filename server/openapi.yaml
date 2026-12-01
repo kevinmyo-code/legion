@@ -17170,11 +17170,16 @@ components:
         median_first_audio_ms:
           type: integer
           nullable: true
+          description: Over the spoken turns only; with one sample it is that sample.
+        first_audio_samples:
+          type: integer
+          description: How many spoken turns it is over.
         record:
           type: object
           additionalProperties: {}
           description: 'What a CRM would receive: a plain JSON record.'
       required:
+      - first_audio_samples
       - median_first_audio_ms
       - outcome
       - outcome_words

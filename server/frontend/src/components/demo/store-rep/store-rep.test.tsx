@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 
-import { type CallCard, latencyRows, money } from '@/lib/store-rep'
+import { type CallCard, firstAudioLabel, latencyRows, money } from '@/lib/store-rep'
 
 import { CallCardView } from './call-card'
 
@@ -24,6 +24,7 @@ const CARD: CallCard = {
     { kind: 'turn', spoken: false, first_audio_ms: null, answer_audio_ms: null, stt_ms: null, turn_ms: 900 },
   ],
   median_first_audio_ms: 820,
+  first_audio_samples: 1,
   record: { record_type: 'call', outcome: 'order_placed', orders: [{ ref: 'LP-1234', total_cents: 14300 }] },
 }
 
@@ -49,6 +50,28 @@ describe('latencyRows', () => {
   })
 })
 
+describe('firstAudioLabel', () => {
+  test('one measured turn is that turn, not a median', () => {
+    expect(firstAudioLabel({ median_first_audio_ms: 485, first_audio_samples: 1 })).toEqual({
+      label: 'First audio',
+      ms: 485,
+      over: '1 spoken turn',
+    })
+  })
+
+  test('several turns are a median and say over how many', () => {
+    expect(firstAudioLabel({ median_first_audio_ms: 600, first_audio_samples: 4 })).toEqual({
+      label: 'First audio, median',
+      ms: 600,
+      over: '4 spoken turns',
+    })
+  })
+
+  test('nothing spoken, nothing shown', () => {
+    expect(firstAudioLabel({ median_first_audio_ms: null, first_audio_samples: 0 })).toBeNull()
+  })
+})
+
 describe('CallCardView', () => {
   test('shows the outcome, the summary and the CRM record first', () => {
     render(<CallCardView card={CARD} />)
@@ -57,6 +80,8 @@ describe('CallCardView', () => {
     expect(within(card).getByText('Placed LP-1234 for $143.00.')).toBeInTheDocument()
     expect(within(card).getByText(/"record_type": "call"/)).toBeInTheDocument()
     expect(within(card).getByText('820 ms')).toBeInTheDocument()
+    expect(card).toHaveTextContent('First audio: 820 ms (1 spoken turn)')
+    expect(card).not.toHaveTextContent('median')
   })
 
   test('the transcript marks a typed line, and the latency tab never invents a typed turn time', () => {
