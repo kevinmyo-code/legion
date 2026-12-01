@@ -105,8 +105,7 @@ _URGENCY = re.compile(
 #      "only one", "just one", "have one." and not "one suggestion"). A number is explained when it
 #      is a price (`_AMOUNT`), part of a product's own name, size or blurb figure ("40L",
 #      "Cirrus 2", "two doors", "40 litres"), a policy figure ("3 to 5 business days", "30
-#      days"), a quantity in this turn's quote or order call, or a number in the visitor's own
-#      words this turn.
+#      days"), or a quantity in this turn's quote or order call (never the visitor's own words).
 # Not caught: a claim with no number and no stock word ("none of the 28L", "gone", "plenty").
 _WORDS = {
     "zero": 0, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
@@ -184,16 +183,15 @@ def _explained_text() -> list[re.Pattern]:
 _EXPLAINED = _explained_text()
 
 
-def _asked_numbers(calls, heard: str) -> set[int]:
-    """The numbers this turn gave: the quantities in its quote or order calls, and the visitor's
-    own words."""
+def _ordered_numbers(calls) -> set[int]:
+    """The quantities in this turn's quote or order calls. The visitor's own words explain
+    nothing: "I want 6" followed by "we have 6 of them" is the false claim this guard stops."""
     out: set[int] = set()
     for c in calls:
         if getattr(c, "name", "") in ("shop_quote", "shop_place_order"):
             for item in (getattr(c, "args", None) or {}).get("items") or []:
                 if isinstance(item, dict) and isinstance(item.get("qty"), int):
                     out.add(item["qty"])
-    out |= {v for m in _NUMBER.finditer(heard or "") if (v := _value(m.group(0))) is not None}
     return out
 
 
@@ -370,13 +368,10 @@ def _shipping_unbacked(text: str) -> bool:
     return bool(_TIMING.search(rest) or _FREE.search(rest))
 
 
-def claim_reason(
-    sentence: str, calls, known: set[int] = frozenset(), heard: str = ""
-) -> str | None:
+def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | None:
     """Why the rep's `sentence` must not be said, as a rule name (logged, never the text), or
     None when it may be. `calls` are this turn's door calls, as the cascade keeps them (name, ok,
-    data); `known` the visit's own order totals (`visit_cents`); `heard` the visitor's words this
-    turn (the numbers in them are explained)."""
+    data); `known` the visit's own order totals (`visit_cents`)."""
     text = sentence or ""
     turn, counts, bundled = _turn_facts(calls)
     said = amounts(text, loose=bool(products_named(text)))
@@ -397,7 +392,7 @@ def claim_reason(
         return "bundle_unlisted"
     if _URGENCY.search(text):
         return "urgency"
-    return _stock_reason(text, counts, _asked_numbers(calls, heard))
+    return _stock_reason(text, counts, _ordered_numbers(calls))
 
 
 def _stock_reason(
@@ -424,8 +419,6 @@ def _stock_reason(
     return None
 
 
-def unbacked_claim(
-    sentence: str, calls, known: set[int] = frozenset(), heard: str = ""
-) -> bool:
+def unbacked_claim(sentence: str, calls, known: set[int] = frozenset()) -> bool:
     """True when the rep's `sentence` must not be said (`claim_reason`)."""
-    return claim_reason(sentence, calls, known, heard) is not None
+    return claim_reason(sentence, calls, known) is not None

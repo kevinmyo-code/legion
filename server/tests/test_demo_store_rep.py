@@ -840,10 +840,6 @@ _MUST_DROP = [
     "I have a couple of questions.",
     "Would you like 2 of them?",
 ]
-# What the visitor asked for this turn and the quote that followed: the numbers it explains.
-_HEARD = "Can I get 2 of the 40L, and what about the tent?"
-
-
 def _quote_call(qty: int):
     from types import SimpleNamespace
 
@@ -882,20 +878,24 @@ def test_a_stock_word_or_an_unexplained_number_drops_the_sentence(sentence):
 
 
 @pytest.mark.parametrize("sentence", _ORDER_PASS)
-def test_a_number_the_visitor_or_the_quote_gave_is_explained(sentence):
+def test_a_number_in_this_turns_quote_is_explained(sentence):
     known = {25_800}
-    assert guards.claim_reason(sentence, [*_TURN, _quote_call(2)], known, _HEARD) is None
+    assert guards.claim_reason(sentence, [*_TURN, _quote_call(2)], known) is None
 
 
 @pytest.mark.parametrize("sentence", _ORDER_DROP)
-def test_a_number_beyond_the_visitors_and_the_quotes_still_drops(sentence):
+def test_a_number_beyond_this_turns_quote_still_drops(sentence):
     known = {25_800}
-    assert guards.claim_reason(sentence, [*_TURN, _quote_call(2)], known, _HEARD) is not None
+    assert guards.claim_reason(sentence, [*_TURN, _quote_call(2)], known) is not None
 
 
-def test_the_visitors_number_alone_explains_nothing_without_their_words_or_a_quote():
+def test_the_visitors_own_words_explain_no_number():
+    # "I want 6" then "we have 6 of them" is the false claim the guard stops; asking is fine.
+    assert guards.claim_reason("We have 6 of them.", _TURN) is not None
     assert guards.claim_reason("Would you like 2 of them?", _TURN) is not None
-    assert guards.claim_reason("Would you like two of them?", _TURN, heard="I need 2") is None
+    assert guards.claim_reason("How many would you like?", _TURN) is None
+    assert guards.claim_reason("Would you like 2 of them?", [*_TURN, _quote_call(2)]) is None
+    assert guards.claim_reason("We have 6 of them.", [*_TURN, _quote_call(6)]) is None
 
 
 def test_a_stock_phrase_without_a_lookup_this_turn_is_dropped():

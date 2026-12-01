@@ -1340,7 +1340,7 @@ def _answer(
     shop_drops: list[str] = []
 
     def shop_dropped(text: str) -> bool:
-        reason = shop_guards.claim_reason(text, door.calls, shop_known, words)
+        reason = shop_guards.claim_reason(text, door.calls, shop_known)
         if reason is None and states_unbacked_figure(text, backed_cents(door.calls)):
             reason = "engine_figure"
         if reason is not None:
