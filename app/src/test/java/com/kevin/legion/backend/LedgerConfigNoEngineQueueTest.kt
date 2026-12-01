@@ -48,7 +48,10 @@ class LedgerConfigNoEngineQueueTest {
         override suspend fun softDeleteCategory(originGuid: String) = Result.success(true)
         override suspend fun fetchChangedCategoryRulesSince(sinceMs: Long) =
             Result.success(emptyList<RemoteCategoryRule>())
-        override suspend fun upsertCategoryRule(originGuid: String, fields: CategoryRuleFields): Result<RemoteCategoryRule> {
+        override suspend fun upsertCategoryRule(
+            originGuid: String,
+            fields: CategoryRuleFields,
+        ): Result<RemoteCategoryRule> {
             ruleUpserts += originGuid
             val ms = fields.createdAtMs
             return Result.success(
@@ -61,7 +64,10 @@ class LedgerConfigNoEngineQueueTest {
         }
         override suspend fun fetchChangedMerchantAliasesSince(sinceMs: Long) =
             Result.success(emptyList<RemoteMerchantAlias>())
-        override suspend fun upsertMerchantAlias(originGuid: String, fields: MerchantAliasFields): Result<RemoteMerchantAlias> {
+        override suspend fun upsertMerchantAlias(
+            originGuid: String,
+            fields: MerchantAliasFields,
+        ): Result<RemoteMerchantAlias> {
             aliasUpserts += originGuid
             val ms = fields.createdAtMs
             return Result.success(
@@ -74,7 +80,10 @@ class LedgerConfigNoEngineQueueTest {
         }
         override suspend fun fetchChangedBudgetTargetsSince(sinceMs: Long) =
             Result.success(emptyList<RemoteBudgetTarget>())
-        override suspend fun upsertBudgetTarget(originGuid: String, fields: BudgetTargetFields): Result<RemoteBudgetTarget> {
+        override suspend fun upsertBudgetTarget(
+            originGuid: String,
+            fields: BudgetTargetFields,
+        ): Result<RemoteBudgetTarget> {
             budgetUpserts += originGuid
             return Result.success(
                 RemoteBudgetTarget(
@@ -103,7 +112,9 @@ class LedgerConfigNoEngineQueueTest {
 
     @Test
     fun `deleting a synced alias with no engine queues the delete, and the drain sends it`() = runBlocking {
-        val row = MerchantAlias(substring = "ACME", displayName = "Acme", createdAt = 1L, guid = "a-1", serverId = "srv-a")
+        val row = MerchantAlias(
+            substring = "ACME", displayName = "Acme", createdAt = 1L, guid = "a-1", serverId = "srv-a",
+        )
         val id = db.merchantAliasDao().insert(row)
 
         assertTrue(LedgerConfigWriteThrough.deleteMerchantAlias(context, id))
@@ -121,7 +132,8 @@ class LedgerConfigNoEngineQueueTest {
     fun `deleting a synced rule with no engine queues the tombstone, and the drain sends it`() = runBlocking {
         db.categoryRuleDao().insert(
             CategoryRule(
-                category = "Food", substring = "ACME", createdAt = 1L, guid = "r-1", serverId = "srv-r", updatedAtMs = 1L,
+                category = "Food", substring = "ACME", createdAt = 1L, guid = "r-1", serverId = "srv-r",
+                updatedAtMs = 1L,
             ),
         )
 
@@ -162,7 +174,8 @@ class LedgerConfigNoEngineQueueTest {
             context, MerchantAlias(substring = "ACME", displayName = "Acme", createdAt = 1L, guid = "a-2"),
         )
         LedgerConfigWriteThrough.addCategoryRule(
-            context, CategoryRule(category = "Food", substring = "ACME", createdAt = 1L, guid = "r-2", updatedAtMs = 1L),
+            context,
+            CategoryRule(category = "Food", substring = "ACME", createdAt = 1L, guid = "r-2", updatedAtMs = 1L),
         )
 
         assertEquals(1, queued(OutboxTarget.LEDGER_MERCHANT_ALIASES).size)
