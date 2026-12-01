@@ -66,5 +66,6 @@ def test_a_second_household_gets_the_same_answer(token_b):
 
 
 def test_anonymous_gets_nothing_either(client):
-    assert client.post(BATCH, [a_row(1)], content_type="application/json").status_code in (401, 403, 404)
+    response = client.post(BATCH, [a_row(1)], content_type="application/json")
+    assert response.status_code in (401, 403, 404)
     assert rows_in_table() == 0

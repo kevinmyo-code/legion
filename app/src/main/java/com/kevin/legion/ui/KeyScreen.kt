@@ -577,8 +577,9 @@ fun KeyScreen(onBack: () -> Unit) {
                 }
 
                 // --- Gemini spend ---
-                // NOT behind BuildConfig.DEBUG: this is the answer to a question Kevin actually asked out loud ("my gemini
-                // credits burned really fast - are we wasting a lot?"), and a number nobody can see
+                // NOT behind BuildConfig.DEBUG: this is the answer to a question Kevin actually
+                // asked out loud ("my gemini credits burned really fast - are we wasting a lot?"),
+                // and a number nobody can see
                 // is how the reflection loop spent a week re-synthesizing the same memories.
                 DeckSectionRule("Gemini usage", modifier = Modifier.padding(horizontal = 12.dp))
                 Text(
