@@ -152,7 +152,6 @@ class EngineBackendsTest {
             .edit().clear().apply()
 
         assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_BODY))
-        assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_MEMORY))
 
         assertTrue(backends().placesBackend() is DjangoPlacesBackend)
         assertTrue(backends().voiceNotesBackend() is DjangoVoiceNotesBackend)
@@ -183,7 +182,8 @@ class EngineBackendsTest {
         assertTrue(backends().voiceNotesBackend() is DjangoVoiceNotesBackend)
         // #511: body has no Supabase path left, so an old stored SUPABASE row is ignored.
         assertTrue(backends().bodyBackend() is DjangoBodyBackend)
-        assertTrue(backends().memoryBackend() !is DjangoMemoryBackend)
+        // #512: memory is the same - its Supabase backend is deleted, the old row is ignored.
+        assertTrue(backends().memoryBackend() is DjangoMemoryBackend)
     }
 
     @Test
@@ -281,8 +281,14 @@ class EngineBackendsTest {
         EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)
 
         // body is on Django and this device has an address and a token, so it is configured;
-        // memory is still pinned to Supabase, which is not configured in this environment.
+        // pantry is still pinned to Supabase, which is not configured in this environment.
         assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_BODY))
-        assertTrue(!backends().isConfiguredFor(EngineBackends.ASPECT_MEMORY))
+        assertTrue(!backends().isConfiguredFor(EngineBackends.ASPECT_PANTRY))
+    }
+
+    @Test
+    fun `memory is not in the transport sets, so the debug row cannot flip it`() {
+        assertTrue(EngineBackends.ASPECT_MEMORY !in EngineTransport.KNOWN_ASPECTS)
+        assertTrue(EngineBackends.ASPECT_MEMORY !in EngineTransport.DJANGO_BY_DEFAULT)
     }
 }

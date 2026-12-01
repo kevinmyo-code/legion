@@ -121,8 +121,7 @@ private data class DjangoCompanionMemoryWrite(
 
 /** One `public.memory_audit` row. [refId] and [vehicleId] are typed nullable with a fallback
  * because the columns are nullable server-side; [RemoteMemoryAudit] declares them non-null, so the
- * `?: 0L` / `?: ""` below is where that difference is absorbed - the identical shape (and the
- * identical fallback values) `SupabaseMemoryBackend`'s own `MemoryAuditRowDto` uses. */
+ * `?: 0L` / `?: ""` below is where that difference is absorbed. */
 @Serializable
 private data class DjangoMemoryAuditRow(
     val id: String,

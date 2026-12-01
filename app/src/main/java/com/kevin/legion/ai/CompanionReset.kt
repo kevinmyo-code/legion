@@ -15,12 +15,9 @@ object CompanionReset {
     /** Clears only the long-term memories; keeps the persona, voice, and all other data. */
     suspend fun resetMemories(context: Context) {
         val db = CarDatabase.getDatabase(context)
-        // memory-supabase ticket: routes through MemoryWriteThrough rather than a bare
-        // dao.deleteAll() - on a configured install, a local-only wipe would simply be pulled
-        // straight back down by the next MemorySync.pull (the server never heard about the
-        // deletion), the exact resurrection shape `.scratch/live-sync/map.md` documents
-        // EventsReconcile's own wipe-and-refill producing. See MemoryWriteThrough.deleteAllMemoryEntries's
-        // own doc comment. Falls back to the original bare deleteAll() on an unconfigured install.
+        // Routes through MemoryWriteThrough rather than a bare dao.deleteAll(): each row is
+        // tombstoned and its forget sent to the engine, or queued until there is one (#512), so
+        // the engine's copy never outlives a forget made on this phone.
         com.kevin.legion.backend.MemoryWriteThrough.deleteAllMemoryEntries(context)
         // Companion-memory ticket 01 (2026-07-22): the consolidated/reflected
         // table and the raw unconsolidated buffer are both "what it remembers"

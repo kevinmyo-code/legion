@@ -13,7 +13,6 @@ import com.kevin.legion.backend.PlacesBackend
 import com.kevin.legion.backend.SupabaseAuth
 import com.kevin.legion.backend.SupabaseClientProvider
 import com.kevin.legion.backend.SupabaseFleetBackend
-import com.kevin.legion.backend.SupabaseMemoryBackend
 import com.kevin.legion.backend.VoiceNotesBackend
 
 /**
@@ -150,12 +149,14 @@ class EngineBackends(
     fun bodyBackend(): BodyBackend? =
         engineHttp().takeIf { it.isUsable() }?.let { DjangoBodyBackend(it) }
 
-    /** The memory backend for whatever transport `memory` is set to, or null. Same "Now" semantics
-     * as [bodyBackend], for the same reason. */
-    fun memoryBackend(): MemoryBackend? = when (transport.transportFor(ASPECT_MEMORY)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseMemoryBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoMemoryBackend(it) }
-    }
+    /**
+     * The backend for the older memory tables: the engine's, or null when this device has no usable
+     * engine (address plus token). **There is no other path (#512):** the Supabase backend is gone,
+     * so the `memory` transport row is not consulted and a stored SUPABASE value from an old build
+     * is ignored. Memory v2 (`MemoryController`) has its own engine client and never came here.
+     */
+    fun memoryBackend(): MemoryBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoMemoryBackend(it) }
 
     /**
      * The GATED ledger backend (`statements`, `ledger_transactions`): the engine's, or null when

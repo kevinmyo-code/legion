@@ -3798,7 +3798,6 @@
     <ID>MaxLineLength:SupabaseFleetBackend.kt:SupabaseFleetBackend$override suspend</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private fun parseDateOrNull(s: String?): Long?</ID>
-    <ID>MaxLineLength:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$override suspend</ID>
     <ID>MaxLineLength:SyncCodecTest.kt:SyncCodecTest$/** Writes raw (unescaped) NDJSON lines through gzip, bypassing [SyncCodec.gzipNdjson], to test malformed input shapes directly. */</ID>
     <ID>MaxLineLength:SyncEngine.kt:SyncEngine$MidnightEvents.recordError("sync_conflict_exhausted_$fileName", IllegalStateException("still conflicting after $attempt attempts"))</ID>
     <ID>MaxLineLength:SyncEngine.kt:SyncEngine$db.execSQL("UPDATE `$table` SET `syncId`=? WHERE `id`=?", arrayOf&lt;Any?&gt;(UUID.randomUUID().toString(), id))</ID>
@@ -4480,7 +4479,6 @@
     <ID>SwallowedException:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: IOException</ID>
     <ID>SwallowedException:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseSession.kt:SupabaseSession$e: SerializationException</ID>
     <ID>SwallowedException:SupabaseSessionTest.kt:SupabaseSessionTest$e: NoSupabaseSessionException</ID>
@@ -4576,7 +4574,6 @@
     <ID>TooGenericExceptionCaught:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseVoiceNotesBackend.kt:SupabaseVoiceNotesBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SyncEngine.kt:SyncEngine$e: Exception</ID>

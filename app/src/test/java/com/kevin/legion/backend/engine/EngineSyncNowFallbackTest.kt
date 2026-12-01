@@ -3,6 +3,7 @@ package com.kevin.legion.backend.engine
 import android.content.Context
 import com.kevin.legion.backend.BODY_NO_ENGINE
 import com.kevin.legion.backend.LEDGER_NO_ENGINE
+import com.kevin.legion.backend.MEMORY_NO_ENGINE
 import com.kevin.legion.backend.PANTRY_NO_ENGINE
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -92,6 +93,16 @@ class EngineSyncNowFallbackTest {
 
         assertTrue(report, report.lines().contains(PANTRY_NO_ENGINE))
         assertTrue(PANTRY_NO_ENGINE.contains("stay on this phone"))
+    }
+
+    @Test
+    fun `with no engine signed in, the memory line says in words that nothing synced`() = runBlocking {
+        val syncNow = EngineSyncNow(context, EngineBackends(context, signedOutConfig()))
+
+        val report = syncNow.run()
+
+        assertTrue(report, report.lines().contains(MEMORY_NO_ENGINE))
+        assertTrue(MEMORY_NO_ENGINE.contains("wait on this phone"))
     }
 
     @Test

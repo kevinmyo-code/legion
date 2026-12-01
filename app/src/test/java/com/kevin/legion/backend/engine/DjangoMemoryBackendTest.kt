@@ -191,7 +191,7 @@ class DjangoMemoryBackendTest {
     @Test
     fun `an audit row whose nullable columns are absent still decodes`() = runBlocking {
         // ref_id and vehicle_id are nullable server-side while RemoteMemoryAudit declares them
-        // non-null; the fallback lives in the row DTO and mirrors SupabaseMemoryBackend's own.
+        // non-null; the fallback lives in the row DTO.
         val engine = EngineTestSupport.RecordingEngine {
             json(
                 """{"results": [{"id": "x", "event": "written", "store": "memories",

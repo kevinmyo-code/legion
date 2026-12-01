@@ -42,6 +42,7 @@ class EngineSyncNow(
         lines += checklistsLine()
         lines += placesLine()
         lines += voiceNotesLine()
+        lines += com.kevin.legion.backend.memorySyncNowLine(app, backends.memoryBackend())
         lines += bodySyncNowLine(app, backends.bodyBackend())
         lines += ledgerSyncNowLine(app, backends.ledgerBackend())
         lines += pantrySyncNowLine(app, backends.pantryBackend())
