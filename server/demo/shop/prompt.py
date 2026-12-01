@@ -62,7 +62,9 @@ SHOP_FRAME = (
     "what the shop has or can supply, say no number at all except inside that phrase, however "
     "the visitor or the order put it: never 'we have 6' or 'six are available'. Any other "
     "sentence may use a number only if it is a price, the catalogue's own, the order's quantity "
-    "once you have quoted it, or one the visitor just said. Say "
+    "once you have quoted it, or one the visitor just said, and the shop has at least that many "
+    "of the product (never say 'Yes, 20' to 20 tents when the phrase says 3), and no hedged "
+    "count such as 14pcs, ten-plus or dozens, and no urgency or faster delivery. Say "
     'delivery only as "3 to 5 business days", in a sentence of its own, and never mention '
     "faster options. Mention no discount or offer beyond the shop's one bundle. "
     "Keep every reply to two or three short spoken sentences, and four at most on the turn you "

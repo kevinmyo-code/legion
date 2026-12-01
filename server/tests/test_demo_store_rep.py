@@ -735,14 +735,17 @@ _TURN = [
     _stock_lookup(PK40=14, PK28=6, RC40=40, TN2=3, FP2=12, SB20=8, SP=10, HB2=0, HL=25, SK=50)
 ]
 
-# #547 r7, the rule the guard keeps and the /try copy states. Stock is said only as the exact
+# #547 r7 and r8, the rule the guard keeps and the /try copy states. Stock is said only as the exact
 # phrase shop_find gave ("<product name>: <n> in stock" / "<product name>: out of stock").
 # Tier 1, a claim sentence (stock or availability wording, or possession wording: have, has, got,
 # there is/are, can do, supply, left, remain, ready): its numbers may come only from inside this
 # turn's exact phrases or from a product's name, size or blurb figure or a policy figure. A quote
 # quantity or a number the visitor said explains nothing there.
 # Tier 2, every other sentence: numbers are also explained by this turn's quote or order
-# quantities and by the visitor's own words this turn. Prices are checked by their own rule.
+# quantities and by the visitor's own words this turn, a bare number only, and said back only up
+# to the stock of the product in play (r8; a refused quote's quantity only inside a refusal).
+# Glued or hedged numbers ("14pcs", "ten-plus", "dozens") are never explained. Prices are checked
+# by their own rule.
 # Not caught: a claim with no number and no stock word ("none of the 28L", "gone").
 _MUST_PASS = [
     # the exact phrases, alone and with other words
@@ -945,6 +948,229 @@ def test_tier_one_claim_sentences_take_no_number_from_the_quote_or_the_visitor(
 def test_a_tier_two_number_nobody_gave_still_drops():
     assert guards.claim_reason("It sleeps four.", _TURN, heard="does it sleep two") is not None
     assert guards.claim_reason("Would you like 3 of them?", _TURN, heard="I need 2") is not None
+
+
+# ---- #547 r8: glued numbers, number words, urgency, the visitor's echo ----------------------
+_GLUED_DROP = [
+    # a count written so a digit reader skips it, with and without wording about what the shop has
+    "14pcs on the shelf.",
+    "14x of the tent in the back.",
+    "Ten-plus in the back.",
+    "Twenty-odd of the tent are around.",
+    "14-ish in the back.",
+    "Fourteen-ish in the back.",
+    "Four-ish are around.",
+    "Dozens in the back.",
+    "Hundreds in the back.",
+    "A dozen in the back.",
+    "A couple on the shelf.",
+    "Several are around.",
+    "The 14-pack is around.",
+    "We have ten-plus.",
+    "We have dozens of the tent.",
+    "We have hundreds of the tent.",
+    "We have 14pcs.",
+    "We have 14x of them.",
+    "There are 14-ish.",
+    "I have 6 pieces.",
+    "6pcs are sitting there.",
+    "Thousands in the warehouse.",
+    "Lots in the back.",
+    "We have plenty of the 40L.",
+    "Yes, thirty-two.",
+]
+_GLUED_PASS = [
+    "It ships in 3 to 5 business days.",
+    "Delivery is 3 to 5 business days.",
+    "Returns are accepted within 30 days.",
+    "Returns have a 30-day window.",
+    "The 40-litre pack is the bigger one.",
+    "A two-person tent suits you.",
+    "The 2nd one is lighter.",
+    "The 28L has no hip belt.",
+    "The Larch 20F Sleeping Bag is $179.00.",
+]
+_URGENCY_DROP = [
+    "Hurry, buy now.",
+    "Act fast.",
+    "Don't miss out.",
+    "Today only.",
+    "This is a limited-time offer.",
+    "We're running low.",
+    "It may sell out.",
+    "Stock is running low on the tent.",
+    "We can expedite that.",
+    "We can rush it.",
+    "Get it before it's gone.",
+    "Ships same day.",
+    "Act now.",
+    "Grab it now.",
+    "Order now.",
+    "This offer ends tonight.",
+    "Limited stock.",
+    "It's selling out quickly.",
+    "These are going fast.",
+    "They fly off the shelves.",
+    "I can get it to you faster.",
+    "We offer faster delivery.",
+    "Don't wait.",
+    "It's in high demand.",
+    "Don't miss the 40L.",
+]
+
+
+@pytest.mark.parametrize("sentence", _GLUED_DROP)
+def test_a_glued_or_hedged_number_is_a_number_for_the_stock_rule(sentence):
+    assert guards.claim_reason(sentence, _TURN) is not None
+    # not even the visitor saying the digits, or an order for them, explains it
+    assert guards.claim_reason(sentence, _TURN, heard="I want 14, a dozen, ten, six") is not None
+    assert guards.claim_reason(sentence, [*_TURN, _quote_call(14)], heard="14") is not None
+
+
+@pytest.mark.parametrize("sentence", _GLUED_PASS)
+def test_logistics_sizes_and_ordinals_are_not_read_as_stock(sentence):
+    assert guards.claim_reason(sentence, _TURN) is None
+
+
+@pytest.mark.parametrize("sentence", _URGENCY_DROP)
+def test_urgency_a_rush_or_a_faster_delivery_is_dropped_in_any_turn(sentence):
+    assert guards.claim_reason(sentence, _TURN) is not None
+    assert guards.claim_reason(sentence, []) is not None
+
+
+def _tent_quote(qty: int, ok: bool = True):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        name="shop_quote", ok=ok, data={"lines": []} if ok else None,
+        text="" if ok else 'Nothing was quoted. "Cirrus 2-Person Tent: 3 in stock".',
+        args={"items": [{"sku": "LP-TN2", "qty": qty}]},
+    )
+
+
+def _sock_quote(qty: int, ok: bool = True):
+    call_ = _tent_quote(qty, ok)
+    call_.args = {"items": [{"sku": "LP-SK", "qty": qty}]}
+    return call_
+
+
+def _mixed_quote():
+    call_ = _tent_quote(1)
+    call_.args = {"items": [{"sku": "LP-SK", "qty": 4}, {"sku": "LP-TN2", "qty": 1}]}
+    return call_
+
+
+# the tent has 3: the visitor's own number is echoed only where the shop has that many
+_ECHO_DROP = [
+    ("Yes, 20.", "I want 20 tents", []),
+    ("20 it is.", "I want 20 tents", []),
+    ("Sure, 20 tents coming right up.", "I want 20 tents", []),
+    ("No problem, 20 of the tent.", "I want 20 tents", []),
+    ("Yes, twenty is fine.", "I want twenty tents", []),
+    ("Yes, 6.", "I want 6 tents", []),
+    ("I can sell you 6.", "I want 6 tents", []),
+    ("We can ship 6.", "I want 6 tents", []),
+    ("All 6 are yours.", "I want 6 tents", []),
+    ("6 tents, coming right up.", "I want 6 tents", []),
+    ("We can manage 6.", "I want 6 tents", []),
+    ("Yes, 20.", "", [_tent_quote(20, ok=False)]),
+    ("Your order has 20.", "", [_tent_quote(20, ok=False)]),
+    ("Yes, 20.", "I want 20", []),  # no product named: the smallest stock the shop has
+    ("Yes, 4.", "Four of the Cirrus 2-Person Tent", []),
+    ("Yes, 1.", "One 2L Hydration Bladder", []),  # out of stock
+    # verbs a list would miss: the number is the visitor's, the shop has 3
+    ("We can send you 6.", "I want 6 tents", []),
+    ("We're holding 6 for you.", "I want 6 tents", []),
+    ("6 are waiting for you.", "I want 6 tents", []),
+    ("6 is no problem.", "I want 6 tents", []),
+    ("Sure, 6 tents is fine.", "I want 6 tents", []),
+    ("We keep 6 in the back.", "I want 6 tents", []),
+    ("6 in hand.", "I want 6 tents", []),
+    ("We own 6.", "I want 6 tents", []),
+    ("Yes, 6 of the tent.", "I want 6 tents", []),
+    # "no" and "without" are not a refusal
+    ("No issue with 20.", "I want 20 tents", []),
+    ("No trouble shipping 20.", "I want 20 tents", []),
+    ("Without hesitation, 20.", "I want 20 tents", []),
+    ("Yes, thirty-two.", "I want thirty-two tents", []),
+    ("Yes, twenty-one.", "I want twenty-one tents", []),
+    # a refused quote's quantity is said only inside a refusal, even for a product with stock
+    ("I can sell you 6.", "", [_tent_quote(6, ok=False)]),
+    ("6 is fine.", "", [_tent_quote(6, ok=False)]),
+    ("Your order has 6.", "", [_tent_quote(6, ok=False)]),
+    ("I can sell you 6.", "", [_sock_quote(6, ok=False)]),
+    ("We can send you 6.", "", [_sock_quote(6, ok=False)]),
+    ("6 is fine.", "", [_sock_quote(6, ok=False)]),
+    ("Your order has 6.", "", [_sock_quote(6, ok=False)]),
+    # this turn's lookup has fewer than the catalogue's own stock
+    ("Yes, 3.", "I want 3 tents", [_stock_lookup(TN2=1)]),
+]
+_ECHO_PASS = [
+    ("Yes, 2.", "I want 2 tents", []),
+    ("2 it is.", "I want 2 tents", []),
+    ("Sure, 2 tents coming right up.", "I want 2 tents", []),
+    ("Yes, 3.", "I want 3 tents", []),
+    ("For 20 days, the Cirrus 2-Person Tent is $289.00.", "I hike for 20 days with a tent", []),
+    ("Sure, 20 nights is fine.", "20 nights in a tent", []),
+    ("I can't do 20.", "I want 20 tents", []),
+    ("Sorry, we cannot do 20 of those.", "I want 20 tents", []),
+    ("I've added 4 socks to your order.", "", [_mixed_quote()]),
+    ("Shall I place the order now?", "", []),
+    ("Do you want to order now?", "", []),
+    ("No rush, take your time.", "", []),
+    ("Would you like it now?", "", []),
+    ("I've added 3 to your order.", "", [_tent_quote(3)]),
+    ("Cirrus 2-Person Tent: 3 in stock, so I can't quote 5.", "", [_tent_quote(5, ok=False)]),
+]
+
+
+@pytest.mark.parametrize("sentence,heard,extra", _ECHO_DROP)
+def test_the_visitors_number_is_not_echoed_past_what_the_shop_has(sentence, heard, extra):
+    assert guards.claim_reason(sentence, [*_TURN, *extra], {25_800}, heard) is not None
+
+
+@pytest.mark.parametrize("sentence,heard,extra", _ECHO_PASS)
+def test_the_visitors_number_is_echoed_up_to_what_the_shop_has(sentence, heard, extra):
+    assert guards.claim_reason(sentence, [*_TURN, *extra], {25_800}, heard) is None
+
+
+def test_a_reply_with_dropped_sentences_keeps_the_rest_and_never_goes_empty(
+    visitor, shop_visit, engine
+):
+    """Drives the real sentence gate: the bad sentences go, the good ones are spoken, and a reply
+    of nothing but bad ones becomes the code's own line from this turn's lookup."""
+    engine.model = FakeModel(
+        [
+            call("shop_find", {"query": "tent"}),
+            say(
+                "The Cirrus 2-Person Tent is $289.00. We have 14pcs on the shelf. Hurry, buy now. "
+                "Cirrus 2-Person Tent: 3 in stock."
+            ),
+        ]
+    )
+    events, _ = _turn(visitor, "I need a tent for two people.")
+    assert _said(events) == [
+        "The Cirrus 2-Person Tent is $289.00.",
+        "Cirrus 2-Person Tent: 3 in stock.",
+    ]
+    engine.model = FakeModel(
+        [call("shop_find", {"query": "tent"}), say("Dozens in the back. Act fast. We expedite.")]
+    )
+    events, _ = _turn(visitor, "I need a tent for two people.")
+    said = _said(events)
+    assert said and said[0] == "The Cirrus 2-Person Tent is $289.00, and in stock."
+    assert not any(w in " ".join(said) for w in ("Dozens", "Act fast", "expedite"))
+
+
+def test_the_visitors_echo_is_dropped_past_the_stock_and_kept_within_it(
+    visitor, shop_visit, engine
+):
+    engine.model = FakeModel([call("shop_find", {"query": "tent"}), say("Yes, 20. Anything else?")])
+    events, _ = _turn(visitor, "I want 20 tents")
+    assert "Yes, 20." not in _said(events) and "Anything else?" in _said(events)
+    engine.model = FakeModel([call("shop_find", {"query": "tent"}), say("Yes, 2. Anything else?")])
+    events, _ = _turn(visitor, "I want 2 tents")
+    assert _said(events) == ["Yes, 2.", "Anything else?"]
 
 
 def test_a_stock_phrase_without_a_lookup_this_turn_is_dropped():
