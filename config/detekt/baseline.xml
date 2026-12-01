@@ -856,7 +856,6 @@
     <ID>LoopWithTooManyJumpStatements:LedgerTransfers.kt:for</ID>
     <ID>LoopWithTooManyJumpStatements:MaintenanceScheduleReconcile.kt:MaintenanceScheduleReconcile$for</ID>
     <ID>LoopWithTooManyJumpStatements:MemoryConsolidator.kt:MemoryConsolidator$for</ID>
-    <ID>LoopWithTooManyJumpStatements:MemorySync.kt:MemoryMerge$for</ID>
     <ID>LoopWithTooManyJumpStatements:MidnightImport.kt:MidnightImport$for</ID>
     <ID>LoopWithTooManyJumpStatements:MirrorCodec.kt:MirrorCodec$for</ID>
     <ID>LoopWithTooManyJumpStatements:MirrorSync.kt:MirrorSync$for</ID>
@@ -3305,15 +3304,6 @@
     <ID>MaxLineLength:MemoryScreen.kt:com.kevin.legion.backend.MemoryWriteThrough.deleteMemoryEntry(context, entry)</ID>
     <ID>MaxLineLength:MemoryScreen.kt:item(key = "learned-header") { SectionHeader("LEARNED FROM CONVERSATIONS", learned.size.toString()) }</ID>
     <ID>MaxLineLength:MemoryScreen.kt:result?.let { Text(it, style = LegionType.stamp, color = sem.data, modifier = Modifier.padding(top = 8.dp)) }</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest$MemoryEntry(text = text, timestamp = updatedAtMs, syncId = syncId, updatedAtMs = updatedAtMs, deleted = deleted)</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest$RemoteMemoryEntry(serverId = "srv-$guid", text = text, loggedAtMs = updatedAtMs, updatedAtMs = updatedAtMs, deleted = deleted, originGuid = guid)</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest$private suspend</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest.FakeMemoryBackend$override suspend</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest.FakeMemoryBackend$override suspend fun fetchChangedCompanionMemoriesSince(sinceMs: Long)</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest.FakeMemoryBackend$override suspend fun fetchChangedMemoryAuditSince(sinceMs: Long)</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest.FakeMemoryBackend$override suspend fun fetchChangedMemoryEntriesSince(sinceMs: Long)</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest.FakeMemoryBackend$override suspend fun softDeleteCompanionMemory(originGuid: String)</ID>
-    <ID>MaxLineLength:MemorySyncTest.kt:MemorySyncTest.FakeMemoryBackend$val row = RemoteMemoryEntry(originGuid, fields.text, fields.loggedAtMs, fields.loggedAtMs, false, originGuid)</ID>
     <ID>MaxLineLength:MetersScreen.kt:"Not checked this session - a check reads newsletter-shaped mail from your Gmail and summarizes it."</ID>
     <ID>MaxLineLength:MetersScreen.kt:CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)</ID>
     <ID>MaxLineLength:MetersScreen.kt:DeckPane</ID>
@@ -4557,8 +4547,6 @@
     <ID>TooGenericExceptionCaught:MemoryBackfill.kt:MemoryBackfill$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MemoryConsolidator.kt:MemoryConsolidator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MemoryOutbox.kt:MemoryOutboxDrain$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:MemoryRealtime.kt:MemoryRealtime$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:MemorySync.kt:MemorySync$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MidnightImport.kt:MidnightImport$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MirrorFolderPreferences.kt:MirrorFolderPreferences$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MirrorStore.kt:MirrorStore$e: Exception</ID>
