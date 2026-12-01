@@ -20,6 +20,27 @@ class AuditTrailBacklogSentenceTest {
 
     private fun pending(rows: Int, ageMs: Long?) = ConversationAuditReconcile.Pending(rows, ageMs)
 
+    /** The wording for when the upload is on; it ships off (#162 review), see the off tests. */
+    private fun sentenceWhenOn(pending: ConversationAuditReconcile.Pending) =
+        auditTrailBacklogSentence(pending, uploadEnabled = true)
+
+    @Test
+    fun `with the upload off, a backlog never says it is waiting to reach the server`() {
+        val sentence = auditTrailBacklogSentence(pending(142, 3 * 24 * 60 * 60 * 1000L))
+
+        assertEquals(
+            "Uploading the audit trail is turned off. It stays on this device; nothing is deleted.",
+            sentence,
+        )
+        assertFalseContains(sentence, "waiting")
+        assertFalseContains(sentence, "on the server")
+    }
+
+    @Test
+    fun `with the upload off, an unreadable table still says it could not be read`() {
+        assertTrue(auditTrailBacklogSentence(null).contains("Couldn't read"))
+    }
+
     @Test
     fun `an unreadable table says so, and never says nothing is waiting`() {
         val sentence = auditTrailBacklogSentence(null)
@@ -33,13 +54,13 @@ class AuditTrailBacklogSentenceTest {
     fun `an empty backlog says everything is on the server`() {
         assertEquals(
             "Every conversation and tool call on this device is on the server.",
-            auditTrailBacklogSentence(pending(0, null)),
+            sentenceWhenOn(pending(0, null)),
         )
     }
 
     @Test
     fun `a backlog reports the count and the oldest row's age`() {
-        val sentence = auditTrailBacklogSentence(pending(142, 3 * 24 * 60 * 60 * 1000L))
+        val sentence = sentenceWhenOn(pending(142, 3 * 24 * 60 * 60 * 1000L))
 
         assertEquals(
             "142 rows waiting to reach the server, oldest 3 days old. Nothing is deleted while it waits.",
@@ -52,29 +73,29 @@ class AuditTrailBacklogSentenceTest {
         // Retention keeps an un-uploaded row (ConversationAuditDao.trimUploadedOlderThan), and the
         // sentence has to say so - otherwise a backlog reads as data already lost, which it is not.
         assertTrue(
-            auditTrailBacklogSentence(pending(5, 60_000L)).contains("Nothing is deleted while it waits"),
+            sentenceWhenOn(pending(5, 60_000L)).contains("Nothing is deleted while it waits"),
         )
     }
 
     @Test
     fun `one row is singular`() {
-        assertTrue(auditTrailBacklogSentence(pending(1, 60_000L)).startsWith("1 row waiting"))
+        assertTrue(sentenceWhenOn(pending(1, 60_000L)).startsWith("1 row waiting"))
     }
 
     @Test
     fun `the age is rendered coarsely at each scale`() {
-        assertTrue(auditTrailBacklogSentence(pending(2, 30_000L)).contains("oldest under a minute old"))
-        assertTrue(auditTrailBacklogSentence(pending(2, 60_000L)).contains("oldest 1 minute old"))
-        assertTrue(auditTrailBacklogSentence(pending(2, 5 * 60_000L)).contains("oldest 5 minutes old"))
-        assertTrue(auditTrailBacklogSentence(pending(2, 60 * 60_000L)).contains("oldest 1 hour old"))
-        assertTrue(auditTrailBacklogSentence(pending(2, 5 * 60 * 60_000L)).contains("oldest 5 hours old"))
-        assertTrue(auditTrailBacklogSentence(pending(2, 24 * 60 * 60_000L)).contains("oldest 1 day old"))
-        assertTrue(auditTrailBacklogSentence(pending(2, 14 * 24 * 60 * 60_000L)).contains("oldest 14 days old"))
+        assertTrue(sentenceWhenOn(pending(2, 30_000L)).contains("oldest under a minute old"))
+        assertTrue(sentenceWhenOn(pending(2, 60_000L)).contains("oldest 1 minute old"))
+        assertTrue(sentenceWhenOn(pending(2, 5 * 60_000L)).contains("oldest 5 minutes old"))
+        assertTrue(sentenceWhenOn(pending(2, 60 * 60_000L)).contains("oldest 1 hour old"))
+        assertTrue(sentenceWhenOn(pending(2, 5 * 60 * 60_000L)).contains("oldest 5 hours old"))
+        assertTrue(sentenceWhenOn(pending(2, 24 * 60 * 60_000L)).contains("oldest 1 day old"))
+        assertTrue(sentenceWhenOn(pending(2, 14 * 24 * 60 * 60_000L)).contains("oldest 14 days old"))
     }
 
     @Test
     fun `a backlog with no readable age still reports the count`() {
-        val sentence = auditTrailBacklogSentence(pending(3, null))
+        val sentence = sentenceWhenOn(pending(3, null))
 
         assertTrue(sentence.startsWith("3 rows waiting to reach the server."))
         assertFalseContains(sentence, "oldest")

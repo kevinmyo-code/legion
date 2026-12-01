@@ -873,8 +873,15 @@ fun KeyScreen(onBack: () -> Unit) {
  * "is anything wrong", not "exactly how wrong", and a precise duration invites reading a backlog
  * that is fine as a problem.
  */
-internal fun auditTrailBacklogSentence(pending: ConversationAuditReconcile.Pending?): String = when {
+internal fun auditTrailBacklogSentence(
+    pending: ConversationAuditReconcile.Pending?,
+    uploadEnabled: Boolean = ConversationAuditReconcile.UPLOAD_ENABLED,
+): String = when {
     pending == null -> "Couldn't read the audit trail on this device."
+    // #162 review: with the upload off, "waiting to reach the server" would promise an upload
+    // that will not happen. Say what is true: the rows stay here.
+    !uploadEnabled ->
+        "Uploading the audit trail is turned off. It stays on this device; nothing is deleted."
     pending.rows == 0 -> "Every conversation and tool call on this device is on the server."
     // Retention keeps an un-uploaded row rather than deleting it
     // (ConversationAuditDao.trimUploadedOlderThan), so this backlog is safe - saying so stops the

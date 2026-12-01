@@ -59,7 +59,12 @@ class ConversationAuditReconcileTest {
             return Result.success(acceptAtMost?.coerceAtMost(batch.size) ?: batch.size)
         }
 
-        override suspend fun countConversationAudit(): Result<Long> = Result.success(serverCount)
+        var countCalls = 0
+
+        override suspend fun countConversationAudit(): Result<Long> {
+            countCalls++
+            return Result.success(serverCount)
+        }
     }
 
     @Before
@@ -332,10 +337,57 @@ class ConversationAuditReconcileTest {
         ConversationAuditReconcile.setLastAutoRunAtForTest(0L)
         val backends = EngineBackends(context, EngineTestSupport.signedInConfig(context))
 
-        val target = ConversationAuditReconcile.autoRunGate(context, now = 10_000_000_000L, backends = backends)
+        val target = ConversationAuditReconcile.autoRunGate(
+            context,
+            now = 10_000_000_000L,
+            backends = backends,
+            uploadEnabled = true,
+        )
 
         assertTrue(target?.backend is DjangoConversationAuditBackend)
         assertTrue(target!!.onEngine)
+    }
+
+    // --- #162 review: the upload ships turned off ----------------------------------------------
+
+    @Test
+    fun `the upload ships turned off`() {
+        assertFalse(ConversationAuditReconcile.UPLOAD_ENABLED)
+    }
+
+    /** The production path (`MainActivity.onResume` -> maybeAutoRun -> autoRunGate) with a
+     *  signed-in engine: no backend is built, so maybeAutoRun launches nothing. */
+    @Test
+    fun `with the upload off, autoRunGate builds no backend even with a signed-in engine`() {
+        ConversationAuditReconcile.setLastAutoRunAtForTest(0L)
+        val backends = EngineBackends(context, EngineTestSupport.signedInConfig(context))
+
+        assertNull(ConversationAuditReconcile.autoRunGate(context, now = 10_000_000_000L, backends = backends))
+    }
+
+    @Test
+    fun `with the upload off, no upload or count request is ever made`() = runBlocking {
+        insertRow(ConversationAudit.Kind.USER, "a spoken line")
+        insertRow(ConversationAudit.Kind.TOOL_RESULT, "a tool reply", toolName = "ask_engine")
+        val backend = FakeConversationAuditBackend()
+        var signInChecks = 0
+        val auth = SupabaseAuth(
+            context,
+            gatewayProvider = {
+                signInChecks++
+                fakeGateway("user-1")
+            },
+        )
+
+        ConversationAuditReconcile.runAndReport(context, backend)
+        ConversationAuditReconcile.runIfSignedIn(context, backend, auth)
+
+        assertTrue(backend.batches.isEmpty())
+        assertEquals(0, backend.countCalls)
+        assertEquals(0, signInChecks)
+        assertEquals(0L, storedCursor())
+        // The rows stay on the phone: nothing is deleted.
+        assertEquals(2, CarDatabase.getDatabase(context).conversationAuditDao().count())
     }
 
     /** Same "drive the pure predicate, not the client-building gate" reasoning as
@@ -376,7 +428,7 @@ class ConversationAuditReconcileTest {
         val backend = FakeConversationAuditBackend()
         val auth = SupabaseAuth(context, gatewayProvider = { fakeGateway("user-1") })
 
-        ConversationAuditReconcile.runIfSignedIn(context, backend, auth)
+        ConversationAuditReconcile.runIfSignedIn(context, backend, auth, uploadEnabled = true)
 
         assertEquals(1, backend.batches.sumOf { it.size })
     }

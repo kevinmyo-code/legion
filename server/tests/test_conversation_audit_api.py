@@ -8,16 +8,35 @@ tests exercise the exact write against the re-keyed schema the suite builds
 (`tests/legacy_test_schema.py` folds the four Supabase migrations together and
 `household/tenancy_sql.py` re-keys it, the same path the live database took) -
 the check `memory/library/lessons.md` L-2026-09-07 asked for.
+
+**The upload is turned off** (`CONVERSATION_AUDIT_UPLOAD_ENABLED`, #162
+review). The first tests below pin the off state as it ships: every body is
+refused and the table stays empty. The write tests after them run with the
+switch flipped on (`upload_on`), so the insert stays tested for the day it is
+turned back on; they go with the switch.
 """
 from __future__ import annotations
 
 import pytest
 from django.db import connection
 
+from api import conversation_audit
+
 pytestmark = pytest.mark.django_db
 
 BATCH = "/api/memory/conversation_audit/batch/"
 COUNT = "/api/memory/conversation_audit/count/"
+
+
+@pytest.fixture
+def upload_on(monkeypatch):
+    monkeypatch.setattr(conversation_audit, "CONVERSATION_AUDIT_UPLOAD_ENABLED", True)
+
+
+def rows_in_table() -> int:
+    with connection.cursor() as cursor:
+        cursor.execute("select count(*) from public.conversation_audit")
+        return cursor.fetchone()[0]
 
 
 def a_row(n: int, **overrides) -> dict:
@@ -38,6 +57,41 @@ def a_row(n: int, **overrides) -> dict:
     return row
 
 
+def test_the_upload_ships_turned_off():
+    assert conversation_audit.CONVERSATION_AUDIT_UPLOAD_ENABLED is False
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        [a_row(1), a_row(2)],
+        [a_row(1, kind="user", tool_name="", args="", content="a spoken line")],
+        [],
+        {"not": "a list"},
+        [{"device_id": "a25"}],
+        [a_row(n) for n in range(1001)],
+    ],
+    ids=["valid", "user-row", "empty", "not-a-list", "malformed", "oversized"],
+)
+def test_every_upload_is_refused_and_nothing_is_stored(token_a, body):
+    response = token_a.post(BATCH, body, format="json")
+
+    assert response.status_code == 410, response.data
+    assert response.data == {"detail": conversation_audit.UPLOAD_OFF_DETAIL}
+    assert "Nothing was written" in response.data["detail"]
+    # No count the phone could advance its watermark by.
+    assert "held" not in response.data
+    assert rows_in_table() == 0
+    assert token_a.get(COUNT).data == {"count": 0}
+
+
+def test_a_second_household_is_refused_too(token_a, token_b):
+    for token in (token_a, token_b):
+        assert token.post(BATCH, [a_row(1)], format="json").status_code == 410
+    assert rows_in_table() == 0
+
+
+@pytest.mark.usefixtures("upload_on")
 def test_a_batch_is_written_and_counted(token_a):
     response = token_a.post(BATCH, [a_row(1), a_row(2)], format="json")
     assert response.status_code == 201, response.data
@@ -60,6 +114,7 @@ def test_a_batch_is_written_and_counted(token_a):
         ]
 
 
+@pytest.mark.usefixtures("upload_on")
 def test_a_repost_writes_nothing_and_still_reports_every_row_held(token_a):
     """The re-post after an interrupted upload is the normal case. `held` is
     what the phone advances its watermark by, so it must be the whole batch
@@ -80,6 +135,7 @@ def test_a_repost_writes_nothing_and_still_reports_every_row_held(token_a):
     assert token_a.get(COUNT).data["count"] == 2
 
 
+@pytest.mark.usefixtures("upload_on")
 def test_a_repeated_uuid_inside_one_body_is_folded(token_a):
     response = token_a.post(BATCH, [a_row(1), a_row(1, content="again")], format="json")
     assert response.status_code == 201, response.data
@@ -87,6 +143,7 @@ def test_a_repeated_uuid_inside_one_body_is_folded(token_a):
     assert response.data["held"] == 1
 
 
+@pytest.mark.usefixtures("upload_on")
 def test_a_reused_local_id_does_not_collide_once_the_row_carries_a_uuid(token_a):
     """The 2026-09-03 failure: the phone's rowid restarted and new rows came up
     with local ids the server already held. Keyed on `client_uuid`, they are
@@ -100,6 +157,7 @@ def test_a_reused_local_id_does_not_collide_once_the_row_carries_a_uuid(token_a)
     assert token_a.get(COUNT).data["count"] == 2
 
 
+@pytest.mark.usefixtures("upload_on")
 def test_households_are_isolated(token_a, token_b):
     """The same uuid in two households is two rows, and each household counts
     only its own."""
@@ -111,6 +169,7 @@ def test_households_are_isolated(token_a, token_b):
     assert token_b.get(COUNT).data["count"] == 1
 
 
+@pytest.mark.usefixtures("upload_on")
 def test_an_empty_batch_is_a_normal_answer(token_a):
     response = token_a.post(BATCH, [], format="json")
     assert response.status_code == 200
@@ -126,12 +185,14 @@ def test_an_empty_batch_is_a_normal_answer(token_a):
         [{"device_id": "a25"}],
     ],
 )
+@pytest.mark.usefixtures("upload_on")
 def test_a_bad_body_writes_nothing(token_a, body):
     response = token_a.post(BATCH, body, format="json")
     assert response.status_code == 400, response.data
     assert token_a.get(COUNT).data["count"] == 0
 
 
+@pytest.mark.usefixtures("upload_on")
 def test_an_oversized_batch_is_refused_whole(token_a):
     response = token_a.post(BATCH, [a_row(n) for n in range(1001)], format="json")
     assert response.status_code == 400

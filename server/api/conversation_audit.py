@@ -1,5 +1,14 @@
 """`conversation_audit` on the engine: the batch upload and its count (#162).
 
+**The upload is OFF (`CONVERSATION_AUDIT_UPLOAD_ENABLED`).** A RED review of
+#162 found this route a second, weaker door beside the #450 turn log: web,
+brief and GitHub text reached it in clear, the phone's backlog holds clear
+third-party text no gate pairs, and it has no crisis check and no session id.
+Until the upload is redesigned on top of the #450 turn log, `POST .../batch/`
+refuses every body with 410 Gone and writes nothing. The insert below stays,
+unreachable, so turning it back on is one line; the switch and this paragraph
+go when that redesign lands. The count route still reads.
+
 The phone's turn-by-turn audit log used to go straight to Supabase's
 PostgREST, the last write path that did. It stopped working on 2026-09-08 for
 two reasons that each break it alone: ADR 0045's tenancy migration put
@@ -49,6 +58,17 @@ from legacy.models.memory import ConversationAudit
 # request-size limit; this cap is the server's own bound, refused whole rather
 # than truncated so a short batch can never be reported as a full one.
 CONVERSATION_AUDIT_BATCH_MAX = 1000
+
+# The off switch (#162 review). A code constant on purpose, never a setting or
+# an env var: turning this back on is a reviewed change, not a deploy knob.
+# Goes when the upload is redesigned on the #450 turn log.
+CONVERSATION_AUDIT_UPLOAD_ENABLED = False
+
+UPLOAD_OFF_DETAIL = (
+    "Nothing was written. The conversation audit upload is turned off on this engine while it "
+    "is redesigned: it stored outside text in clear and had no crisis check. Keep the rows on "
+    "the device; nothing here will accept them."
+)
 
 KINDS = ("user", "companion", "tool_result")
 
@@ -122,6 +142,9 @@ class ConversationAuditBatchView(APIView):
     """`POST /api/memory/conversation_audit/batch/` -
     `ConversationAuditBackend.uploadConversationAuditBatch` on the engine.
 
+    OFF while `CONVERSATION_AUDIT_UPLOAD_ENABLED` is false: every body,
+    valid or not, gets 410 Gone and nothing is written (#162 review).
+
     Idempotent on `(household_id, client_uuid)`: a re-posted batch writes
     nothing and answers 200 with `inserted: 0` and `held` equal to the batch.
     There is no PUT, PATCH or DELETE: an audit trail with rows edited or
@@ -151,9 +174,21 @@ class ConversationAuditBatchView(APIView):
                     "the batch was over the size cap, or the database refused it."
                 ),
             ),
+            410: OpenApiResponse(
+                response=DetailSerializer,
+                description=(
+                    "Nothing was written. The upload is turned off on this engine; every body "
+                    "gets this answer."
+                ),
+            ),
         },
     )
     def post(self, request):
+        # First, before the body is looked at: an empty, malformed or oversized
+        # body gets the same refusal as a valid one, and no count the phone
+        # could advance its watermark by.
+        if not CONVERSATION_AUDIT_UPLOAD_ENABLED:
+            return Response({"detail": UPLOAD_OFF_DETAIL}, status=status.HTTP_410_GONE)
         payload = request.data
         if not isinstance(payload, list):
             return _refuse(

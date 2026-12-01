@@ -12577,6 +12577,9 @@ paths:
         `POST /api/memory/conversation_audit/batch/` -
         `ConversationAuditBackend.uploadConversationAuditBatch` on the engine.
 
+        OFF while `CONVERSATION_AUDIT_UPLOAD_ENABLED` is false: every body,
+        valid or not, gets 410 Gone and nothing is written (#162 review).
+
         Idempotent on `(household_id, client_uuid)`: a re-posted batch writes
         nothing and answers 200 with `inserted: 0` and `held` equal to the batch.
         There is no PUT, PATCH or DELETE: an audit trail with rows edited or
@@ -12625,6 +12628,13 @@ paths:
                 $ref: '#/components/schemas/Detail'
           description: Nothing was written. The body was not a JSON array, a row was
             malformed, the batch was over the size cap, or the database refused it.
+        '410':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Nothing was written. The upload is turned off on this engine;
+            every body gets this answer.
   /api/memory/conversation_audit/count/:
     get:
       operationId: api_memory_conversation_audit_count

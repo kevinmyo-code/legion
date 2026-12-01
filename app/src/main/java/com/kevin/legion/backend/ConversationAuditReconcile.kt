@@ -109,9 +109,22 @@ internal fun conversationAuditUploadedThroughId(context: Context): Long =
  * already running on it. Two changes make that shape unreachable rather than merely fixed:
  * [com.kevin.legion.data.local.ConversationAudit.clientUuid] is an identity that survives a table
  * reset, and [run] now advances the watermark only by rows the server SAYS it accepted.
+ *
+ * **The upload is OFF ([UPLOAD_ENABLED], #162 review).** Web, brief and GitHub text reached the
+ * engine in clear through ask_engine tool rows, the backlog holds clear outside text no gate pairs,
+ * and the engine copy had no crisis check and no session id. The safety argument above does not
+ * hold, so nothing leaves the phone: [autoRunGate] builds no backend, and [runAndReport] and
+ * [runIfSignedIn] return before they touch one. Rows are still recorded and kept on the phone (the greeting gap and the export read
+ * them), and the retention trim cannot pass the frozen watermark, so nothing is deleted. The switch
+ * goes when the upload is redesigned on the #450 turn log.
  */
 object ConversationAuditReconcile {
     private const val BATCH_SIZE = 500
+
+    /** The off switch (#162 review). False: no upload request, no count request, no sign-in check.
+     *  The engine refuses the route too (`server/api/conversation_audit.py`). Goes when the upload
+     *  is redesigned on the #450 turn log. */
+    const val UPLOAD_ENABLED = false
 
     /**
      * @param sourceCount every `conversation_audit` row on this device right now - note this can
@@ -177,6 +190,8 @@ object ConversationAuditReconcile {
         return if (stored > maxId) 0L else stored
     }
 
+    /** The upload itself, ungated: its only production caller is [runAndReport], which checks
+     *  [UPLOAD_ENABLED] first. Its signature is left alone so the detekt baseline key holds. */
     suspend fun run(context: Context, backend: ConversationAuditBackend): Result<Report> {
         val db = CarDatabase.getDatabase(context)
         val dao = db.conversationAuditDao()
@@ -307,7 +322,9 @@ object ConversationAuditReconcile {
         context: Context,
         now: Long = System.currentTimeMillis(),
         backends: EngineBackends = EngineBackends(context.applicationContext),
+        uploadEnabled: Boolean = UPLOAD_ENABLED,
     ): AutoRunTarget? {
+        if (!uploadEnabled) return null
         val backend = if (isThrottled(now)) null else backends.conversationAuditBackend()
         if (backend != null) lastAutoRunAt = now
         return backend?.let { AutoRunTarget(it, onEngine = it is DjangoConversationAuditBackend) }
@@ -315,7 +332,12 @@ object ConversationAuditReconcile {
 
     /** Runs [run] and reports it via [MidnightEvents]. The engine path calls this directly; the
      *  Supabase path goes through [runIfSignedIn] first. */
-    internal suspend fun runAndReport(context: Context, backend: ConversationAuditBackend) {
+    internal suspend fun runAndReport(
+        context: Context,
+        backend: ConversationAuditBackend,
+        uploadEnabled: Boolean = UPLOAD_ENABLED,
+    ) {
+        if (!uploadEnabled) return
         try {
             val report = run(context, backend).getOrThrow()
             MidnightEvents.conversationAuditAutoReconcileSucceeded(
@@ -332,14 +354,20 @@ object ConversationAuditReconcile {
      *  [SupabaseAuth.resolveSignedInUserId] and runs [runAndReport] if anyone is. Extracted so
      *  [ConversationAuditReconcileTest] can drive the "signed out" and "signed in" branches directly
      *  against a fake [SupabaseAuth] gatewayProvider. */
-    internal suspend fun runIfSignedIn(context: Context, backend: ConversationAuditBackend, auth: SupabaseAuth) {
+    internal suspend fun runIfSignedIn(
+        context: Context,
+        backend: ConversationAuditBackend,
+        auth: SupabaseAuth,
+        uploadEnabled: Boolean = UPLOAD_ENABLED,
+    ) {
+        if (!uploadEnabled) return
         val signedIn = try {
             auth.resolveSignedInUserId() != null
         } catch (e: Exception) {
             MidnightEvents.conversationAuditAutoReconcileFailed(e)
             return
         }
-        if (signedIn) runAndReport(context, backend)
+        if (signedIn) runAndReport(context, backend, uploadEnabled)
     }
 
     /**
