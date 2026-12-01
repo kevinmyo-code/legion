@@ -242,6 +242,26 @@ class DatabaseSnapshotRestoreTest {
     }
 
     @Test
+    fun `recovering an interrupted restore forgets the ledger list tag`() = runBlocking {
+        CarDatabase.getDatabase(context)
+        LedgerTransactionsPullCursor.setMirrorEtag(context, "t1")
+        val liveDb = context.getDatabasePath(CarDatabase.DATABASE_FILE_NAME)
+        val leftover = File(liveDb.path + ".replaced-by-restore")
+        writeSyntheticDatabase(leftover, "recovered-original")
+
+        val result = DatabaseSnapshot.restoreFromLocal(
+            context,
+            DatabaseSnapshot.LocalRecovery(
+                file = leftover, timestampMs = 9L,
+                kind = DatabaseSnapshot.LocalRecoveryKind.INTERRUPTED_ORIGINAL, label = "test",
+            ),
+        )
+
+        assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+        assertNull(LedgerTransactionsPullCursor.mirrorEtag(context))
+    }
+
+    @Test
     fun `restoreFromLocal can recover an interrupted-restore leftover directly`() = runBlocking {
         val before = CarDatabase.getDatabase(context).categoryDao().allNames()
         assertTrue(before.isNotEmpty())

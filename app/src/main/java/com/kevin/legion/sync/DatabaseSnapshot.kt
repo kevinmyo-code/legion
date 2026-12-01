@@ -640,6 +640,8 @@ object DatabaseSnapshot {
 
         return CarDatabase.withDatabaseLock {
             CarDatabase.closeAndClear()
+            // The recovered file is another table than the one the stored ledger tag describes.
+            LedgerTransactionsPullCursor.setMirrorEtag(context, null)
             liveWal.delete()
             liveShm.delete()
             liveJournal.delete()

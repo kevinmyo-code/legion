@@ -46,6 +46,8 @@ class LedgerTransactionsMirrorTest {
         var etag: String? = null,
     ) : LedgerBackend {
         var reads = 0
+        /** Runs while a read is in flight, to land a purge between the fetch and the tag save. */
+        var duringRead: (suspend () -> Unit)? = null
 
         override suspend fun fetchActiveTransactions(): Result<List<RemoteLedgerTransaction>> = Result.success(rows)
         override suspend fun uploadMigratedTransaction(txn: MigratedLedgerTransaction): Result<Boolean> =
@@ -55,6 +57,7 @@ class LedgerTransactionsMirrorTest {
                 return Result.success(RemoteTransactionSet(emptyList(), false, etag, true))
             }
             reads++
+            duringRead?.invoke()
             return failWith?.let { Result.failure(it) }
                 ?: Result.success(RemoteTransactionSet(rows.toList(), complete, this.etag))
         }
@@ -172,6 +175,17 @@ class LedgerTransactionsMirrorTest {
         LedgerTransactionsSync.mirror(context, engine, noRules)
         assertEquals(2, engine.reads)
         assertEquals(setOf("s-1"), db.ledgerTransactionDao().getAll().map { it.syncId }.toSet())
+    }
+
+    @Test
+    fun `a purge that lands during a pass is not undone by the pass saving its tag`() = runBlocking {
+        val engine = FakeEngine(etag = "t1")
+        engine.rows += remote("s-1", "A", -100L)
+        engine.duringRead = { LedgerController.purgeAll(context) }
+
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+
+        assertNull(LedgerTransactionsPullCursor.mirrorEtag(context))
     }
 
     @Test

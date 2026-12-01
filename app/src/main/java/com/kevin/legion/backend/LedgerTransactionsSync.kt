@@ -37,8 +37,27 @@ internal object LedgerTransactionsPullCursor {
      * it was given; null until then. Sent as `If-None-Match` so an unchanged table costs no rows. */
     fun mirrorEtag(context: Context): String? = prefs(context).getString(KEY_ETAG, null)
 
-    fun setMirrorEtag(context: Context, etag: String?) {
-        prefs(context).edit().apply { if (etag == null) remove(KEY_ETAG) else putString(KEY_ETAG, etag) }.apply()
+    private const val KEY_GENERATION = "mirror_etag_generation"
+
+    /** Bumped by every [setMirrorEtag] that clears the tag (purge, restore, a pass that could not
+     * vouch for the table). A pass reads it before it fetches and hands it back to [setMirrorEtag],
+     * so a clear that lands while the pass was running is not undone by the pass's own save. */
+    fun mirrorGeneration(context: Context): Long = prefs(context).getLong(KEY_GENERATION, 0L)
+
+    /** Stores [etag], or clears it when null. With [expectedGeneration], a save is dropped if a
+     * clear has happened since that generation was read. */
+    @Synchronized
+    fun setMirrorEtag(context: Context, etag: String?, expectedGeneration: Long? = null) {
+        val current = mirrorGeneration(context)
+        if (expectedGeneration != null && expectedGeneration != current) return
+        prefs(context).edit().apply {
+            if (etag == null) {
+                remove(KEY_ETAG)
+                putLong(KEY_GENERATION, current + 1)
+            } else {
+                putString(KEY_ETAG, etag)
+            }
+        }.apply()
     }
 }
 
@@ -217,6 +236,7 @@ object LedgerTransactionsSync {
         backend: LedgerBackend,
         categorize: suspend (Context) -> Int = { com.kevin.legion.ledger.LedgerController.applyCategoryRules(it) },
     ): MirrorReport {
+        val generation = LedgerTransactionsPullCursor.mirrorGeneration(context)
         val set = backend.fetchTransactionSet(LedgerTransactionsPullCursor.mirrorEtag(context)).getOrThrow()
         if (set.notModified) {
             // The engine's list is what it was when this phone last stored all of it (#503): there
@@ -246,7 +266,7 @@ object LedgerTransactionsSync {
         // Remember the tag only when this pass stored everything the engine listed and saw the whole
         // list: a refused row or a short read must come round again, not be answered "unchanged".
         val fullyStored = set.complete && plan.unrecognizedProvenance.isEmpty() && !plan.deletionsSkipped
-        LedgerTransactionsPullCursor.setMirrorEtag(context, if (fullyStored) set.etag else null)
+        LedgerTransactionsPullCursor.setMirrorEtag(context, if (fullyStored) set.etag else null, generation)
         val rulesApplied = categorize(context)
         return MirrorReport(
             inserted = plan.toInsert.size,
