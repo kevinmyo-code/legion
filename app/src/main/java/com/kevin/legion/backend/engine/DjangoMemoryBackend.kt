@@ -173,9 +173,8 @@ private data class DjangoMemoryAuditWrite(
  * that can be edited is not evidence, which is the same reasoning CLAUDE.md section 4 rule 8 gives
  * for keeping a gate's own inputs.
  *
- * **`conversation_audit` is a SEPARATE interface** ([com.kevin.legion.backend.ConversationAuditBackend],
- * with its own reconcile) and is not routed by this class or by the engine's `memory` aspect at
- * all.
+ * **`conversation_audit` is not routed by this class.** Its upload was a separate interface, and
+ * it is retired (#538): nothing on the phone sends it.
  *
  * Every write is an upsert keyed on `origin_guid`, idempotent by construction because the identity
  * is in the URL - see [DjangoBodyBackend]'s own class doc for the full argument, which applies

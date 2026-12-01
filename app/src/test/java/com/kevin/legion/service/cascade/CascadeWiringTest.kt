@@ -558,11 +558,11 @@ class CascadeWiringTest {
     }
 
     @Test
-    fun `the audit row is judged and named as the tool the call stands for`() {
-        val audit = bodyOf(controller(), "auditToolCall")
-        val resolveAt = audit.indexOf("LiveSurface.resolve(wireName, wireArgs)")
-        assertTrue(resolveAt >= 0)
-        assertTrue(resolveAt < audit.indexOf("isEpisodicExcludedTool(name)"))
+    fun `neither voice path writes the retired conversation audit table`() {
+        // #538: the table is retired and purged on every start; a tool row or a turn row written
+        // here again would be outside text kept in clear with nothing left to delete it but the purge.
+        assertFalse(controller().contains("conversationAuditDao"))
+        assertFalse(session().contains("conversationAuditDao"))
     }
 
     @Test

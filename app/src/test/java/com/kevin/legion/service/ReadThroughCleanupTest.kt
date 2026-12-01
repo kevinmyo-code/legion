@@ -2,88 +2,29 @@
 
 package com.kevin.legion.service
 
-import com.kevin.legion.data.local.CarDatabase
-import com.kevin.legion.data.local.ConversationAudit
-import com.kevin.legion.data.local.READ_THROUGH_REDACTED
 import com.kevin.legion.memory.MemberMemory
 import com.kevin.legion.service.conversationlog.ConversationSpool
-import com.kevin.legion.testutil.RoomTestReset
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 
 /**
  * The one-off ADR 0090 cleanup (2026-11-17, Kevin: "Blank them", counts first). Dry run counts and
  * changes nothing; the real run blanks only a folded mail, brief, parcel or flight result and the
- * reply of that turn, with the marker new rows get. Invented rows only.
+ * reply of that turn, with the marker new lines get. The Room audit half went with that table
+ * (#538). Invented lines only.
  */
 @RunWith(RobolectricTestRunner::class)
 class ReadThroughCleanupTest {
 
     @get:Rule val tmp = TemporaryFolder()
 
-    private val context = RuntimeEnvironment.getApplication()
     private val t0 = ReadThroughCleanup.SINCE_MS + 86_400_000L
-
-    @Before
-    fun reset() {
-        RoomTestReset.resetCarDatabaseSingleton()
-    }
-
-    private fun row(id: Long, seq: Long, kind: String, at: Long, tool: String = "", args: String = "", content: String = "invented", redacted: Boolean = false) =
-        ConversationAudit(id = id, turnSeq = seq, kind = kind, toolName = tool, args = args, content = content, redacted = redacted, at = at)
-
-    private val mail = """{"domain":"ask_mail","question":"newest"}"""
-
-    // --- which Room rows -------------------------------------------------------------------------
-
-    @Test
-    fun `a folded mail, brief, parcel or flight result and its turn's reply are found, nothing else`() {
-        val rows = listOf(
-            row(1, 0, ConversationAudit.Kind.USER, t0, content = "read my newest email"),
-            row(2, 0, ConversationAudit.Kind.TOOL_RESULT, t0 + 1_000, "look_up", mail, "An invented mail body"),
-            row(3, 0, ConversationAudit.Kind.COMPANION, t0 + 5_000, content = "The invented mail says hello"),
-            row(4, 1, ConversationAudit.Kind.TOOL_RESULT, t0 + 60_000, "day", """{"action":"read_calendar"}""", "An invented event"),
-            row(5, 1, ConversationAudit.Kind.COMPANION, t0 + 62_000, content = "You have an invented event"),
-            row(6, 2, ConversationAudit.Kind.TOOL_RESULT, t0 + 120_000, "day", """{"action":"get_sitrep"}"""),
-            row(7, 2, ConversationAudit.Kind.COMPANION, t0 + 125_000),
-            row(8, 3, ConversationAudit.Kind.TOOL_RESULT, t0 + 180_000, "day", """{"action":"track_package"}"""),
-            row(9, 4, ConversationAudit.Kind.TOOL_RESULT, t0 + 240_000, "day", """{"action":"flight_status"}"""),
-            // Already redacted: left alone.
-            row(10, 5, ConversationAudit.Kind.TOOL_RESULT, t0 + 300_000, "ask_mail", mail, READ_THROUGH_REDACTED, redacted = true),
-        )
-        assertEquals(listOf(2L, 3L, 6L, 7L, 8L, 9L), ReadThroughCleanup.auditTargets(rows))
-    }
-
-    @Test
-    fun `turn_seq restarts per conversation, so the reply is matched by order and time too`() {
-        val rows = listOf(
-            // Conversation A, turn 0: a calendar read and its reply.
-            row(1, 0, ConversationAudit.Kind.TOOL_RESULT, t0, "day", """{"action":"read_calendar"}"""),
-            row(2, 0, ConversationAudit.Kind.COMPANION, t0 + 2_000),
-            // Conversation B an hour later, turn 0 again: a mail read and its reply.
-            row(3, 0, ConversationAudit.Kind.TOOL_RESULT, t0 + 3_600_000, "look_up", mail),
-            row(4, 0, ConversationAudit.Kind.COMPANION, t0 + 3_604_000),
-            // Conversation C, turn 0, long after: not B's reply.
-            row(5, 0, ConversationAudit.Kind.COMPANION, t0 + 7_200_000),
-        )
-        assertEquals(listOf(3L, 4L), ReadThroughCleanup.auditTargets(rows))
-    }
-
-    @Test
-    fun `rows from before the window are left alone`() {
-        val old = ReadThroughCleanup.SINCE_MS - 1_000
-        val rows = listOf(row(1, 0, ConversationAudit.Kind.TOOL_RESULT, old, "look_up", mail))
-        assertTrue(ReadThroughCleanup.auditTargets(rows).isEmpty())
-    }
 
     // --- the spool -------------------------------------------------------------------------------
 
@@ -158,31 +99,18 @@ class ReadThroughCleanupTest {
         assertEquals(listOf("m1", "m3"), ids)
     }
 
-    // --- both modes on the real table ------------------------------------------------------------
+    // --- the report ------------------------------------------------------------------------------
 
     @Test
-    fun `dry run counts and changes nothing, the real run blanks with the redaction marker`() = runBlocking {
-        val dao = CarDatabase.getDatabase(context).conversationAuditDao()
-        dao.insert(row(0, 0, ConversationAudit.Kind.USER, t0, content = "read my newest email"))
-        dao.insert(row(0, 0, ConversationAudit.Kind.TOOL_RESULT, t0 + 1_000, "look_up", mail, "An invented mail body"))
-        dao.insert(row(0, 0, ConversationAudit.Kind.COMPANION, t0 + 5_000, content = "The invented mail says hello"))
-        dao.insert(row(0, 1, ConversationAudit.Kind.TOOL_RESULT, t0 + 60_000, "day", """{"action":"read_calendar"}""", "An invented event"))
-
-        val dry = ReadThroughCleanup.run(context, real = false)
-        assertEquals(2, dry.auditRows)
-        assertEquals("readthrough_cleanup dry=true table=conversation_audit rows=2", dry.lines().first())
-        assertTrue(dao.since(0).none { it.redacted })
-        assertTrue(dao.since(0).any { it.content.contains("invented mail") })
-
-        val real = ReadThroughCleanup.run(context, real = true)
-        assertEquals(2, real.auditRows)
-        val rows = dao.since(0).sortedBy { it.id }
-        assertEquals(listOf(false, true, true, false), rows.map { it.redacted })
-        assertEquals(READ_THROUGH_REDACTED, rows[1].content)
-        assertEquals(READ_THROUGH_REDACTED, rows[2].content)
-        assertEquals("his words stay", "read my newest email", rows[0].content)
-        assertEquals("the calendar result stays", "An invented event", rows[3].content)
-        assertEquals(4, rows.size)
-        assertEquals("nothing left to blank", 0, ReadThroughCleanup.run(context, real = false).auditRows)
+    fun `the report covers the spool and memories only, since the audit table is retired`() {
+        val report = ReadThroughCleanup.Report(real = false, spoolLines = 2, memoryIds = listOf("m1"))
+        assertEquals(
+            listOf(
+                "readthrough_cleanup dry=true table=conversation_log_spool rows=2",
+                "readthrough_cleanup memories_to_review count=1 ids=m1",
+            ),
+            report.lines(),
+        )
+        assertEquals("Found 2 unsent log lines; 1 memories to review (m1).", report.summary())
     }
 }

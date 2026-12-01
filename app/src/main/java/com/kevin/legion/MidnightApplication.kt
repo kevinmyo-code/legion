@@ -383,6 +383,12 @@ class MidnightApplication : Application() {
             // asks), the daily check, and installing a yes held until the conversation ends.
             runCatching { com.kevin.legion.update.UpdateGraph.start(this) }
                 .onFailure { MidnightEvents.appStartWorkFailed("update_start", it) }
+            // #538: the conversation audit trail is retired; its rows go on every start (a restored
+            // backup brings them back). See ConversationAuditPurge.
+            appScope.launch {
+                runCatching { com.kevin.legion.data.local.ConversationAuditPurge.run(this@MidnightApplication) }
+                    .onFailure { MidnightEvents.appStartWorkFailed("conversation_audit_purge", it) }
+            }
             appScope.launch {
                 runCatching {
                     CompanionProfileStore.ensureSeeded(this@MidnightApplication)

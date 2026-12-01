@@ -9,7 +9,7 @@ import com.kevin.legion.data.local.Event
 
 /**
  * The one-shot latch for [EventsDoneDivergenceSweep]. A plain boolean, not a high-water cursor like
- * [ChecklistsBackfillCursor] or [ConversationAuditUploadCursor], because this sweep is genuinely
+ * [ChecklistsBackfillCursor], because this sweep is genuinely
  * once-per-install rather than perpetually-resumable: it exists to repair a bounded set of rows
  * that diverged during one bounded window (the backend cutover to
  * [EventsAppointmentWriter.setDone] landing), and there is no ongoing production of new ones - the

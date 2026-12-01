@@ -3,7 +3,6 @@ package com.kevin.legion.backend.engine
 import android.content.Context
 import com.kevin.legion.backend.BodyBackend
 import com.kevin.legion.backend.ChecklistsBackend
-import com.kevin.legion.backend.ConversationAuditBackend
 import com.kevin.legion.backend.EventsBackend
 import com.kevin.legion.backend.FleetBackend
 import com.kevin.legion.backend.LedgerBackend
@@ -14,7 +13,6 @@ import com.kevin.legion.backend.PlacesBackend
 import com.kevin.legion.backend.SupabaseAuth
 import com.kevin.legion.backend.SupabaseBodyBackend
 import com.kevin.legion.backend.SupabaseClientProvider
-import com.kevin.legion.backend.SupabaseConversationAuditBackend
 import com.kevin.legion.backend.SupabaseEventsBackend
 import com.kevin.legion.backend.SupabaseFleetBackend
 import com.kevin.legion.backend.SupabaseLedgerBackend
@@ -183,18 +181,6 @@ class EngineBackends(
     fun memoryBackend(): MemoryBackend? = when (transport.transportFor(ASPECT_MEMORY)) {
         Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseMemoryBackend(it) }
         Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoMemoryBackend(it) }
-    }
-
-    /**
-     * `conversation_audit`'s upload (#162). Not an aspect of its own: it rides on [ASPECT_MEMORY],
-     * whose engine model file (`server/legacy/models/memory.py`) it already lives in, so it flips
-     * with memory rather than being the one write path no toggle reaches. Until 2026-11-29
-     * [com.kevin.legion.backend.ConversationAuditReconcile] built the Supabase backend directly,
-     * which is why it was the last writer still on Supabase after every aspect moved.
-     */
-    fun conversationAuditBackend(): ConversationAuditBackend? = when (transport.transportFor(ASPECT_MEMORY)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseConversationAuditBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoConversationAuditBackend(it) }
     }
 
     /**

@@ -1,13 +1,8 @@
 package com.kevin.legion.service
 
 import android.content.Context
-import android.util.Log
-import com.kevin.legion.data.local.CarDatabase
-import com.kevin.legion.data.local.ConversationAudit
 import com.kevin.legion.data.local.EpisodicTurn
-import com.kevin.legion.data.local.auditContent
-import com.kevin.legion.data.local.record
-import com.kevin.legion.vehicle.ActiveVehicle
+import com.kevin.legion.data.local.LastTalked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,10 +17,9 @@ import java.util.UUID
  * typed chat from memory, so this writes the same rows with the same rules:
  *
  * - **Episodic memory** ([EpisodicTurn]): no longer written (memory-and-vault ticket 10). The
- *   engine distils memories from the conversation record below, which redacts a read-through turn.
- * - **Conversation audit** ([ConversationAudit] USER and COMPANION rows): the reply is redacted
- *   when a read-through tool ran, the user's own words never are, matching `auditConversationTurn`.
- *   TOOL_RESULT rows come from the controller's shared tool runner, under the same [TypedTurnRecord.turnSeq].
+ *   engine distils memories from the #450 turn log, which redacts a read-through turn.
+ * - **Conversation audit**: retired (#538). Nothing is written to Room; only the time of his line
+ *   goes to [LastTalked], for the greeting's continuity gap.
  * - **[ProactiveBus.noteReply]**: a typed brush-off of a nudge suppresses it like a spoken one.
  *
  * Kept apart from `GeminiLiveSession`'s private writers rather than extracted from them, to stay
@@ -36,7 +30,6 @@ import java.util.UUID
  * by [newConversation].
  */
 object TypedTurnRecorder {
-    private const val TAG = "TypedTurnRecorder"
     private val io = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     @Volatile private var sessionId: String = UUID.randomUUID().toString()
@@ -49,32 +42,9 @@ object TypedTurnRecorder {
     fun record(context: Context, turn: TypedTurnRecord) {
         val app = context.applicationContext
         io.launch {
-            val db = CarDatabase.getDatabase(app)
-            val vehicleId = ActiveVehicle.current(app)
-            runCatching {
-                val uploadedThrough = com.kevin.legion.backend.conversationAuditUploadedThroughId(app)
-                val dao = db.conversationAuditDao()
-                dao.record(
-                    turnSeq = turn.turnSeq,
-                    kind = ConversationAudit.Kind.USER,
-                    content = turn.userText,
-                    vehicleId = vehicleId,
-                    uploadedThroughId = uploadedThrough,
-                )
-                if (turn.replyText.isNotBlank()) {
-                    dao.record(
-                        turnSeq = turn.turnSeq,
-                        kind = ConversationAudit.Kind.COMPANION,
-                        content = auditContent(turn.replyText, turn.readThrough),
-                        redacted = turn.readThrough,
-                        vehicleId = vehicleId,
-                        uploadedThroughId = uploadedThrough,
-                    )
-                }
-            }.onFailure { Log.w(TAG, "typed turn audit failed: ${it.message}") }
+            if (turn.userText.isNotBlank()) LastTalked.note(app)
             // No episodic capture (memory-and-vault ticket 10): the engine distils memories from
-            // the conversation record above, which already carries this turn redacted when it read
-            // third-party content.
+            // the #450 turn log, which carries this turn redacted when it read third-party content.
             runCatching { ProactiveBus.noteReply(app, turn.userText) }
         }
     }

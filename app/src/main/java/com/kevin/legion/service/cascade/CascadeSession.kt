@@ -18,10 +18,7 @@ import com.kevin.legion.ai.GeminiKeyProvider
 import com.kevin.legion.ai.GeminiUsageMeter
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.ai.VerbatimSpeech
-import com.kevin.legion.data.local.CarDatabase
-import com.kevin.legion.data.local.ConversationAudit
-import com.kevin.legion.data.local.auditContent
-import com.kevin.legion.data.local.record
+import com.kevin.legion.data.local.LastTalked
 import com.kevin.legion.service.ChatTurn
 import com.kevin.legion.service.CompanionPhase
 import com.kevin.legion.greeting.GreetingBudget
@@ -71,7 +68,6 @@ import com.kevin.legion.service.tools.day.ConversationDay
 import com.kevin.legion.service.tools.day.DateCarry
 import com.kevin.legion.service.tools.day.EventRemoval
 import com.kevin.legion.service.tools.day.RelativeDay
-import com.kevin.legion.vehicle.ActiveVehicle
 import com.kevin.legion.vehicle.ClearCodesVoiceGate
 import com.kevin.legion.vehicle.DtcClearController
 import kotlinx.coroutines.CancellationException
@@ -1957,7 +1953,7 @@ internal class CascadeSession(
             // words reach the record unless they carry into the next turn.
             withContext(NonCancellable) {
                 if (turn === record) turn = null
-                if (carry.isBlank()) recordTurn(heard, "", record.readThrough, seq, record.fromUser)
+                if (carry.isBlank()) recordTurn(heard, "", record.readThrough, record.fromUser)
                 drafted?.discard()
             }
             throw e
@@ -2067,7 +2063,7 @@ internal class CascadeSession(
                     val line = owed.writeDown()?.also { host.notice(it) }
                     val kept = listOfNotNull(line, words.ifBlank { null }).joinToString(" ")
                     val keptWords = VerbatimSpeech.redact(withWrites(kept, record), record.privateSpoken)
-                    recordTurn(heard, keptWords, record.readThrough, seq, record.fromUser)
+                    recordTurn(heard, keptWords, record.readThrough, record.fromUser)
                 }
                 val again = if (voice.kind == SpeechBackend.Kind.CLOUD) {
                     null
@@ -2089,7 +2085,7 @@ internal class CascadeSession(
             val said = reply.spoken().ifBlank { LeadingFiller.strip(result.text) }
             val kept = if (outcome == ReplySpeaker.Outcome.Interrupted) withWrites(reply.spoken(), record) else said
             val keptWords = VerbatimSpeech.redact(kept, record.privateSpoken)
-            recordTurn(heard, keptWords, record.readThrough, seq, record.fromUser)
+            recordTurn(heard, keptWords, record.readThrough, record.fromUser)
             owe(record, cutOff = outcome != ReplySpeaker.Outcome.Played)
             answeredOnce = true
             turnsAnswered.incrementAndGet()
@@ -2103,7 +2099,7 @@ internal class CascadeSession(
                 owe(record, cutOff = true)
                 if (!record.merged && (carry.isBlank() || record.toolsRan.isNotEmpty())) {
                     val spoken = VerbatimSpeech.redact(withWrites(reply.spoken(), record), record.privateSpoken)
-                    recordTurn(heard, spoken, record.readThrough, seq, record.fromUser)
+                    recordTurn(heard, spoken, record.readThrough, record.fromUser)
                 }
             }
             throw e
@@ -3358,7 +3354,6 @@ internal class CascadeSession(
         heard: String,
         said: String,
         readThrough: Boolean = false,
-        seq: Long = turnSeq.getAndIncrement(),
         fromUser: Boolean = true,
     ) {
         // A turn the phone answered goes to the engine's next turn as context ([EnginePhoneContext]).
@@ -3375,32 +3370,9 @@ internal class CascadeSession(
         host.turnTranscript(if (fromUser) heard else "", said, outsideTextRead)
         // A test conversation keeps no record: nothing uploads, nothing becomes a memory.
         if (test != null) return
-        val vehicle = ActiveVehicle.current(ctx)
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                val dao = CarDatabase.getDatabase(ctx).conversationAuditDao()
-                val uploaded = com.kevin.legion.backend.conversationAuditUploadedThroughId(ctx)
-                if (fromUser && heard.isNotBlank()) {
-                    dao.record(
-                        turnSeq = seq,
-                        kind = ConversationAudit.Kind.USER,
-                        content = heard,
-                        vehicleId = vehicle,
-                        uploadedThroughId = uploaded,
-                    )
-                }
-                if (said.isNotBlank()) {
-                    dao.record(
-                        turnSeq = seq,
-                        kind = ConversationAudit.Kind.COMPANION,
-                        content = auditContent(said, readThrough),
-                        redacted = readThrough,
-                        vehicleId = vehicle,
-                        uploadedThroughId = uploaded,
-                    )
-                }
-            }
-        }
+        // The conversation audit table is retired (#538): only the time of his line is kept, for
+        // the greeting's continuity gap.
+        if (fromUser && heard.isNotBlank()) LastTalked.note(ctx)
     }
 
     // --- follow-up window (Live's own fold, ticket 17: 8 s of quiet closes) -----------------------

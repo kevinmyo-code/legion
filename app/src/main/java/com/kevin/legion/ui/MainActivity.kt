@@ -443,14 +443,11 @@ class MainActivity : ComponentActivity() {
         // already server-side by the time this pull reads it back - not load-bearing (the pull
         // would simply see it next run otherwise), just the natural order.
         com.kevin.legion.backend.FleetSync.maybeAutoPull(applicationContext)
-        // The two remaining batch uploads that were reachable only from a BackendMigrationScreen
-        // row nobody had wired up to run automatically: 5,263 obd_samples rows and 78
-        // conversation_audit rows measured never-uploaded against the real phone and the real
-        // project. Same self-contained fire-and-forget shape as the pair above - each has its own
-        // throttle and its own "not configured / not signed in" guard, see each object's own
-        // maybeAutoRun doc comment.
+        // The obd_samples batch upload, reachable only from a BackendMigrationScreen row nobody had
+        // wired up to run automatically (5,263 rows measured never-uploaded). Same self-contained
+        // fire-and-forget shape as the pair above, with its own throttle and "not configured / not
+        // signed in" guard. (The conversation_audit upload beside it is retired, #538.)
         com.kevin.legion.backend.ObdSampleReconcile.maybeAutoRun(applicationContext)
-        com.kevin.legion.backend.ConversationAuditReconcile.maybeAutoRun(applicationContext)
         // ADR 0090 cleanup: counts only, once after the update; blanking is Kevin's button.
         com.kevin.legion.service.ReadThroughCleanup.maybeDryRunOnce(applicationContext)
         // live-sync ticket "give LEGION's pantry and ledger transactions a pull": both tables

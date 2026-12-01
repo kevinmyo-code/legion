@@ -9,6 +9,12 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 
 /**
+ * **Retired (#538, Kevin 2026-12-01).** Nothing writes this table any more and
+ * [ConversationAuditPurge] deletes every row on each start; the #450 turn log carries conversations
+ * to the engine. The entity stays only because Room changes are additive (CLAUDE.md section 5):
+ * its columns, index and defaults are the v80 schema and must not change here. The history below
+ * is why it existed.
+ *
  * One row in the conversation-and-tool-call audit trail (ticket 23, hands-and-senses map, Kevin
  * 2026-08-21: *"i want a way to record all the voice conversations i have with the ai as a log +
  * all the tool calls etc so we have an audit trail and debug"*).
@@ -127,33 +133,6 @@ data class ConversationAudit(
     }
 }
 
-/**
- * What a [ConversationAudit.Kind.USER] row holds when the person demonstrably spoke and Gemini
- * returned no transcript for it (2026-09-07).
- *
- * **Why a row exists at all in that case.** [ConversationAudit] rows were written only when
- * `inputAudioTranscription` came back non-blank, and it sometimes comes back empty on a turn the
- * model clearly heard and acted on - the evidence is a 09-05 turn where the assistant answered
- * "I've created the grocery list and added milk for you" with no USER row anywhere beside it. Two
- * things broke at once: the audit trail silently lost turns, and `live_connect_day`'s
- * "connects that carried a turn" undercounted, so the spend meter's own headline understated real
- * use. **No row is a lie by omission** - it reads, later, as a turn that never happened.
- *
- * **This is a marker, never invented speech.** It is not a guess at what was said and must never be
- * treated as one; it records only the two facts the app actually observed - the microphone
- * forwarded audio, and no transcript came back. Same shape and same reasoning as
- * [READ_THROUGH_REDACTED] just below: a fixed, recognisable string in the content column, saying in
- * words what is missing rather than leaving a gap for a reader to misread.
- *
- * Deliberately NOT a new [ConversationAudit.Kind]. `conversation_audit.kind` carries a server-side
- * `check (kind in ('user', 'companion', 'tool_result'))`
- * (`supabase/migrations/20260829000300_conversation_audit_kind_lowercase.sql`), so a fourth value
- * would be rejected on upload until that migration was applied - and a rejected row in a batch is
- * how this table already lost three days once. A `user` row whose content says it was not
- * transcribed needs no migration on either side.
- */
-const val UNTRANSCRIBED_USER_TURN = "[user spoke; no transcription returned]"
-
 /** What a redacted [ConversationAudit.content] holds - ticket 23 decision 2, verbatim. Also reused
  *  by [MemoryAuditDao.record]'s caller in [com.kevin.legion.service.GeminiLiveSession.auditSpokenTurn],
  *  which had the identical leak (storing a mail-touched spoken line in full) and is fixed
@@ -178,138 +157,19 @@ fun auditContent(content: String, readThrough: Boolean): String =
 
 @Dao
 interface ConversationAuditDao {
+    /** Tests seed rows with it; production writes nothing here since #538. */
     @Insert
     suspend fun insert(row: ConversationAudit)
 
-    /** When the user last said or typed anything (memory-and-vault ticket 10: the continuity
-     *  note's "last talked"; a proactive line nobody answered is not a conversation). */
+    /** When the user last said or typed anything, read once by [ConversationAuditPurge] so the
+     *  greeting's continuity gap ([LastTalked]) survives the delete. */
     @Query("SELECT MAX(at) FROM conversation_audit WHERE kind = 'user'")
     suspend fun lastUserLineAt(): Long?
-
-    /** Newest first - for any future on-device viewer. */
-    @Query("SELECT * FROM conversation_audit ORDER BY at DESC LIMIT :limit")
-    suspend fun recent(limit: Int): List<ConversationAudit>
-
-    /** Every row at or after [sinceMillis], OLDEST first - the export path wants a readable
-     *  chronological file, the opposite ordering from [recent]'s newest-first UI shape. */
-    @Query("SELECT * FROM conversation_audit WHERE at >= :sinceMillis ORDER BY at ASC")
-    suspend fun since(sinceMillis: Long): List<ConversationAudit>
-
-    /**
-     * Drops rows older than [cutoffMillis] **that the server already has** - the rolling retention
-     * window (ticket 23 decision 4: [CONVERSATION_AUDIT_RETENTION_DAYS]). Called after every
-     * insert, same "trim on write" convention as [MemoryAuditDao.trim], deliberately NOT filtered
-     * by whether a row looks "interesting": the ticket's own motivating incident (the 142k claim)
-     * looked like an ordinary successful turn, so a relevance filter would have deleted the one row
-     * that mattered before anyone knew to look for it.
-     *
-     * **`id <= :uploadedThroughId` added 2026-09-06, and it is the load-bearing half.** This
-     * previously read `WHERE at < :cutoffMillis` alone, which meant retention deleted on a timer
-     * whether or not a row had ever reached the server. That is a fine rule for a cache and a
-     * terrible one for the only durable record of what a tool call did: the upload had been
-     * silently discarding every row for three days (see [ConversationAudit.clientUuid] for the
-     * key collision that caused it), and nothing about the trim would have hesitated before
-     * destroying the sole surviving copy of that evidence on day fourteen. **A silent upload
-     * failure plus a blind timer is a shredder.** So the trim now stops at the upload watermark:
-     * an un-uploaded row is KEPT past its window, growing the table rather than losing evidence,
-     * and the growth is surfaced to a person by
-     * [com.kevin.legion.backend.ConversationAuditReconcile.pendingSummary] rather than left to be
-     * discovered. Keeping a row costs disk; deleting it costs the answer to "what did it actually
-     * do?", which is the entire reason this table exists.
-     *
-     * @param uploadedThroughId the highest local [ConversationAudit.id] the server has confirmed -
-     *   [com.kevin.legion.backend.ConversationAuditUploadCursor]'s watermark. Pass 0 to keep
-     *   everything, which is what an install that has never synced correctly gets.
-     */
-    @Query("DELETE FROM conversation_audit WHERE at < :cutoffMillis AND id <= :uploadedThroughId")
-    suspend fun trimUploadedOlderThan(cutoffMillis: Long, uploadedThroughId: Long)
 
     @Query("SELECT COUNT(*) FROM conversation_audit")
     suspend fun count(): Int
 
-    /**
-     * Blanks [ids]' content with [marker] and marks them redacted: the one-off ADR 0090 cleanup
-     * ([com.kevin.legion.service.ReadThroughCleanup]), run only from Kevin's button. Returns rows changed.
-     */
-    @Query("UPDATE conversation_audit SET content = :marker, redacted = 1 WHERE id IN (:ids)")
-    suspend fun redactContent(ids: List<Long>, marker: String): Int
-
-    /** How many rows sit past the upload watermark - the number
-     *  [com.kevin.legion.backend.ConversationAuditReconcile.pendingSummary] puts in front of a
-     *  person. Counts rows, never bytes: "how much evidence is not backed up" is a count question. */
-    @Query("SELECT COUNT(*) FROM conversation_audit WHERE id > :afterId")
-    suspend fun countAfterId(afterId: Long): Int
-
-    /** [ConversationAudit.at] of the OLDEST row past the watermark, or null when nothing is
-     *  pending. The age of this one is what says whether the backlog is minutes old or a fortnight
-     *  old, and a fortnight is the number that matters ([CONVERSATION_AUDIT_RETENTION_DAYS]). */
-    @Query("SELECT MIN(at) FROM conversation_audit WHERE id > :afterId")
-    suspend fun oldestAtAfterId(afterId: Long): Long?
-
-    /**
-     * The largest local id in the table, or null when it is empty - the one read that can tell a
-     * watermark left over from a PREVIOUS incarnation of this table apart from a legitimate one.
-     * See [com.kevin.legion.backend.ConversationAuditReconcile.resolveCursor] for why a stale
-     * watermark is otherwise undetectable and skips rows forever.
-     */
-    @Query("SELECT MAX(id) FROM conversation_audit")
-    suspend fun maxId(): Long?
-
-    /**
-     * Rows with a local [ConversationAudit.id] greater than [afterId], oldest-first, capped at
-     * [limit] - the next batch [com.kevin.legion.backend.ConversationAuditReconcile]'s resumable
-     * upload reads. Same "id, not timestamp" reasoning as
-     * [com.kevin.legion.data.local.OdbSampleDao.getAfterId]: `id` is this device's own monotonic
-     * sequence, and the server's real identity is `(device_id, local_id)` - `local_id` IS this
-     * column, carried verbatim by the reconcile, never re-derived.
-     */
-    @Query("SELECT * FROM conversation_audit WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
-    suspend fun getAfterId(afterId: Long, limit: Int): List<ConversationAudit>
-}
-
-/** The rolling retention window (ticket 23 decision 4). 14 days per the ticket's own suggested
- *  default: enough to catch a recurrence within a normal fortnight of use, bounded on a phone. */
-const val CONVERSATION_AUDIT_RETENTION_DAYS = 14L
-
-/**
- * Appends one row and trims the window - the single writer, same shape as [MemoryAuditDao.record]
- * for the same reason: three call sites (user text, companion text, one per tool call) writing
- * this table directly would risk the trim cutoff or the timestamp source drifting between them.
- *
- * **Never throws into its caller.** Same posture as [MemoryAuditDao.record]: an audit trail
- * failing must never take the real conversation or a real tool dispatch down with it.
- *
- * @param uploadedThroughId the upload watermark, handed in rather than read here because this
- *   function lives in `data.local` and the watermark lives in `backend` - see
- *   [trimUploadedOlderThan] for why the trim needs it at all. Both production call sites read it
- *   from [com.kevin.legion.backend.ConversationAuditUploadCursor]. It defaults to 0, and 0 means
- *   "trim nothing", so a caller that forgets it over-retains rather than over-deletes: the failure
- *   direction for an evidence table has to be a bigger table, never a missing row.
- */
-suspend fun ConversationAuditDao.record(
-    turnSeq: Long,
-    kind: String,
-    content: String,
-    toolName: String = "",
-    args: String = "",
-    redacted: Boolean = false,
-    vehicleId: String = "",
-    uploadedThroughId: Long = 0L,
-) {
-    runCatching {
-        val now = System.currentTimeMillis()
-        insert(
-            ConversationAudit(
-                turnSeq = turnSeq,
-                kind = kind,
-                toolName = toolName,
-                args = args,
-                content = content,
-                redacted = redacted,
-                vehicleId = vehicleId,
-                at = now,
-            ),
-        )
-        trimUploadedOlderThan(now - CONVERSATION_AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000, uploadedThroughId)
-    }
+    /** Every row (#538). Removes rows, never schema. Returns rows deleted. */
+    @Query("DELETE FROM conversation_audit")
+    suspend fun deleteAll(): Int
 }
