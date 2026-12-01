@@ -21992,7 +21992,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One entry per scheduled source, always all of them, for the caller's household only. Render `sentence` as it is; do not compose a phrase from `last_ok_at`. `stale` is true when no run succeeded inside the source's threshold (canvas 2h, webassign/drive_statements/backup/obd_rollup 36h, heartbeat 1h), and false for a source the household has not set up. */
+            /** @description One entry per scheduled source, always all of them, for the caller's household only. Render `sentence` as it is; do not compose a phrase from `last_ok_at`. `stale` is true when no run succeeded inside the source's threshold (canvas 2h, webassign/drive_statements/obd_rollup 36h, backup 35 days, heartbeat 1h), and false for a source the household has not set up. */
             200: {
                 headers: {
                     [name: string]: unknown;
