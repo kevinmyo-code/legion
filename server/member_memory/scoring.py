@@ -25,8 +25,11 @@ own (`member_memory/embeddings.py`), the relevance term is the larger of the lex
 `semantic(cosine)`, and the gate passes a row on either: so "where do I work out" finds "Kevin's
 gym is on Main Street". `semantic` maps a cosine at or under `SEMANTIC_FLOOR` to 0 (the row fails
 the gate on meaning) and one at or over `SEMANTIC_FULL` to 1, linearly between. Both bounds are
-ESTIMATES, not measurements: no recall has been run against the live store yet, and the floor is
-set high on purpose, because a loose match that passes the gate is spoken as a memory. Without the
+measured (2026-12-01, 37 related and 40 unrelated made-up pairs, gemini-embedding-2 at 768):
+related pairs scored 0.662 to 0.830, unrelated 0.549 to 0.714. The two sets overlap, so no floor
+separates them; it sits at 0.72, above every unrelated pair, because a missed meaning match falls
+back to words while a false one is spoken as a memory (two related pairs fall under it by design).
+No pair reached the old 0.85, so full is 0.82. Without the
 query's vector, or for a row with none, relevance is the lexical share exactly as before.
 """
 
@@ -51,9 +54,9 @@ RECENCY_WEIGHT = 1.0
 IMPORTANCE_WEIGHT = 1.0
 RELEVANCE_WEIGHT = 1.0
 
-# Hybrid relevance's cosine bounds (#272). Estimates; see the module note.
-SEMANTIC_FLOOR = 0.65
-SEMANTIC_FULL = 0.85
+# Hybrid relevance's cosine bounds (#272). Measured; see the module note. Keep equal to HybridRecall.kt on the head unit.
+SEMANTIC_FLOOR = 0.72
+SEMANTIC_FULL = 0.82
 
 _SPLIT = re.compile(r"[^a-z0-9]+")
 # The phone's list (`AriaBrain.kt:913-917`) in spirit: function words and the words people use to

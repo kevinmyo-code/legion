@@ -24,8 +24,11 @@ import kotlin.math.sqrt
  *   [documentText] are what the embeddings page asks for instead.
  * - The relevance term [AriaBrain] weights is `max(lexical share, semantic(cosine))`, and the gate
  *   passes a row on either. [semantic] is 0 at or under [SEMANTIC_FLOOR] and 1 at or over
- *   [SEMANTIC_FULL]. Both bounds are ESTIMATES, set high on purpose: a loose match that passes the
- *   gate is spoken as a memory.
+ *   [SEMANTIC_FULL]. Both bounds are measured (2026-12-01, 37 related and 40 unrelated made-up
+ *   pairs): related scored 0.662 to 0.830, unrelated 0.549 to 0.714. The sets overlap, so the floor
+ *   sits at 0.72, above every unrelated pair, because a missed meaning match falls back to words
+ *   while a false one is spoken as a memory (two related pairs fall under it by design). No pair
+ *   reached the old 0.85, so full is 0.82.
  * - A [com.kevin.midnightai.data.local.CompanionMemory] row keeps its vector in `embeddingVector`
  *   (comma-joined floats) with `embeddingModel` = [MODEL_TAG]; a vector under any other tag is
  *   never compared. Recall never waits on a row's embedding: rows it meets without one are
@@ -44,8 +47,8 @@ object HybridRecall {
     const val MODEL = "gemini-embedding-2"
     const val DIMENSIONS = 768
     const val MODEL_TAG = "$MODEL:$DIMENSIONS"
-    const val SEMANTIC_FLOOR = 0.65
-    const val SEMANTIC_FULL = 0.85
+    const val SEMANTIC_FLOOR = 0.72
+    const val SEMANTIC_FULL = 0.82
     private const val API_URL = "https://generativelanguage.googleapis.com/v1beta/models/$MODEL"
     const val EMBED_URL = "$API_URL:embedContent"
     const val BATCH_URL = "$API_URL:batchEmbedContents"
