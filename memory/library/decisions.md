@@ -8261,3 +8261,9 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Built that way:** `deliver: files` for a result asked for as a file on a `full` machine; `email_self` to a machine reporting `can_mail: false` goes to the phone (a `listed` machine: summary only); `to_pdf.py` in the worker.
 - **Orchestrator's call, not Kevin's:** a machine whose worker has not reported `can_mail` (null) keeps the mail as asked, so an un-updated work laptop keeps its text mail.
 - ADR 0080 (amended 2026-11-22).
+
+## 2026-12-01 - A recruiter visit sees /try only, never the web app (Kevin)
+
+- **Ruling (Kevin):** *"we dont give visitor access to try legion webapp. only see the video."* A visit gets `/try` only: the videos, the resume and the assistant.
+- **What stays:** the per-visit household copy, only as the demo assistant's sandbox, reached through the assistant's tool dispatch (`RECRUITER_TOOL_ROUTES`, narrowed in #537), never by the visitor's own requests (#530, `456a70277`; #537, `8824b38ed`).
+- ADR 0069 amended 2026-12-01.
