@@ -43,7 +43,8 @@ jobs:
           python-version: "3.12"
 
       - name: Install pytest
-        run: python -m pip install --quiet pytest==8.4.2
+        # pyyaml: deploy/ship.py reads flags.yaml with it (test_ship.py); the server's own pin.
+        run: python -m pip install --quiet pytest==8.4.2 pyyaml==6.0.3
 
       # The checks' own tests, the tier script's tests, and the voice eval's free no-key half (the
       # scorer's rules and the committed case files' shape). The voice eval tests live here rather
