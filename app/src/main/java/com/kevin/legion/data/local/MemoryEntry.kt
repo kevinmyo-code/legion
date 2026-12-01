@@ -41,16 +41,15 @@ data class MemoryEntry(
     /** This row's server uuid once it has round-tripped a pull - null until then, same "never a
      * client-minted placeholder" posture [BodyweightLog.serverId]'s own doc comment states. */
     val serverId: String? = null,
-    /** The last-write-wins clock [com.kevin.legion.backend.MemorySync.pull] compares against the
-     * server's `updated_at` - stamped by [com.kevin.legion.backend.MemoryWriteThrough] at write
+    /** The last-write clock (the retired MemorySync.pull compared it against the
+     * server's `updated_at`; today it only orders local writes) - stamped by [com.kevin.legion.backend.MemoryWriteThrough] at write
      * time, not derived from [timestamp] (a touch/recency refresh changes [timestamp] without that
      * necessarily being a sync-worthy edit... in practice every write bumps both together, but the
      * two are kept as separate columns rather than reusing [timestamp] for the sync clock, matching
      * [BodyweightLog.updatedAtMs] sitting beside `loggedAt` rather than replacing it). */
     @ColumnInfo(defaultValue = "0") val updatedAtMs: Long = 0,
-    /** Soft-delete tombstone flag - a row the driver rejected on the memory screen, or a tombstone
-     * pulled from the server. Never physically removed by sync so a server tombstone can always
-     * find its local match; [MemoryDao.deleteById] (the unconfigured-install / cancelled-pending-
-     * create fast path) is the only hard delete. */
+    /** Tombstone flag - a row the driver forgot, kept only until the engine has the delete. Its text
+     * is blanked when it is set, and [MemoryDao.purgeTombstone] removes the row once the engine
+     * confirms (#512 review); [MemoryDao.deleteById] is the cancelled-pending-create path. */
     @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
 )

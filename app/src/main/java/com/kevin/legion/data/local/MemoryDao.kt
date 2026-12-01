@@ -13,15 +13,12 @@ interface MemoryDao {
     @Insert
     suspend fun insert(memory: MemoryEntry): Long
 
-    /** Whole-row update - [com.kevin.legion.backend.MemorySync.pull]'s merge write, and
-     * [com.kevin.legion.backend.MemoryWriteThrough]'s local soft-delete. */
+    /** Whole-row update - [com.kevin.legion.backend.MemoryWriteThrough]'s local soft-delete (which blanks the text). */
     @Update
     suspend fun update(memory: MemoryEntry)
 
-    /** Every row, active AND soft-deleted (memory-supabase ticket) - [com.kevin.legion.backend.MemorySync.pull]'s
-     * own local match scan, same "getAll(), not getAllActive()" reasoning [BodyMerge]'s own class
-     * doc gives: a server tombstone must be able to find an already-deleted local row rather than
-     * looking like "no local match" and getting wrongly resurrected. */
+    /** Every row, active AND soft-deleted (memory-supabase ticket) - the queued-delete
+     * tombstones included, which carry no text (see [com.kevin.legion.backend.MemoryWriteThrough]). */
     @Query("SELECT * FROM memories")
     suspend fun getAll(): List<MemoryEntry>
 
@@ -39,6 +36,11 @@ interface MemoryDao {
     /** Refreshes a memory's recency (used when the driver re-mentions it) without duplicating it. */
     @Query("UPDATE memories SET timestamp = :ts WHERE id = :id")
     suspend fun touch(id: Long, ts: Long)
+
+    /** Hard-deletes a forgotten row's blank tombstone once the engine has the delete. `deleted = 1`
+     * guards against ever removing a live row by a stale id. */
+    @Query("DELETE FROM memories WHERE id = :id AND deleted = 1")
+    suspend fun purgeTombstone(id: Long)
 
     /** Hard delete - the unconfigured-install fast path and the "cancel a still-pending create"
      * path in [com.kevin.legion.backend.MemoryWriteThrough]. A genuinely synced row is soft-deleted

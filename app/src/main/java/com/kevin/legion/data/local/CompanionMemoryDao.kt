@@ -10,8 +10,7 @@ interface CompanionMemoryDao {
     @Insert
     suspend fun insert(memory: CompanionMemory): Long
 
-    /** Whole-row update - [com.kevin.legion.backend.MemorySync.pull]'s merge write, and
-     * [com.kevin.legion.backend.MemoryWriteThrough]'s local soft-delete. */
+    /** Whole-row update - [com.kevin.legion.backend.MemoryWriteThrough]'s local soft-delete (which blanks the text). */
     @Update
     suspend fun update(memory: CompanionMemory)
 
@@ -103,6 +102,11 @@ interface CompanionMemoryDao {
      */
     @Query("SELECT * FROM companion_memories WHERE deleted = 0 ORDER BY createdAt DESC LIMIT :limit")
     suspend fun allRecent(limit: Int): List<CompanionMemory>
+
+    /** Hard-deletes a forgotten row's blank tombstone once the engine has the delete. `deleted = 1`
+     * guards against ever removing a live row by a stale id. */
+    @Query("DELETE FROM companion_memories WHERE id = :id AND deleted = 1")
+    suspend fun purgeTombstone(id: Long)
 
     /** Hard delete - the unconfigured-install fast path and the "cancel a still-pending create"
      * path in [com.kevin.legion.backend.MemoryWriteThrough]. Nothing rewrites a genuinely-gone row:

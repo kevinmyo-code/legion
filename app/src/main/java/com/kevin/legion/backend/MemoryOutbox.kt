@@ -19,6 +19,10 @@ import kotlinx.serialization.json.Json
  * `MemoryController`. [MemoryBackfill] sends the rows this phone already holds; this file sends
  * their deletes.
  *
+ * **A forgotten row is blanked, then purged.** The words are blanked in the same write that
+ * tombstones the row, and the tombstone is hard-deleted once the engine confirms the delete (2xx or
+ * 404). Until then only ids remain, so nothing forgotten sits in Room or the Drive backup.
+ *
  * **The engine is the only path (#512).** A delete tombstones the row locally first, then tells the
  * engine. When the engine cannot be reached, or this phone has no engine address and sign-in at
  * all, the delete is queued and [MemoryOutboxDrain] sends it once it can: never dropped, and never
@@ -90,10 +94,15 @@ object MemoryWriteThrough {
             db.memoryDao().deleteById(entry.id)
             return
         }
-        db.memoryDao().update(entry.copy(deleted = true, updatedAtMs = System.currentTimeMillis()))
+        // Blank the words in the SAME write that tombstones: forgetting is a hard delete (ADR 0075),
+        // so the text must be gone from this phone (and its Drive backup) whether or not the engine
+        // can be reached. The tombstone keeps only what the queued delete needs (ids).
+        db.memoryDao().update(entry.copy(text = "", deleted = true, updatedAtMs = System.currentTimeMillis()))
         val result = backend(context)?.softDeleteMemoryEntry(entry.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
-        if (result.isFailure) {
+        if (result.isSuccess) {
+            db.memoryDao().purgeTombstone(entry.id)
+        } else {
             enqueue(
                 db, OutboxTarget.MEMORY_MEMORIES, OutboxOperation.SOFT_DELETE, entry.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(entry.syncId)),
@@ -143,10 +152,18 @@ object MemoryWriteThrough {
             db.companionMemoryDao().deleteById(memory.id)
             return
         }
-        db.companionMemoryDao().update(memory.copy(deleted = true, updatedAtMs = System.currentTimeMillis()))
+        // Same blanking as [deleteMemoryEntry], plus the embedding (a pure function of the text).
+        db.companionMemoryDao().update(
+            memory.copy(
+                text = "", embeddingVector = null, embeddingModel = null,
+                deleted = true, updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
         val result = backend(context)?.softDeleteCompanionMemory(memory.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
-        if (result.isFailure) {
+        if (result.isSuccess) {
+            db.companionMemoryDao().purgeTombstone(memory.id)
+        } else {
             enqueue(
                 db, OutboxTarget.MEMORY_COMPANION_MEMORIES, OutboxOperation.SOFT_DELETE, memory.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(memory.syncId)),
@@ -229,6 +246,9 @@ object MemoryOutboxDrain {
         for (entry in pending) {
             val result = run(entry)
             if (result.isSuccess) {
+                // The engine has the delete (or never had the row: a 404 comes back as success), so
+                // the blank tombstone has done its job and goes (#512 review).
+                if (entry.operation == OutboxOperation.SOFT_DELETE) purgeTombstone(db, target, entry.localId)
                 dao.delete(entry.id)
                 succeeded++
                 continue
@@ -239,6 +259,11 @@ object MemoryOutboxDrain {
             if (attempts >= MAX_ATTEMPTS) poisoned++ else stillPending++
         }
         return DrainReport(succeeded, stillPending, poisoned)
+    }
+
+    private suspend fun purgeTombstone(db: CarDatabase, target: String, localId: Long) {
+        if (target == OutboxTarget.MEMORY_MEMORIES) db.memoryDao().purgeTombstone(localId)
+        else db.companionMemoryDao().purgeTombstone(localId)
     }
 
     /** `MainActivity.onResume`'s hook - see this object's own class doc for the ordering that

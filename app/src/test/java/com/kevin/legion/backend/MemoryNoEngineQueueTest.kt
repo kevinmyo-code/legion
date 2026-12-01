@@ -32,6 +32,9 @@ class MemoryNoEngineQueueTest {
         val memoryDeletes = mutableListOf<String>()
         val companionDeletes = mutableListOf<String>()
 
+        /** What every delete answers: success(true) = engine removed it, success(false) = 404. */
+        var deleteResult: Result<Boolean> = Result.success(true)
+
         private fun unused(): Nothing = throw UnsupportedOperationException("not used")
         override suspend fun fetchChangedMemoryEntriesSince(sinceMs: Long): Result<List<RemoteMemoryEntry>> =
             unused()
@@ -41,7 +44,7 @@ class MemoryNoEngineQueueTest {
         ): Result<RemoteMemoryEntry> = unused()
         override suspend fun softDeleteMemoryEntry(originGuid: String): Result<Boolean> {
             memoryDeletes += originGuid
-            return Result.success(true)
+            return deleteResult
         }
         override suspend fun fetchChangedCompanionMemoriesSince(
             sinceMs: Long,
@@ -52,7 +55,7 @@ class MemoryNoEngineQueueTest {
         ): Result<RemoteCompanionMemory> = unused()
         override suspend fun softDeleteCompanionMemory(originGuid: String): Result<Boolean> {
             companionDeletes += originGuid
-            return Result.success(true)
+            return deleteResult
         }
         override suspend fun fetchChangedMemoryAuditSince(sinceMs: Long): Result<List<RemoteMemoryAudit>> =
             unused()
@@ -113,6 +116,75 @@ class MemoryNoEngineQueueTest {
         assertEquals(listOf("c-1"), recorder.companionDeletes)
         assertEquals(3, report.succeeded)
         assertTrue("queue empty once sent", db.outboxDao().getAll().isEmpty())
+        assertTrue("tombstones purged once sent", db.memoryDao().getAll().isEmpty())
+        assertTrue("tombstones purged once sent", db.companionMemoryDao().getAll().isEmpty())
+    }
+
+    private suspend fun forgetBoth(memGuid: String, compGuid: String) {
+        db.memoryDao().insert(
+            MemoryEntry(text = "secret words $memGuid", timestamp = 1L, syncId = memGuid, serverId = "srv-$memGuid"),
+        )
+        db.companionMemoryDao().insert(
+            companion(compGuid).copy(text = "secret words $compGuid", embeddingVector = "0.1,0.2", embeddingModel = "m"),
+        )
+        MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single())
+        MemoryWriteThrough.deleteCompanionMemory(context, db.companionMemoryDao().getAll().single())
+    }
+
+    @Test
+    fun `forget with no engine leaves no words in any local table and the queued delete keeps its ids`() = runBlocking {
+        forgetBoth("m-5", "c-5")
+
+        val memRow = db.memoryDao().getAll().single()
+        val compRow = db.companionMemoryDao().getAll().single()
+        assertTrue(memRow.deleted && compRow.deleted)
+        assertEquals("", memRow.text)
+        assertEquals("", compRow.text)
+        assertEquals(null, compRow.embeddingVector)
+        assertEquals(null, compRow.embeddingModel)
+        assertEquals("srv-m-5", memRow.serverId)
+        val everything = listOf(memRow, compRow).toString() + db.outboxDao().getAll().toString()
+        assertTrue(everything, !everything.contains("secret words"))
+        assertTrue(queued(OutboxTarget.MEMORY_MEMORIES).single().payload.contains("m-5"))
+        assertTrue(queued(OutboxTarget.MEMORY_COMPANION_MEMORIES).single().payload.contains("c-5"))
+    }
+
+    @Test
+    fun `a drain the engine accepts, or answers 404, removes the tombstone row`() = runBlocking {
+        forgetBoth("m-6", "c-6")
+        val recorder = Recorder()
+        MemoryOutboxDrain.drain(context, recorder)
+        assertTrue(db.memoryDao().getAll().isEmpty())
+        assertTrue(db.companionMemoryDao().getAll().isEmpty())
+
+        forgetBoth("m-7", "c-7")
+        recorder.deleteResult = Result.success(false)
+        MemoryOutboxDrain.drain(context, recorder)
+        assertTrue("404 means already gone", db.memoryDao().getAll().isEmpty())
+        assertTrue("404 means already gone", db.companionMemoryDao().getAll().isEmpty())
+        assertTrue(db.outboxDao().getAll().isEmpty())
+    }
+
+    @Test
+    fun `a failed drain keeps the blank tombstone queued`() = runBlocking {
+        forgetBoth("m-8", "c-8")
+        val recorder = Recorder().apply { deleteResult = Result.failure(MemoryBackendException("503")) }
+
+        val report = MemoryOutboxDrain.drain(context, recorder)
+
+        assertEquals(0, report.succeeded)
+        assertEquals("", db.memoryDao().getAll().single().text)
+        assertTrue(db.companionMemoryDao().getAll().single().deleted)
+        assertEquals(2, db.outboxDao().getAll().size)
+    }
+
+    @Test
+    fun `a delete the engine takes at once leaves no row behind`() = runBlocking {
+        MemoryWriteThrough.backendOverride = Recorder()
+        forgetBoth("m-9", "c-9")
+        assertTrue(db.memoryDao().getAll().isEmpty())
+        assertTrue(db.companionMemoryDao().getAll().isEmpty())
+        assertTrue(db.outboxDao().getAll().isEmpty())
     }
 
     @Test
