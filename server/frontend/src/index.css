@@ -764,6 +764,7 @@
             transform: none !important;
         }
         .recruiter .rc-flyer,
+        .recruiter .rc-swarm,
         .recruiter .rc-side-words,
         .recruiter .rc-ambient {
             display: none !important;
@@ -803,6 +804,17 @@
         z-index: 50;
         pointer-events: auto;
         transform-origin: 50% 50%;
+        will-change: transform;
+    }
+    /* The orb's drawing (ticket #532): the orb's square at rest, the whole screen while its points
+       fly (`flight-orb.tsx` sets the size and the transform), over the foot bar they land in; it
+       never takes a click (the button above is the target). */
+    .recruiter .rc-swarm {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 50;
+        pointer-events: none;
         will-change: transform;
     }
 
