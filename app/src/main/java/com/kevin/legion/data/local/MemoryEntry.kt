@@ -43,7 +43,8 @@ data class MemoryEntry(
     val serverId: String? = null,
     /** The last-write clock (the retired MemorySync.pull compared it against the
      * server's `updated_at`; today it only orders local writes) - stamped by
-     * [com.kevin.legion.backend.MemoryWriteThrough] at write time, not derived from [timestamp] (a touch/recency refresh changes [timestamp] without that
+     * [com.kevin.legion.backend.MemoryWriteThrough] at write time, not derived from [timestamp]
+     * (a touch/recency refresh changes [timestamp] without that
      * necessarily being a sync-worthy edit... in practice every write bumps both together, but the
      * two are kept as separate columns rather than reusing [timestamp] for the sync clock, matching
      * [BodyweightLog.updatedAtMs] sitting beside `loggedAt` rather than replacing it). */
