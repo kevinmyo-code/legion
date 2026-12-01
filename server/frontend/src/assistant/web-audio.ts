@@ -1,4 +1,5 @@
 import { AudioError, type AudioHandlers, type AudioIO, type AudioLevels } from './audio'
+import { holdReload } from '../lib/sw-reload'
 import { pcm16ToFloat } from './pcm'
 import captureWorkletUrl from './capture.worklet.ts?worker&url'
 
@@ -47,6 +48,9 @@ export function createWebAudio(): AudioIO {
   let idleTimer: ReturnType<typeof setTimeout> | null = null
   let handlers: AudioHandlers | null = null
   let sounding = false
+  // A live microphone or a reply being spoken keeps the page from reloading into a new deploy.
+  let micHold: (() => void) | null = null
+  let soundHold: (() => void) | null = null
   let inTap: AnalyserNode | null = null
   let outTap: AnalyserNode | null = null
   let scratch: Float32Array<ArrayBuffer> | null = null
@@ -54,6 +58,11 @@ export function createWebAudio(): AudioIO {
   const setSounding = (value: boolean) => {
     if (sounding === value) return
     sounding = value
+    if (value) soundHold ??= holdReload()
+    else {
+      soundHold?.()
+      soundHold = null
+    }
     handlers?.onPlaying(value)
   }
 
@@ -94,6 +103,8 @@ export function createWebAudio(): AudioIO {
   }
 
   const stopMic = () => {
+    micHold?.()
+    micHold = null
     if (node) {
       node.port.onmessage = null
       node.port.close()
@@ -158,6 +169,7 @@ export function createWebAudio(): AudioIO {
         throw new AudioError('unavailable', 'Capture was stopped before it began.')
       }
       stream = opened
+      micHold ??= holdReload()
       try {
         await context.audioWorklet.addModule(captureWorkletUrl)
         node = new AudioWorkletNode(context, 'legion-capture', {

@@ -15,14 +15,50 @@
  * - **Never reload over unsaved input.** While a dialog is open or a field has
  *   focus, the reload waits until the page is next hidden (tab switched, app
  *   backgrounded), so the person never loses what they were typing.
+ * - **Never reload mid-call.** A live microphone or a reply being spoken holds the
+ *   reload (`holdReload`), even in a hidden tab (a call carries on in the
+ *   background); it goes ahead once every hold is let go.
  * - **Once.** A second `controllerchange` in the same page life does nothing.
  */
 export interface ReloadDeps {
   hadController: boolean
   isBusy: () => boolean
   isHidden: () => boolean
+  /** True while a voice session holds the page (`holdReload`). */
+  isHeld: () => boolean
   reload: () => void
   onHidden: (run: () => void) => void
+  /** Calls `run` once, the next time no hold remains. */
+  onReleased: (run: () => void) => void
+}
+
+let holds = 0
+let releaseWaiters: Array<() => void> = []
+
+/**
+ * Keep the page from reloading into a new deploy until the returned function is
+ * called (a voice session's microphone, a reply being spoken). Idempotent.
+ */
+export function holdReload(): () => void {
+  holds += 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    holds -= 1
+    if (holds > 0) return
+    const waiting = releaseWaiters
+    releaseWaiters = []
+    for (const run of waiting) run()
+  }
+}
+
+export function reloadIsHeld(): boolean {
+  return holds > 0
+}
+
+export function whenReloadReleased(run: () => void): void {
+  releaseWaiters.push(run)
 }
 
 export function makeControllerChangeHandler(deps: ReloadDeps): () => void {
@@ -35,11 +71,16 @@ export function makeControllerChangeHandler(deps: ReloadDeps): () => void {
     }
     if (done) return
     done = true
-    if (deps.isHidden() || !deps.isBusy()) {
-      deps.reload()
-      return
+    const attempt = () => {
+      if (deps.isHeld()) {
+        deps.onReleased(attempt)
+      } else if (deps.isHidden() || !deps.isBusy()) {
+        deps.reload()
+      } else {
+        deps.onHidden(() => (deps.isHeld() ? attempt() : deps.reload()))
+      }
     }
-    deps.onHidden(deps.reload)
+    attempt()
   }
 }
 
@@ -64,6 +105,8 @@ export function installReloadOnUpdate(): void {
     hadController: container.controller !== null,
     isBusy: () => pageIsBusy(),
     isHidden: () => document.visibilityState === 'hidden',
+    isHeld: reloadIsHeld,
+    onReleased: whenReloadReleased,
     reload: () => window.location.reload(),
     onHidden: (run) => {
       const listener = () => {
@@ -75,4 +118,41 @@ export function installReloadOnUpdate(): void {
     },
   })
   container.addEventListener('controllerchange', handler)
+  startUpdateChecks({
+    ready: container.ready,
+    isVisible: () => document.visibilityState === 'visible',
+    onVisible: (run) =>
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') run()
+      }),
+    every: (run, ms) => {
+      window.setInterval(run, ms)
+    },
+  })
+}
+
+/** How often an open page asks the server whether a new worker exists. */
+export const UPDATE_CHECK_MS = 30 * 60 * 1000
+
+export interface UpdateCheckDeps {
+  /** Resolves to the page's registration (the page may never have one). */
+  ready: Promise<{ update: () => Promise<unknown> }>
+  isVisible: () => boolean
+  onVisible: (run: () => void) => void
+  every: (run: () => void, ms: number) => void
+}
+
+/**
+ * A browser re-checks `sw.js` on navigation only, so a page left open (a
+ * home-screen PWA especially) never hears of a deploy. Ask when the page comes
+ * back to the front and every half hour while it is showing. A failed check
+ * (offline) is silent: the next one tries again.
+ */
+export function startUpdateChecks(deps: UpdateCheckDeps): void {
+  const check = () => {
+    if (!deps.isVisible()) return
+    void deps.ready.then((registration) => registration.update()).catch(() => undefined)
+  }
+  deps.onVisible(check)
+  deps.every(check, UPDATE_CHECK_MS)
 }
