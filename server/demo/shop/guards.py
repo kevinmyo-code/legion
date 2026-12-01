@@ -98,14 +98,17 @@ _URGENCY = re.compile(
     re.I,
 )
 # Stock is said only as the exact phrase shop_find gave (`catalogue.stock_phrase`), and every number
-# in a sentence must be explained (#547). Outside the exact phrases a sentence is dropped for:
-#   1. a stock word: in stock, out of stock, sold out, restock, on hand, in supply, in the
-#      warehouse, and "available" on its own ("available in/with/at/from/as" is not a claim);
-#   2. a number nothing explains. Numbers are digits and number words (one only as a count:
-#      "only one", "just one", "have one." and not "one suggestion"). A number is explained when it
-#      is a price (`_AMOUNT`), part of a product's own name, size or blurb figure ("40L",
-#      "Cirrus 2", "two doors", "40 litres"), a policy figure ("3 to 5 business days", "30
-#      days"), or a quantity in this turn's quote or order call (never the visitor's own words).
+# in a sentence must be explained (#547). Outside the exact phrases:
+#   * a stock word drops the sentence: in stock, out of stock, sold out, restock, on hand, in
+#     supply, in the warehouse, and "available" on its own ("available in/with/at/from/as" and
+#     "what's available" are not stock claims by themselves);
+#   * TIER 1, a claim sentence (any stock or "available" wording, or possession wording: have, has,
+#     got, there is/are, can do, supply, left, remain, holds, ready, carry): its numbers may come
+#     only from a product's name, size or blurb figure ("40L", "Cirrus 2", "two doors", "40
+#     litres"), a policy figure ("3 to 5 business days", "30 days") or a price. A quote quantity
+#     or a number the visitor said explains nothing here, and "one" or "single" is a count;
+#   * TIER 2, every other sentence: numbers are also explained by a quantity in this turn's quote
+#     or order call and by a number in the visitor's own words this turn.
 # Not caught: a claim with no number and no stock word ("none of the 28L", "gone", "plenty").
 _WORDS = {
     "zero": 0, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
@@ -127,6 +130,22 @@ _ONE_COUNT = re.compile(
     re.I,
 )
 _PERCENT = re.compile(r"\d+(?:\.\d+)?\s*(?:%|percent)", re.I)
+# Wording that makes a sentence a claim about what the shop has (tier 1). "Your order has 2 of
+# the 40L" is the order, not the shop's stock.
+_POSSESSION = re.compile(
+    r"\b(?:have|has|had|got|gotten|there(?:'s| is| are)|can (?:only )?(?:do|give|offer|get)|"
+    r"suppl\w*|left|remain\w*|holds?|ready|carr(?:y|ies)|stock|inventory|available)\b",
+    re.I,
+)
+_OF_THE_ORDER = re.compile(
+    r"\b(?:your|the|this)\s+(?:order|cart|basket|quote)\s+(?:has|have|holds?)\b", re.I
+)
+_ONE_ANY = re.compile(
+    r"\b(?:one|single)\b(?!\s+(?:\w+\s+)?(?:colou?r|suggestion|question|thing|option|reason)\b)",
+    re.I,
+)
+# A size token ("40L", "20F", "2-Person", "15-inch"): the only digits a claim sentence may keep.
+_SIZE_TOKEN = re.compile(r"\b\d+(?:L|F|-Person|-inch)\b", re.I)
 _STOCK_CLAIM = re.compile(
     r"\b(?:in stock|out of stock|sold out|restock\w*|on hand|in supply|in the warehouse)\b"
     r"|(?<!what's )(?<!what is )(?<!what are )\bavailable\b"
@@ -165,7 +184,7 @@ def _figure_variants(phrase: str) -> set[str]:
 def _explained_text() -> list[re.Pattern]:
     """Text that explains its own numbers: a product's name (and the name up to its number), the
     figures its blurb states, and the shop's policy figures."""
-    phrases: set[str] = {catalogue.DELIVERY_WORDS, f"{catalogue.RETURN_DAYS} days"}
+    phrases: set[str] = {catalogue.DELIVERY_WORDS, f"{catalogue.RETURN_DAYS} days"}  # policy
     for p in catalogue.PRODUCTS:
         tokens = p.name.split()
         phrases.add(p.name)
@@ -183,15 +202,17 @@ def _explained_text() -> list[re.Pattern]:
 _EXPLAINED = _explained_text()
 
 
-def _ordered_numbers(calls) -> set[int]:
-    """The quantities in this turn's quote or order calls. The visitor's own words explain
-    nothing: "I want 6" followed by "we have 6 of them" is the false claim this guard stops."""
+def _ordered_numbers(calls, heard: str = "") -> set[int]:
+    """The numbers a tier 2 sentence may use: the quantities in this turn's quote or order calls
+    (a refused one too), and the numbers in the visitor's own words this turn. A tier 1 claim
+    sentence takes none of them."""
     out: set[int] = set()
     for c in calls:
         if getattr(c, "name", "") in ("shop_quote", "shop_place_order"):
             for item in (getattr(c, "args", None) or {}).get("items") or []:
                 if isinstance(item, dict) and isinstance(item.get("qty"), int):
                     out.add(item["qty"])
+    out |= {v for m in _NUMBER.finditer(heard or "") if (v := _value(m.group(0))) is not None}
     return out
 
 
@@ -368,10 +389,13 @@ def _shipping_unbacked(text: str) -> bool:
     return bool(_TIMING.search(rest) or _FREE.search(rest))
 
 
-def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | None:
+def claim_reason(
+    sentence: str, calls, known: set[int] = frozenset(), heard: str = ""
+) -> str | None:
     """Why the rep's `sentence` must not be said, as a rule name (logged, never the text), or
     None when it may be. `calls` are this turn's door calls, as the cascade keeps them (name, ok,
-    data); `known` the visit's own order totals (`visit_cents`)."""
+    data); `known` the visit's own order totals (`visit_cents`); `heard` the visitor's words this
+    turn (numbers in them explain a tier 2 sentence only)."""
     text = sentence or ""
     turn, counts, bundled = _turn_facts(calls)
     said = amounts(text, loose=bool(products_named(text)))
@@ -392,33 +416,40 @@ def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | N
         return "bundle_unlisted"
     if _URGENCY.search(text):
         return "urgency"
-    return _stock_reason(text, counts, _ordered_numbers(calls))
+    return _stock_reason(text, counts, _ordered_numbers(calls, heard))
 
 
 def _stock_reason(
     text: str, phrases: set[str] | None, given: set[int] = frozenset()
 ) -> str | None:
     """Stock may be said only as one of this turn's exact phrases, and every number outside them
-    must be explained (see the comment above `_WORDS` for exactly what is dropped)."""
+    must be explained: tier 1 claim sentences by the catalogue and policy only, tier 2 sentences
+    also by `given` (see the comment above `_WORDS`)."""
     rest = text
     for phrase in sorted(phrases or (), key=len, reverse=True):
         rest = re.sub(rf"(?<![\w$]){re.escape(phrase)}(?![\w])", " ", rest, flags=re.I)
     # A percentage is the deal rule's business (`_PERCENT_OFF`), never a count of stock.
     rest = _PERCENT.sub(" ", _AMOUNT.sub(" ", rest))
-    for explained in _EXPLAINED:
-        rest = explained.sub(" ", rest)
     reason = "stock_unlooked" if phrases is None else "stock_claim"
     if _STOCK_CLAIM.search(rest):
         return reason
+    claim = bool(_POSSESSION.search(_OF_THE_ORDER.sub(" ", rest)))
+    for explained in _EXPLAINED:
+        rest = explained.sub(" ", rest)
+    if claim and (_ONE_ANY.search(rest) or re.search(r"\d", _SIZE_TOKEN.sub(" ", rest))):
+        return "unexplained_number"
     if _ONE_COUNT.search(rest):
         return "unexplained_number"
+    allowed = frozenset() if claim else given
     for m in _NUMBER.finditer(rest):
         value = _value(m.group(0))
-        if value is None or value not in given or m.group(0).endswith("+"):
+        if value is None or value not in allowed or m.group(0).endswith("+"):
             return "unexplained_number"
     return None
 
 
-def unbacked_claim(sentence: str, calls, known: set[int] = frozenset()) -> bool:
+def unbacked_claim(
+    sentence: str, calls, known: set[int] = frozenset(), heard: str = ""
+) -> bool:
     """True when the rep's `sentence` must not be said (`claim_reason`)."""
-    return claim_reason(sentence, calls, known) is not None
+    return claim_reason(sentence, calls, known, heard) is not None

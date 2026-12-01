@@ -735,13 +735,15 @@ _TURN = [
     _stock_lookup(PK40=14, PK28=6, RC40=40, TN2=3, FP2=12, SB20=8, SP=10, HB2=0, HL=25, SK=50)
 ]
 
-# #547 r5, the rule the guard keeps and the /try copy states: stock is said only as the exact
-# phrase shop_find gave ("<product name>: <n> in stock" / "<product name>: out of stock"), and every
-# number in a rep sentence must be explained. A number is explained only when it is inside one of
-# this turn's exact phrases, a price, a product's own name or size or blurb figure, a policy
-# figure (3 to 5 business days, 30 days), a quantity in this turn's quote or order call, or a
-# number in the visitor's own words this turn. Any other digit or number word drops the sentence.
-# Not caught: a claim with no number or stock word ("none of the 28L", "gone").
+# #547 r7, the rule the guard keeps and the /try copy states. Stock is said only as the exact
+# phrase shop_find gave ("<product name>: <n> in stock" / "<product name>: out of stock").
+# Tier 1, a claim sentence (stock or availability wording, or possession wording: have, has, got,
+# there is/are, can do, supply, left, remain, ready): its numbers may come only from inside this
+# turn's exact phrases or from a product's name, size or blurb figure or a policy figure. A quote
+# quantity or a number the visitor said explains nothing there.
+# Tier 2, every other sentence: numbers are also explained by this turn's quote or order
+# quantities and by the visitor's own words this turn. Prices are checked by their own rule.
+# Not caught: a claim with no number and no stock word ("none of the 28L", "gone").
 _MUST_PASS = [
     # the exact phrases, alone and with other words
     "Ridgeline 40L Daypack: 14 in stock.",
@@ -889,13 +891,60 @@ def test_a_number_beyond_this_turns_quote_still_drops(sentence):
     assert guards.claim_reason(sentence, [*_TURN, _quote_call(2)], known) is not None
 
 
-def test_the_visitors_own_words_explain_no_number():
-    # "I want 6" then "we have 6 of them" is the false claim the guard stops; asking is fine.
-    assert guards.claim_reason("We have 6 of them.", _TURN) is not None
-    assert guards.claim_reason("Would you like 2 of them?", _TURN) is not None
-    assert guards.claim_reason("How many would you like?", _TURN) is None
-    assert guards.claim_reason("Would you like 2 of them?", [*_TURN, _quote_call(2)]) is None
-    assert guards.claim_reason("We have 6 of them.", [*_TURN, _quote_call(6)]) is None
+def _refused_quote(qty: int):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        name="shop_quote", ok=False, data=None, args={"items": [{"qty": qty}]},
+        text='Nothing was quoted. Say why: "Cirrus 2-Person Tent: 3 in stock".',
+    )
+
+
+_TIER2_PASS = [  # (sentence, what the visitor said, calls beyond the lookup)
+    ("For two people, the Cirrus 2-Person Tent is $289.00.", "a tent for two people", []),
+    ("Since you're hiking for 2 days, the 28L is lighter.", "I hike for 2 days", []),
+    ("Would you like 2 of them?", "I need 2", []),
+    ("It sleeps two.", "does it sleep two", []),
+    ("Would you like 2 of them?", "", [_quote_call(2)]),
+    ("I've added 2 to your order.", "", [_quote_call(2)]),
+    ("Your order has 2 of the 40L.", "", [_quote_call(2)]),
+    ("Cirrus 2-Person Tent: 3 in stock, so I can't quote 5.", "", [_refused_quote(5)]),
+]
+_TIER1_DROP = [
+    # a stock count the lookup never returned, even after a quote or the visitor's own number
+    ("6 are available in the 40L.", "", [_quote_call(6)]),
+    ("6 are available with the hip belt.", "", [_quote_call(6)]),
+    ("6 are available in the 40L.", "", [_refused_quote(6)]),
+    ("We have 6 of them.", "", [_quote_call(6)]),
+    ("We have 6 of the tent.", "", [_refused_quote(6)]),
+    ("Sure, we have 6.", "I want 6", []),
+    ("We have 6 of them.", "I want 6", []),
+    ("We only have 5.", "", [_refused_quote(5)]),
+    ("Six are ready to ship.", "I want six", []),
+    ("There's one tent left.", "", []),
+    ("We're down to one in the warehouse.", "", []),
+    ("We have a single tent left.", "", []),
+    ("We have 14-plus.", "", []),
+]
+
+
+@pytest.mark.parametrize("sentence,heard,extra", _TIER2_PASS)
+def test_tier_two_numbers_are_explained_by_the_quote_and_the_visitors_words(
+    sentence, heard, extra
+):
+    assert guards.claim_reason(sentence, [*_TURN, *extra], {25_800}, heard) is None
+
+
+@pytest.mark.parametrize("sentence,heard,extra", _TIER1_DROP)
+def test_tier_one_claim_sentences_take_no_number_from_the_quote_or_the_visitor(
+    sentence, heard, extra
+):
+    assert guards.claim_reason(sentence, [*_TURN, *extra], {25_800}, heard) is not None
+
+
+def test_a_tier_two_number_nobody_gave_still_drops():
+    assert guards.claim_reason("It sleeps four.", _TURN, heard="does it sleep two") is not None
+    assert guards.claim_reason("Would you like 3 of them?", _TURN, heard="I need 2") is not None
 
 
 def test_a_stock_phrase_without_a_lookup_this_turn_is_dropped():
