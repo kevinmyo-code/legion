@@ -160,6 +160,20 @@ async function open(t: ReturnType<typeof build>) {
 const UTTERANCE = new Int16Array(16000)
 
 describe('the models in the conversation', () => {
+  it("the output's own latency lengthens the quiet after a reply (a late echo is not a turn, #523)", async () => {
+    const t = build([spoken('Hello.')])
+    ;(t.audio as unknown as { outputLatencyMs: () => number }).outputLatencyMs = () => 400
+    await t.client.startVoice()
+    await settle()
+    t.audio.handlers?.onPlaying(false)
+    for (let ms = 0; ms < ECHO_TAIL_MS; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
+    // The base tail has passed; the 400 ms of latency has not.
+    expect(t.detector.pushes.at(-1)).toEqual({ listening: false, playing: false })
+    for (let ms = 0; ms < 400; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
+    for (let i = 0; i < 3; i++) t.audio.handlers?.onChunk(new Int16Array(320))
+    expect(t.detector.pushes.at(-1)).toEqual({ listening: true, playing: false })
+  })
+
   it('loads the models after the first tap and tells the gate when a reply plays', async () => {
     const t = build([spoken('Hello.')])
     await t.client.startVoice()

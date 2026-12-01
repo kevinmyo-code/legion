@@ -16,8 +16,14 @@
  * echo cancellation sits in front, so the learned floor is usually far below the phone's call-mode
  * DEFAULT_ECHO_FLOOR; the default is the phone's, and a reply learns its own within 320 ms.
  *
- * **OFF on the web for the first ship (`deps.ts` VOICE_BARGE_IN, 2026-11-17).** Read this before
- * turning it back on. Pause-then-decide passed its unit tests three times and failed the real
+ * **ON for the /try demo only (`deps.ts` DEMO_VOICE_BARGE_IN, #523, 2026-12-01); off elsewhere.** It was
+ * off from 2026-11-17 for the failures below. #523 reproduced them in a real Chromium with a
+ * speaker-to-mic loop (`e2e/bargein.spec.ts`) and fixed three: the echo floor learned from the
+ * silence before the echo arrived (LEARN_DELAY_MS), the verdict grace was shorter than a real echo
+ * tail (VERDICT_GRACE_MS 800), and the quiet after a reply was shorter than a late echo (cascade
+ * ECHO_TAIL_MS plus the output latency). Known limit: with no echo canceller and the speaker as loud
+ * as the voice the gate can still cut the reply; the post is flagged `barge_in`, the engine's echo
+ * check ends it as no speech, and two of those turn barge-in off. History: Pause-then-decide passed its unit tests three times and failed the real
  * headless-Chrome echo runs each time (`vf-echo`: the opening heard back at 25% posted a turn, 52
  * audio stops; `vf-echo-long`: the gate judged a long answer's own echo a person, cut it after 139
  * stops, and the echo was posted without `barge_in=1` and answered). What the code, not a browser,
@@ -54,14 +60,25 @@ export const LEARN_WINDOWS = 10
 export const USER_GUARD_MS = 1_000
 export const USER_GUARD_WINDOWS = Math.floor(USER_GUARD_MS / WINDOW_MS)
 const MAX_LEARN = 2_000
-export const VERDICT_MS = 1_216
+export const VERDICT_MS = 1_632
 export const SELF_SPEECH_MS = 160
 /**
  * The web's addition: speech in the verdict's first this-many ms is not counted. The page pauses
  * the reply when the gate fires, and what already left the speaker is still on its way back to the
  * mic (output latency, the room); counted, the reply's own echo read as a person still talking.
  */
-export const VERDICT_GRACE_MS = 320
+export const VERDICT_GRACE_MS = 800
+/**
+ * The web's addition (#523): in the first this-many ms of a reply, SILENT windows (no speech) teach
+ * the echo floor nothing. What the mic hears then is silence, because the reply's sound has not come back yet (output latency,
+ * the room, the input buffer); learned as the floor, it dragged the threshold to MIN_LEVEL before
+ * any echo arrived, and the first echo read as a person (real-room runs, `e2e/bargein.spec.ts`:
+ * echoFloor 0 to 5 at the fire). Until the floor has learned, the seed (or the default) stands.
+ * Headphones are unharmed: they learn a floor of about 0 a moment later. Off (0) in the gate itself,
+ * which is the phone's line for line; the web's detector turns it on.
+ */
+export const LEARN_DELAY_MS = 1_500
+export const LEARN_DELAY_WINDOWS = LEARN_DELAY_MS / WINDOW_MS
 export const MAX_SELF_INTERRUPTS = 2
 export const CLEARLY_USER_FACTOR = 2
 
@@ -103,6 +120,8 @@ function bitCount(n: number): number {
 export class BargeInGate {
   disabled = false
   selfInterrupts = 0
+  /** Windows at a reply's start that teach no floor (`LEARN_DELAY_MS`). 0 is the phone's gate. */
+  learnDelayWindows = 0
   private levels = new Int32Array(MAX_LEARN)
   private learned = 0
   private seedFloor: number | null = null
@@ -220,7 +239,7 @@ export class BargeInGate {
       this.runMs += WINDOW_MS
       if (this.runMs > this.longestRunMs) this.longestRunMs = this.runMs
     } else {
-      if (this.userGuardLeft === 0 || prob < SPEECH_PROB) this.learn(level)
+      if ((this.windows > this.learnDelayWindows || prob >= SPEECH_PROB) && (this.userGuardLeft === 0 || prob < SPEECH_PROB)) this.learn(level)
       this.runMs = 0
     }
     const inSpan = bitCount(this.span)

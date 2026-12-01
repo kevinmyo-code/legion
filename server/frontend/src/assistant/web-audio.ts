@@ -234,6 +234,12 @@ export function createWebAudio(): AudioIO {
       if (playback?.state === 'suspended') void playback.resume()
     },
 
+    outputLatencyMs() {
+      if (!playback) return 0
+      const seconds = (playback.outputLatency || 0) + (playback.baseLatency || 0)
+      return Math.min(500, Math.max(0, Math.round(seconds * 1000)))
+    },
+
     dispose() {
       this.flush()
       stopMic()

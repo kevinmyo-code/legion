@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { CascadeClient, type CascadeDeps, type TurnRequest, type TurnStart } from './cascade-client'
-import { VOICE_BARGE_IN } from './deps'
+import { DEMO_VOICE_BARGE_IN, VOICE_BARGE_IN, createCascadeDeps } from './deps'
 import { pcm16ToBase64 } from './pcm'
 import type { SseEvent } from './sse'
 import { loadTurnDetector, type TurnDetector } from './turn/detector'
@@ -316,8 +316,12 @@ describe('voice barge-in off (the shipped default, deps.ts VOICE_BARGE_IN)', () 
     return { room: r, client, requests, cancels, run }
   }
 
-  it('is off', () => {
+  it('is off for the household page and on for the /try demo (#523), and a caller may say either', () => {
     expect(VOICE_BARGE_IN).toBe(false)
+    expect(DEMO_VOICE_BARGE_IN).toBe(true)
+    expect(createCascadeDeps().bargeIn).toBe(false)
+    expect(createCascadeDeps({ bargeIn: DEMO_VOICE_BARGE_IN }).bargeIn).toBe(true)
+    expect(createCascadeDeps({ funnelRef: 'acme' }).bargeIn).toBe(false)
   })
 
   it.each([

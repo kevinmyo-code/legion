@@ -55,6 +55,11 @@ export interface AudioIO {
    */
   pause?(): void
   resume?(): void
+  /**
+   * How long what was just played takes to leave the speaker (output and base latency), ms. The
+   * page adds it to the quiet after a reply, so the reply's tail is not heard as a turn. Optional.
+   */
+  outputLatencyMs?(): number
   /** Everything: mic, playback, contexts. Safe to call twice. */
   dispose(): void
   /**
