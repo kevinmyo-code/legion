@@ -1,7 +1,7 @@
 """One source for the test counts the README, the working-with-agents doc and the recruiter page
 state (QA sweep 2026-12-01, #531: the README said 5,379, the page 8,600+, CI ran 9,151).
 
-`docs/test-counts.json` holds the numbers read from a CI run's JUnit XML; `tools/test_counts.py`
+`tools/test_counts.json` holds the numbers read from a CI run's JUnit XML; `tools/test_counts.py`
 rewrites the rows that state them and fails `--check` on drift. The agreement tests skip where the
 repo root is not present (the engine image carries server/ only).
 """
@@ -36,7 +36,8 @@ def tc():
 
 def _tree(tmp_path, readme_android="5,379 tests, 0 failures (2026-10-27)"):
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "test-counts.json").write_text(json.dumps(COUNTS), encoding="utf-8")
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "test_counts.json").write_text(json.dumps(COUNTS), encoding="utf-8")
     (tmp_path / "README.md").write_text(
         "## Status\n\n| Area | Status |\n|---|---|\n"
         f"| Android unit tests | {readme_android} |\n"
@@ -89,7 +90,7 @@ def test_the_repo_states_the_counts_its_source_holds(tc):
 
 
 def test_the_source_is_read_from_a_run_not_a_guess():
-    recorded = json.loads((ROOT / "docs" / "test-counts.json").read_text(encoding="utf-8"))
+    recorded = json.loads((ROOT / "tools" / "test_counts.json").read_text(encoding="utf-8"))
     for kind in ("android", "server"):
         entry = recorded[kind]
         assert entry["tests"] > 0 and entry["failures"] == 0

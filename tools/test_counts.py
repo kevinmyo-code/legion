@@ -1,6 +1,6 @@
 """One source for the test counts the docs state (QA sweep 2026-12-01, #531).
 
-`docs/test-counts.json` holds the numbers read from the newest CI run's JUnit XML
+`tools/test_counts.json` holds the numbers read from the newest CI run's JUnit XML
 (`ci.sh totals <run-id>`). This rewrites the rows that state them, in README.md and
 docs/working-with-agents.md, and `--check` fails on drift.
 
@@ -8,7 +8,7 @@ docs/working-with-agents.md, and `--check` fails on drift.
     python tools/test_counts.py --check    # report drift, exit 1
     python tools/test_counts.py --page     # the floored figures for the recruiter page's content
 
-To record a new run, edit docs/test-counts.json from `ci.sh totals`, then run this. The recruiter
+To record a new run, edit tools/test_counts.json from `ci.sh totals`, then run this. The recruiter
 page's own figure lives in the private content folder (never in git): `--page` prints what to
 put there ("9,100+": a floor, so a count that grows stays true).
 """
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = Path("docs") / "test-counts.json"
+SOURCE = Path("tools") / "test_counts.json"
 ROWS = {"android": "Android unit tests", "server": "Server tests"}
 
 
