@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 
 from django.db import DatabaseError, transaction
 from django.db.models import Max
@@ -65,15 +66,37 @@ def _create(request, row, **fields):
     return _model().objects.create(household_id=household_id, conversation=row, **fields)
 
 
+# The page's `session_end` on the record, as `web_conversation.event_line` writes it: a line of its
+# own, so no words inside another line can end a conversation.
+_ENDED = re.compile(r"^\S+ \S+\s+\d+\s+\d+ I LIVE_AUDIT: session_end ", re.MULTILINE)
+
+
+def ended(row) -> bool:
+    """Whether the page has ended this conversation (its record holds the `session_end`)."""
+    from devicelogs.views import inflate_capped
+
+    return bool(_ENDED.search(inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace")))
+
+
 def _write(request, conversation_id, make) -> object | None:
     """Run `make(row)` on the caller's own conversation. Silent when it is not theirs or the
-    database refuses: the turn has happened and must not fail on its context."""
+    database refuses: the turn has happened and must not fail on its context.
+
+    Never after the conversation ended: a turn still working when the page hung up (the page
+    posts `session_end` before it aborts the turn) writes nothing, and anything a write in flight
+    at that moment left is deleted. The row lock (`owned`) orders this against `end`."""
     try:
         with transaction.atomic():
             row = _row(request, conversation_id)
-            return make(row) if row is not None else None
-    except DatabaseError:
-        log.warning("turn context: could not write", exc_info=True)
+            if row is None:
+                return None
+            if ended(row):
+                end(row)
+                return None
+            return make(row)
+    except DatabaseError as exc:
+        # The class only: a database error's detail can quote a row, and a row can hold his words.
+        log.warning("turn context: could not write (%s)", type(exc).__name__)
         return None
 
 
@@ -155,7 +178,7 @@ def _live(row, now: datetime.datetime | None = None) -> list:
     (they are deleted then and there: a late sweep never hands over an old line)."""
     TurnContext = _model()
     rows = list(TurnContext.objects.filter(conversation=row).order_by("at", "id"))
-    if rows and (now or timezone.now()) - rows[-1].at >= TTL:
+    if rows and ((now or timezone.now()) - rows[-1].at >= TTL or ended(row)):
         TurnContext.objects.filter(conversation=row).delete()
         return []
     return rows
@@ -225,7 +248,8 @@ def last_reply(row) -> str:
 
 
 def end(row) -> int:
-    """The page ended the conversation: its context goes now."""
+    """The page ended the conversation: its context goes now. A write still in flight then finds
+    the conversation ended and deletes what it left (`_write`)."""
     return _model().objects.filter(conversation=row).delete()[0]
 
 

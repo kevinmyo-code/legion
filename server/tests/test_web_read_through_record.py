@@ -308,3 +308,46 @@ def test_count_command_counts_old_rows_that_read_outside_text_and_prints_no_word
     assert "(6 such lines)" in printed
     assert "pump" not in printed.lower() and "Example" not in printed
     assert PAGE in gzip.decompress(bytes(DeviceLog.objects.get(pk=search.pk).body_gz)).decode()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("google")
+def test_a_reply_written_after_the_conversation_ended_leaves_nothing(household_user):
+    """The page posts `session_end` before it aborts a turn still working (a web search, a model
+    round): that turn's later sentences, its end and its cut-off write nothing."""
+    web = browser(household_user)
+    cid = _mint(web)
+    row = DeviceLog.objects.get(batch_id=cid)
+    request = SimpleNamespace(user=household_user)
+    turn_context.add_user(request, cid, datetime.now(UTC), "What does the web say?")
+    reply = turn_context.Reply(request, cid)  # the turn in flight
+    now_ms = int(datetime.now(UTC).timestamp() * 1000)
+    ended = web.post(
+        "/api/assistant/conversation",
+        {
+            "conversation_id": cid,
+            "events": json.dumps([{"kind": "session_end", "at_ms": now_ms, "reason": "closed"}]),
+        },
+        format="multipart",
+    )
+    assert ended.status_code == 200, ended.data
+    reply.said(f"It says: {PAGE}")
+    reply.said(f"It says: {PAGE}", "(a replay)")
+    turn_context.add_interrupted(request, cid, datetime.now(UTC))
+    turn_context.add_tool(request, cid, datetime.now(UTC), "web_search", True)
+    assert not TurnContext.objects.filter(conversation=row).exists()
+    assert turn_context.last_reply(row) == ""
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("google")
+def test_rows_left_by_a_write_in_flight_at_the_end_are_deleted(household_user):
+    row, request, cid = _conversation(household_user)
+    late = TurnContext.objects.create(
+        household=row.household, conversation=row, kind="model", text=PAGE, at=datetime.now(UTC)
+    )
+    wc.append(
+        row, [(datetime.now(UTC), wc.line(datetime.now(UTC), 1, wc.AUDIT, "session_end reason=x"))]
+    )
+    assert turn_context.history(row, max_turns=5) == []
+    assert not TurnContext.objects.filter(pk=late.pk).exists()

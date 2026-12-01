@@ -3,6 +3,19 @@
 import django.db.models.deletion
 from django.db import migrations, models
 
+# Born tenanted, so created in `public` beside the other tenant tables (`assistant/0001` does the
+# same): the connection's search_path is `django, public`, and a bare CreateModel would land in
+# `django`, outside the tenancy column check.
+_SWAP_SEARCH_PATH_TO_PUBLIC_FIRST = migrations.RunSQL(
+    sql="SET search_path TO public, django;",
+    reverse_sql="SET search_path TO django, public;",
+)
+
+_RESTORE_SEARCH_PATH_TO_DJANGO_FIRST = migrations.RunSQL(
+    sql="SET search_path TO django, public;",
+    reverse_sql="SET search_path TO public, django;",
+)
+
 
 class Migration(migrations.Migration):
     dependencies = [
@@ -14,6 +27,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        _SWAP_SEARCH_PATH_TO_PUBLIC_FIRST,
         migrations.CreateModel(
             name="TurnContext",
             fields=[
@@ -57,4 +71,5 @@ class Migration(migrations.Migration):
                 ],
             },
         ),
+        _RESTORE_SEARCH_PATH_TO_DJANGO_FIRST,
     ]
