@@ -66,6 +66,23 @@ class Outcome(models.TextChoices):
     SKIPPED = "skipped", "Skipped, not set up"
 
 
+class EgressDay(models.Model):
+    """Estimated bytes the engine pulled from the database, per UTC day and per source (an HTTP
+    route or a job). Counts only, never a row. ENGINE-WIDE, not a household's
+    (`household.tenancy.ENGINE_WIDE_TABLES`). See `ingest/egress.py`."""
+
+    day = models.DateField()
+    label = models.TextField()
+    bytes = models.BigIntegerField(default=0)
+    queries = models.BigIntegerField(default=0)
+
+    class Meta:
+        db_table = "egress_day"
+        constraints = [
+            models.UniqueConstraint(fields=["day", "label"], name="egress_day_day_label_unique"),
+        ]
+
+
 class IngestRun(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     household = models.ForeignKey(

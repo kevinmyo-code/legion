@@ -50,7 +50,7 @@ from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 
-from ingest import vault
+from ingest import egress, vault
 from ingest.drive import FOLDER_MIME, DriveClient, DriveRefused, app_property_clause
 from ingest.jobs import record_not_configured, run_job
 from ingest.models import IngestRun, Outcome, SessionSource, Source
@@ -380,6 +380,7 @@ def run_backup(
                 if earlier["id"] != uploaded["id"]:
                     client.trash(earlier["id"])
             trashed = apply_retention(client, root["id"])
+            egress.record_backup(schemas())
         except DriveRefused as exc:
             raise vault.refuse_session(credential, str(exc)) from exc
 

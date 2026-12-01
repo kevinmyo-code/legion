@@ -395,7 +395,10 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
 # release, and the APK it names holds no household data. Owners publish; members read.
 # `agents_late_heartbeat` (late-answer path): when the engine's runner last ran, one row for the
 # whole engine; it holds no household's data.
-ENGINE_WIDE_TABLES: frozenset[str] = frozenset({"releases_apprelease", "agents_late_heartbeat"})
+# `egress_day` (#505): the engine's estimate of its own database egress, per day and source.
+ENGINE_WIDE_TABLES: frozenset[str] = frozenset(
+    {"releases_apprelease", "agents_late_heartbeat", "egress_day"}
+)
 
 BOOTSTRAP_ID_ENV = "LEGION_BOOTSTRAP_HOUSEHOLD_ID"
 BOOTSTRAP_NAME_ENV = "LEGION_BOOTSTRAP_HOUSEHOLD_NAME"

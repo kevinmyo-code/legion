@@ -28,6 +28,7 @@ from django.core.management.base import BaseCommand
 from django.db import connection, transaction
 from django.utils import timezone
 
+from ingest import egress
 from ingest.models import IngestRun, Outcome, Source
 
 logger = logging.getLogger(__name__)
@@ -172,6 +173,7 @@ def run_job(source: str, household, fn: Callable[[IngestRun], str | None]) -> In
             finished_at=now,
             outcome=Outcome.SKIPPED_LOCKED,
         )
+    egress_token = egress.set_label(f"job:{source}")
     try:
         run = IngestRun.objects.create(
             household=household, source=source, started_at=timezone.now()
@@ -209,6 +211,7 @@ def run_job(source: str, household, fn: Callable[[IngestRun], str | None]) -> In
         )
         return run
     finally:
+        egress.finish_label(egress_token)
         _unlock(key)
 
 

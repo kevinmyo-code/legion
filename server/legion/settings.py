@@ -350,6 +350,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # #505: labels each request by route for the egress meter, flushes after the response.
+    "ingest.egress.EgressMiddleware",
 ]
 
 ROOT_URLCONF = "legion.urls"
