@@ -1,22 +1,25 @@
 """The live debug and audit panel beside a /try call (ticket 522, Kevin 2026-12-01).
 
 A recruiter talking to the voice rep (or the guide) sees what the engine measured and decided:
-latency per stage, the model's rounds and tokens, every tool call with its arguments, result,
-time and outcome (refusals included), the guards that fired, the fillers, how the call ended.
+latency per stage, the model's rounds and tokens, every tool call by name with its time and
+outcome (refusals included), the guards that fired, the fillers, how the call ended.
 
 Where it comes from: nothing new is stored. The engine already writes the visitor's conversation
-record (`devicelogs.web_conversation`): the person's words, every tool call, a `cascade_turn`
-timing line, the browser's own two timings and its end. This module adds ONE line per turn to that
-same record, `turn_debug`, written in the batch that already carries the turn's `cascade_turn`
-line (no extra write): the model's rounds (first token, total, tokens), the fillers and the guards
-that fired. Then it READS the record back, parsed. The record is the existing per-visit row (one
-`DeviceLog` per conversation, deleted with the visit's retention, `prune_visit_records`).
+record (`devicelogs.web_conversation`): the person's words, every tool call by name and how it
+ended, a `cascade_turn` timing line, the browser's own two timings and its end. This module adds
+ONE line per turn to that same record, `turn_debug`, written in the batch that already carries the
+turn's `cascade_turn` line (no extra write): the model's rounds (first token, total, tokens), the
+fillers and the guards that fired. Then it READS the record back, parsed. The record is the
+existing per-visit row (one `DeviceLog` per conversation, deleted with the visit's retention,
+`prune_visit_records`).
 
-**Whose data this shows.** A recruiter's visit runs in its own throwaway copy of the demo household
-(ADR 0069): every record, name and figure in it is invented. So tool arguments and results are
-shown in full here. Kevin's own records and a member's conversations are never shown by this
-door: it is for a recruiter's visit only (`demo.call_debug_views`), and it reads only the caller's
-own visit rows.
+**What the record holds, and so what this shows (#475, CLAUDE.md section 7: no exception made
+here, Kevin's coordinator ruling for round 3).** The record keeps the visitor's own words, tool
+NAMES with how each ended and how long it took, times and markers. It never holds a tool's
+arguments or reply, nor the assistant's words (only that it spoke and how many characters). So the
+panel shows exactly that and nothing more: a call's arguments and replies are not here. Kevin's own
+records and a member's conversations are never shown by this door: it is for a recruiter's visit
+only (`demo.call_debug_views`), and it reads only the caller's own visit rows.
 
 **What it never shows.** A guard is named and counted, never the sentence it blocked (showing a
 dropped sentence would publish the claim the guard stopped). Nothing here changes or weakens a
@@ -33,7 +36,7 @@ import json
 import re
 
 from demo.shop import tools as shop_tools
-from demo.shop.call_card import _LINE, _TIMING, _TOOL, _TURN
+from demo.shop.call_card import _LINE, _TIMING
 from devicelogs.models import DEVICE_LABEL_WEB, REASON_CONVERSATION, DeviceLog
 from devicelogs.web_conversation import AUDIT, LATENCY, TID_BROWSER, TID_ENGINE, line
 
@@ -43,19 +46,22 @@ DEBUG_TAG = "turn_debug"
 NOT_MEASURED = (
     "Speech-to-text runs once on the whole utterance on this engine, so there are no streamed "
     "partials: the final transcript is shown.",
-    "Voice barge-in is switched off in this build: a tap or typing cuts a reply, and the cut is "
-    "listed under events. No reaction time is measured for it.",
+    "The record keeps tool names, outcomes and times only: a tool's arguments and replies, and "
+    "the assistant's words, are never stored (only how many characters it said).",
     "Time spent in the browser before the audio is sent (detecting the end of speech) is not "
     "timed; the browser's own reply and first-audio figures start when it posts the turn.",
 )
 ROUTE = "cascade: speech-to-text, then the text model with tools, then text-to-speech"
-# Where a tool's result comes from, so the panel never calls Kevin's own page "invented".
+# Where a tool's data comes from, so the panel never calls real or published data "invented".
 SOURCE_WORDS = {
     "shop": "the made-up shop (invented data)",
     "profile": "Kevin's published profile (his own page content, not invented)",
     "household": "this visit's throwaway household (invented data)",
+    "public": "public data from outside LEGION (real, not invented)",
 }
 PROFILE_TOOLS = frozenset({"about_kevin", "show_resume"})
+# Reach public sources: NHTSA's recall list, the web, LEGION's own published docs.
+PUBLIC_TOOLS = frozenset({"vehicle_recalls", "web_search", "legion_docs"})
 STATUS_WORDS = {
     "done": "answered",
     "greeting": "greeting",
@@ -67,11 +73,15 @@ STATUS_WORDS = {
     "unsure": "not sure it was for the assistant",
 }
 _SESSION = re.compile(r"^session_start model=(?P<model>\S+)")
+# The record's post-#475 shapes: a call has a name and no arguments, a result has an outcome word
+# and no reply, the assistant's line says only how long it was.
+_USER = re.compile(r"^user final=true(?P<typed> typed=true)? text=(?P<text>\".*\")$")
+_ASSISTANT = re.compile(r"^assistant(?: kept=\S+)? chars=(?P<chars>\d+)")
+_CALL = re.compile(r"^tool_call id=(?P<id>\S+) name=(?P<name>\S+)")
 _RESULT = re.compile(
     r"^tool_result id=(?P<id>\S+) name=(?P<name>\S+) success=(?P<ok>true|false) "
-    r"ms=(?P<ms>\d+) .*?response=(?P<response>\{.*\})$"
+    r"ms=(?P<ms>\d+) .*?outcome=(?P<outcome>\S+)$"
 )
-_CALL_ID = re.compile(r"^tool_call id=(?P<id>\S+) name=")
 _BROWSER_MS = re.compile(r"^(?P<metric>cold_start|reply|first_audio)_ms=(?P<ms>\d+)$")
 _INTERRUPT = re.compile(r"^interrupted source=(?P<source>\S+)")
 _END = re.compile(r"^session_end reason=(?P<reason>\".*\")$")
@@ -171,7 +181,7 @@ def _fresh() -> dict:
         "heard": None,
         "typed": False,
         "heard_at": None,
-        "said": [],
+        "said_chars": 0,
         "tools": [],
         "guards": [],
         "browser": {},
@@ -236,6 +246,8 @@ def _tokens(debug: dict, kv: dict, key: str) -> int | None:
 def _source(name: str) -> str:
     if name in PROFILE_TOOLS:
         return "profile"
+    if name in PUBLIC_TOOLS:
+        return "public"
     return "shop" if name in shop_tools.ALL_TOOLS else "household"
 
 
@@ -254,7 +266,7 @@ def _close(turns: list[dict], buf: dict, status: str, kv: dict, at, spoken: bool
             "spoken": spoken,
             "heard": buf["heard"],
             "heard_typed": buf["typed"],
-            "said": " ".join(buf["said"]).strip() or None,
+            "said_chars": buf["said_chars"] or None,
             "stages": {
                 "audio_ms": _stage_ms(kv, "audio_ms"),
                 "stt_ms": _stage_ms(kv, "stt_ms"),
@@ -320,42 +332,34 @@ def parse(body: str) -> dict:
             continue
         if (s := _SESSION.match(msg)) is not None:
             model, opened_at = s["model"], stamp
-        elif (t := _TURN.match(msg)) is not None:
+        elif (t := _USER.match(msg)) is not None:
             words = _json(t["text"], "")
-            if not isinstance(words, str) or not words.strip():
-                continue
-            if t["user"]:
+            if isinstance(words, str) and words.strip():
                 buf["heard"], buf["typed"], buf["heard_at"] = words, bool(t["typed"]), stamp
-            else:
-                buf["said"].append(words)
-        elif (c := _TOOL.match(msg)) is not None:
-            call_id = _CALL_ID.match(msg)["id"]
-            args = _json(c["args"], c["args"])
+        elif (a := _ASSISTANT.match(msg)) is not None:
+            buf["said_chars"] += int(a["chars"])
+        elif (c := _CALL.match(msg)) is not None:
             buf["tools"].append(
                 {
-                    "id": call_id,
+                    "id": c["id"],
                     "name": c["name"],
-                    "args": args,
                     "at": stamp,
                     "ok": None,
                     "outcome": None,
                     "ms": None,
-                    "result": None,
                     "refused": False,
                     "source": _source(c["name"]),
                     "source_words": SOURCE_WORDS[_source(c["name"])],
                 }
             )
         elif (r := _RESULT.match(msg)) is not None:
-            response = _json(r["response"], {})
             for call in reversed(buf["tools"]):
                 if call["id"] == r["id"] and call["ok"] is None:
-                    outcome = response.get("outcome") if isinstance(response, dict) else None
+                    outcome = r["outcome"] if r["outcome"] != "-" else None
                     call.update(
                         ok=r["ok"] == "true",
                         outcome=outcome,
                         ms=int(r["ms"]),
-                        result=response.get("message") if isinstance(response, dict) else None,
                         refused=outcome == "refused",
                     )
                     break

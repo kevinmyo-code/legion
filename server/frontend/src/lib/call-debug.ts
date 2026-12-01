@@ -6,9 +6,10 @@ import type { components } from '@/api/schema'
  * visit only: the engine reads the visit's own conversation record and parses it; this file asks
  * for it and shapes the download. Nothing is worked out here that the engine measured.
  *
- * A visit runs in its own throwaway household, so the tool arguments and results the panel shows
- * from the shop and the throwaway household are invented demo data (ADR 0069); the guide's answers
- * about Kevin are his published profile, and each tool row says which it is.
+ * The engine's record keeps tool NAMES with their outcome and time, never a tool's arguments or
+ * reply, and never the assistant's words (#475). So that is all the panel and the download hold;
+ * nothing is rebuilt from anywhere else. Each tool row says where its data comes from (invented
+ * shop and household, Kevin's published profile, or public data).
  */
 
 export type CallDebug = components['schemas']['CallDebug']
@@ -23,7 +24,8 @@ export type FeedResult = { ok: true; data: CallDebug } | { ok: false; detail: st
 
 /**
  * One poll. `since` is the cursor of the log the page already holds: an unchanged record answers
- * `unchanged` and costs the engine one small query. The caller keeps the log it has.
+ * `unchanged` and the engine reads one record head and writes nothing (the request's own session
+ * and membership lookups come on top). The caller keeps the log it has.
  */
 export async function fetchCallDebug(since?: string): Promise<FeedResult> {
   try {
@@ -46,17 +48,6 @@ export async function fetchCallDebug(since?: string): Promise<FeedResult> {
 /** "412 ms", or the words for a figure that was not measured on this turn. */
 export function ms(value: number | null | undefined): string {
   return value === null || value === undefined ? 'not measured' : `${value} ms`
-}
-
-/** A tool's arguments, compact and readable; the engine trims long ones. */
-export function argsText(args: unknown): string {
-  if (args === null || args === undefined) return '{}'
-  if (typeof args === 'string') return args
-  try {
-    return JSON.stringify(args)
-  } catch {
-    return String(args)
-  }
 }
 
 export interface Bar {
@@ -109,8 +100,9 @@ export function callLogJson(log: CallDebug): string {
       saved_at: new Date().toISOString(),
       about:
         'The engine\'s own record of one demo call: timings it measured, tool calls it ran, guards that fired. ' +
-        'Tool results are labelled by source: the made-up shop and the throwaway household are invented demo data; ' +
-        "answers from Kevin's profile are his published page content, not invented. No cost figure is included.",
+        "Tool names, outcomes and times only: the engine never stores a tool's arguments or reply, or the assistant's words. " +
+        "Each tool says where its data comes from: the made-up shop and the throwaway household are invented; Kevin's profile is his published page; " +
+        'public sources are real. No cost figure is included.',
       ...rest,
     },
     null,

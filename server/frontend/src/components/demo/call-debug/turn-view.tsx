@@ -1,8 +1,8 @@
-import { argsText, type DebugTool, type DebugTurn, ms, waterfall } from '@/lib/call-debug'
+import { type DebugTool, type DebugTurn, ms, waterfall } from '@/lib/call-debug'
 
 /**
  * One turn of the call, as the engine recorded it: what was heard, the latency per stage, the
- * model's rounds and tokens, each tool call with its arguments, result, time and outcome
+ * model's rounds and tokens, each tool call by name with its time and outcome
  * (a refusal is a row like any other), the guards that fired by name, and the fillers.
  *
  * A guard is shown by its rule and count, never the sentence it blocked: showing that would
@@ -24,9 +24,9 @@ export function TurnView({ turn, open }: { turn: DebugTurn; open: boolean }) {
             <b>Heard{turn.heard_typed ? ' (typed)' : ''}:</b> {turn.heard}
           </p>
         )}
-        {turn.said && (
+        {turn.said_chars !== null && (
           <p className="rc-debug-line">
-            <b>Said:</b> {turn.said}
+            <b>Said:</b> {turn.said_chars} characters (the assistant&apos;s words are never stored)
           </p>
         )}
         <Latency turn={turn} />
@@ -131,14 +131,6 @@ export function ToolRow({ tool }: { tool: DebugTool }) {
         <span className="rc-debug-meta">{tool.ms === null ? 'not finished' : `${tool.ms} ms`}</span>
       </div>
       <p className="rc-debug-line rc-store-hint">Source: {tool.source_words}</p>
-      <p className="rc-debug-line">
-        <b>Args:</b> <code>{argsText(tool.args)}</code>
-      </p>
-      {tool.result !== null && (
-        <p className="rc-debug-line">
-          <b>Result:</b> {tool.result}
-        </p>
-      )}
     </li>
   )
 }

@@ -1,7 +1,9 @@
 """The live debug and audit panel's feed (ticket 522, `demo/call_debug.py`,
 `demo/call_debug_views.py`): the record parsed into turns, the one extra record line a turn writes,
 and the door's fence. A recruiter's visit runs in its own throwaway household, so what the panel
-shows (tool arguments, results) is invented demo data."""
+shows is what the record still holds after #475: tool names, outcomes, times, the visitor's own
+words and the turn numbers. Every fixture below is the real post-#475 shape, written by the
+record's own writers where there is one."""
 
 # ruff: noqa: F811 - the fixtures are imported from the cascade tests
 from __future__ import annotations
@@ -93,12 +95,12 @@ def _record() -> str:
         *[text for _, text in refused],
         _l(2.6, 1, "LIVE_LATENCY", "reply_ms=1300"),
         _l(2.7, 1, "LIVE_LATENCY", "first_audio_ms=900"),
-        _l(3, 2, "LIVE_AUDIT", 'assistant text="We have the 40 litre pack."'),
+        web_conversation.engine_assistant_line(_at(3), "We have the 40 litre pack.")[1],
         _l(3, 2, "LIVE_AUDIT", "turn_debug json=" + json.dumps(DEBUG, separators=(",", ":"))),
         _l(3, 2, "LIVE_LATENCY", TIMING),
         _l(4, 1, "LIVE_AUDIT", "interrupted source=tap"),
         _l(5, 2, "LIVE_AUDIT", 'user final=true typed=true text="And a stove?"'),
-        _l(5.5, 2, "LIVE_AUDIT", "tool_call id=c3 name=shop_find async=false args={}"),
+        _l(5.5, 2, "LIVE_AUDIT", "tool_call id=c3 name=shop_find async=false"),
     ]
     return "\n".join(lines) + "\n"
 
@@ -111,7 +113,7 @@ def test_the_record_parses_into_turns_with_stages_tools_guards_and_fillers():
     assert parsed["model"] == "gemini-x"
     (turn,) = parsed["turns"]
     assert turn["heard"] == "Do you have a daypack?" and turn["heard_typed"] is False
-    assert turn["said"] == "We have the 40 litre pack."
+    assert turn["said_chars"] == len("We have the 40 litre pack.") and "said" not in turn
     stages = turn["stages"]
     assert stages["stt_ms"] == 410 and stages["first_sound_ms"] == 350
     assert stages["model_first_token_ms"] == 520 and stages["model_total_ms"] == 1500
@@ -120,9 +122,9 @@ def test_the_record_parses_into_turns_with_stages_tools_guards_and_fillers():
     assert turn["tokens"] == {"prompt": 900, "cached": 600, "output": 60}
     assert len(turn["rounds"]) == 2 and "est_cost_usd" not in turn
     first, second = turn["tools"]
-    assert first["name"] == "shop_find" and first["args"] == {"sku": "LP-PK40"}
+    assert first["name"] == "shop_find"
+    assert "args" not in first and "result" not in first
     assert first["ok"] is True and first["outcome"] == "ok" and first["ms"] == 400
-    assert first["result"] == "The daypack is $89.00."
     assert first["source"] == "shop" and "invented" in first["source_words"]
     assert second["refused"] is True and second["ok"] is False and second["outcome"] == "refused"
     assert {g["name"] for g in turn["guards"]} == {"money_dropped", "unbacked"}
@@ -166,7 +168,7 @@ def test_the_debug_line_is_numbers_and_names_and_cannot_be_read_as_another_line(
     # Counted from the rounds, so a round asked after the loop (ask-again) is in the totals.
     assert payload["tokens"] == {"prompt": 3, "cached": 0, "output": 0}
     # It is not a history line and does not count as an utterance.
-    assert web_conversation._ENGINE_TURN.match(text) is None
+    assert web_conversation._ENGINE_USER.match(text) is None
 
 
 # ---- the door ----------------------------------------------------------------------------
@@ -297,10 +299,12 @@ def test_a_members_turn_writes_no_debug_line(member, engine):
     assert "turn_debug" not in body and "cascade_turn status=" in body
 
 
-def test_a_tool_is_labelled_by_where_its_result_comes_from():
+def test_a_tool_is_labelled_by_where_its_data_comes_from():
     assert call_debug._source("shop_find") == "shop"
     assert call_debug._source("read_records") == "household"
     assert call_debug._source("about_kevin") == "profile"
+    assert call_debug._source("vehicle_recalls") == "public"
+    assert "real, not invented" in call_debug.SOURCE_WORDS["public"]
     assert call_debug._source("show_resume") == "profile"
     assert "not invented" in call_debug.SOURCE_WORDS["profile"]
     assert "invented" in call_debug.SOURCE_WORDS["shop"]
@@ -323,3 +327,22 @@ def test_an_unchanged_poll_never_reads_the_body(visitor, visitor_user, monkeypat
     assert data["state"] == "unchanged"
     assert not [q for q in queries if "body_gz" in q["sql"]]
     assert not [q for q in queries if q["sql"].lstrip().upper().startswith(("UPDATE", "INSERT"))]
+
+
+def test_the_fixture_is_the_real_post_475_shape():
+    """The record's own writers drop arguments, replies and the assistant's words; the fixture is
+    made from them, so the parser is tested against what is stored, not against an old format."""
+    body = _record()
+    assert "args=" not in body and "response=" not in body
+    assert "We have the 40 litre pack" not in body and "$89.00" not in body
+    assert "kept=false chars=" in body and "outcome=refused" in body
+
+
+def test_a_barge_in_cut_is_listed_with_its_source_and_no_reaction_time_is_invented():
+    body = _record() + _l(6, 1, "LIVE_AUDIT", "interrupted source=barge_in") + "\n"
+    parsed = call_debug.parse(body)
+    assert {"at": "12-01 09:00:06.000", "kind": "interrupted", "detail": "source: barge_in"} in (
+        parsed["events"]
+    )
+    assert not any("switched off" in note for note in call_debug.NOT_MEASURED)
+    assert not any("reaction" in note for note in call_debug.NOT_MEASURED)

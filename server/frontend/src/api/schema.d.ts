@@ -8394,19 +8394,15 @@ export interface components {
         DebugTool: {
             id: string;
             name: string;
-            /** @description The arguments the model sent (invented demo data). */
-            args: unknown;
             at: string;
             ok: boolean | null;
             /** @description `ok`, `refused`, `failed`... */
             outcome: string | null;
             ms: number | null;
-            /** @description The engine's words, trimmed. */
-            result: string | null;
             refused: boolean;
             /** @description `shop`, `profile` or `household`. */
             source: string;
-            /** @description Where this result comes from, in words. */
+            /** @description Where this tool's data comes from, in words. */
             source_words: string;
         };
         DebugTotals: {
@@ -8427,7 +8423,8 @@ export interface components {
             /** @description The final transcript. */
             heard: string | null;
             heard_typed: boolean;
-            said: string | null;
+            /** @description How many characters the assistant said. Its words are never stored. */
+            said_chars: number | null;
             stages: components["schemas"]["DebugStages"];
             browser: components["schemas"]["DebugBrowser"];
             model: string | null;

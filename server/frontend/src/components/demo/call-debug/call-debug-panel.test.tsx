@@ -25,7 +25,7 @@ const TURN = {
   spoken: true,
   heard: 'Do you have a daypack?',
   heard_typed: false,
-  said: 'We have the 40 litre pack.',
+  said_chars: 26,
   stages: {
     audio_ms: 2100,
     stt_ms: 410,
@@ -41,8 +41,8 @@ const TURN = {
   rounds: [{ model: 'gemini-x', first_token_ms: 520, total_ms: 800, prompt_tokens: 450, cached_tokens: 300, output_tokens: 30 }],
   tokens: { prompt: 900, cached: 600, output: 60 },
   tools: [
-    { id: 'c1', name: 'shop_find', args: { sku: 'LP-PK40' }, at: 't', ok: true, outcome: 'ok', ms: 400, result: 'The daypack is $89.00.', refused: false, source: 'shop', source_words: 'the made-up shop (invented data)' },
-    { id: 'c2', name: 'read_records', args: { table: 'vehicles' }, at: 't', ok: false, outcome: 'refused', ms: 10, result: 'Not available here.', refused: true, source: 'household', source_words: 'this visit\'s throwaway household (invented data)' },
+    { id: 'c1', name: 'shop_find', at: 't', ok: true, outcome: 'ok', ms: 400, refused: false, source: 'shop', source_words: 'the made-up shop (invented data)' },
+    { id: 'c2', name: 'read_records', at: 't', ok: false, outcome: 'refused', ms: 10, refused: true, source: 'household', source_words: 'this visit\'s throwaway household (invented data)' },
   ],
   guards: [{ name: 'money_dropped', count: 1 }],
   fillers: [{ kind: 'acknowledgement', at_ms: 120, line: null }],
@@ -131,12 +131,13 @@ describe('CallDebugPanel', () => {
     expect(screen.queryByText(/\$0\.00/)).toBeNull()
     expect(screen.getAllByText(/Source: the made-up shop/).length).toBe(1)
     expect(screen.getByText(/prompt 900 tokens, of which cached 600/)).toBeInTheDocument()
-    // Tools: args, result, time and outcome; the refusal is a row like any other.
+    // Tools by name with time and outcome; the refusal is a row like any other. No args, no reply.
     const refused = screen.getByText('read_records').closest('li') as HTMLElement
     expect(within(refused).getByText('refused')).toBeInTheDocument()
     expect(within(refused).getByText('10 ms')).toBeInTheDocument()
-    expect(within(refused).getByText('{"table":"vehicles"}')).toBeInTheDocument()
-    expect(screen.getByText('The daypack is $89.00.')).toBeInTheDocument()
+    expect(screen.queryByText(/\"table\"/)).toBeNull()
+    expect(screen.getByText(/26 characters \(the assistant's words are never stored\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Args:|Result:/)).toBeNull()
     // Guards by name and count; fillers with when they played.
     expect(screen.getByText('money dropped')).toBeInTheDocument()
     expect(screen.getByText(/acknowledgement, 120 ms into the turn/)).toBeInTheDocument()
@@ -194,7 +195,7 @@ describe('CallDebugPanel', () => {
         in_flight: {
           heard: 'And a stove?',
           heard_typed: true,
-          tools: [{ id: 'c3', name: 'about_kevin', args: {}, at: 't', ok: null, outcome: null, ms: null, result: null, refused: false, source: 'profile', source_words: "Kevin's published profile (his own page content, not invented)" }],
+          tools: [{ id: 'c3', name: 'about_kevin', at: 't', ok: null, outcome: null, ms: null, refused: false, source: 'profile', source_words: "Kevin's published profile (his own page content, not invented)" }],
           guards: [],
         },
       } as unknown as Partial<CallDebug>),

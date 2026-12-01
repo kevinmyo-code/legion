@@ -19625,8 +19625,6 @@ components:
           type: string
         name:
           type: string
-        args:
-          description: The arguments the model sent (invented demo data).
         at:
           type: string
         ok:
@@ -19639,10 +19637,6 @@ components:
         ms:
           type: integer
           nullable: true
-        result:
-          type: string
-          nullable: true
-          description: The engine's words, trimmed.
         refused:
           type: boolean
         source:
@@ -19650,9 +19644,8 @@ components:
           description: '`shop`, `profile` or `household`.'
         source_words:
           type: string
-          description: Where this result comes from, in words.
+          description: Where this tool's data comes from, in words.
       required:
-      - args
       - at
       - id
       - ms
@@ -19660,7 +19653,6 @@ components:
       - ok
       - outcome
       - refused
-      - result
       - source
       - source_words
     DebugTotals:
@@ -19705,9 +19697,11 @@ components:
           description: The final transcript.
         heard_typed:
           type: boolean
-        said:
-          type: string
+        said_chars:
+          type: integer
           nullable: true
+          description: How many characters the assistant said. Its words are never
+            stored.
         stages:
           $ref: '#/components/schemas/DebugStages'
         browser:
@@ -19751,7 +19745,7 @@ components:
       - model
       - n
       - rounds
-      - said
+      - said_chars
       - spoken
       - stages
       - status

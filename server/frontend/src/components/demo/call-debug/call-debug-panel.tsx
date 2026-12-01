@@ -21,9 +21,9 @@ import { InFlight, TurnView } from './turn-view'
  * shown (Kevin's 2026-11-19 ruling for recruiters stands until he rules again), and what this path
  * does not measure is said in words.
  *
- * Only this visit's own call is shown, from this visit's own throwaway household. Shop and
- * household tool results are invented demo data (ADR 0069), so showing them is fine; the guide's
- * answers about Kevin are his published profile, and each tool row is labelled with its source.
+ * Only this visit's own call is shown. The record keeps tool names, outcomes and times, never a
+ * tool's arguments or reply or the assistant's words (#475), so that is all this shows; each tool
+ * row is labelled with where its data comes from.
  *
  * It asks for nothing until a call has started on this page (or the visitor asks for the last
  * one), polls every two seconds while a call is open, and stops when it ends. On a phone-width
@@ -81,9 +81,10 @@ export function CallDebugPanel() {
       </summary>
       <div className="rc-debug-body">
         <p className="rc-store-hint">
-          What the engine measured and decided on this call, from this visit&apos;s own log. The shop and household data
-          is invented, in a throwaway copy made for this visit. Answers about Kevin are his published profile, not invented.
-          Each tool row says which.
+          What the engine measured and decided on this call, from this visit&apos;s own log. It keeps tool names,
+          outcomes and times, never a tool&apos;s arguments or reply, and never the assistant&apos;s words. Each tool row says
+          where its data comes from: the shop and household are invented, Kevin&apos;s profile is his published page, public
+          sources are real.
         </p>
         {failed && (
           <p role="status" className="rc-debug-warn">

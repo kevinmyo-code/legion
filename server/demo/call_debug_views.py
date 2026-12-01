@@ -37,15 +37,13 @@ class DebugIpThrottle(ClientIpThrottleMixin, SimpleRateThrottle):
 class DebugToolSerializer(serializers.Serializer):
     id = serializers.CharField()
     name = serializers.CharField()
-    args = serializers.JSONField(help_text="The arguments the model sent (invented demo data).")
     at = serializers.CharField()
     ok = serializers.BooleanField(allow_null=True)
     outcome = serializers.CharField(allow_null=True, help_text="`ok`, `refused`, `failed`...")
     ms = serializers.IntegerField(allow_null=True)
-    result = serializers.CharField(allow_null=True, help_text="The engine's words, trimmed.")
     refused = serializers.BooleanField()
     source = serializers.CharField(help_text="`shop`, `profile` or `household`.")
-    source_words = serializers.CharField(help_text="Where this result comes from, in words.")
+    source_words = serializers.CharField(help_text="Where this tool's data comes from, in words.")
 
 
 class DebugRoundSerializer(serializers.Serializer):
@@ -102,7 +100,10 @@ class DebugTurnSerializer(serializers.Serializer):
     spoken = serializers.BooleanField()
     heard = serializers.CharField(allow_null=True, help_text="The final transcript.")
     heard_typed = serializers.BooleanField()
-    said = serializers.CharField(allow_null=True)
+    said_chars = serializers.IntegerField(
+        allow_null=True,
+        help_text="How many characters the assistant said. Its words are never stored.",
+    )
     stages = DebugStagesSerializer()
     browser = DebugBrowserSerializer()
     model = serializers.CharField(allow_null=True)
