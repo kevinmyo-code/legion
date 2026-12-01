@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.BodyweightLog
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.MealLog
@@ -616,29 +614,7 @@ object BodySync {
     @Volatile private var lastAutoPullAt = 0L
 
     private const val AUTO_PULL_MIN_INTERVAL_MS = 5 * 60 * 1000L
-    /** Default retry gap for [resolveUserIdForAutoPull] below - kept here so existing callers and
-     *  tests naming this constant are undisturbed. See [SupabaseAuth.resolveSignedInUserId]'s own
-     *  doc comment for the mechanism this closes over. */
-    private const val AUTO_PULL_RETRY_DELAY_MS = 1_000L
 
-    /**
-     * **Thin delegation (2026-09-02).** This used to be its own copy of
-     * [EventsSync.resolveUserIdForAutoPull]'s bounded-retry logic - the copy-by-hand that let the
-     * cold-start race resurface in six OTHER files that never got either version. The one retry now
-     * lives in [SupabaseAuth.resolveSignedInUserId]; `internal` here only so a test can drive it
-     * directly against a fake gateway without a real [SupabaseClientProvider]-backed client.
-     */
-    internal suspend fun resolveUserIdForAutoPull(
-        auth: SupabaseAuth,
-        retryDelayMs: Long = AUTO_PULL_RETRY_DELAY_MS,
-    ): String? = auth.resolveSignedInUserId(retryDelayMs)
-
-    /**
-     * `MainActivity.onResume`'s hook, called alongside [EventsSync.maybeAutoPull] - see
-     * [BodyOutboxDrain.maybeDrain]'s own doc comment for why the drain runs first. No-ops silently
-     * when Supabase is not configured or nobody is signed in, same posture as
-     * [EventsSync.maybeAutoPull].
-     */
     /**
      * One pull now, unthrottled, for a write the ENGINE just made (fat-loss ticket 21: accepting a
      * proposal writes a `meal_targets` row there), so the Body screen's bars use the new target at
@@ -650,26 +626,23 @@ object BodySync {
         return pull(app, backend)
     }
 
+    /**
+     * `MainActivity.onResume`'s hook, called alongside [EventsSync.maybeAutoPull] - see
+     * [BodyOutboxDrain.maybeDrain]'s own doc comment for why the drain runs first. No-ops silently
+     * when this device has no usable engine (address plus token). **Corrected (#511):** this used to
+     * describe a Supabase session wait; the engine has none.
+     */
     fun maybeAutoPull(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5). The gate is EngineBackends.isConfiguredFor
-        // rather than a raw SupabaseClientProvider read, so a device whose `body` row is flipped
-        // to Django is not turned away for having no Supabase project - the same substitution
-        // EventsSync.maybeAutoPull's own doc comment records for `events`. The throttle slot is
-        // still reserved before the launch, unchanged.
-        val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_BODY)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_BODY) == Transport.DJANGO
+        // The gate is the engine alone (#511): no usable engine (address plus token) means the
+        // body aspect syncs nothing, and EngineSyncNow says so in words. The throttle slot is
+        // reserved before the launch, unchanged.
+        val backend = EngineBackends(app).bodyBackend() ?: return
         lastAutoPullAt = now
         autoPullScope.launch {
             try {
-                // The Supabase session resolve is SKIPPED on the Django branch: an engine device
-                // has no session to restore, and gating on one would leave a flipped aspect
-                // silently never pulling.
-                if (!onDjango && resolveUserIdForAutoPull(SupabaseAuth(app)) == null) return@launch
-                val backend = backends.bodyBackend() ?: return@launch
                 val report = pull(app, backend)
                 MidnightEvents.bodyAutoPullSucceeded(
                     report.inserted, report.updated, report.skippedLocalNewer,

@@ -633,10 +633,8 @@ class MidnightApplication : Application() {
             runCatching { com.kevin.legion.backend.EventsRealtime.bind(this@MidnightApplication) }
                 .onFailure { MidnightEvents.appStartWorkFailed("bind_events_realtime", it) }
 
-            // Body Realtime (body-supabase ticket) - same shape and reasoning as EventsRealtime
-            // just above; see BodyRealtime's own class doc for the full lifecycle contract.
-            runCatching { com.kevin.legion.backend.BodyRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_body_realtime", it) }
+            // Body Realtime is no longer bound (#511): it was Supabase's postgres_changes socket and
+            // the Supabase body path is deleted. Body refreshes through BodySync.maybeAutoPull.
 
             // Memory Realtime is no longer bound (memory-and-vault ticket 10, ADR 0075): it only
             // ever triggered MemorySync.pull of the legacy tables, which memory v2 retired.

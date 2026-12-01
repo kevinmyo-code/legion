@@ -190,7 +190,8 @@ class EngineBackendsTest {
         // Voice notes are the same (#510): no Supabase path left, a stored SUPABASE row from an old
         // build is tolerated and ignored - the engine still serves them.
         assertTrue(backends().voiceNotesBackend() is DjangoVoiceNotesBackend)
-        assertTrue(backends().bodyBackend() !is DjangoBodyBackend)
+        // #511: body has no Supabase path left, so an old stored SUPABASE row is ignored.
+        assertTrue(backends().bodyBackend() is DjangoBodyBackend)
         assertTrue(backends().memoryBackend() !is DjangoMemoryBackend)
     }
 

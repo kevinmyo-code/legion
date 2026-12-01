@@ -1,7 +1,7 @@
 package com.kevin.legion.backend
 
 /**
- * The body aspect's Supabase seam - eight tables
+ * The body aspect's seam - eight tables
  * (`supabase/migrations/20260902000200_aspect_body.sql`), one interface, mirroring
  * [FleetBackend]'s "many entities, one interface" shape rather than [EventsBackend]'s single-table
  * one. **This is the TEMPLATE for six more aspects** (body-supabase ticket brief, verbatim) - the
@@ -26,7 +26,7 @@ package com.kevin.legion.backend
  *   [RemoteBodyweightLog.serverId] BY in that case; [originGuid] always exists, from the moment
  *   the row is written, so it is what every write-side call addresses a row by.
  *
- * Every function returns [Result], no [io.github.jan.supabase.SupabaseClient] in any signature,
+ * Every function returns [Result], no HTTP or SDK client type in any signature,
  * matching [PlacesBackend]/[PantryBackend]'s own seam discipline.
  */
 
@@ -251,7 +251,7 @@ interface BodyBackend {
     suspend fun softDeleteWorkoutSetLog(originGuid: String): Result<Boolean>
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseBodyBackend] for every failure branch - owned
- * by this package, never a raw supabase-kt/Ktor exception, same posture as
- * [EventsBackendException]/[PlacesBackendException]. */
+/** Thrown (wrapped in [Result.failure]) for failures this package owns, never a raw HTTP-client
+ * exception, same posture as [EventsBackendException]/[PlacesBackendException]. The Supabase backend
+ * that threw it was deleted in #511; test fakes still use it. */
 class BodyBackendException(message: String) : Exception(message)

@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.BodyweightLog
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.MealLog
@@ -28,29 +26,24 @@ import kotlinx.serialization.json.Json
  * shape (see this file's own doc on [BodyWriteThrough] for where the two designs deliberately
  * diverge). **This is the template for six more aspects.**
  *
- * **This paragraph used to read "Local write always happens first, unconditionally", and for the
- * Supabase transport it still does.** That ordering is now conditional on the transport, because
- * it was load-bearing in the wrong direction: `.scratch/django-engine/issues/14-*` found eight
- * validation rules duplicated between Kotlin and Python that could not be deleted while this file
- * wrote locally first, since deleting one would let Room accept a row Django refuses forever - the
- * drain retries three times, poisons it, **and the user was told the write succeeded before any of
- * that**. CLAUDE.md section 7 violated by the storage layer. So:
+ * **Every UPSERT pushes to the engine FIRST (#511 deleted the Supabase path that wrote locally
+ * first).** It used to fork on the transport, because local-first was load-bearing in the wrong
+ * direction: `.scratch/django-engine/issues/14-*` found eight validation rules duplicated between
+ * Kotlin and Python that could not be deleted while this file wrote locally first, since a row
+ * Django refuses would sit in Room forever - the drain retries three times, poisons it, **and the
+ * user was told the write succeeded before any of that**. CLAUDE.md section 7 violated by the
+ * storage layer. So:
  *
- * - **On [com.kevin.legion.backend.engine.Transport.DJANGO], every UPSERT pushes FIRST.** A 4xx
- *   refusal writes nothing locally, queues nothing, and hands the engine's own sentence back
+ * - A 4xx refusal writes nothing locally, queues nothing, and hands the engine's own sentence back
  *   ([WriteThroughOutcome.Refused]). Anything else that failed - unreachable, 5xx, a dead token -
  *   writes locally, enqueues an [OutboxEntry], and the caller says so in words
  *   ([WriteThroughOutcome.Queued], ADR 0044 rule 4). This is [ChecklistsWriteThrough]'s shape,
  *   with the local write moved behind the push.
- * - **On [com.kevin.legion.backend.engine.Transport.SUPABASE] (still the default for `body`),
- *   nothing changed at all**: local write first, unconditionally, push after, enqueue on failure,
- *   and no new words spoken ([WriteThroughOutcome.StoredLocally]). The Supabase failure path
- *   cannot tell a refusal from a dropped connection in the first place (see
- *   [EventsOutboxDrain.MAX_ATTEMPTS]'s own doc comment), so server-first there would risk
- *   discarding a write that was merely offline.
- * - On an unconfigured install nothing is pushed and nothing is queued, unchanged.
+ * - With no usable engine (no address or token) nothing is pushed and nothing is queued: the row
+ *   is stored locally ([WriteThroughOutcome.StoredLocally]) and [BodyBackfill] sends it once an
+ *   engine is configured. EngineSyncNow says so in words.
  *
- * **DELETES are deliberately still local-first on BOTH transports.** Every guard ticket 14 lists
+ * **DELETES are deliberately still local-first.** Every guard ticket 14 lists
  * sits in front of a CREATE, and a refusal-shaped 4xx on a delete is routinely a 404 for a row the
  * engine never had - refusing to tombstone locally on that would leave a driver unable to delete a
  * row that only ever existed on his phone. A delete's failure still queues, exactly as before.
@@ -62,14 +55,12 @@ object BodyWriteThrough {
 
     /**
      * **This used to read `SupabaseClientProvider.get(context) ?: return null` followed by
-     * `SupabaseBodyBackend(client)`, i.e. Supabase or nothing.** It now asks [EngineBackends]
-     * which transport `body` is on and gets that same Supabase backend, a `DjangoBodyBackend`, or
-     * null when neither is configured (django-engine Phase 5). `body` still DEFAULTS to Supabase,
-     * so an untouched install behaves exactly as it did.
+     * `SupabaseBodyBackend(client)`, i.e. Supabase or nothing, and then (Phase 5) whichever of
+     * Supabase or the engine the `body` transport row named.** #511 deleted the Supabase half:
+     * this is the engine's backend or null when the device has no usable engine.
      *
      * **No auth wait, unchanged.** This is the write-through path and it has never waited for a
-     * Supabase session - see [EngineBackends.bodyBackend]'s own doc comment for why the wait stays
-     * at the call sites that already do it rather than moving inside the resolver.
+     * session - see [EngineBackends.bodyBackend]'s own doc comment.
      */
     private fun backend(context: Context): BodyBackend? {
         backendOverride?.let { return it }
@@ -96,32 +87,20 @@ object BodyWriteThrough {
     )
 
     /**
-     * The ordering rule, in one place: see this object's own class doc for why it forks on the
-     * transport. [row] is handed back unchanged on every branch that wrote - none of body's eight
-     * tables needs the id Room assigned (contrast [MemoryWriteThrough.addCompanionMemory], whose
-     * audit line does).
+     * The ordering rule, in one place: see this object's own class doc. [row] is handed back
+     * unchanged on every branch that wrote - none of body's eight tables needs the id Room
+     * assigned (contrast [MemoryWriteThrough.addCompanionMemory], whose audit line does).
      *
-     * **The transport read is what a test flips**, not [backendOverride]: an override supplies a
-     * fake backend and says nothing about ordering, so a test wanting the server-first path calls
-     * `EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)` and
-     * gets it with whatever backend it already installed. [BodyOutboxDrain.maybeDrain] reads the
-     * transport the same way and for the same reason.
+     * **A backend, from [backendOverride] or the engine, means server-first.** There is no
+     * transport to read any more (#511); only "no backend at all" stores locally and pushes nothing.
      */
     private suspend fun <T> write(context: Context, row: T, upsert: Upsert): WriteThroughOutcome<T> {
         val db = CarDatabase.getDatabase(context)
         val backend = backend(context)
-        val serverFirst = EngineTransport(context).transportFor(EngineBackends.ASPECT_BODY) == Transport.DJANGO
-        if (backend == null || !serverFirst) {
-            // Supabase (or an unconfigured install), unchanged: local write first, unconditionally,
-            // then a push whose failure queues, and not a word about any of it.
+        if (backend == null) {
+            // No usable engine (no address or token): local write only, nothing pushed, nothing
+            // queued. BodyBackfill sends the row once an engine is configured.
             upsert.store(db)
-            val legacyResult = backend?.let { upsert.push(it) }
-            if (legacyResult != null && legacyResult.isFailure) {
-                enqueue(
-                    db, upsert.target, OutboxOperation.UPSERT, upsert.localId, upsert.payload,
-                    legacyResult.exceptionOrNull()?.message,
-                )
-            }
             return WriteThroughOutcome.StoredLocally(row)
         }
         val result = upsert.push(backend)
@@ -656,22 +635,11 @@ object BodyOutboxDrain {
     }
 
     /** `MainActivity.onResume`'s hook - see this object's own class doc for the ordering that
-     * matters. No-ops silently when Supabase is not configured or nobody is signed in - via
-     * [SupabaseAuth.resolveSignedInUserId] (cold-start fix, 2026-09-02: a raw `currentUserId()`
-     * guard here used to race the async session restore the same way [EventsSync.maybeAutoPull]'s
-     * own doc comment traces; this function is already `suspend` so it can just await the
-     * shared resolver instead). */
+     * matters. No-ops silently when this device has no usable engine (no address or token): there
+     * is nothing to drain to, and queued rows stay queued until there is. */
     suspend fun maybeDrain(context: Context) {
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5). The backend comes from EngineBackends now,
-        // which answers Supabase or Django per EngineTransport; `body` still defaults to Supabase.
-        // The Supabase session gate below is SKIPPED on the Django branch, and that is the whole
-        // reason the transport is read here rather than only inside the resolver: a device signed
-        // in to an engine has no Supabase session to resolve, so gating on one would leave a
-        // flipped aspect silently never draining.
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_BODY) == Transport.DJANGO
         val backend = EngineBackends(app).bodyBackend() ?: return
-        if (!onDjango && SupabaseAuth(app).resolveSignedInUserId() == null) return
         try {
             val report = drain(app, backend)
             MidnightEvents.bodyOutboxDrainSucceeded(report.succeeded, report.stillPending, report.poisoned)

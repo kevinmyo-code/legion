@@ -1,7 +1,9 @@
 package com.kevin.legion.backend.engine
 
 import android.content.Context
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +46,16 @@ class EngineSyncNowFallbackTest {
             "to an engine, so it is on Supabase."
         assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_EVENTS))
         assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_CHECKLISTS))
+    }
+
+    @Test
+    fun `with no engine signed in, the body line says in words that nothing synced`() = runBlocking {
+        val syncNow = EngineSyncNow(context, EngineBackends(context, signedOutConfig()))
+
+        val report = syncNow.run()
+
+        assertTrue(report, report.lines().contains(EngineSyncNow.BODY_NO_ENGINE))
+        assertTrue(EngineSyncNow.BODY_NO_ENGINE.contains("stay on this phone"))
     }
 
     @Test

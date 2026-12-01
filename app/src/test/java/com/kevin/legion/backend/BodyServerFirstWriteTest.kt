@@ -33,10 +33,9 @@ import org.robolectric.RuntimeEnvironment
  * | 400, "exercise cannot be blank." | nothing | nothing | the server's own words, success = false |
  * | 500 | the row | queued | logged, plus "not on the server yet" - never a refusal |
  * | unreachable | the row | queued | logged, plus "not on the server yet" |
- * | 400, but on the SUPABASE transport | the row | queued | logged - byte-identical to before |
  *
- * The last row is the one that would be easy to break by accident, and it is the one ticket 15's
- * brief protects explicitly: "nothing may change for an install that has not flipped".
+ * **The fourth row this table used to carry (a 400 on the SUPABASE transport: the row, queued) is
+ * gone with the Supabase path (#511).** An old stored SUPABASE row is ignored and pushes first.
  *
  * **The 400 case is also how the six duplicated Kotlin guards would be deleted safely.** The
  * server's `exercise cannot be blank.` (`server/api/body.py`'s `WorkoutSetLogSerializer`) reaches
@@ -253,21 +252,18 @@ class BodyServerFirstWriteTest {
     }
 
     @Test
-    fun `on the Supabase transport a refusal behaves exactly as it did before this ticket`() = runBlocking {
-        // No setTransport call: `body` defaults to SUPABASE and this install has not flipped.
-        assertEquals(Transport.SUPABASE, EngineTransport(context).transportFor(EngineBackends.ASPECT_BODY))
+    fun `an old stored Supabase transport row no longer brings back the local-first order`() = runBlocking {
+        // #511: the Supabase path is deleted and the row is ignored, not honoured. A phone that
+        // stored SUPABASE for body under an older build must still push first and refuse in words.
+        EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.SUPABASE)
         backend.setLogResult = refused(400, "exercise cannot be blank.")
 
         val outcome = logOneSet()
 
-        // The old behaviour, unchanged and deliberately so: local write first, push after, queue
-        // on failure, and not a word about it. That is what makes the six duplicated Kotlin guards
-        // still load-bearing on this transport.
-        assertTrue(outcome.success)
-        assertTrue("no new words on the unflipped path: ${outcome.message}", outcome.message.endsWith("logged."))
+        assertFalse("a refused write is not a success", outcome.success)
         val db = CarDatabase.getDatabase(context)
-        assertEquals("the row is written locally regardless of the refusal", 1, db.workoutSetLogDao().getAll().size)
-        assertEquals("and the failed push is queued", 1, db.outboxDao().getAll().size)
+        assertTrue("a refused row must never reach Room", db.workoutSetLogDao().getAll().isEmpty())
+        assertTrue("nor the outbox", db.outboxDao().getAll().isEmpty())
     }
 
     @Test

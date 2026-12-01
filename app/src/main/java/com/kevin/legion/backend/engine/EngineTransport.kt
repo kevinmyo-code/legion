@@ -155,7 +155,6 @@ class EngineTransport(
             "checklists",
             "ledger",
             "pantry",
-            "body",
             "memory",
             "fleet",
         )

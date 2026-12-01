@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.BodyweightLog
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.MealLog
@@ -58,7 +56,8 @@ internal object BodyBackfillCursor {
  * 1. **Idempotent via the SAME natural key every other body write already uses.** Every push here
  *    is a plain [BodyBackend.upsertX] call keyed on `origin_guid`, exactly like
  *    [BodyWriteThrough]'s own create path (verified genuinely idempotent by reading
- *    [SupabaseBodyBackend]'s `onConflict = "origin_guid"` on every one of the eight upserts, not
+ *    the old Supabase backend's `onConflict = "origin_guid"` on every one of the eight upserts (#511
+ *    deleted it; the engine's upsert is keyed the same way), not
  *    assumed - the brief for this exact ticket flagged `EventsBackend.upsert` as a prior example
  *    of an upsert that turned out NOT to be idempotent, which is exactly why this was read rather
  *    than taken on faith; see [BodyBackend]'s own class doc for the contrast with that function).
@@ -284,56 +283,26 @@ object BodyBackfill {
      * exists to prevent. Suspending here, inline, means the pull is not even scheduled until every
      * push this run attempts has already completed (succeeded or halted), same discipline
      * [BodyOutboxDrain.maybeDrain]'s own class doc states for the drain immediately before it.
-     * No-ops silently when Supabase is not configured or nobody is signed in, matching
-     * [BodyOutboxDrain.maybeDrain]'s own guard shape.
+     * No-ops silently when this device has no usable engine (address plus token), matching
+     * [BodyOutboxDrain.maybeDrain]'s own guard shape. The throttle slot is reserved before the
+     * run, so a second `onResume` firing meanwhile cannot schedule a second one.
      *
-     * **Cold-start fix, 2026-09-02.** The guard here used to be a raw `currentUserId() == null`
-     * read - the same race [EventsSync.maybeAutoPull]'s own doc comment traces, just never carried
-     * over to this file. It now awaits [SupabaseAuth.resolveSignedInUserId] instead, which is
-     * `suspend` and can genuinely wait out the restore since this whole function already runs
-     * inline (see this doc comment's own paragraph on why that matters). The throttle slot is
-     * reserved BEFORE this await, same reservation-before-await shape
-     * [EventsSync.maybeAutoPull]'s doc comment states the reasoning for - otherwise a second
-     * `onResume` firing while this one is still awaiting the restore could schedule a second run.
+     * **Cold-start note, 2026-09-02, now moot (#511).** This guard used to await
+     * `SupabaseAuth.resolveSignedInUserId`, a session restore. The engine has no session to
+     * restore, so there is no wait left to race.
      */
     suspend fun maybeAutoRun(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5): the gate and the backend both come from
-        // EngineBackends now, so a device whose `body` row is flipped to Django is not turned away
-        // for having no Supabase project. `body` still defaults to Supabase.
-        val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_BODY)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_BODY) == Transport.DJANGO
+        // The gate is the engine alone (#511): no usable engine means nothing to backfill to.
+        val backend = EngineBackends(app).bodyBackend() ?: return
         lastAutoRunAt = now
         try {
-            val backend = backends.bodyBackend() ?: return
-            // On Django there is no Supabase session to resolve, so [runIfSignedIn]'s gate is
-            // bypassed rather than failed - gating on a session that cannot exist would leave a
-            // flipped aspect silently never backfilling. Everything else about the run is
-            // identical, including that it happens INLINE (see this function's own doc comment).
-            val report = when {
-                onDjango -> run(app, backend)
-                else -> runIfSignedIn(app, SupabaseAuth(app), backend)
-            } ?: return
+            val report = run(app, backend)
             MidnightEvents.bodyBackfillSucceeded(report.pushed, report.alreadyPresent, report.skippedLocalOnlyDeleted, report.failed)
         } catch (e: Exception) {
             MidnightEvents.bodyBackfillFailed(e)
         }
-    }
-
-    /**
-     * [maybeAutoRun]'s guard-then-[run], factored out so `BodyBackfillTest` can drive the
-     * "still restoring, then succeeds" retry directly against a fake [SupabaseAuthGateway] (via
-     * [auth]'s own test seam) and a fake [BodyBackend] - without a real
-     * [SupabaseClientProvider]-backed client, which nothing in this test environment has (same
-     * posture [EventsSync.resolveUserIdForAutoPull]'s own doc comment states for why it is
-     * `internal` rather than `private`). Returns null when nobody is signed in - [maybeAutoRun]
-     * treats that exactly like its own no-op return, never as a zero-progress [Report].
-     */
-    internal suspend fun runIfSignedIn(context: Context, auth: SupabaseAuth, backend: BodyBackend): Report? {
-        if (auth.resolveSignedInUserId() == null) return null
-        return run(context, backend)
     }
 }

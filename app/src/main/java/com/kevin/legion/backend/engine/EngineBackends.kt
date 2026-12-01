@@ -11,7 +11,6 @@ import com.kevin.legion.backend.MemoryBackend
 import com.kevin.legion.backend.PantryBackend
 import com.kevin.legion.backend.PlacesBackend
 import com.kevin.legion.backend.SupabaseAuth
-import com.kevin.legion.backend.SupabaseBodyBackend
 import com.kevin.legion.backend.SupabaseClientProvider
 import com.kevin.legion.backend.SupabaseEventsBackend
 import com.kevin.legion.backend.SupabaseFleetBackend
@@ -161,20 +160,15 @@ class EngineBackends(
         engineHttp().takeIf { it.isUsable() }?.let { DjangoVoiceNotesBackend(it) }
 
     /**
-     * The body backend for whatever transport `body` is set to, or null.
+     * The body backend: the engine's, or null when this device has no usable engine (address plus
+     * token). **There is no other path (#511):** the Supabase backend is gone, so the `body`
+     * transport row is not consulted and a stored SUPABASE value from an old build is ignored.
      *
-     * **"Now" semantics - no Supabase session wait - and every existing caller already does its
-     * own.** `BodySync.maybeAutoPull`, `BodyOutboxDrain.maybeDrain` and `BodyBackfill.maybeAutoRun`
-     * each await [SupabaseAuth.resolveSignedInUserId] themselves before they get here (the
-     * cold-start fix traced in their own doc comments), and `BodyWriteThrough` deliberately does
-     * not wait at all. Putting a wait inside this function would either duplicate theirs or impose
-     * one on the write path that has never had one, so the resolution stays where it is and this
-     * only answers which transport.
+     * **No Supabase session wait.** `BodyWriteThrough` has never waited for anything, and the
+     * engine has no session to restore, so nothing here or at the call sites awaits one now.
      */
-    fun bodyBackend(): BodyBackend? = when (transport.transportFor(ASPECT_BODY)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseBodyBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoBodyBackend(it) }
-    }
+    fun bodyBackend(): BodyBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoBodyBackend(it) }
 
     /** The memory backend for whatever transport `memory` is set to, or null. Same "Now" semantics
      * as [bodyBackend], for the same reason. */
