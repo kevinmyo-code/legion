@@ -268,8 +268,8 @@ class FreshnessView(APIView):
                     "household only. Render `sentence` as it is; do not compose a phrase "
                     "from `last_ok_at`. `stale` is true when no run succeeded inside the "
                     "source's threshold (canvas 2h, webassign/drive_statements/"
-                    "obd_rollup 36h, backup 35 days, heartbeat 1h), and false for a source the household "
-                    "has not set up."
+                    "obd_rollup 36h, backup 35 days, heartbeat 1h), and false for a source the "
+                    "household has not set up."
                 ),
             ),
         },

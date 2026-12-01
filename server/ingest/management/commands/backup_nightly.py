@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 class Command(JobCommand):
     help = (
         "Dump the database to a temp file and upload it to the operator household's "
-        "Drive (LEGION backups/<date>/), keeping the newest 12 (monthly). Media is not backed up yet."
+        "Drive (LEGION backups/<date>/), keeping the newest 12 (monthly). "
+        "Media is not backed up yet."
     )
 
     source = Source.BACKUP
