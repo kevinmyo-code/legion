@@ -31,7 +31,6 @@ export function safeHref(href: string | undefined): string | null {
 export function PhoneSection({ phone, side }: { phone: DemoPhone; side?: OrbSide }) {
   const { clips } = phone
   const [active, setActive] = useState(0)
-  const box = useRef<HTMLDivElement>(null)
   const player = useRef<HTMLVideoElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
 
@@ -42,24 +41,31 @@ export function PhoneSection({ phone, side }: { phone: DemoPhone; side?: OrbSide
   // A tap is the visitor asking: the clip goes into the player now (flushSync, so its source is
   // set while the tap still counts as one, which a phone's browser needs to play with sound).
   // The picker sits right under the player, so nothing scrolls: the page stays where it is.
-  const choose = (index: number, focus = false) => {
+  const select = (index: number, focus = false) => {
     flushSync(() => setActive(index))
     if (focus) tabs.current[index]?.focus({ preventScroll: true })
+  }
+
+  // A click (and so Enter or Space on a tab) plays; arrow keys only move, as in the WAI-ARIA
+  // tabs pattern, so a visitor can skim the row without sound starting.
+  const choose = (index: number) => {
+    select(index)
     if (clips[index].video) void player.current?.play().catch(() => {})
   }
 
-  // Arrow keys move along the row (roving tabindex), Home and End jump to the ends.
+  // Left and Right move along the row (roving tabindex), Home and End jump to the ends. Up and
+  // Down are not claimed: the row is horizontal and they scroll the page.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const last = clips.length - 1
     const next =
-      event.key === 'ArrowRight' || event.key === 'ArrowDown' ? (index === last ? 0 : index + 1)
-      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? (index === 0 ? last : index - 1)
+      event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
+      : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
       : event.key === 'Home' ? 0
       : event.key === 'End' ? last
       : null
     if (next === null) return
     event.preventDefault()
-    choose(next, true)
+    select(next, true)
   }
 
   return (
@@ -70,7 +76,7 @@ export function PhoneSection({ phone, side }: { phone: DemoPhone; side?: OrbSide
       {phone.intro && <p>{phone.intro}</p>}
       <div className="rc-scrolly">
         <figure className="rc-player-wrap">
-          <div ref={box} className="rc-player">
+          <div className="rc-player">
             {/* One player: a new source stops the last clip and loads nothing until asked. */}
             <Clip clip={clips[shown]} index={shown} videoRef={player} />
           </div>

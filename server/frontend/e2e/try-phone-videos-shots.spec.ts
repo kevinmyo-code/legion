@@ -60,12 +60,9 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     })
     await page.screenshot({ path: path.join(OUT, `${LABEL}-${name}.png`) })
     if (LABEL === 'after') {
-      const y0 = await page.evaluate(() => window.scrollY)
-      const top0 = await section.locator('.rc-player').evaluate((e) => e.getBoundingClientRect().top)
+      // The no-scroll assertion lives in src/screens/try-phone.test.tsx (CI runs vitest, not e2e).
       await section.getByRole('tab', { name: /Car check over OBD/ }).click()
       await expect(section.getByRole('tab', { name: /Car check over OBD/ })).toHaveAttribute('aria-selected', 'true')
-      expect(await page.evaluate(() => window.scrollY)).toBe(y0)
-      expect(await section.locator('.rc-player').evaluate((e) => e.getBoundingClientRect().top)).toBe(top0)
       await page.screenshot({ path: path.join(OUT, `${LABEL}-${name}-switched.png`) })
     }
   })
