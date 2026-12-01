@@ -8283,5 +8283,5 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Why:** a call with assignments, then the weather (`get_sitrep`, read-through), was recalled without the weather, and anything after the weather turn was lost too. The turn was dropped whole and the session marked.
 - **Built:** `turns.save_turn` writes the stub (`member_memory/read_topics.py`, a fixed tool-name to phrase map; never his words, a reply, an argument or a result). The turn after a read is a carry stub, then turns are kept normally. A stub's `tools` is the marker (`read_through`, `read_through_carry`). The `read_through` conversation mark is no longer written.
 - **Not changed:** consolidation (reads the conversation record, still drops a read-through turn whole), the crisis forget, the vault filter.
-- **Owed on the phone:** `TurnAssembler` still taints the whole session and sends every turn after a read as a bare mark with no tool names, so until it sends the read turn's tool names and clears its own taint after one turn, recall holds only an unnamed "something looked up" stub and the later turns of a call stay empty.
+- **Phone half built (same branch):** `TurnAssembler` uploads a read turn's tool names only, never its text; the turn after a read is a wordless carry; later turns upload normally. Nothing is owed on the phone.
 - ADR 0075 amended 2026-12-01.
