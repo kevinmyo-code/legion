@@ -179,8 +179,10 @@ class TurnContext(models.Model):
     conversation is deleted 30 minutes after its last turn, when the page ends it, and by the
     hourly sweep; the nightly backup dumps none of it (`ingest.backup.TRANSIENT_TABLES`).
 
-    Keyed to the conversation's record row, scoped and deleted with it, like `ReadThroughTurn`.
-    Not a tenant table: only the live turn of the same conversation reads it.
+    Keyed to the conversation's record row and deleted with it. Born tenanted (`household`, in
+    `household.tenancy.TENANT_TABLES`): the caller's own household, a recruiter visit's included,
+    so visit cleanup deletes it with the visit. Every read and write goes through
+    `web_conversation.owned`, and only the live turn of the same conversation reads it.
     """
 
     USER = "user"
@@ -188,6 +190,7 @@ class TurnContext(models.Model):
     TOOL = "tool"
     INTERRUPTED = "interrupted"
 
+    household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
     conversation = models.ForeignKey(
         "devicelogs.DeviceLog", on_delete=models.CASCADE, related_name="+"
     )

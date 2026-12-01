@@ -342,5 +342,15 @@ def test_a_full_record_continues_in_a_new_one(member, engine, monkeypatch):
     engine.model = FakeModel([say("Still here.")])
     second = _of(_events(_post(member, text="Hi again.", conversation_id=first)), "turn")[0]
     assert second["conversation_id"] != first
-    assert "Still here." in _record(second["conversation_id"])
+    record = _record(second["conversation_id"])
+    # The reply goes on in the new record as a reply made, never its words (#475); the words
+    # are in the new conversation's transient context, and the full one's context is gone.
+    assert "Hi again." in record and "assistant kept=false" in record
+    assert "Still here." not in record
+    from assistant import context as turn_context
+    from devicelogs.models import DeviceLog
+
+    new = DeviceLog.objects.get(batch_id=second["conversation_id"])
+    assert turn_context.last_reply(new) == "Still here."
+    assert turn_context.last_reply(DeviceLog.objects.get(batch_id=first)) == ""
     assert web_conversation  # module under test

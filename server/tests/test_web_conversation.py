@@ -188,7 +188,7 @@ def test_a_refused_tool_call_is_on_the_record_with_its_words(member_web):
     assert refused.status_code == 400
     body = _body(DeviceLog.objects.get(batch_id=cid))
     assert "tool_result id=c1 name=not_a_tool success=false" in body
-    assert '"outcome":"refused"' in body
+    assert "outcome=refused" in body  # how it ended, never its words (#475)
 
 
 def test_a_member_cannot_upload_to_or_tool_into_another_members_record(member_web, other_web):
@@ -349,5 +349,5 @@ def test_the_read_command_renders_a_web_record_with_its_visit():
     assert f"=== batch {DeviceLog.objects.get(batch_id=cid).id}" in text
     assert "| web v?(?) | conversation |" in text
     assert f"| conversation {cid} | visit ref=acme" in text
-    assert "TOOL -> list_checklists({})" in text
+    assert "TOOL -> list_checklists()" in text  # never its arguments (#475)
     assert "USER: (typed) What lists do we have?" in text

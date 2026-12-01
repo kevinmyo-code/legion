@@ -717,7 +717,11 @@ def test_a_web_turn_with_a_limb_attached_is_unchanged(household_user, monkeypatc
     # 62 measured before the carry; a member's web turn now asks once whether it runs under the
     # carry (`read_through.carried_turn`): one read inside a savepoint, 3 queries (ADR 0090
     # amended 2026-11-21, the same +3 as `test_late_answers_web`).
-    assert len(sql) == 62 + 3
+    # +18 for the transient context (#475, `assistant.context`), measured in CI run 45956660491:
+    # the turn reads its history and last reply, stores his words (with the trim to KEEP_TURNS)
+    # and writes the reply at its first sentence and again at the end, each write a savepoint
+    # on his own conversation row.
+    assert len(sql) == 62 + 3 + 18
     offered = {d["name"] for d in model.requests[0].declarations}
     assert not offered & {t["name"] for t in TOOLS}
 

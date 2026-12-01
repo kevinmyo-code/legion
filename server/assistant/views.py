@@ -957,7 +957,15 @@ def _turn_sse(
     # (`assistant.context`, #475): a barge-in that arrives while it plays finds it for the echo
     # check. Never to the record.
     reply = turn_context.Reply(request, row_id)
-    sentences: list[str] = []
+
+    def keep_reply() -> None:
+        # With its replay from the first sentence: a turn killed before `finally` must never leave
+        # words (his profile, an owed line) the next turn would replay as the model's.
+        said = " ".join(report.said).strip()
+        if said:
+            replay = report.history_text()
+            reply.said(said, replay if replay != said else None)
+
     try:
         model, speech = _cascade_clients()
         turn = cascade.run_turn(
@@ -979,9 +987,8 @@ def _turn_sse(
             report=report,
         )
         for event in turn:
-            if event.type == "sentence" and event.data.get("text"):
-                sentences.append(event.data["text"])
-                reply.said(" ".join(sentences))
+            if event.type == "sentence":
+                keep_reply()
             yield event.sse()
             if event.type == "done":
                 # Written to the browser: a re-send of this turn is now a duplicate (N5).
@@ -1007,10 +1014,9 @@ def _turn_sse(
         lines = []
         said = " ".join(report.said).strip()
         if said:
-            replay = report.history_text()
-            # History replays `replay` instead of what was said when they differ (his profile:
-            # `TurnReport.replay`). The record says only that a reply was made.
-            reply.said(said, replay if replay != said else None)
+            # History replays `TurnReport.replay` where it differs from what was said (his
+            # profile). The record says only that a reply was made.
+            keep_reply()
             lines.append(web_conversation.engine_assistant_line(now, said))
         if report.status == "cancelled":
             lines.append(web_conversation.engine_interrupted_line(now))
@@ -1353,6 +1359,8 @@ class AssistantTurnView(_AssistantView):
                 # on in a new record, and the page learns its id from the first event. It keeps
                 # its time window, so a demo's time limit is not reset by it (round 2 finding 9).
                 carried_window = row.window_start
+                # Its transient context goes with it, not an hour later (#475).
+                turn_context.end(row)
                 row = None
             if row is None:
                 row = web_conversation.start(
