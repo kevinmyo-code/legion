@@ -88,7 +88,11 @@ class TypedChatTest {
             isCrisis = { it.contains("end it all") },
             systemParts = { listOf("BASE") },
             declarations = { JSONArray() },
-            runTool = { name, _, readThrough, _, _ -> toolRuns.add(name); toolMarks.add(readThrough); toolResult(name) },
+            runTool = { name, _, readThrough, _, _ ->
+                toolRuns.add(name)
+                toolMarks.add(readThrough)
+                toolResult(name)
+            },
             speakerName = { "Alfred" },
             onCrisis = { crises++ },
             onInFlightChanged = { inFlightEvents.add(it) },
