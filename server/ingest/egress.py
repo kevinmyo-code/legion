@@ -30,6 +30,7 @@ The cap is counted in GiB (1024^3). If Supabase's "5 GB" turns out to be decimal
 
 from __future__ import annotations
 
+import atexit
 import contextvars
 import datetime as dt
 import logging
@@ -219,6 +220,15 @@ def flush(force: bool = False) -> int:
     finally:
         _label.reset(token)
     return len(drained)
+
+
+def flush_at_exit() -> None:
+    """Last write before the process ends: commands that bypass `run_job` (the prune jobs) and
+    an instance Cloud Run stops would otherwise lose what they counted since the last flush."""
+    flush(force=True)
+
+
+atexit.register(flush_at_exit)
 
 
 def add_back(day: dt.date, label: str, nbytes: int, queries: int) -> None:

@@ -11,6 +11,14 @@ from ingest import egress
 from tests.conftest import _member
 
 
+@pytest.fixture(autouse=True)
+def _no_counts_left_for_the_exit_flush():
+    """Tests that switch the meter on leave counts in memory; the exit flush would try to write
+    them after the test database is gone."""
+    yield
+    egress._pending.clear()
+
+
 class FakeResult:
     def __init__(self, rows):
         self.rows = rows
@@ -250,3 +258,16 @@ def test_the_brief_contract_names_the_engine_section():
     from brief.models import SECTION_KEYS
 
     assert "engine" in SECTION_KEYS
+
+
+@pytest.mark.django_db(transaction=True)
+def test_what_is_still_in_memory_is_written_when_the_process_exits(monkeypatch):
+    """A scheduled command that bypasses run_job, or an instance told to stop, would otherwise
+    take its unflushed counts with it (review of #505, finding 3)."""
+    from ingest.models import EgressDay
+
+    monkeypatch.setenv(egress.METER_ENV, "on")
+    egress._pending.clear()
+    egress.add("job:prune_demo_visitors", 77)
+    egress.flush_at_exit()
+    assert EgressDay.objects.get(label="job:prune_demo_visitors").bytes == 77
