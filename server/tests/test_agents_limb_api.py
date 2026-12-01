@@ -346,7 +346,9 @@ def test_warm_answers_a_member_with_an_empty_204_and_touches_nothing(
     assert not Limb.objects.exists()
 
 
-def test_warm_answers_with_the_turn_switch_off(auth_client, monkeypatch, django_assert_max_num_queries):
+def test_warm_answers_with_the_turn_switch_off(
+    auth_client, monkeypatch, django_assert_max_num_queries
+):
     # The warm call is not the turn: it only starts an instance, so it answers on prod, where the
     # switch is unset (issue 10). Still a member's, and still no model call or row written.
     monkeypatch.delenv(TURN_ENV, raising=False)
