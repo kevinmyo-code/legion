@@ -280,7 +280,8 @@ def _find(request, arguments: dict) -> ToolResult:
             if catalogue.available(s, placed)
         )
         lines.append(
-            f"{p.sku} {p.name}: {catalogue.money(p.price_cents)}, {catalogue.stock_words(count)}. "
+            f"{p.sku} {p.name}: {catalogue.money(p.price_cents)}. "
+            f'Stock, to say word for word: "{catalogue.stock_phrase(p, count)}". '
             f"{p.blurb}" + (f" Goes with: {goes}." if goes else "")
         )
         items.append({"sku": p.sku, "price_cents": p.price_cents, "in_stock": count})
@@ -295,9 +296,10 @@ def _find(request, arguments: dict) -> ToolResult:
     # The policy line rides in the result so its figures are this turn's too: the engine's own
     # money check backs a figure only from the turn's tool text (`speech_rules.backed_cents`).
     text = "\n".join(lines) + (
-        f"\nPolicies: {POLICY}\nSay prices exactly as written. Stock and the bundle above are the "
-        "only ones there are. Use a product's own words above to say why it suits what they told "
-        "you. With more than one product of the same kind here, name both prices and what "
+        f"\nPolicies: {POLICY}\nSay prices exactly as written. Say stock only by repeating the "
+        "quoted stock phrase exactly, never in other words. The bundle above is the only one. "
+        "Use a product's own words above to say why it suits what they told you. "
+        "With more than one product of the same kind here, name both prices and what "
         "separates them before you recommend one. What a product 'goes with' is offered only "
         "after they say they want that product."
     )

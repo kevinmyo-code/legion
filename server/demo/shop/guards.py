@@ -97,9 +97,21 @@ _URGENCY = re.compile(
     r"almost gone|while (it|they|stocks?) lasts?|limited stock|won't last)\b",
     re.I,
 )
-# "14 in stock": the number must be one this turn's lookup returned.
-_IN_STOCK_COUNT = re.compile(r"\b(\d+)\s+(?:\w+\s+)?(?:in stock|available)\b", re.I)
-_STOCK = re.compile(r"\b(in stock|out of stock|sold out|restock\w*|back in stock)\b", re.I)
+# Stock is said only as the exact phrase shop_find gave (`catalogue.stock_phrase`). Any other
+# claim about how many there are, or whether there are any, is dropped (#547): free text cannot be
+# tied to the product a sentence is about, so there is no free-text rule to get right.
+_NUMBER = (
+    r"(?:\d+\+?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+    r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety|hundred|dozen|couple|few|several|handful|many|plenty|lots?)"
+)
+_STOCK_CLAIM = re.compile(
+    r"\b(?:in stock|out of stock|stock|sold out|restock\w*|available|availability|on hand|"
+    r"in supply|in the warehouse)\b"
+    rf"|\b{_NUMBER}(?:\W+\w+){{0,3}}?\W+(?:left|units?|remaining|pieces?)\b"
+    rf"|\b(?:left|units?|remaining)\b(?:\W+\w+){{0,3}}?\W+{_NUMBER}\b",
+    re.I,
+)
 # Code speaks digits; a money or percentage figure in words cannot be checked, so it is not said.
 _WORD_FIGURE = re.compile(
     r"\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
@@ -177,11 +189,11 @@ def products_named(sentence: str) -> set[str]:
     }
 
 
-def _turn_facts(calls) -> tuple[set[int], dict[str, int] | None, bool]:
-    """(the cents this turn's shop tools returned, the stock count of each SKU its lookups
-    returned or None when no lookup ran, a lookup listed a bundle)."""
+def _turn_facts(calls) -> tuple[set[int], set[str] | None, bool]:
+    """(the cents this turn's shop tools returned, the exact stock phrase of each product its
+    lookups returned or None when no lookup ran, a lookup listed a bundle)."""
     cents: set[int] = set()
-    counts: dict[str, int] | None = None
+    counts: set[str] | None = None
     bundled = False
     for c in calls:
         if not c.ok:
@@ -189,7 +201,11 @@ def _turn_facts(calls) -> tuple[set[int], dict[str, int] | None, bool]:
         _cents_in(c.data, cents)
         if c.name == LOOKUP_TOOL:
             data = c.data or {}
-            counts = {**(counts or {}), **{i.get("sku"): i.get("in_stock") for i in data.get("items") or []}}
+            counts = (counts or set()) | {
+                catalogue.stock_phrase(catalogue.BY_SKU[i["sku"]], i.get("in_stock") or 0)
+                for i in data.get("items") or []
+                if i.get("sku") in catalogue.BY_SKU
+            }
             bundled = bundled or bool(data.get("bundles"))
     return cents, counts, bundled
 
@@ -281,40 +297,18 @@ def claim_reason(sentence: str, calls, known: set[int] = frozenset()) -> str | N
         return "bundle_unlisted"
     if _URGENCY.search(text):
         return "urgency"
-    # The amounts out first: "$129.00 in stock" is no count of 0 (the live run, 2026-11-22).
-    bare = _AMOUNT.sub(" ", text)
-    if counts is None:
-        return "stock_unlooked" if _STOCK.search(text) or _IN_STOCK_COUNT.search(bare) else None
-    if any(not _count_backed(int(m.group(1)), text, counts) for m in _IN_STOCK_COUNT.finditer(bare)):
-        return "stock_count"
-    return None
+    return _stock_reason(text, counts)
 
 
-def _closest_named(text: str) -> set[str]:
-    """The SKUs the sentence names most specifically: products share name words ("Ridgeline",
-    "Daypack"), so the ones matching the most aliases win ("Ridgeline 40L Daypack" is the 40L)."""
-    low = (text or "").lower()
-    scores = {
-        sku: sum(
-            bool(re.search(rf"(?<![\w-]){re.escape(a)}(?:s|es)?(?![\w-])", low)) for a in aliases
-        )
-        for sku, aliases in catalogue.ALIASES.items()
-    }
-    top = max(scores.values(), default=0)
-    return {sku for sku, n in scores.items() if top and n == top}
-
-
-def _count_backed(count: int, text: str, counts: dict[str, int]) -> bool:
-    """A spoken count is the one this turn's lookup returned FOR the product the sentence names;
-    naming none, or several, it must be every candidate's count (ambiguous means dropped)."""
-    named = _closest_named(text)
-    if named:
-        if not named <= counts.keys():
-            return False
-        candidates = named
-    else:
-        candidates = set(counts)
-    return bool(candidates) and all(counts[s] == count for s in candidates)
+def _stock_reason(text: str, phrases: set[str] | None) -> str | None:
+    """Stock may be said only as one of this turn's exact phrases, and nothing else in the
+    sentence may claim stock or availability."""
+    rest = text
+    for phrase in sorted(phrases or (), key=len, reverse=True):
+        rest = re.sub(rf"(?<![\w$]){re.escape(phrase)}(?![\w])", " ", rest, flags=re.I)
+    if not _STOCK_CLAIM.search(_AMOUNT.sub(" ", rest)):
+        return None
+    return "stock_unlooked" if phrases is None else "stock_claim"
 
 
 def unbacked_claim(sentence: str, calls, known: set[int] = frozenset()) -> bool:

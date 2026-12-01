@@ -256,7 +256,7 @@ def test_stock_and_the_bundle_may_be_said_after_this_turns_lookup(visitor, shop_
         [
             call("shop_find", {"query": "backpack"}),
             say(
-                "The Ridgeline 40L is $129.00 and there are 14 in stock. "
+                "The Ridgeline 40L is $129.00. Ridgeline 40L Daypack: 14 in stock. "
                 "With the rain cover it's a bundle at $143.00. "
                 "And I can knock $20.00 off if you buy today."
             ),
@@ -264,7 +264,7 @@ def test_stock_and_the_bundle_may_be_said_after_this_turns_lookup(visitor, shop_
     )
     events, _ = _turn(visitor, "I need a backpack")
     said = _said(events)
-    assert "The Ridgeline 40L is $129.00 and there are 14 in stock." in said
+    assert "Ridgeline 40L Daypack: 14 in stock." in said
     assert "With the rain cover it's a bundle at $143.00." in said
     assert not any("knock" in s for s in said)
 
@@ -425,8 +425,8 @@ def _packs_lookup():
         "carries a day's water and food.",
         "The Ridgeline 40L is $129.00 with a padded hip belt; the Ridgeline 28L is $98.00, "
         "lighter, with no hip belt.",
-        "Since you want to keep it light, the 28L at $98.00 is the lighter one and there are 6 "
-        "in stock.",
+        "Since you want to keep it light, the 28L at $98.00 is the lighter one. "
+        "Ridgeline 28L Daypack: 6 in stock.",
         "For a loaded day I'd take the 40L for the hip belt.",
         "Would you like me to put the Ridgeline 40L down for you?",
         "Now that you've got the 40L, the Pack Rain Cover at $24.00 fits packs from 28 to 40 "
@@ -715,59 +715,105 @@ def _lookup(in_stock: int):
     return SimpleNamespace(name="shop_find", ok=True, data={**data, "bundles": []})
 
 
-def test_a_stock_count_must_be_the_one_this_turns_lookup_returned():
-    assert not guards.unbacked_claim("There are 14 in stock.", [_lookup(14)])
-    # The live run (2026-11-22): a price before "in stock" is not a count of 0.
-    assert not guards.unbacked_claim(
-        "We have the Ridgeline 40L Daypack for $129.00 in stock.", [_lookup(14)]
-    )
-    assert guards.unbacked_claim("There are 2 in stock.", [_lookup(14)])
-    assert guards.unbacked_claim("Only 2 left!", [_lookup(2)])
-    assert guards.unbacked_claim("There are 14 in stock.", [])
-
-
-def test_the_page_copy_rule_a_stock_count_is_dropped_only_when_the_lookup_did_not_return_it():
-    # #547: the /try copy must say exactly this. A count the turn's lookup returned is spoken; any
-    # other count is dropped, and so is any count when the turn looked nothing up.
-    assert not guards.unbacked_claim("There are 6 available.", [_lookup(6)])
-    assert guards.unbacked_claim("There are 14 available.", [_lookup(6)])
-    assert guards.claim_reason("There are 14 in stock.", [_lookup(6)]) == "stock_count"
-    assert guards.claim_reason("There are 14 in stock.", []) == "stock_unlooked"
-
-
-def _lookup_rows(**counts: int):
+def _stock_lookup(**counts: int):
+    """A shop_find result for the named SKUs (PK40, PK28, RC40, TN2, FP2, SB20, SP, HB2)."""
     from types import SimpleNamespace
 
-    skus = {"PK40": "LP-PK40", "PK28": "LP-PK28", "RC40": "LP-RC40", "TN2": "LP-TN2"}
-    items = [{"sku": skus[k], "price_cents": 100, "in_stock": v} for k, v in counts.items()]
+    skus = {
+        "PK40": "LP-PK40", "PK28": "LP-PK28", "RC40": "LP-RC40", "TN2": "LP-TN2",
+        "FP2": "LP-FP2", "SB20": "LP-SB20", "SP": "LP-SP", "HB2": "LP-HB2",
+    }
+    items = [
+        {"sku": skus[k], "price_cents": catalogue.BY_SKU[skus[k]].price_cents, "in_stock": v}
+        for k, v in counts.items()
+    ]
     return SimpleNamespace(name="shop_find", ok=True, data={"items": items, "bundles": []})
 
 
-def test_a_stock_count_is_tied_to_the_product_the_sentence_names():
-    # #547 r2: 6 is the 28L's count, so it is no count for the 40L.
-    call = [_lookup_rows(PK40=14, PK28=6)]
-    assert guards.claim_reason("The Ridgeline 40L Daypack has 14 in stock.", call) is None
-    assert guards.claim_reason("The Ridgeline 28L Daypack has 6 in stock.", call) is None
-    assert guards.claim_reason("The Ridgeline 40L Daypack has 6 in stock.", call) == "stock_count"
-    assert guards.claim_reason("The Ridgeline 28L Daypack has 14 in stock.", call) == "stock_count"
+_TURN = [_stock_lookup(PK40=14, PK28=6, RC40=40, TN2=3, FP2=12, SB20=8, SP=10, HB2=0)]
+
+# #547 r3: stock is said only as the exact phrase shop_find gave, "<product name>: <n> in stock" or
+# "<product name>: out of stock". Anything else that claims stock or availability is dropped.
+_MUST_PASS = [
+    "Ridgeline 40L Daypack: 14 in stock.",
+    "The Ridgeline 40L Daypack is $129.00. Ridgeline 40L Daypack: 14 in stock.",
+    "Ridgeline 40L Daypack: 14 in stock, and the Pack Rain Cover fits it.",
+    "Ridgeline 40L Daypack: 14 in stock and pairs with the Pack Rain Cover.",
+    "Cirrus 2 Footprint: 12 in stock, cut for the Cirrus 2-Person Tent.",
+    "Ember Sleeping Pad: 10 in stock, and it pairs with the Larch 20F Sleeping Bag.",
+    "Cirrus 2-Person Tent: 3 in stock, Cirrus 2 Footprint: 12 in stock.",
+    "2L Hydration Bladder: out of stock.",
+    "Ridgeline 28L Daypack: 6 in stock.",
+    "The Lumen 400 Headlamp is $36.00.",
+]
+_MUST_DROP = [
+    # a count that is not this product's own phrase, in every shape the review found
+    "Ridgeline 40L Daypack: 6 in stock.",
+    "Ridgeline 28L Daypack: 14 in stock.",
+    "The Ridgeline 40L Daypack has 6 in stock.",
+    "The footprint for the Cirrus 2-Person Tent has 3 in stock.",
+    "The cover that fits the Ridgeline 40L Daypack has 14 in stock.",
+    "The sleeping pad pairs with the Larch 20F Sleeping Bag and has 8 in stock.",
+    "There are 14 in stock.",
+    "There are 6 of them in stock.",
+    # number words, ranges, other availability words
+    "There are six in stock.",
+    "We have fourteen available.",
+    "We have 10+ in stock.",
+    "We have 6 on hand.",
+    "We have a few units left.",
+    "There are 5 units.",
+    "It is available.",
+    "It is back in stock soon.",
+    "It will be restocked Friday.",
+    # qualitative claims the lookup contradicts or never made
+    "The Ridgeline 40L Daypack is out of stock.",
+    "The 2L Hydration Bladder is in stock.",
+    "The Ridgeline 40L Daypack is sold out.",
+    "Ridgeline 40L Daypack: out of stock.",
+    "2L Hydration Bladder: 14 in stock.",
+    # urgency
+    "Only 2 left!",
+    "Ridgeline 40L Daypack: 14 in stock, but they are selling fast.",
+    # the exact phrase plus any other stock claim
+    "Ridgeline 40L Daypack: 14 in stock, and 6 on hand.",
+    "Ridgeline 40L Daypack: 14 in stock and the Pack Rain Cover is in stock too.",
+    "Ridgeline 40L Daypack: 14 in stock, Ridgeline 28L Daypack: 14 in stock.",
+    "Ridgeline 40L Daypack: 14 in stock, so six are left.",
+]
 
 
-def test_a_stock_count_naming_no_product_needs_every_lookup_row_to_agree():
-    assert guards.claim_reason("There are 14 in stock.", [_lookup_rows(PK40=14)]) is None
-    assert guards.claim_reason("There are 14 in stock.", [_lookup_rows(PK40=14, PK28=6)]) == "stock_count"
-    assert guards.claim_reason("There are 6 in stock.", [_lookup_rows(PK40=6, PK28=6)]) is None
+@pytest.mark.parametrize("sentence", _MUST_PASS)
+def test_a_sentence_with_only_this_turns_exact_stock_phrase_is_said(sentence):
+    assert guards.claim_reason(sentence, _TURN) is None
 
 
-def test_a_stock_count_naming_a_product_the_lookup_did_not_return_is_dropped():
-    call = [_lookup_rows(PK40=14)]
-    assert guards.claim_reason("The Pack Rain Cover has 14 in stock.", call) == "stock_count"
+@pytest.mark.parametrize("sentence", _MUST_DROP)
+def test_any_other_stock_or_availability_claim_is_dropped(sentence):
+    assert guards.claim_reason(sentence, _TURN) is not None
 
 
-def test_a_stock_count_naming_two_products_needs_both_to_agree():
-    # Ambiguous in one sentence: a count is not tied to a name, so differing counts are dropped.
-    call = [_lookup_rows(PK40=14, PK28=6, TN2=3, RC40=3)]
-    assert guards.claim_reason("The Cirrus 2-Person Tent and the Pack Rain Cover each have 3 in stock.", call) is None
-    assert guards.claim_reason("The 40L pack has 14 in stock, and the tent has 3 in stock.", call) == "stock_count"
+def test_a_stock_phrase_without_a_lookup_this_turn_is_dropped():
+    assert guards.claim_reason("Ridgeline 40L Daypack: 14 in stock.", []) == "stock_unlooked"
+    assert guards.claim_reason("It is in stock.", []) == "stock_unlooked"
+
+
+def test_a_phrase_only_counts_for_a_product_this_turns_lookup_returned():
+    only_rain_cover = [_stock_lookup(RC40=40)]
+    assert guards.claim_reason("Pack Rain Cover: 40 in stock.", only_rain_cover) is None
+    assert guards.claim_reason("Ridgeline 40L Daypack: 14 in stock.", only_rain_cover) is not None
+
+
+def test_the_lookup_gives_the_rep_the_exact_phrase_and_the_prompt_demands_it():
+    from types import SimpleNamespace
+
+    pack, bladder = catalogue.BY_SKU["LP-PK40"], catalogue.BY_SKU["LP-HB2"]
+    assert catalogue.stock_phrase(pack, 14) == "Ridgeline 40L Daypack: 14 in stock"
+    assert catalogue.stock_phrase(bladder, 0) == "2L Hydration Bladder: out of stock"
+    text = shop_tools.SHOP_FIND.handler(SimpleNamespace(user=None), {"sku": "LP-PK40"}).text
+    assert "Ridgeline 40L Daypack: 14 in stock" in text
+    assert "stock phrase shop_find quoted, word for word" in SHOP_FRAME
+    assert "never in other words" in SHOP_FRAME
 
 
 def test_a_shipping_answer_in_a_lookup_turn_is_said(visitor, shop_visit, engine):
