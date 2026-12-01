@@ -1,5 +1,6 @@
 package com.kevin.legion.sync
 
+import com.kevin.legion.backend.LedgerTransactionsPullCursor
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.testutil.RoomTestReset
 import java.io.File
@@ -7,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -123,6 +125,26 @@ class DatabaseSnapshotRestoreTest {
         assertFalse(
             File(liveDb.path + ".replaced-by-restore").exists(),
         )
+    }
+
+    @Test
+    fun `a restore forgets the ledger list tag, so the next mirror pass reads the restored table`() = runBlocking {
+        CarDatabase.getDatabase(context)
+        LedgerTransactionsPullCursor.setMirrorEtag(context, "t1")
+        val recoveryDir = File(context.filesDir, "pre_restore_backups").apply { mkdirs() }
+        val syntheticBackup = File(recoveryDir, "pre_restore_1.db")
+        writeSyntheticDatabase(syntheticBackup, markerValue = "restored-marker")
+
+        val result = DatabaseSnapshot.restoreFromLocal(
+            context,
+            DatabaseSnapshot.LocalRecovery(
+                file = syntheticBackup, timestampMs = 1L,
+                kind = DatabaseSnapshot.LocalRecoveryKind.PRE_RESTORE_COPY, label = "test",
+            ),
+        )
+
+        assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+        assertNull(LedgerTransactionsPullCursor.mirrorEtag(context))
     }
 
     @Test

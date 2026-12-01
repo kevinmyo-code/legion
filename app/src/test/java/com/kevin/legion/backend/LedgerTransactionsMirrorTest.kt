@@ -160,6 +160,21 @@ class LedgerTransactionsMirrorTest {
     }
 
     @Test
+    fun `purging the ledger forgets the etag, so the next pass reads the table instead of a 304`() = runBlocking {
+        val engine = FakeEngine(etag = "t1")
+        engine.rows += remote("s-1", "A", -100L)
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals("t1", LedgerTransactionsPullCursor.mirrorEtag(context))
+
+        LedgerController.purgeAll(context)
+        assertNull(LedgerTransactionsPullCursor.mirrorEtag(context))
+
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals(2, engine.reads)
+        assertEquals(setOf("s-1"), db.ledgerTransactionDao().getAll().map { it.syncId }.toSet())
+    }
+
+    @Test
     fun `a pass that refused a row does not remember the etag`() = runBlocking {
         val engine = FakeEngine(etag = "t1")
         engine.rows += remote("s-1", "A", -100L, "SOMETHING_NEW")

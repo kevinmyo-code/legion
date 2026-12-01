@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.kevin.legion.MidnightEvents
+import com.kevin.legion.backend.LedgerTransactionsPullCursor
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.ui.sync.GoogleGrantResolver
 import java.io.ByteArrayInputStream
@@ -557,6 +558,9 @@ object DatabaseSnapshot {
         // this closes.
         return CarDatabase.withDatabaseLock {
             CarDatabase.closeAndClear()
+            // The stored ledger list tag describes the database being replaced; kept, it would turn
+            // the next mirror pass into a 304 over whatever the restored file holds.
+            LedgerTransactionsPullCursor.setMirrorEtag(context, null)
 
             if (liveDb.exists() && !liveDb.renameTo(movedAside)) {
                 return@withDatabaseLock RestoreResult.Failed(

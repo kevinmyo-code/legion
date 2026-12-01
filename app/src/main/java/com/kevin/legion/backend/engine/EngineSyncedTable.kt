@@ -203,7 +203,9 @@ internal class EngineSyncedTable<ROW>(
                 after?.let { put("after", it) }
                 if (activeOnly) put("active", "1")
             }
-            val body = if (pages == 0 && ifNoneMatch != null) {
+            // The first page always goes through the conditional read, with or without a tag held:
+            // a read that sent no `If-None-Match` is how the caller learns the tag to send next time.
+            val body = if (pages == 0) {
                 when (val answer = http.getConditional(path, query, ifNoneMatch).getOrThrow()) {
                     is ConditionalGet.NotModified ->
                         return EngineFetch(emptyList(), complete = false, etag = ifNoneMatch, notModified = true)

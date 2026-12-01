@@ -1,11 +1,18 @@
 package com.kevin.legion.backend.engine
 
+import com.kevin.legion.backend.LedgerTransactionsSync
 import com.kevin.legion.backend.engine.EngineTestSupport.json
+import com.kevin.legion.testutil.RoomTestReset
+import io.ktor.http.HttpHeaders
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +39,54 @@ class DjangoLedgerBackendSetTest {
     """.trimIndent()
 
     private val stamp = "2026-09-28T12:00:00Z"
+
+    @Before
+    fun clearState() {
+        RoomTestReset.resetCarDatabaseSingleton()
+    }
+
+    /** The real engine's shape: every list read carries an ETag, and a read naming it gets a 304. */
+    private fun etagEngine() = EngineTestSupport.RecordingEngine { request ->
+        if (request.headers[HttpHeaders.IfNoneMatch] == "\"t1\"") {
+            respond(content = "", status = HttpStatusCode.NotModified, headers = headersOf(HttpHeaders.ETag, "\"t1\""))
+        } else {
+            respond(
+                content = """{"results": [${row("a")}], "next": null, "next_after": null}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("application/json"),
+                    HttpHeaders.ETag to listOf("\"t1\""),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `a first read with no tag held learns the tag, and the next read is a 304`() = runBlocking {
+        val engine = etagEngine()
+        val backend = backend(engine)
+
+        val first = backend.fetchTransactionSet(null).getOrThrow()
+        assertEquals("t1", first.etag)
+        assertFalse(first.notModified)
+        assertNull(engine.requests[0].headers[HttpHeaders.IfNoneMatch])
+
+        val second = backend.fetchTransactionSet(first.etag).getOrThrow()
+        assertTrue(second.notModified)
+        assertEquals("\"t1\"", engine.requests[1].headers[HttpHeaders.IfNoneMatch])
+    }
+
+    @Test
+    fun `two mirror passes in a row against the real transport end in a 304 on the second`() = runBlocking {
+        val engine = etagEngine()
+        val backend = backend(engine)
+
+        LedgerTransactionsSync.mirror(context, backend) { 0 }
+        LedgerTransactionsSync.mirror(context, backend) { 0 }
+
+        assertEquals(2, engine.requests.size)
+        assertEquals("\"t1\"", engine.requests[1].headers[HttpHeaders.IfNoneMatch])
+    }
 
     @Test
     fun `follows next and next_after past a page that shares one timestamp, and reports complete`() = runBlocking {
