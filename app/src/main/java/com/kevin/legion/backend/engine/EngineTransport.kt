@@ -139,7 +139,6 @@ class EngineTransport(
             "checklists",
             "body",
             "memory",
-            "voice_notes",
             "ledger",
             "pantry",
             "fleet",

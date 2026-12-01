@@ -4,8 +4,8 @@ package com.kevin.legion.backend
  * A `public.voice_notes` row as Postgres reports it
  * (`supabase/migrations/20260901000100_voice_notes.sql`) - the shape
  * [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend] hands back after every write (the
- * Supabase backend that used to share it was deleted in #510). Field-for-field mirror of that migration's own header comment,
- * same role [RemoteEvent] plays for `public.events`.
+ * Supabase backend that used to share it was deleted in #510). Field-for-field mirror of that
+ * migration's own header comment, same role [RemoteEvent] plays for `public.events`.
  *
  * **There is no `audioPath` here, deliberately.** The audio file never leaves the phone (ticket 02,
  * `.scratch/voice-notes/issues/02-the-store.md`: "the server holds text; the file stays on the
@@ -84,7 +84,8 @@ interface VoiceNotesBackend {
     suspend fun softDelete(serverId: String): Result<Boolean>
 }
 
-/** Thrown (wrapped in [Result.failure]) by [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend] for every failure branch -
+/** Thrown (wrapped in [Result.failure]) by
+ * [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend] for every failure branch -
  * owned by this package, never a raw Ktor/OkHttp exception, same posture as
  * [EventsBackendException]. */
 class VoiceNotesBackendException(message: String) : Exception(message)
@@ -93,8 +94,8 @@ class VoiceNotesBackendException(message: String) : Exception(message)
  * The incremental, tombstone-carrying voice-notes pull. Separate from [VoiceNotesBackend] for
  * exactly the reason [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend.fetchChangedSince]'s
  * own doc comment already gives for keeping that function off the interface: kept as its own seam so
- * a fake of [VoiceNotesBackend] need not implement a pull it never uses. See [PlacesIncrementalPull], which is the same seam for the same
- * reason.
+ * a fake of [VoiceNotesBackend] need not implement a pull it never uses. See
+ * [PlacesIncrementalPull], which is the same seam for the same reason.
  *
  * **The audio has nothing to do with any of this**, and cannot acquire anything to do with it:
  * [RemoteVoiceNote] has no audio field, `public.voice_notes` has no such column, and this interface
