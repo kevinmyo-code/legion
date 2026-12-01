@@ -765,8 +765,6 @@
     <ID>LongMethod:InboxScreen.kt:@Composable fun InboxContent( state: InboxUiState, /** Ticket 14 - see [InboxScreen]'s own doc comment on the param of the same name. */ dayFilterStartMs: Long? = null, /** Ticket 14 - see [InboxScreen]'s own doc comment on the param of the same name. */ onClearDayFilter: () -&gt; Unit = {}, onAdd: (text: String, dueAt: Long?) -&gt; Unit, onToggle: (Long) -&gt; Unit, onEdit: (Long) -&gt; Unit, onRemove: (Long) -&gt; Unit, onRequestCalendarPermission: () -&gt; Unit = {}, /** Ticket 22 - a Google row's own tap-to-edit, kept a SEPARATE callback from [onEdit] rather * than routed through it: [onEdit] takes a plain id and looks it up in the LOCAL [ListItem] * list, which can never resolve a Google row's synthetic negative id, and point 7 requires * local items keep that exact path unchanged. This callback receives the whole * [InboxRowView] instead, because editing a Google row needs [InboxRowView.calendarEventId]/ * [InboxRowView.calendarOccurrenceStartMs]/etc, none of which a bare id carries. */ onEditGoogle: (InboxRowView) -&gt; Unit = {}, /** Ticket 22 - the Google-row equivalent of [onRemove], same reasoning as [onEditGoogle]. */ onDeleteGoogle: (InboxRowView) -&gt; Unit = {}, /** Ticket 15 - see the function doc comment. `ui/NotesScreen.kt`'s furniture, emitted before * this composable's own items. Defaults to nothing so every pre-ticket-15 `@Preview` below * keeps compiling and rendering unchanged. */ header: LazyListScope.() -&gt; Unit = {}, )</ID>
     <ID>LongMethod:InboxScreen.kt:@Composable fun InboxScreen( highlightItemId: Long? = null, highlightNonce: Int = 0, /** Ticket 14: non-null when the LOG tab's month calendar has a day selected - restricts the * rendered stream to rows whose [InboxRowView.instantMs] falls in that local day. This is the * calendar's own state, hoisted up to `ui/NotesScreen.kt` (which owns the grid); [InboxScreen] * only reads the value and filters the row list it was already building - no new query, no * second stream-building path. */ dayFilterStartMs: Long? = null, /** Ticket 14: clears the calendar's selection - wired from `ui/NotesScreen.kt` down through * here so the SHOW ALL affordance [InboxContent] renders can reach back up to the state that * actually owns [dayFilterStartMs], since this screen does not own it itself. */ onClearDayFilter: () -&gt; Unit = {}, /** Ticket 15: `ui/NotesScreen.kt`'s own furniture (title, calendar, MISSED, GoalsPanel, * LogModeToggle), passed straight through to [InboxContent]'s header slot - see that param's * own doc comment for why the LazyColumn it feeds is the whole screen's only scroll surface. */ header: LazyListScope.() -&gt; Unit = {}, )</ID>
     <ID>LongMethod:KeyScreen.kt:@Composable fun KeyScreen(onBack: () -&gt; Unit)</ID>
-    <ID>LongMethod:LastAspectsBackfill.kt:LastAspectsBackfill$suspend fun run(context: Context, backend: LastAspectsBackend): Report</ID>
-    <ID>LongMethod:LastAspectsSync.kt:LastAspectsSync$private suspend fun pullListItems(context: Context, backend: LastAspectsBackend): PullReport</ID>
     <ID>LongMethod:LedgerCategoryDrilldown.kt:@Composable fun CategoryDrilldownScreen( category: String?, entity: LedgerEntity, transactions: List&lt;LedgerTransaction&gt;, loading: Boolean, categoryNames: List&lt;String&gt;, month: YearMonth, coverage: List&lt;AccountCoverage&gt;, // 2026-08-18 fix: only ever read for the `category == null` branch's own chart - see this // composable's own doc comment. `null` is a safe, defensive "no chart yet" (the real category // path never looks at this field), matching the same "budget loading" window `pnlMonth`'s // caller already has to handle for the BUDGET drilldown. budget: BudgetVsActual?, currentTargetCents: Long?, setTargetErrorText: String?, setTargetSuccessNonce: Int, onSetTarget: (String) -&gt; Unit, onPreviewRecategorizeCount: suspend (String) -&gt; Int, onSetCategory: suspend (merchantKey: String, category: String) -&gt; CategorySetResult, // 2026-08-18: only the `category == null` branch's chart uses this - a bar on the // uncategorised bucket's breakdown opens that real category. Defaulted so the real-category // path, which draws its own per-day chart and has nothing to drill into, needs no call-site // change. onOpenCategory: (String) -&gt; Unit = {}, onBack: () -&gt; Unit, )</ID>
     <ID>LongMethod:LedgerCategoryDrilldown.kt:@Composable private fun RecategorizePanel( txn: LedgerTransaction, categoryNames: List&lt;String&gt;, onPreviewCount: suspend (String) -&gt; Int, onSetCategory: suspend (String, String) -&gt; CategorySetResult, onDone: () -&gt; Unit, )</ID>
     <ID>LongMethod:LedgerScreen.kt:@Composable fun LedgerScreen( onOpenGroceries: () -&gt; Unit, // Today's category drill-down link (Kevin, 2026-08-07): [MainActivity]'s `LegionShell` holds a // pending category + nonce ABOVE the NavHost, the same "state lives above the destination that // needs to survive a fresh mount" shape [openItemId]/[openItemNonce] use to deliver a // notification tap into `NotesScreen`. It differs in one way, on purpose: `openCategory == null` // is itself a real, meaningful request (the uncategorised bucket - see // `CategoryDrilldownSelection`'s own doc comment), so unlike the Notes case this can't rely on // "null payload -&gt; no-op" to tell "no request" apart from "requested the uncategorised bucket". // [openCategoryNonce] carries that instead (`0` = never requested), and [onCategoryDrilldownConsumed] // resets it back to `0` in the parent the moment it's acted on - without that reset, merely // leaving Money and tapping back into the tab (a fresh mount, since `LegionBottomBar`'s // `popUpTo(...){ saveState = false }` disposes this composable's `remember`ed state) would replay // the same nonce and silently reopen a drill-down the driver never asked for this time. openCategory: String? = null, openCategoryNonce: Int = 0, onCategoryDrilldownConsumed: () -&gt; Unit = {}, )</ID>
@@ -856,7 +854,6 @@
     <ID>LoopWithTooManyJumpStatements:GeminiLiveSession.kt:GeminiLiveSession$while</ID>
     <ID>LoopWithTooManyJumpStatements:GeneratedFormValidation.kt:GeneratedFormValidation$for</ID>
     <ID>LoopWithTooManyJumpStatements:GoalChecklistSync.kt:GoalChecklistSync$for</ID>
-    <ID>LoopWithTooManyJumpStatements:LastAspectsSync.kt:LastAspectsMerge$for</ID>
     <ID>LoopWithTooManyJumpStatements:LedgerConfigSync.kt:LedgerConfigMerge$for</ID>
     <ID>LoopWithTooManyJumpStatements:LedgerReconcile.kt:LedgerReconcile$for</ID>
     <ID>LoopWithTooManyJumpStatements:LedgerTransactionsSync.kt:LedgerTransactionsSync$for</ID>
@@ -2871,65 +2868,6 @@
     <ID>MaxLineLength:IngestedFile.kt:IngestedFile$/** Epoch millis, most recent scan/pick/retry attempt. Doubles as the LWW sync clock once ticket 10 registers this table. */</ID>
     <ID>MaxLineLength:ItemListDao.kt:ItemListDao$@Query("SELECT * FROM item_lists WHERE deleted = 0 AND (archived = 0 OR :includeArchived = 1) ORDER BY sortOrder ASC, name ASC")</ID>
     <ID>MaxLineLength:KeyScreen.kt:Text("Your key", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$ListItemFields(list.syncId, row.text, row.done, row.doneAt, row.sortOrder, row.createdAt, row.startsAt, row.endsAt, row.allDay, row.triggerPlaceLabel, row.repeatKind, row.repeatEvery, row.repeatDaysOfWeek, row.repeatDay, row.repeatMonth, row.repeatEndKind, row.repeatEndDate, row.repeatEndCount, row.exact, row.exactDowngraded, row.missedAt, row.missedDismissedAt, row.loggedAt)</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$MidnightEvents.lastAspectsBackfillSucceeded(report.pushed, report.alreadyPresent, report.skippedLocalOnlyDeleted, report.failed)</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$Report</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$Result.failure&lt;RemoteListItem&gt;(LastAspectsBackendException("no local item_lists row for listId ${row.listId}"))</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$TableResult</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$backend.upsertGoal(row.syncId, GoalFields(row.lineageId, row.aspect, row.statement, row.targetValue, row.unit, row.metricKey, row.deadlineEpoch, row.status, supersedesGuid, row.closedAt, row.createdAt))</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$failure = "$table: ${result.exceptionOrNull()?.message ?: "unknown error"} (row id ${localId(row)}, guid ${localGuid(row)})"</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$failure = "${OutboxTarget.GROCERY_STAPLES}: ${result.exceptionOrNull()?.message ?: "unknown error"} (name ${row.name}, guid ${row.syncId})"</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$localId = { it.id }</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$push = { row: ItemList -&gt; backend.upsertItemList(row.syncId, ItemListFields(row.name, row.tickable, row.sortOrder, row.lastUsedAt, row.archived, row.createdAt)) }</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$val result = backend.upsertGroceryStaple(row.syncId, GroceryStapleFields(row.name, row.displayName, row.timesBought, row.lastBoughtAt))</ID>
-    <ID>MaxLineLength:LastAspectsBackfill.kt:LastAspectsBackfill$val supersedesGuid = row.supersedesId?.let { priorId -&gt; db.goalDao().history(row.lineageId).firstOrNull { it.id == priorId }?.syncId }</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest$db.groceryStapleDao().upsert(GroceryStaple(name = name, displayName = name, lastBoughtAt = 1_000L, syncId = syncId, serverId = serverId, deleted = deleted))</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest$return db.goalDao().insert(Goal(lineageId = 1L, aspect = "bio", statement = "stmt-$syncId", createdAt = 1_000L, syncId = syncId, serverId = serverId, deleted = deleted))</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$override suspend</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$override suspend fun fetchChangedGroceryStaplesSince(sinceMs: Long)</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$override suspend fun softDeleteItemList(originGuid: String)</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$override suspend fun softDeleteListItem(originGuid: String)</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$override suspend fun upsertItemList(originGuid: String, fields: ItemListFields)</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$override suspend fun upsertListItem(originGuid: String, fields: ListItemFields)</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$return Result.success(RemoteGoal("srv-$originGuid", fields.lineageId, fields.aspect, fields.statement, fields.targetValue, fields.unit, fields.metricKey, fields.deadlineEpoch, fields.status, fields.supersedesGuid, fields.closedAt, fields.createdAt, fields.createdAt, false, originGuid))</ID>
-    <ID>MaxLineLength:LastAspectsBackfillTest.kt:LastAspectsBackfillTest.FakeLastAspectsBackend$return Result.success(RemoteGroceryStaple("srv-$originGuid", fields.name, fields.displayName, fields.timesBought, fields.lastBoughtAt, fields.lastBoughtAt, false, originGuid))</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsOutboxDrain$private suspend</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsOutboxDrain$val p = Json.decodeFromString(LastAspectsWriteThrough.GroceryStaplePayload.serializer(), entry.payload)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsOutboxDrain.DrainReport$operator fun plus(other: DrainReport)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$enqueue(db, OutboxTarget.GOALS, OutboxOperation.UPSERT, current.id, Json.encodeToString(GoalPayload.serializer(), payload), result.exceptionOrNull()?.message)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$enqueue(db, OutboxTarget.GOALS, OutboxOperation.UPSERT, stored.id, Json.encodeToString(GoalPayload.serializer(), payload), result.exceptionOrNull()?.message)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$enqueue(db, OutboxTarget.GROCERY_STAPLES, OutboxOperation.SOFT_DELETE, 0, Json.encodeToString(LastAspectsDeletePayload.serializer(), LastAspectsDeletePayload(existing.syncId)), result.exceptionOrNull()?.message)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$enqueue(db, OutboxTarget.GROCERY_STAPLES, OutboxOperation.UPSERT, 0, Json.encodeToString(GroceryStaplePayload.serializer(), payload), result.exceptionOrNull()?.message)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$enqueue(db, OutboxTarget.LISTS_ITEM_LISTS, OutboxOperation.UPSERT, stored.id, Json.encodeToString(ItemListPayload.serializer(), payload), result.exceptionOrNull()?.message)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$enqueue(db, OutboxTarget.LISTS_LIST_ITEMS, OutboxOperation.UPSERT, stored.id, Json.encodeToString(ListItemPayload.serializer(), payload), result.exceptionOrNull()?.message)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$private suspend</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$return GoalPayload(row.syncId, row.lineageId, row.aspect, row.statement, row.targetValue, row.unit, row.metricKey, row.deadlineEpoch, row.status, supersedesGuid, row.closedAt, row.createdAt)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough$return ListItemPayload(row.syncId, list.syncId, row.text, row.done, row.doneAt, row.sortOrder, row.createdAt, row.startsAt, row.endsAt, row.allDay, row.triggerPlaceLabel, row.repeatKind, row.repeatEvery, row.repeatDaysOfWeek, row.repeatDay, row.repeatMonth, row.repeatEndKind, row.repeatEndDate, row.repeatEndCount, row.exact, row.exactDowngraded, row.missedAt, row.missedDismissedAt, row.loggedAt)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough.GoalPayload$fun toFields()</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough.GroceryStaplePayload$internal</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough.GroceryStaplePayload.Companion$fun from(row: GroceryStaple)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough.ItemListPayload$internal</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough.ItemListPayload.Companion$fun from(row: ItemList)</ID>
-    <ID>MaxLineLength:LastAspectsOutbox.kt:LastAspectsWriteThrough.ListItemPayload$fun toFields()</ID>
-    <ID>MaxLineLength:LastAspectsRealtime.kt:LastAspectsRealtime$MidnightEvents.lastAspectsRealtimePullSucceeded(report.inserted, report.updated, report.skippedLocalNewer, report.tombstoned)</ID>
-    <ID>MaxLineLength:LastAspectsSync.kt:LastAspectsSync$MidnightEvents.lastAspectsAutoPullSucceeded(report.inserted, report.updated, report.skippedLocalNewer, report.tombstoned, report.skippedTombstoneNoLocalMatch)</ID>
-    <ID>MaxLineLength:LastAspectsSync.kt:LastAspectsSync$internal suspend</ID>
-    <ID>MaxLineLength:LastAspectsSync.kt:LastAspectsSync$localDeleted = { false }</ID>
-    <ID>MaxLineLength:LastAspectsSync.kt:LastAspectsSync$private fun LastAspectsMerge.MergeReport.toPullReport()</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest$RemoteGoal("srv-$guid", 1L, "bio", statement, null, null, null, null, "active", null, null, updatedAtMs, updatedAtMs, deleted, guid)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest$backend.listItems["item-orphan"] = RemoteListItem("srv-item-orphan", "no-such-list-syncid", "mystery item", false, null, 0, 1_000L, 1_000L, false, null, null, true, null, null, null, null, null, null, null, null, null, false, false, null, null, null, "item-orphan")</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest$backend.listItems["item-sync-1"] = RemoteListItem("srv-item-1", list.syncId, "oil change", false, null, 0, 1_000L, 1_000L, false, null, null, true, null, null, null, null, null, null, null, null, null, false, false, null, null, null, "item-sync-1")</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest$private suspend</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest$return db.goalDao().insert(Goal(lineageId = 1L, aspect = "bio", statement = statement, createdAt = updatedAtMs, updatedAt = updatedAtMs, syncId = guid, deleted = deleted))</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest$val id = db.itemListDao().insert(ItemList(name = name, lastUsedAt = 1_000L, createdAt = 1_000L, syncId = syncId))</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$override suspend fun fetchChangedGroceryStaplesSince(sinceMs: Long)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$override suspend fun softDeleteGroceryStaple(originGuid: String)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$override suspend fun softDeleteItemList(originGuid: String)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$override suspend fun softDeleteListItem(originGuid: String)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$override suspend fun upsertGroceryStaple(originGuid: String, fields: GroceryStapleFields)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$val row = RemoteGoal("srv-$originGuid", fields.lineageId, fields.aspect, fields.statement, fields.targetValue, fields.unit, fields.metricKey, fields.deadlineEpoch, fields.status, fields.supersedesGuid, fields.closedAt, fields.createdAt, fields.createdAt, false, originGuid)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$val row = RemoteItemList("srv-$originGuid", fields.name, fields.tickable, fields.sortOrder, fields.lastUsedAt, fields.archived, fields.createdAt, fields.createdAt, false, originGuid)</ID>
-    <ID>MaxLineLength:LastAspectsSyncTest.kt:LastAspectsSyncTest.FakeLastAspectsBackend$val row = RemoteListItem("srv-$originGuid", fields.listSyncId, fields.text, fields.done, fields.doneAt, fields.sortOrder, fields.createdAt, fields.createdAt, false, fields.startsAt, fields.endsAt, fields.allDay, fields.triggerPlaceLabel, fields.repeatKind, fields.repeatEvery, fields.repeatDaysOfWeek, fields.repeatDay, fields.repeatMonth, fields.repeatEndKind, fields.repeatEndDate, fields.repeatEndCount, fields.exact, fields.exactDowngraded, fields.missedAt, fields.missedDismissedAt, fields.loggedAt, originGuid)</ID>
     <ID>MaxLineLength:LedgerAccountIdentityTest.kt:LedgerAccountIdentityTest$fun</ID>
     <ID>MaxLineLength:LedgerAddCategoryTest.kt:LedgerAddCategoryTest$fun</ID>
     <ID>MaxLineLength:LedgerAspectSeeder.kt:LedgerAspectSeeder$*</ID>
@@ -3886,7 +3824,6 @@
     <ID>MaxLineLength:SupabaseFleetBackend.kt:SupabaseFleetBackend$override suspend</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private</ID>
     <ID>MaxLineLength:SupabaseFleetBackend.kt:private fun parseDateOrNull(s: String?): Long?</ID>
-    <ID>MaxLineLength:SupabaseLastAspectsBackend.kt:SupabaseLastAspectsBackend$override suspend</ID>
     <ID>MaxLineLength:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$effectiveFromMonth = Instant.ofEpochMilli(fields.effectiveFromMonthEpochMs).toString().substring(0, 10)</ID>
     <ID>MaxLineLength:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$override suspend</ID>
     <ID>MaxLineLength:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$override suspend</ID>
@@ -4350,9 +4287,6 @@
     <ID>ReturnCount:GroceryLogic.kt:fun matchGroceryItem(query: String, items: List&lt;GroceryItem&gt;): GroceryMatch</ID>
     <ID>ReturnCount:HomeDigestBuilder.kt:HomeDigestBuilder$internal fun credHeadline( targetsByCurrency: Map&lt;LedgerCurrency, List&lt;BudgetTarget&gt;&gt;, txnsByCurrency: Map&lt;LedgerCurrency, List&lt;LedgerTransaction&gt;&gt;, ): String</ID>
     <ID>ReturnCount:HomeDigestBuilder.kt:HomeDigestBuilder$internal fun fleetHeadline(items: List&lt;MaintenanceItem&gt;, due: List&lt;MaintenanceItem&gt;, next: VehicleController.NextService?): String</ID>
-    <ID>ReturnCount:LastAspectsBackfill.kt:LastAspectsBackfill$suspend fun maybeAutoRun(context: Context)</ID>
-    <ID>ReturnCount:LastAspectsOutbox.kt:LastAspectsWriteThrough$private fun backend(context: Context): LastAspectsBackend?</ID>
-    <ID>ReturnCount:LastAspectsOutbox.kt:LastAspectsWriteThrough$suspend fun addListItem(context: Context, row: ListItem): ListItem</ID>
     <ID>ReturnCount:LedgerCategoryDrilldown.kt:internal fun parseDollarsToCents(text: String): Long?</ID>
     <ID>ReturnCount:LedgerConfigBackfill.kt:LedgerConfigBackfill$suspend fun maybeAutoRun(context: Context)</ID>
     <ID>ReturnCount:LedgerConfigOutbox.kt:LedgerConfigWriteThrough$private fun backend(context: Context): LedgerConfigBackend?</ID>
@@ -4585,7 +4519,6 @@
     <ID>SwallowedException:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseEventsBackend.kt:SupabaseEventsBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabaseLastAspectsBackend.kt:SupabaseLastAspectsBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseLedgerBackend.kt:SupabaseLedgerBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: IOException</ID>
@@ -4642,10 +4575,6 @@
     <ID>TooGenericExceptionCaught:GmailClient.kt:GmailClient$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:GoalPlanAgent.kt:GoalPlanAgent.Companion$e: Exception</ID>
     <ID>TooGenericExceptionCaught:KeyVault.kt:KeyVault$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LastAspectsBackfill.kt:LastAspectsBackfill$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LastAspectsOutbox.kt:LastAspectsOutboxDrain$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LastAspectsRealtime.kt:LastAspectsRealtime$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LastAspectsSync.kt:LastAspectsSync$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LedgerConfigBackfill.kt:LedgerConfigBackfill$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LedgerConfigOutbox.kt:LedgerConfigOutboxDrain$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LedgerConfigRealtime.kt:LedgerConfigRealtime$e: Exception</ID>
@@ -4700,7 +4629,6 @@
     <ID>TooGenericExceptionCaught:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseEventsBackend.kt:SupabaseEventsBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabaseLastAspectsBackend.kt:SupabaseLastAspectsBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseLedgerBackend.kt:SupabaseLedgerBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseLedgerConfigBackend.kt:SupabaseLedgerConfigBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseMemoryBackend.kt:SupabaseMemoryBackend$e: Exception</ID>
@@ -4758,7 +4686,6 @@
     <ID>TooManyFunctions:GroceryController.kt:GroceryController</ID>
     <ID>TooManyFunctions:IngestedFileDao.kt:IngestedFileDao</ID>
     <ID>TooManyFunctions:ItemListDao.kt:ItemListDao</ID>
-    <ID>TooManyFunctions:LastAspectsBackend.kt:LastAspectsBackend</ID>
     <ID>TooManyFunctions:LedgerCategoryDrilldown.kt:com.kevin.legion.ui.ledger.LedgerCategoryDrilldown.kt</ID>
     <ID>TooManyFunctions:LedgerController.kt:LedgerController</ID>
     <ID>TooManyFunctions:LedgerRows.kt:com.kevin.legion.ui.ledger.LedgerRows.kt</ID>
@@ -4792,7 +4719,6 @@
     <ID>TooManyFunctions:SubAgent.kt:SubAgent</ID>
     <ID>TooManyFunctions:SupabaseBodyBackend.kt:SupabaseBodyBackend : BodyBackend</ID>
     <ID>TooManyFunctions:SupabaseFleetBackend.kt:SupabaseFleetBackend : FleetBackend</ID>
-    <ID>TooManyFunctions:SupabaseLastAspectsBackend.kt:SupabaseLastAspectsBackend : LastAspectsBackend</ID>
     <ID>TooManyFunctions:SyncEngine.kt:SyncEngine</ID>
     <ID>TooManyFunctions:TelemetryRecorder.kt:TelemetryRecorder</ID>
     <ID>TooManyFunctions:TelemetryRows.kt:com.kevin.legion.ui.fleet.TelemetryRows.kt</ID>

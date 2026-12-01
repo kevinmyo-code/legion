@@ -610,78 +610,8 @@ object MidnightEvents {
         Log.w(TAG, "ledger_config_backfill_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
-    /** A foreground [com.kevin.legion.backend.LastAspectsSync.maybeAutoPull] pass completed over
-     * the last-aspect-slice's one remaining table, `goals` (it carried four until the lists
-     * redesign slice 1a) - same role as [ledgerConfigAutoPullSucceeded] plays for ledger config. */
-    fun lastAspectsAutoPullSucceeded(inserted: Int, updated: Int, skippedLocalNewer: Int, tombstoned: Int, skippedTombstoneNoLocalMatch: Int) = safe {
-        Log.d(
-            TAG,
-            "last_aspects_auto_pull inserted=$inserted updated=$updated skippedLocalNewer=$skippedLocalNewer " +
-                "tombstoned=$tombstoned skippedTombstoneNoLocalMatch=$skippedTombstoneNoLocalMatch",
-        )
-    }
-
-    /** [com.kevin.legion.backend.LastAspectsSync.maybeAutoPull] failed - degraded to this log
-     * line, same posture as [ledgerConfigAutoPullFailed]. */
-    fun lastAspectsAutoPullFailed(e: Throwable) = safe {
-        Log.w(TAG, "last_aspects_auto_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A foreground [com.kevin.legion.backend.LastAspectsOutboxDrain.maybeDrain] pass completed -
-     * same role as [ledgerConfigOutboxDrainSucceeded] plays for ledger config. */
-    fun lastAspectsOutboxDrainSucceeded(succeeded: Int, stillPending: Int, poisoned: Int) = safe {
-        Log.d(TAG, "last_aspects_outbox_drain succeeded=$succeeded stillPending=$stillPending poisoned=$poisoned")
-    }
-
-    /** [com.kevin.legion.backend.LastAspectsOutboxDrain.maybeDrain] failed - degraded to this log
-     * line, same posture as [ledgerConfigOutboxDrainFailed]. */
-    fun lastAspectsOutboxDrainFailed(e: Throwable) = safe {
-        Log.w(TAG, "last_aspects_outbox_drain_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** [com.kevin.legion.backend.LastAspectsRealtime] could not open or maintain its
-     * `postgres_changes` subscription - degraded to this log line, same posture as
-     * [ledgerConfigRealtimeSubscribeFailed]. */
-    fun lastAspectsRealtimeSubscribeFailed(e: Throwable) = safe {
-        Log.w(TAG, "last_aspects_realtime_subscribe_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A [com.kevin.legion.backend.LastAspectsRealtime]-triggered
-     * [com.kevin.legion.backend.LastAspectsSync.pull] completed - same role as
-     * [ledgerConfigRealtimePullSucceeded]. */
-    fun lastAspectsRealtimePullSucceeded(inserted: Int, updated: Int, skippedLocalNewer: Int, tombstoned: Int) = safe {
-        Log.d(
-            TAG,
-            "last_aspects_realtime_pull inserted=$inserted updated=$updated skippedLocalNewer=$skippedLocalNewer " +
-                "tombstoned=$tombstoned",
-        )
-    }
-
-    /** A realtime-triggered last-aspects pull failed - degraded to this log line, same posture as
-     * [ledgerConfigRealtimePullFailed]. */
-    fun lastAspectsRealtimePullFailed(e: Throwable) = safe {
-        Log.w(TAG, "last_aspects_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A foreground [com.kevin.legion.backend.LastAspectsBackfill.maybeAutoRun] pass completed
-     * across all four last-aspect-slice tables - same role as [ledgerConfigBackfillSucceeded]
-     * plays for ledger config. */
-    fun lastAspectsBackfillSucceeded(pushed: Int, alreadyPresent: Int, skippedLocalOnlyDeleted: Int, failedTables: List<String>) = safe {
-        Log.d(
-            TAG,
-            "last_aspects_backfill pushed=$pushed alreadyPresent=$alreadyPresent " +
-                "skippedLocalOnlyDeleted=$skippedLocalOnlyDeleted failed=${failedTables.joinToString("; ")}",
-        )
-    }
-
-    /** [com.kevin.legion.backend.LastAspectsBackfill.maybeAutoRun] threw outright - degraded to
-     * this log line, same posture as [ledgerConfigBackfillFailed]. */
-    fun lastAspectsBackfillFailed(e: Throwable) = safe {
-        Log.w(TAG, "last_aspects_backfill_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
     // --- Django engine (django-engine ticket 09) ----------------------------------------------
-    // The engine transport's own breadcrumbs. Kept separate from the lastAspects/events ones above
+    // The engine transport's own breadcrumbs. Kept separate from the events ones above
     // rather than reusing them, because "which transport did this pass run over" is the single
     // most useful thing to know from a logcat during the port - the two paths merge into the same
     // Room tables, so an identically-worded line would be genuinely ambiguous.
@@ -698,7 +628,7 @@ object MidnightEvents {
     }
 
     /** [com.kevin.legion.backend.ChecklistsSync.maybeAutoPull] failed - degraded to this log line,
-     * same posture as [lastAspectsAutoPullFailed]. */
+     * same posture as [ledgerConfigAutoPullFailed]. */
     fun checklistsAutoPullFailed(e: Throwable) = safe {
         Log.w(TAG, "checklists_auto_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }

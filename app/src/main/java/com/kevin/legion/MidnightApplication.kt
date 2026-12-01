@@ -647,12 +647,6 @@ class MidnightApplication : Application() {
             runCatching { com.kevin.legion.backend.LedgerConfigRealtime.bind(this@MidnightApplication) }
                 .onFailure { MidnightEvents.appStartWorkFailed("bind_ledger_config_realtime", it) }
 
-            // Last-aspects Realtime (live-sync's last aspect slice) - same shape and reasoning as
-            // LedgerConfigRealtime just above; see LastAspectsRealtime's own class doc for the
-            // full lifecycle contract.
-            runCatching { com.kevin.legion.backend.LastAspectsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_last_aspects_realtime", it) }
-
             // Fleet Realtime (live-sync ticket "the missing half of fleet sync") - same shape and
             // reasoning as LedgerConfigRealtime above; see FleetRealtime's own class doc for the
             // full lifecycle contract and why obd_samples/chassis_quirks are deliberately excluded.

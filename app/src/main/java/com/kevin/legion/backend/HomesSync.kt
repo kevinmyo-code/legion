@@ -44,7 +44,7 @@ object HomesSync {
     private const val MIN_INTERVAL_MS = 30 * 60_000L
     private const val RAISE_RECONCILE_MS = 30L * 24 * 60 * 60_000L
 
-    /** Test seam, same mechanism as [LastAspectsWriteThrough.backendOverride]. */
+    /** Test seam, same mechanism as [HomesWriteThrough]'s tests' override seam. */
     @Volatile
     internal var backendOverride: HomesBackend? = null
 

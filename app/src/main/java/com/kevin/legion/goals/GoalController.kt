@@ -1,7 +1,6 @@
 package com.kevin.legion.goals
 
 import android.content.Context
-import com.kevin.legion.backend.LastAspectsWriteThrough
 import com.kevin.legion.bodycoach.BodyCoachWrites
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,10 +116,9 @@ object GoalController {
                 metricKey = metricKey,
                 deadlineEpoch = deadlineEpoch,
             )
-            // live-sync ticket: write-through, not a bare dao.insert - pushes to the server (or
-            // enqueues in sync_outbox on failure) the moment this goal is created locally. See
-            // LastAspectsWriteThrough's own class doc.
-            val stored = LastAspectsWriteThrough.addGoal(context, goal)
+            // Local first; the engine write-through below sends it (sprint 3a, #507: the phone no
+            // longer talks to Supabase, and HomesSync's reconcile re-sends what did not land).
+            val stored = insertGoal(context, goal)
             mirrorWeightGoal(context, stored)
             com.kevin.legion.backend.HomesWriteThrough.goalLineageChanged(context, stored.lineageId)
             return SetOutcome.Created(stored)
@@ -143,12 +141,15 @@ object GoalController {
             deadlineEpoch = deadlineEpoch,
             supersedesId = target.id,
         )
-        // live-sync ticket: write-through, same reasoning as the Created branch above.
-        val stored = LastAspectsWriteThrough.addGoal(context, revision)
+        val stored = insertGoal(context, revision)
         mirrorWeightGoal(context, stored)
         com.kevin.legion.backend.HomesWriteThrough.goalLineageChanged(context, stored.lineageId)
         return SetOutcome.Revised(stored, target)
     }
+
+    /** The local insert, returning the row with its real id. */
+    private suspend fun insertGoal(context: Context, row: Goal): Goal =
+        row.copy(id = CarDatabase.getDatabase(context).goalDao().insert(row))
 
     /**
      * fat-loss ticket 14 (G1): a weight goal's target goes to the engine profile as
@@ -216,10 +217,7 @@ object GoalController {
      * through one function even for the DAO's own single in-place mutation.
      */
     suspend fun closeByLineage(context: Context, lineageId: Long, status: String, closedAt: Long = System.currentTimeMillis()) {
-        // live-sync ticket: write-through, not a bare dao.close - pushes the closed row to the
-        // server (or enqueues on failure) right after the local in-place UPDATE. See
-        // LastAspectsWriteThrough.closeGoal's own doc comment.
-        LastAspectsWriteThrough.closeGoal(context, lineageId, status, closedAt)
+        CarDatabase.getDatabase(context).goalDao().close(lineageId, status, closedAt)
         // Engine-brain ticket 03: the engine home is `public.goals` through Django.
         com.kevin.legion.backend.HomesWriteThrough.goalLineageChanged(context, lineageId)
     }

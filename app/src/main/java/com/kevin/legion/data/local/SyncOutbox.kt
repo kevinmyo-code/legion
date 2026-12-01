@@ -95,19 +95,10 @@ object OutboxTarget {
      * [OutboxEntry.localId] is the local transaction's id. */
     const val LEDGER_TRANSACTION_CATEGORIES = "ledger_transaction_categories"
 
-    /** live-sync's last aspect slice. It carried four constants (`item_lists`, `list_items`,
-     * `grocery_staples`, `goals`); the lists redesign slice 1a (2026-11-24) retired the first three
-     * along with their sync - see [com.kevin.legion.backend.LastAspectsBackend]'s own class doc for
-     * which reader or writer each one lost.
-     *
-     * **A queued entry naming one of the three retired tables is now never drained.**
-     * [OutboxDao.pendingForTable] only ever reads the targets a drain names, so such a row sits in
-     * `sync_outbox` untouched rather than crashing or blocking the `goals` drain. The targets are
-     * plain strings, not enum ordinals, so nothing shifts under the stored rows either. How many
-     * such rows a given install holds is not known from here: an entry is only ever enqueued when a
-     * push FAILED, and nothing reports the queue's contents. Clearing them would be a destructive
-     * migration over rows the engine has no twin for, so they are left where they are. */
-    const val GOALS = "goals"
+    // `goals` is retired (sprint 3a, #507): goals sync only through HomesSync. A `sync_outbox` row
+    // still naming target "goals" (a Supabase push that failed before this build) is never drained
+    // and sits inert; HomesSync's reconcile re-sends every live goal from Room, so nothing is lost.
+    // The `item_lists`/`list_items`/`grocery_staples` rows retired by lists redesign 1a are inert the same way.
 
     /** django-engine ticket 09 - the first sync path checklists have ever had, and the first
      * outbox targets whose queued entries carry NO field snapshot in [OutboxEntry.payload]. See

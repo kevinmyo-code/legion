@@ -96,8 +96,8 @@ This is the part [[0044-django-is-the-engine]] rule 4 turns into a hard requirem
 
 1. A controller writes the local Room row first, so the UI updates at local-write speed.
 2. The same call enqueues the server write. Per-aspect queues live in `backend/` (`EventsOutbox.kt`,
-   `ChecklistsOutbox.kt`, `BodyOutbox.kt`, `MemoryOutbox.kt`, `LedgerConfigOutbox.kt`,
-   `LastAspectsOutbox.kt`); the generic durable table behind that shape is
+   `ChecklistsOutbox.kt`, `BodyOutbox.kt`, `MemoryOutbox.kt`, `LedgerConfigOutbox.kt`);
+   the generic durable table behind that shape is
    `data/local/SyncOutbox.kt`, whose `sync_outbox` rows carry the target table, the operation, the
    local id and an opaque JSON payload.
 3. A drain sends them. It is **at-least-once and bounded**: `attempts` and `lastError` are columns, a
