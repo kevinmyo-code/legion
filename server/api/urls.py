@@ -51,8 +51,6 @@ are declared separately at the foot of this file:
     /api/fleet/obd_samples/               (no detail route at all)
     /api/fleet/obd_samples/batch/         POST
     /api/fleet/obd_samples/count/         GET
-    /api/memory/conversation_audit/batch/ POST
-    /api/memory/conversation_audit/count/ GET
 
 **Fleet is where the generic detail route stops being one shape.** Six of its
 tables key on `sync_id` rather than `origin_guid`, `chassis_quirks` on its own
@@ -91,7 +89,6 @@ route stays with the registry rather than moving to the tidier prefix.
 from django.urls import path
 
 from api.changes import ChangesView
-from api.conversation_audit import CONVERSATION_AUDIT_PATHS
 from api.event_skips import EventSkipDetailView, EventSkipListCreateView
 from api.events import EventDetailView, EventListCreateView
 from api.fleet import OBD_SAMPLE_PATHS
@@ -129,7 +126,6 @@ for _viewset in SYNCED_VIEWSETS:
 # synced table.
 urlpatterns += OBD_SAMPLE_PATHS
 
-# `conversation_audit`'s batch upload and count (#162): append-only, no
-# single-row identity on the wire, so literal routes like `obd_samples`'.
-# See `api/conversation_audit.py`.
-urlpatterns += CONVERSATION_AUDIT_PATHS
+# `conversation_audit`'s batch upload and count (#162) are retired (#538,
+# 2026-12-01): the #450 turn log carries conversations to the engine. The
+# table stays (additive schema only); no route writes or reads it.

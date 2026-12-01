@@ -98,10 +98,13 @@ class ConversationAudit(models.Model):
     `client_uuid` is the row's identity, minted by the phone
     (`supabase/migrations/20260906000100_conversation_audit_client_uuid.sql`).
     NULL only on rows written before 2026-09-06; those are the rows the
-    `(device_id, local_id)` key still governs, through a partial index. Written
-    only by `POST /api/memory/conversation_audit/batch/` (#162), and that
-    route is turned off (`api.conversation_audit.CONVERSATION_AUDIT_UPLOAD_ENABLED`),
-    so nothing writes this table now."""
+    `(device_id, local_id)` key still governs, through a partial index.
+
+    **Retired (#538, 2026-12-01).** The batch upload that wrote it (#162) and
+    its count route are removed; the #450 turn log carries conversations to the
+    engine. Nothing writes or reads this table now. The model and table stay
+    because schema changes are additive only; dropping the table, and any rows
+    an earlier Supabase upload left in it, is a separate call."""
 
     id = models.UUIDField(primary_key=True)
     device_id = models.TextField()
