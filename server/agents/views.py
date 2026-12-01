@@ -772,8 +772,8 @@ class AgentLimbView(_SwitchedAgentsView):
 
 
 class AgentWarmView(_AgentsView):
-    # Not `_SwitchedAgentsView`: see the module docstring. HEAD only, and drf-spectacular leaves HEAD out of `openapi.yaml`; the route is described in
-    # this module's docstring instead.
+    # Not `_SwitchedAgentsView`: see the module docstring. HEAD only, and drf-spectacular
+    # leaves HEAD out of `openapi.yaml`; the route is described in this module's docstring.
     def head(self, request):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
