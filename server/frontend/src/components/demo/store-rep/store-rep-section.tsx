@@ -44,8 +44,11 @@ export function StoreRepSection() {
   const [cardAsked, setCardAsked] = useState(false)
   // This page's own lines for the call, in memory only (#541): the engine keeps no rep text. Kept
   // from the last render that had any, because ending or restarting a call clears `state.lines`.
+  // Collected only while the shop scenario is on, so the guide's replies after "Back to the LEGION
+  // guide" never show as the rep's; emptied once a call's card has taken them, so the next call
+  // never shows this one's lines.
   const seenLines = useRef<readonly Line[]>([])
-  if (state.lines.length > 0) seenLines.current = state.lines
+  if (shop.data?.active && state.phase === 'live' && state.lines.length > 0) seenLines.current = state.lines
   const [cardLines, setCardLines] = useState<readonly Line[]>([])
   const [leaving, setLeaving] = useState(false)
   const [leaveError, setLeaveError] = useState<string | null>(null)
@@ -71,6 +74,8 @@ export function StoreRepSection() {
       usedShop.current = false
       void showCard()
     }
+    // After the card has read them (it does so before its first await): a cleared call leaves none.
+    if (was === 'live' && state.phase !== 'live') seenLines.current = []
   }, [state.phase])
 
   async function showCard() {

@@ -72,6 +72,8 @@ function Send() {
   return (
     <>
       <button onClick={() => client.send('Thanks, that will be all.')}>send</button>
+      <button onClick={() => client.send('And one more thing.')}>send more</button>
+      <button onClick={() => client.reset()}>reset</button>
       <button onClick={() => void client.startVoice()}>orb tap</button>
       <button onClick={() => client.stopVoice()}>close</button>
       <span data-testid="activity">{state.activity}</span>
@@ -79,11 +81,23 @@ function Send() {
   )
 }
 
-function mount(log: string[], audio = new FakeAudio()) {
+/** What the stream says to each turn in order (the last repeats): `end` closes the conversation. */
+interface Reply {
+  text: string
+  end: boolean
+}
+const HANG = '<hang>'
+const ONE_REPLY: Reply[] = [{ text: 'Thanks for shopping.', end: true }]
+
+function mount(log: string[], audio = new FakeAudio(), replies: Reply[] = ONE_REPLY) {
+  let asked = 0
   async function* answer(): AsyncGenerator<SseEvent> {
+    const reply = replies[Math.min(asked++, replies.length - 1)]
     yield { type: 'turn', data: { conversation_id: 'c-1', turn: 0 } }
-    yield { type: 'sentence', data: { text: 'Thanks for shopping.' } }
-    yield { type: 'done', data: { status: 'done', final_text: 'Thanks for shopping.', end: true } }
+    // A turn that has begun and says nothing yet: the call is live with no lines.
+    if (reply.text === HANG) await new Promise(() => {})
+    if (reply.text) yield { type: 'sentence', data: { text: reply.text } }
+    yield { type: 'done', data: { status: 'done', final_text: reply.text, end: reply.end } }
   }
   const deps: CascadeDeps = {
     startTurn: async (request): Promise<TurnStart> => {
@@ -272,6 +286,68 @@ describe('StoreRepSection', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Transcript' }))
     expect(screen.getByText('Thanks, that will be all.')).toBeInTheDocument()
     expect(screen.getByText('Thanks for shopping.')).toBeInTheDocument()
+  })
+
+  test("the guide's replies after leaving the shop never show as the rep's (#541)", async () => {
+    const log: string[] = []
+    serve({ ...STATE, active: true }, log)
+    mount(log, new FakeAudio(), [
+      { text: 'The rep speaks.', end: false },
+      { text: 'The guide speaks.', end: true },
+    ])
+    const back = await screen.findByRole('button', { name: 'Back to the LEGION guide' })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'send' }))
+      await settle()
+    })
+    await act(async () => {
+      fireEvent.click(back)
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      await settle()
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'send more' }))
+      await settle()
+    })
+    await screen.findByTestId('call-card')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Transcript' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Transcript' }))
+    expect(screen.getByText('The rep speaks.')).toBeInTheDocument()
+    expect(screen.queryByText('The guide speaks.')).not.toBeInTheDocument()
+  })
+
+  test("a later call with no lines never shows the earlier call's rep lines (#541)", async () => {
+    const log: string[] = []
+    serve({ ...STATE, active: true }, log)
+    mount(log, new FakeAudio(), [
+      { text: 'First call reply.', end: true },
+      { text: HANG, end: false },
+    ])
+    await screen.findByRole('button', { name: 'Back to the LEGION guide' })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'send' }))
+      await settle()
+    })
+    await screen.findByTestId('call-card')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'reset' }))
+      await settle()
+    })
+    // A second call that is live but has said and heard nothing, then is closed.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Talk to the store rep' }))
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      await settle()
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'reset' }))
+      await settle()
+    })
+    expect(log.filter((l) => l === 'GET /api/demo/shop/call-card')).toHaveLength(2)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Transcript' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Transcript' }))
+    expect(screen.queryByText('First call reply.')).not.toBeInTheDocument()
+    expect(screen.getByText(/this page did not hear them/)).toBeInTheDocument()
   })
 
   test("the shop's mark is drawn; a caller with no visit gets the mark and a line, no controls", async () => {
