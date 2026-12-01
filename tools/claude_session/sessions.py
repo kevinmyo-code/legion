@@ -67,6 +67,7 @@ import unicodedata
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # own modules after the stdlib
+import containment as C  # noqa: E402
 from common import (Paths, TokenRefused, add_task_arg, find_token, is_under, load_config,  # noqa: E402
                     read_json, task_file, write_json_atomic)
 
@@ -370,6 +371,16 @@ def question(plan: dict, machine: str) -> str:
             f"\"{plan['text']}\" Send it?")
 
 
+def refuse_if_tainted(paths: Paths, task: int) -> None:
+    """A task that read mail, the web or an untrusted file queues nothing for an orchestrator
+    session (review M5): the mailbox's readers hold merge and deploy powers, and the text sent
+    could be injected content. The card shows Kevin the text, which is the other half."""
+    tasks = (read_json(paths.state, {}) or {}).get("tasks") or {}
+    if C.tainted(paths, task, None, tasks):
+        raise Refused("this task read content from mail, the web or an untrusted file, so it may "
+                      "not leave a message for another session; tell Kevin in the summary instead")
+
+
 def ask(paths: Paths, cfg: dict, task: int, wanted: str, text_file: str, rows: list[dict],
         now: float) -> str:
     try:
@@ -391,6 +402,7 @@ def ask(paths: Paths, cfg: dict, task: int, wanted: str, text_file: str, rows: l
         raise Refused(f"the message is over {TEXT_MAX} characters; make it shorter")
     role = (wanted or "").strip().lower()
     if role in mailbox_roles(cfg):  # a role folder wins over a session of the same name
+        refuse_if_tainted(paths, task)
         plan = {"task": int(task), "session_id": MAILBOX_PREFIX + role, "name": role,
                 "folder": "mailbox", "text": text, "at": now}
         plan["sha256"] = plan_sha(plan)
@@ -579,6 +591,7 @@ def _send_mailbox(paths: Paths, cfg: dict, task: int, tok_path: Path, tok: dict,
     role = plan["name"]
     if role not in mailbox_roles(cfg):  # before the yes is spent: a missing folder costs nothing
         raise Refused(f"there is no mailbox folder for {role} any more; nothing was written")
+    refuse_if_tainted(paths, task)  # also here: the read may have come after the card was written
     tok["send_used"] = True  # spent before anything is written: a crash never writes twice
     write_json_atomic(tok_path, tok)
     write_json_atomic(plan_path(paths, plan["task"]), {**plan, "spent_at": now})

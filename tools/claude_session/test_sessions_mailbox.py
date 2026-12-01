@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import containment as C  # noqa: E402
 import sessions as S  # noqa: E402
 from common import write_json_atomic  # noqa: E402
 from test_sessions import PY, Base  # noqa: E402
@@ -61,6 +62,26 @@ class TestList(MailboxBase):
 
 
 class TestAskAndSend(MailboxBase):
+    def test_a_task_that_read_untrusted_content_cannot_queue_a_mailbox_message(self):
+        # review M5: the recipients are orchestrators with merge and deploy powers
+        write_json_atomic(self.paths.state, {"tasks": {"41": {"id": 41, "status": "running"}}})
+        C.mark(self.paths, 41, None, "web_fetch", time.time())
+        with self.assertRaises(S.Refused) as e:
+            self.ask()
+        self.assertIn("read content", str(e.exception))
+        self.assertIsNone(S.pinned_plan(self.paths, 41))
+
+    def test_taint_after_the_card_still_stops_the_send_before_the_yes_is_spent(self):
+        write_json_atomic(self.paths.state, {"tasks": {
+            "41": {"id": 41, "status": "running"},
+            "42": {"id": 42, "parent": 41, "status": "running", "kind": "ask", "confirms": True}}})
+        self.ask()
+        self.token(S.pinned_plan(self.paths, 41)["sha256"])
+        C.mark(self.paths, 41, None, "web_fetch", time.time())
+        with self.assertRaises(S.Refused):
+            self.send()
+        self.assertEqual(self.files(), [])
+
     def test_ask_pins_a_mailbox_plan_and_the_card_says_so(self):
         q = self.ask()
         plan = S.pinned_plan(self.paths, 41)
