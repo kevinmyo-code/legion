@@ -29,6 +29,7 @@ import zlib
 
 from django.db import IntegrityError, transaction
 from django.db.models import F
+from django.db.models.functions import Length
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
@@ -191,7 +192,7 @@ class DeviceLogUploadView(APIView):
                 {"detail": f"Nothing was stored. {exc}"}, status=status.HTTP_400_BAD_REQUEST
             )
 
-        existing = scoped(DeviceLog, request).filter(batch_id=data["batch_id"]).first()
+        existing = _stored_batch(request, data["batch_id"]).first()
         if existing is not None:
             return _already(existing, unit)
         try:
@@ -216,8 +217,7 @@ class DeviceLogUploadView(APIView):
                 )
         except IntegrityError:
             # A concurrent retry of the same batch won the race: same answer.
-            row = scoped(DeviceLog, request).get(batch_id=data["batch_id"])
-            return _already(row, unit)
+            return _already(_stored_batch(request, data["batch_id"]).get(), unit)
         prune(household)
         return Response(_stored(row, "Stored."), status=status.HTTP_201_CREATED)
 
@@ -227,6 +227,18 @@ UNIT_REASON_REFUSAL = (
     "manual, periodic), never a conversation or a phone's logs."
 )
 UNIT_BATCH_TAKEN = "Nothing was stored. That batch_id is already taken by another device."
+
+
+def _stored_batch(request, batch_id):
+    """A stored batch as a retry needs it: its size, never its body. A retrying head unit used to
+    download its own gzipped batch (up to megabytes) from the database just to be told "already
+    stored" (egress, #503); `stored_bytes` is the blob's length, taken by Postgres."""
+    return (
+        scoped(DeviceLog, request)
+        .filter(batch_id=batch_id)
+        .defer("body_gz")
+        .annotate(stored_bytes=Length("body_gz"))
+    )
 
 
 def _already(row: DeviceLog, unit) -> Response:
@@ -248,10 +260,12 @@ def _too_large(cap: int = MAX_UPLOAD_BYTES) -> Response:
 
 
 def _stored(row: DeviceLog, detail: str) -> dict:
+    # A row read back by `_stored_batch` carries its size; a row just created still holds its blob.
+    size = getattr(row, "stored_bytes", None)
     return {
         "id": row.id,
         "received_at": row.received_at,
-        "stored_bytes": len(bytes(row.body_gz)),
+        "stored_bytes": len(bytes(row.body_gz)) if size is None else size,
         "detail": detail,
     }
 
