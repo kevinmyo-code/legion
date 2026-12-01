@@ -327,3 +327,15 @@ describe('the web additions (#523): a late echo, and silence before the echo arr
     expect(web.echoFloor()).toBe(4_000)
   })
 })
+
+describe('an early verdict (#523): a person is known once enough speech follows the grace', () => {
+  it('is returned about 160 ms past the grace, not at the end of the window', () => {
+    const g = gate()
+    feed(g, windows, 0.95, loud)
+    // Grace (800 ms) plus 160 ms of speech is 30 windows; the window is 51.
+    const v = verdicts(feed(g, 40, 0.9, 20_000))
+    expect(v).toHaveLength(1)
+    expect(v[0].selfInterrupt).toBe(false)
+    expect(Math.ceil(VERDICT_MS / WINDOW_MS)).toBeGreaterThan(40)
+  })
+})

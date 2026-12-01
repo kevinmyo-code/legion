@@ -14,7 +14,7 @@
  *
  * Levels are peak absolute sample values of the window (of 32,767), as on the phone. The browser's
  * echo cancellation sits in front, so the learned floor is usually far below the phone's call-mode
- * DEFAULT_ECHO_FLOOR; the default is the phone's, and a reply learns its own within 320 ms.
+ * DEFAULT_ECHO_FLOOR; the default is the phone's, and a reply learns its own once the first LEARN_DELAY_MS of quiet has passed.
  *
  * **ON for the /try demo only (`deps.ts` DEMO_VOICE_BARGE_IN, #523, 2026-12-01); off elsewhere.** It was
  * off from 2026-11-17 for the failures below. #523 reproduced them in a real Chromium with a
@@ -133,6 +133,7 @@ export class BargeInGate {
   private runMs = 0
   private armed = false
   private verdictWindowsLeft = 0
+  private guardWatchLeft = 0
   private speechAfterMs = 0
   /** The part of it after `VERDICT_GRACE_MS`, which is what the verdict goes on. */
   private speechAfterGraceMs = 0
@@ -160,6 +161,7 @@ export class BargeInGate {
     this.disabled = false
     this.selfInterrupts = 0
     this.verdictWindowsLeft = 0
+    this.guardWatchLeft = 0
     this.fireCounted = false
   }
 
@@ -222,6 +224,10 @@ export class BargeInGate {
 
   onWindow(prob: number, level: number, playing: boolean): GateEvent | null {
     if (this.userGuardLeft > 0) this.userGuardLeft--
+    if (this.guardWatchLeft > 0) {
+      this.guardWatchLeft--
+      if (prob >= SPEECH_PROB) this.userGuardLeft = USER_GUARD_WINDOWS
+    }
     if (this.verdictWindowsLeft > 0) return this.watch(prob)
     if (!this.armed || !playing || this.disabled) return null
     return this.listen(prob, level)
@@ -290,7 +296,13 @@ export class BargeInGate {
       if (watchedMs >= VERDICT_GRACE_MS) this.speechAfterGraceMs += WINDOW_MS
       this.userGuardLeft = USER_GUARD_WINDOWS
     }
-    if (--this.verdictWindowsLeft > 0) return null
+    // A person is known the moment enough speech has come after the grace: nothing later can undo it,
+    // so the verdict does not wait out the window (the web's addition, #523: the window is long).
+    if (this.speechAfterGraceMs >= SELF_SPEECH_MS) {
+      // The rest of the window still keeps the user guard fed, as it did when the verdict waited it out.
+      this.guardWatchLeft = this.verdictWindowsLeft - 1
+      this.verdictWindowsLeft = 0
+    } else if (--this.verdictWindowsLeft > 0) return null
     const clearlyUser = this.fireLevel >= this.fireThreshold * CLEARLY_USER_FACTOR
     const self = this.speechAfterGraceMs < SELF_SPEECH_MS && !clearlyUser
     if (self && !this.fireCounted) {

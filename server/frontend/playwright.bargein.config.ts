@@ -2,8 +2,8 @@ import { defineConfig } from '@playwright/test'
 
 /**
  * The barge-in room run (#523), `e2e/bargein.spec.ts`. Its own port and never a reused server, so it
- * cannot test another tree's build (`playwright.config.ts` reuses 4173). The flag is forced on for
- * the page by `VITE_VOICE_BARGE_IN` at build time.
+ * cannot test another tree's build (`playwright.config.ts` reuses 4173). The /try demo has barge-in
+ * on (`DEMO_VOICE_BARGE_IN` in `src/assistant/deps.ts`); nothing is forced here.
  */
 export default defineConfig({
   testDir: './e2e',

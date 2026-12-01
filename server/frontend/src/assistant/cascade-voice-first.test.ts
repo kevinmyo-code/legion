@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { CONVERSATION_CLOSED, CascadeClient, ECHO_TAIL_MS, type CascadeDeps, type FunnelEvent, type TurnRequest, type TurnStart } from './cascade-client'
+import { CONVERSATION_CLOSED, CascadeClient, ECHO_TAIL_BARGE_MS, type CascadeDeps, type FunnelEvent, type TurnRequest, type TurnStart } from './cascade-client'
 import { EARLY_TRANSCRIPT, createCascadeDeps } from './deps'
 import { MAX_UTTERANCE_MS, WINDOW_MS } from './endpointer'
 import { MAX_UTTERANCE_SAMPLES } from './utterance'
@@ -154,23 +154,26 @@ async function open(t: ReturnType<typeof build>) {
   t.audio.handlers?.onPlaying(false)
   await settle()
   // The greeting's tail in the room, which the page does not listen to.
-  for (let ms = 0; ms < ECHO_TAIL_MS; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
+  for (let ms = 0; ms < ECHO_TAIL_BARGE_MS; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
 }
 
 const UTTERANCE = new Int16Array(16000)
 
 describe('the models in the conversation', () => {
-  it("the output's own latency lengthens the quiet after a reply (a late echo is not a turn, #523)", async () => {
+  it("with barge-in on, the output's own latency lengthens the quiet after a reply (a late echo is not a turn, #523)", async () => {
     const t = build([spoken('Hello.')])
     ;(t.audio as unknown as { outputLatencyMs: () => number }).outputLatencyMs = () => 400
     await t.client.startVoice()
     await settle()
     t.audio.handlers?.onPlaying(false)
-    for (let ms = 0; ms < ECHO_TAIL_MS; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
-    // The base tail has passed; the 400 ms of latency has not.
+    const quiet = (ms: number) => {
+      for (let at = 0; at < ms; at += 20) t.audio.handlers?.onChunk(new Int16Array(320))
+    }
+    // Past the base tail and 200 ms into the latency: still deaf (without the latency term it listens here).
+    quiet(ECHO_TAIL_BARGE_MS + 200)
     expect(t.detector.pushes.at(-1)).toEqual({ listening: false, playing: false })
-    for (let ms = 0; ms < 400; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
-    for (let i = 0; i < 3; i++) t.audio.handlers?.onChunk(new Int16Array(320))
+    // Past the whole of it: listening.
+    quiet(200 + 60)
     expect(t.detector.pushes.at(-1)).toEqual({ listening: true, playing: false })
   })
 
@@ -184,7 +187,7 @@ describe('the models in the conversation', () => {
     t.audio.handlers?.onPlaying(false)
     expect(t.detector.replies.ended).toBe(1)
     // The reply's tail in the room reaches the models, not yet as a turn.
-    for (let ms = 0; ms < ECHO_TAIL_MS; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
+    for (let ms = 0; ms < ECHO_TAIL_BARGE_MS; ms += 20) t.audio.handlers?.onChunk(new Int16Array(320))
     expect(t.detector.pushes.at(-1)).toEqual({ listening: false, playing: false })
     // Every chunk reaches the models; while the reply plays it is marked as playback.
     t.audio.handlers?.onPlaying(true)
