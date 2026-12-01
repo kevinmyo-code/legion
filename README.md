@@ -124,8 +124,8 @@ Counted from build output, not memory. Live ticket board: <https://kevinmyo-code
 
 | Area | Status |
 |---|---|
-| Android unit tests | 5,379 tests, 0 failures (2026-10-27) |
-| Server tests | 718 passed, 42 skipped, against real Postgres (2026-09-16, not recounted) |
+| Android unit tests | 9,151 tests, 0 failures, 58 skipped (2026-11-29, CI run 46292773671) |
+| Server tests | 6,425 passed, 86 skipped, 0 failures, against real Postgres (2026-11-30, CI run 46329184162) |
 | Verified on real hardware | OBD read, maintenance and drive logging on a 1998 Jeep XJ; Spotify on a real drive; wake word; HOME; smart turn-taking and barge-in (2026-10-27) |
 | Built, not yet run on hardware | Code clearing on a real fault, a real Mapbox drive, Books, some engine sync paths |
 | Known gaps | No Postgres row-level security yet (tenancy is one Python choke point); Supabase not fully retired; onboarding screen not built; no crash reporting, by design |
