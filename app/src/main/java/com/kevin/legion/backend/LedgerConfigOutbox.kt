@@ -145,14 +145,14 @@ object LedgerConfigWriteThrough {
 
     /**
      * Soft-deletes and pushes a tombstone for every ACTIVE rule matching [substring] -
-     * [com.kevin.legion.data.local.CategoryRuleDao.deleteBySubstring]'s configured-install
-     * replacement, called by [com.kevin.legion.ledger.LedgerController.setCategory] (before
+     * the old bare `CategoryRuleDao.deleteBySubstring` (since removed, no caller), called by
+     * [com.kevin.legion.ledger.LedgerController.setCategory] (before
      * inserting the corrected rule) and [com.kevin.legion.ledger.LedgerController.clearCategoryRules]
-     * (the undo path). Returns the count affected, matching [CategoryRuleDao.deleteBySubstring]'s
+     * (the undo path). Returns the count affected, matching that old DAO method's
      * own `Int` return so neither caller's logic (e.g. `rowsTouched > 0` gating) needs to change.
      *
      * With no usable engine the tombstone is still written and the delete is queued (#513 review;
-     * this used to fall back to the bare [com.kevin.legion.data.local.CategoryRuleDao.deleteBySubstring],
+     * this used to fall back to the bare `CategoryRuleDao.deleteBySubstring`,
      * which lost the delete for a rule that already had a server id).
      */
     suspend fun deleteCategoryRulesBySubstring(context: Context, substring: String): Int {
