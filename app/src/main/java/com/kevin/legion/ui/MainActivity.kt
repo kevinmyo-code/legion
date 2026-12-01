@@ -384,23 +384,16 @@ class MainActivity : ComponentActivity() {
         // rather than sharing that lifecycleScope block.
         com.kevin.legion.backend.LedgerReconcile.maybeAutoRun(applicationContext)
         com.kevin.legion.backend.MaintenanceScheduleReconcile.maybeAutoRun(applicationContext)
-        // The three reconciles that were STILL manual-only after every other aspect got wired
-        // above (live-sync ticket 05's own "the other six aspects" gap, closed here): places,
-        // pantry and fleet each had exactly one caller before this, a BackendMigrationScreen row
-        // nobody had wired up to run automatically - and for all three this reconcile is the ONLY
-        // backfill mechanism there is, the sole route a pre-write-through row (or, for fleet,
-        // EVERY row - fleet has no configured write path at all) ever reaches the server by. Same
-        // self-contained fire-and-forget shape as the two calls immediately above: each has its
-        // own throttle and its own "not configured / not signed in" guard, see each object's own
-        // maybeAutoRun doc comment. The BackendMigrationScreen these three were last reachable
-        // from is retired in the same change that added these three calls.
-        com.kevin.legion.backend.PlacesReconcile.maybeAutoRun(applicationContext)
+        // Pantry's reconcile (places' own Supabase reconcile was deleted in #509: its backfill is
+        // PlacesBackfill, below in syncPlacesAndRecordings). Same self-contained fire-and-forget
+        // shape as the two calls immediately above: it has its own throttle and its own "not
+        // configured / not signed in" guard, see its maybeAutoRun doc comment.
         com.kevin.legion.backend.PantryReconcile.maybeAutoRun(applicationContext)
         // The two server-to-phone paths that did not exist until 2026-09-07, both found missing on
         // the A25: a place inserted server-side never arrived across SYNC NOW, a re-entry and a cold
         // start, and voice notes had no pull of any kind (DjangoVoiceNotesBackend.fetchChangedSince
-        // had no caller at all). PlacesReconcile immediately above is NOT the missing half - it
-        // stands down entirely on the Django transport, by design, and is an upload in any case.
+        // had no caller at all). PlacesReconcile (deleted in #509) was never the missing half - it
+        // stood down entirely on the Django transport, by design, and was an upload in any case.
         //
         // **This used to read "placed here rather than inside a lifecycleScope block because
         // neither has an outbox to drain first"** - true then, and still true about the OUTBOX:

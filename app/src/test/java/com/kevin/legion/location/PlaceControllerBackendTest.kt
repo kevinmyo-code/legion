@@ -361,28 +361,6 @@ class PlaceControllerBackendTest {
     private val tooLongLabel = "coffee shop on north westheimer"
 
     @Test
-    fun `on Supabase the local label cap still applies and nothing reaches the server`() = runBlocking {
-        // The trap from django-engine ticket 14, held as a test: `public.places` has
-        // `check (length(trim(label)) > 0)` and NO length bound, and this transport writes the
-        // replica off a server ACK that would happily arrive. Deleting the local cap here does not
-        // move the rule to a server - it deletes the rule.
-        assertEquals(
-            "this test is only meaningful while places still defaults to Supabase",
-            Transport.SUPABASE,
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_PLACES),
-        )
-        val backend = FakePlacesBackend()
-        PlaceController.backendOverride = backend
-
-        val result = tag(tooLongLabel).message
-
-        assertEquals("nothing in normalizeLabel shortens this one", 31, tooLongLabel.length)
-        assertTrue("the local guard is what answers here: was <$result>", result.contains("didn't catch"))
-        assertEquals("and nothing may be attempted against the server", 0, backend.upsertAttempts)
-        assertTrue(CarDatabase.getDatabase(context).placeDao().getAll().isEmpty())
-    }
-
-    @Test
     fun `on Django the label cap defers to the server, whose sentence reaches the user`() = runBlocking {
         // The A25 defect of 2026-09-07: the local cap returned "I didn't catch what to call this
         // spot" and the request was never made, so PlaceController.engineRefusal - a function whose

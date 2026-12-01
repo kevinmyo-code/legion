@@ -254,24 +254,10 @@ object MidnightEvents {
         Log.w(TAG, "obd_pull_skipped_vehicle $why")
     }
 
-    /** A foreground [com.kevin.legion.backend.PlacesReconcile.maybeAutoRun] pass completed - same
-     * "only evidence this ran" role as [ledgerAutoReconcileSucceeded]. Places' only backfill
-     * mechanism (`ui/settings/BackendMigrationScreen.kt`'s retirement, live-sync ticket 05). */
-    fun placesAutoReconcileSucceeded(uploaded: Int, serverCountAfter: Int) = safe {
-        Log.d(TAG, "places_auto_reconcile uploaded=$uploaded serverCountAfter=$serverCountAfter")
-    }
-
-    /** [com.kevin.legion.backend.PlacesReconcile.maybeAutoRun] failed - degraded to this log line,
-     * same posture as [eventsAutoPullFailed]. */
-    fun placesAutoReconcileFailed(e: Throwable) = safe {
-        Log.w(TAG, "places_auto_reconcile_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
     /**
      * A foreground [com.kevin.legion.backend.PlacesSync.maybeAutoPull] pass completed - the
      * server-to-phone half of `places`, which had no mechanism at all before 2026-09-07. Distinct
-     * from [placesAutoReconcileSucceeded] just above, which is the Supabase-era engine-retirement
-     * UPLOAD and stands down entirely on the Django transport.
+     * from the Supabase-era `places` reconcile upload, deleted in #509.
      */
     fun placesAutoPullSucceeded(inserted: Int, updated: Int, skippedLocalNewer: Int, tombstoned: Int, skippedTombstoneNoLocalMatch: Int) = safe {
         Log.d(
@@ -310,7 +296,7 @@ object MidnightEvents {
     /**
      * A foreground [com.kevin.legion.backend.PlacesBackfill.maybeAutoRun] pass completed - the
      * phone-to-server half of `places`, which had no mechanism at all on the Django transport
-     * before 2026-09-07 ([com.kevin.legion.backend.PlacesReconcile] is the Supabase-era upload and
+     * before 2026-09-07 (PlacesReconcile (the Supabase-era upload, deleted in #509) was the upload and
      * stands down entirely on Django).
      *
      * **[skipped] and [stopped] are separate parameters, deliberately**, for the reason

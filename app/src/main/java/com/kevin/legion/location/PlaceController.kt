@@ -9,8 +9,6 @@ import com.kevin.legion.backend.PlacesBackendException
 import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.backend.engine.engineRefusalSentence
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.TaggedPlace
@@ -192,7 +190,7 @@ object PlaceController {
         // decides whether the local length cap applies at all - see [serverOwnsTheLabelCap]. A pure
         // resolve with no network I/O (see [backend]'s own doc comment).
         val backend = backend(context)
-        val label = normalizeLabel(rawLabel, capLength = !serverOwnsTheLabelCap(context, backend))
+        val label = normalizeLabel(rawLabel, capLength = !serverOwnsTheLabelCap(backend))
             ?: return SaveOutcome.Refused(PlaceSentences.NO_LABEL)
         val address = rawAddress?.trim()?.takeIf { it.isNotEmpty() }
         return when (val resolved = if (address != null) lookUp(context, label, address) else here(context)) {
@@ -208,7 +206,7 @@ object PlaceController {
      */
     suspend fun savePlaceAt(context: Context, rawLabel: String, spot: Spot, confirmed: Boolean): SaveOutcome {
         val backend = backend(context)
-        val label = normalizeLabel(rawLabel, capLength = !serverOwnsTheLabelCap(context, backend))
+        val label = normalizeLabel(rawLabel, capLength = !serverOwnsTheLabelCap(backend))
             ?: return SaveOutcome.Refused(PlaceSentences.NO_LABEL)
         return commit(context, backend, label, Pinned(spot, here = false), confirmed)
     }
@@ -365,7 +363,7 @@ object PlaceController {
         // or the pair disagrees: a label the engine accepted for a save must still be nameable when
         // the user asks to forget it.
         val backend = backend(context)
-        val label = normalizeLabel(rawLabel, capLength = !serverOwnsTheLabelCap(context, backend))
+        val label = normalizeLabel(rawLabel, capLength = !serverOwnsTheLabelCap(backend))
         return when {
             label == null -> WriteOutcome(false, "I'm not sure which place you mean.")
             !confirmed -> all(context).firstOrNull { it.label == label }
@@ -414,7 +412,7 @@ object PlaceController {
      */
     suspend fun renamePlace(context: Context, rawFrom: String, rawTo: String): WriteOutcome {
         val backend = backend(context)
-        val cap = !serverOwnsTheLabelCap(context, backend)
+        val cap = !serverOwnsTheLabelCap(backend)
         val from = normalizeLabel(rawFrom, cap)
         val to = normalizeLabel(rawTo, cap)
         return when {
@@ -578,20 +576,19 @@ object PlaceController {
      * stand down.
      *
      * **Both halves are load-bearing, and dropping either one reopens ticket 14's trap.** The
-     * transport must be [Transport.DJANGO] (Supabase's `public.places` has
-     * `check (length(trim(label)) > 0)` and no length bound at all), AND a backend must actually
-     * have resolved - a device set to Django with no engine address or token resolves to `null`
+     * transport must be the engine (#509 deleted the Supabase path, whose `public.places` had
+     * `check (length(trim(label)) > 0)` and no length bound at all, so a resolved backend now
+     * always IS the engine), AND a backend must actually have resolved - a device set to Django with no engine address or token resolves to `null`
      * here and falls through to the unconfigured branch, which writes STRAIGHT INTO ROOM with no
      * server anywhere in the path. Testing only the transport would let a misheard sentence be
      * stored as a place name on exactly that device.
      *
-     * Reading [EngineTransport] rather than the CLASS of [backend] is deliberate, and matches the
-     * note in `BodyWriteThrough.write`: a [backendOverride] supplies a fake and says nothing about
-     * which transport is live, so a test wanting this path flips the transport row.
+     * This used to also read the `places` transport row, back when a resolved backend could be the
+     * Supabase one. #509 deleted that backend, so any resolved backend (a [backendOverride] fake
+     * included) is the engine's and the row is not consulted.
      */
-    private fun serverOwnsTheLabelCap(context: Context, backend: PlacesBackend?): Boolean =
-        backend != null &&
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_PLACES) == Transport.DJANGO
+    private fun serverOwnsTheLabelCap(backend: PlacesBackend?): Boolean =
+        backend != null
 
     /**
      * Cleans a spoken label down to a name, or null when there is no usable name in it.

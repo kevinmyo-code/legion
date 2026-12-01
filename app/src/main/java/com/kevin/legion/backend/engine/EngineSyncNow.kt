@@ -123,14 +123,15 @@ class EngineSyncNow(
      * an unsent local row must reach the engine before a pull weighs an engine copy that does not
      * know about it.
      *
-     * **`as? DjangoPlacesBackend` is the transport check**, not a cast for convenience: only
-     * `DjangoPlacesBackend` implements the tombstone-carrying `?since=` feed both halves need, so
-     * on Supabase this resolves to null and the line says exactly that rather than half-running.
+     * **`as? DjangoPlacesBackend` is the engine check**, not a cast for convenience: only
+     * `DjangoPlacesBackend` implements the tombstone-carrying `?since=` feed both halves need, and
+     * with no engine configured this resolves to null and the line says exactly that (#509: there
+     * is no Supabase fallback to name).
      */
     private suspend fun placesLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_PLACES)
         val backend = backends.placesBackend() as? DjangoPlacesBackend
-            ?: return "Places: not on the engine (transport is Supabase, or no token on this device).$note"
+            ?: return "Places: not synced. This device has no engine address or sign-in, and places " +
+                "go nowhere else."
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             val backfilled = PlacesBackfill.run(app, backend)
@@ -139,7 +140,7 @@ class EngineSyncNow(
                 "${pulled.tombstoned} removed; ${placesBackfillPhrase(backfilled)}." +
                 stoppedNote(backfilled.stopped)
         }
-        return (line ?: "Places: $failed") + note
+        return line ?: "Places: $failed"
     }
 
     /** Voice notes: backfill, then pull. Same ordering and the same concrete-class `as?`

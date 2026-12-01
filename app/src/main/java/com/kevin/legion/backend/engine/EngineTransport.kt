@@ -127,6 +127,10 @@ class EngineTransport(
          * to run them should expect to find things; three of the four aspects verified this way
          * produced defects a green suite had missed.
          *
+         * **`places` left this set and [KNOWN_ASPECTS] in #509**: its Supabase client is deleted, so
+         * it has no transport to choose. Its stored row, if any, is tolerated by being ignored
+         * ([EngineBackends.placesBackend] never reads it).
+         *
          * Still conditional on the engine being usable (see [defaultFor]): an install with no
          * engine or no token falls back to Supabase for everything, exactly as before.
          */
@@ -135,7 +139,6 @@ class EngineTransport(
             "checklists",
             "body",
             "memory",
-            "places",
             "voice_notes",
             "ledger",
             "pantry",
@@ -157,7 +160,6 @@ class EngineTransport(
             "memory",
             "fleet",
             "voice_notes",
-            "places",
         )
     }
 }

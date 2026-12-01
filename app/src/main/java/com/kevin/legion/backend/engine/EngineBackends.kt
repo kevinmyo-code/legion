@@ -19,7 +19,6 @@ import com.kevin.legion.backend.SupabaseLedgerBackend
 import com.kevin.legion.backend.SupabaseLedgerConfigBackend
 import com.kevin.legion.backend.SupabaseMemoryBackend
 import com.kevin.legion.backend.SupabasePantryBackend
-import com.kevin.legion.backend.SupabasePlacesBackend
 import com.kevin.legion.backend.SupabaseVoiceNotesBackend
 import com.kevin.legion.backend.VoiceNotesBackend
 
@@ -138,8 +137,12 @@ class EngineBackends(
     fun isFallingBackToSupabase(aspect: String): Boolean = transport.isFallingBackToSupabase(aspect)
 
     /**
-     * The places backend for whatever transport `places` is set to, or null when that transport is
-     * not usable on this device (no Supabase project saved; no engine address or token).
+     * The places backend, or null when this device has no usable engine (no address or token).
+     *
+     * **The engine is the only path (#509).** The Supabase backend is deleted, so the `places`
+     * transport row is not read at all: an old stored SUPABASE value (a debug pin, or a restored
+     * backup of one) is tolerated by being ignored, never by resolving to a second path. With no
+     * engine this answers null and `places` syncs nothing.
      *
      * **No auth wait on either branch, and that is on purpose.**
      * [com.kevin.legion.location.PlaceController] is pure write-through with no outbox - a failed
@@ -147,10 +150,8 @@ class EngineBackends(
      * session before resolving its backend. Adding a wait here would change when `tag_place`
      * answers, on a path that sits behind a voice tool and a geofence.
      */
-    fun placesBackend(): PlacesBackend? = when (transport.transportFor(ASPECT_PLACES)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabasePlacesBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoPlacesBackend(it) }
-    }
+    fun placesBackend(): PlacesBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoPlacesBackend(it) }
 
     /** The voice-notes backend for whatever transport `voice_notes` is set to, or null. Same
      * no-auth-wait shape as [placesBackend] - `VoiceNoteController` resolves its backend inside a

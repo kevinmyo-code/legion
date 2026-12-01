@@ -618,7 +618,9 @@ fun KeyScreen(onBack: () -> Unit) {
                 Text(
                     "LEGION can also talk to a Django engine you run yourself - your own server, " +
                         "your own Postgres, nothing hosted by me. Supabase above keeps working " +
-                        "until an aspect is explicitly flipped below.",
+                        "until an aspect is explicitly flipped below. Places sync only through " +
+                        "the engine: with no engine address and sign-in here, saved places stay " +
+                        "on this phone and sync nothing.",
                     style = LegionType.stamp,
                     color = sem.faint,
                     modifier = Modifier.padding(horizontal = 12.dp),

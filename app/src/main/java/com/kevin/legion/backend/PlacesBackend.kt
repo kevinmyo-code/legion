@@ -2,8 +2,8 @@ package com.kevin.legion.backend
 
 /**
  * A `public.places` row as Postgres reports it (`supabase/migrations/20260825000500_aspect_places_fleet.sql`) -
- * the shape [SupabasePlacesBackend] hands back after every write, and the shape
- * [PlacesReconcile] copies into the Room replica ([com.kevin.legion.data.local.PlaceDao]).
+ * the shape `SupabasePlacesBackend` (deleted in #509) hands back after every write, and the shape
+ * `PlacesReconcile` (deleted in #509) copies into the Room replica ([com.kevin.legion.data.local.PlaceDao]).
  *
  * `updatedAtMs` is the server's own `updated_at`, converted to epoch millis - this is the "as of"
  * clock for the cache-first read path (ticket 01 ruling 9), not a device-local timestamp.
@@ -15,7 +15,7 @@ data class RemotePlace(
     val updatedAtMs: Long,
     val deleted: Boolean,
     /** The human address (`places.address`, 2026-10-09). Null when none is on file - and always
-     * null from [SupabasePlacesBackend], whose `public.places` has no such column. */
+     * null from `SupabasePlacesBackend` (deleted in #509), whose `public.places` has no such column. */
     val address: String? = null,
 )
 
@@ -47,7 +47,7 @@ interface PlacesBackend {
     /**
      * Upserts by [label] (the server's natural key - `places.label_unique`). Reactivates a
      * previously soft-deleted row under the same label, matching [com.kevin.legion.data.local.TaggedPlace]'s
-     * old `@PrimaryKey`/`OnConflictStrategy.REPLACE` semantics (see [SupabasePlacesBackend]'s own
+     * old `@PrimaryKey`/`OnConflictStrategy.REPLACE` semantics (see `SupabasePlacesBackend` (deleted in #509)'s own
      * doc comment for why that needs an explicit `deleted_at: null` in the upload, not an implicit
      * one).
      */
@@ -70,7 +70,7 @@ interface PlacesBackend {
     suspend fun softDelete(label: String): Result<Boolean>
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabasePlacesBackend] for every failure branch.
+/** Thrown (wrapped in [Result.failure]) by `SupabasePlacesBackend` (deleted in #509) for every failure branch.
  * Owned by this package, never a raw supabase-kt/Ktor exception, so a fake implementation and a
  * test never need to construct one of those - same posture as [AuthRejectedException]/
  * [AuthNetworkException] in `SupabaseAuth.kt`. */
@@ -81,15 +81,15 @@ class PlacesBackendException(message: String) : Exception(message)
  * and deliberately so.**
  *
  * [PlacesBackend.fetchActive] is a full read of the live set, which is everything
- * [PlacesReconcile] ever needed: it uploads, reads the server's active rows back and refreshes the
+ * `PlacesReconcile` (deleted in #509) ever needed: it uploads, reads the server's active rows back and refreshes the
  * replica from them. A merge PULL needs the opposite shape - only what changed since a watermark,
  * **tombstones included** - because a soft-deleted row is precisely what a merge's tombstone branch
  * exists to receive, and an active-only feed can only ever say "this row is here", never "this row
  * is gone".
  *
  * **Why not simply add the function to [PlacesBackend].** That would oblige
- * [SupabasePlacesBackend] to grow an implementation with no caller: `places` on Supabase is served
- * by [PlacesReconcile] and has been since Phase 4, and this ticket changes nothing about that path
+ * `SupabasePlacesBackend` (deleted in #509) to grow an implementation with no caller: `places` on Supabase is served
+ * by `PlacesReconcile` (deleted in #509) and has been since Phase 4, and this ticket changes nothing about that path
  * (its brief: on Supabase every one of these behaves exactly as it does today). A narrow second
  * interface says the same thing structurally instead of in a comment - [PlacesSync.maybeAutoPull]
  * asks for one with `as?` and gets null on Supabase, so the pull cannot run on a transport that

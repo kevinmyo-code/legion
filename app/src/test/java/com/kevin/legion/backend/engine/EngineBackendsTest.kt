@@ -178,12 +178,15 @@ class EngineBackendsTest {
         // Supabase branch resolves to null in this environment because no Supabase project is
         // configured, which is itself right for an unconfigured install - so these pin "not
         // Django", never "is Supabase".)
-        transport.setTransport(EngineBackends.ASPECT_PLACES, Transport.SUPABASE)
         transport.setTransport(EngineBackends.ASPECT_VOICE_NOTES, Transport.SUPABASE)
         transport.setTransport(EngineBackends.ASPECT_BODY, Transport.SUPABASE)
         transport.setTransport(EngineBackends.ASPECT_MEMORY, Transport.SUPABASE)
 
-        assertTrue(backends().placesBackend() !is DjangoPlacesBackend)
+        // Places is the exception (#509): its Supabase client is deleted, so an old stored SUPABASE
+        // row (a pin made on the debug toggle, or a restored backup of one) is ignored and the
+        // engine still answers. Nothing else may be left for it to resolve to.
+        transport.setTransport(EngineBackends.ASPECT_PLACES, Transport.SUPABASE)
+        assertTrue(backends().placesBackend() is DjangoPlacesBackend)
         assertTrue(backends().voiceNotesBackend() !is DjangoVoiceNotesBackend)
         assertTrue(backends().bodyBackend() !is DjangoBodyBackend)
         assertTrue(backends().memoryBackend() !is DjangoMemoryBackend)
