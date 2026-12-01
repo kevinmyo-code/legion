@@ -47,8 +47,10 @@ from ingest import statements
 from llm.client import retrying
 from member_memory import consolidate
 from member_memory.models import (
+    CONVERSATION_MARK_FORGOTTEN,
     SUMMARY_ENDED_IDLE,
     SUMMARY_TEXT_MAX_CHARS,
+    ConversationMark,
     ConversationSummary,
     ConversationTurn,
 )
@@ -223,7 +225,10 @@ def summarize(
         # A crisis phrase or a forget may have deleted the turns while the model was asked:
         # then nothing of the conversation is kept, its summary included.
         still = ConversationTurn.objects.filter(member_id=member_id, session=session).count()
-        if still < len(turns):
+        forgotten = ConversationMark.objects.filter(
+            member_id=member_id, session=session, kind=CONVERSATION_MARK_FORGOTTEN
+        ).exists()
+        if still < len(turns) or forgotten:
             ConversationSummary.objects.filter(member_id=member_id, session=session).delete()
             return Outcome(written=False, reason=NOT_WRITTEN_FORGOTTEN)
         row, _created = ConversationSummary.objects.update_or_create(

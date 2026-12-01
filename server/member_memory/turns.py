@@ -12,10 +12,15 @@ stores nothing it should not. A turn is **not kept** when:
 
 - the client marked it read-through (`read_through`), it named a read-through tool
   (`consolidate.READ_THROUGH_TOOLS`), or either text carries the redaction marker: dropped whole,
-  his words included, exactly as consolidation drops it;
+  his words included, exactly as consolidation drops it. The conversation is marked
+  (`ConversationMark`), and **every later turn of it is refused too**, whatever the client says
+  about it: the model still holds what it read, so any later reply may repeat it;
 - either text has a crisis phrase (`agents.voice.crisis.detect`): nothing of that conversation is
   kept, so every turn already saved under the same session is deleted too, the ones said before
   the phrase included (the head unit's `CrisisMemoryGate.forgetsSession`, the same rule);
+- the conversation was forgotten (a crisis the client heard, `DELETE ?session=`, or one found
+  here): its `forgotten` mark refuses every turn of it that arrives later, so a turn queued
+  offline cannot bring it back to be summarized, loaded or searched;
 - either text looks like a vault identifier (`sensitive.looks_sensitive`).
 
 Tool arguments and results never arrive here: the request has no field for them.
@@ -35,7 +40,14 @@ from agents.voice.crisis import detect as is_crisis
 from devicelogs import voice_audit
 from household.tenancy import household_of, visible
 from member_memory.consolidate import READ_THROUGH_TOOLS, REDACTION_MARK
-from member_memory.models import TURN_TEXT_MAX_CHARS, ConversationSummary, ConversationTurn
+from member_memory.models import (
+    CONVERSATION_MARK_FORGOTTEN,
+    CONVERSATION_MARK_READ_THROUGH,
+    TURN_TEXT_MAX_CHARS,
+    ConversationMark,
+    ConversationSummary,
+    ConversationTurn,
+)
 from member_memory.sensitive import looks_sensitive
 
 NOT_KEPT_READ_THROUGH = "read_through"
@@ -44,7 +56,10 @@ NOT_KEPT_SENSITIVE = "sensitive"
 NOT_KEPT_EMPTY = "empty"
 
 REASONS: dict[str, str] = {
-    NOT_KEPT_READ_THROUGH: "Not kept: the turn read third-party text, and that is never stored.",
+    NOT_KEPT_READ_THROUGH: (
+        "Not kept: the conversation read third-party text, "
+        "and nothing of it from then on is stored."
+    ),
     NOT_KEPT_CRISIS: "Not kept: nothing of a conversation about distress is stored.",
     NOT_KEPT_SENSITIVE: "Not kept: the turn looks like it holds an identity or bank number.",
     NOT_KEPT_EMPTY: "Not kept: the turn had no words.",
@@ -86,10 +101,30 @@ def own_summaries(request):
     return visible(ConversationSummary, request).filter(member=request.user)
 
 
+def _mark(request, session: str, kind: str) -> None:
+    user = request.user
+    ConversationMark.objects.get_or_create(
+        member=user,
+        session=session,
+        kind=kind,
+        defaults={"household": household_of(request), "owner_user": user},
+    )
+
+
+def marks(request, session: str) -> set[str]:
+    """The caller's marks on `session` (`forgotten`, `read_through`)."""
+    return set(
+        visible(ConversationMark, request)
+        .filter(member=request.user, session=session)
+        .values_list("kind", flat=True)
+    )
+
+
 def forget_session(request, session: str) -> int:
     """Deletes every turn the caller saved under `session`, and that conversation's summary
-    (issue #451): forgetting a conversation forgets what was written about it. Returns how many
-    turns went."""
+    (issue #451): forgetting a conversation forgets what was written about it. Leaves a
+    `forgotten` mark first, so no turn of it is kept again. Returns how many turns went."""
+    _mark(request, session, CONVERSATION_MARK_FORGOTTEN)
     own_summaries(request).filter(session=session).delete()
     deleted, _ = own_turns(request).filter(session=session).delete()
     return deleted
@@ -115,12 +150,18 @@ def save_turn(
     if is_crisis(user_text) or is_crisis(assistant_text):
         forget_session(request, session)
         return Saved(kept=False, reason=NOT_KEPT_CRISIS)
+    marked = marks(request, session)
+    if CONVERSATION_MARK_FORGOTTEN in marked:
+        return Saved(kept=False, reason=NOT_KEPT_CRISIS)
     if (
         read_through
         or any(name in READ_THROUGH_TOOLS for name in tool_names)
         or _redacted(user_text)
         or _redacted(assistant_text)
     ):
+        _mark(request, session, CONVERSATION_MARK_READ_THROUGH)
+        return Saved(kept=False, reason=NOT_KEPT_READ_THROUGH)
+    if CONVERSATION_MARK_READ_THROUGH in marked:
         return Saved(kept=False, reason=NOT_KEPT_READ_THROUGH)
     if looks_sensitive(user_text) or looks_sensitive(assistant_text):
         return Saved(kept=False, reason=NOT_KEPT_SENSITIVE)
@@ -142,6 +183,12 @@ def save_turn(
             "spoken_at": spoken_at or timezone.now(),
         },
     )
+    # A forget or a read that landed while this turn was written: it is not kept after all.
+    late = marks(request, session)
+    if late:
+        row.delete()
+        reason = NOT_KEPT_CRISIS if CONVERSATION_MARK_FORGOTTEN in late else NOT_KEPT_READ_THROUGH
+        return Saved(kept=False, reason=reason)
     return Saved(kept=True, row=row, created=created)
 
 

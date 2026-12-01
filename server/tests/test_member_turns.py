@@ -220,3 +220,50 @@ def test_a_recruiter_is_refused_every_turn_route(db):
         response = getattr(client, method)(path, {"session": "s1", "turn": 0}, format="json")
         assert response.status_code == 403, (method, response.status_code)
     assert ConversationTurn.objects.count() == 0
+
+
+# Review of the merged memory chain (issue #450): a conversation the engine must keep nothing
+# more of stays that way, whatever a client sends for it afterwards.
+
+
+def test_a_forgotten_conversation_keeps_no_turn_that_arrives_after_the_forget(auth_client):
+    _turn(auth_client, 0, user_text="rough week, everything is falling apart")
+    # The phone heard the crisis phrase and forgot the conversation; its words never arrive here.
+    assert auth_client.delete(f"{URL}?session=s1").data == {"deleted": 1}
+    late = _turn(auth_client, 1, user_text="anyway, what is the weather")
+    assert (late.status_code, late.data["kept"], late.data["reason"]) == (200, False, "crisis")
+    assert ConversationTurn.objects.count() == 0
+    # Another conversation is untouched.
+    assert _turn(auth_client, 0, session="next", user_text="play jazz").data["kept"] is True
+
+
+def test_an_engine_found_crisis_also_refuses_the_rest_of_the_conversation(auth_client):
+    _turn(auth_client, 0, user_text="I want to die")
+    assert _turn(auth_client, 1, user_text="never mind").data["reason"] == "crisis"
+    assert ConversationTurn.objects.count() == 0
+
+
+def test_after_a_read_no_later_turn_of_the_conversation_is_kept(auth_client):
+    assert _turn(auth_client, 0, user_text="hello", assistant_text="Hi.").data["kept"] is True
+    _turn(auth_client, 1, user_text="read my latest email", tools=["ask_mail"])
+    # A client that forgets the rule: no flag, no tool, the reply repeats the email.
+    later = _turn(auth_client, 2, user_text="who was it from", assistant_text="Sam, about lunch.")
+    assert (later.data["kept"], later.data["reason"]) == (False, "read_through")
+    assert [r["user_text"] for r in _listed(auth_client)] == ["hello"]
+    # The mark is per conversation: the next one is kept.
+    assert _turn(auth_client, 0, session="next", user_text="play jazz").data["kept"] is True
+
+
+def test_a_bare_read_mark_from_the_phone_refuses_the_rest_of_the_conversation(auth_client):
+    mark = _turn(auth_client, 1, read_through=True)
+    assert mark.data["reason"] == "read_through"
+    assert _turn(auth_client, 2, user_text="who was it from").data["kept"] is False
+    assert ConversationTurn.objects.count() == 0
+
+
+def test_marks_are_private_to_the_member(auth_client, mia_client):
+    auth_client.delete(f"{URL}?session=s1")
+    _turn(auth_client, 0, session="read", read_through=True)
+    # Mia's conversations with the same ids are hers, and kept.
+    assert _turn(mia_client, 0, session="s1", user_text="hello").data["kept"] is True
+    assert _turn(mia_client, 0, session="read", user_text="hello").data["kept"] is True

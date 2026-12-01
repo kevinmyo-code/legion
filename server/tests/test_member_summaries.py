@@ -21,7 +21,7 @@ from rest_framework.test import APIClient
 from household.models import DeviceToken, HouseholdMember, User
 from ingest.drive import Response
 from member_memory import consolidate, summaries
-from member_memory.models import ConversationSummary, ConversationTurn
+from member_memory.models import ConversationMark, ConversationSummary, ConversationTurn
 from tests.conftest import _client_for, _member
 
 pytestmark = pytest.mark.django_db
@@ -293,3 +293,26 @@ def test_a_recruiter_is_refused_both_routes(db):
     session.save()
     assert client.get(SUMMARIES).status_code == 403
     assert client.post(END, {"session": "s1"}, format="json").status_code == 403
+
+
+def test_a_conversation_forgotten_while_the_model_reads_it_keeps_no_summary_even_if_turns_remain(
+    auth_client, model, monkeypatch
+):
+    _chat(auth_client)
+
+    def forget_then_answer(method, url, headers, body):
+        row = ConversationTurn.objects.filter(session="s1").first()
+        member = User.objects.get(pk=row.member_id)
+        ConversationMark.objects.create(
+            household_id=row.household_id,
+            member=member,
+            owner_user=member,
+            session="s1",
+            kind="forgotten",
+        )
+        return model(method, url, headers, body)
+
+    monkeypatch.setattr(consolidate, "_transport", forget_then_answer)
+    answer = _end(auth_client)
+    assert (answer["summarized"], answer["reason"]) == (False, "forgotten")
+    assert ConversationSummary.objects.count() == 0

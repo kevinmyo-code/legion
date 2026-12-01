@@ -531,3 +531,53 @@ class ConversationSummary(models.Model):
 
     def __str__(self) -> str:
         return f"summary of {self.session}"
+
+
+# A per-conversation mark that outlives the conversation's turns: `forgotten` (a crisis forget,
+# asked by the client or found by the engine) and `read_through` (the conversation read
+# third-party text). Neither carries any words.
+CONVERSATION_MARK_FORGOTTEN = "forgotten"
+CONVERSATION_MARK_READ_THROUGH = "read_through"
+CONVERSATION_MARKS: tuple[str, ...] = (CONVERSATION_MARK_FORGOTTEN, CONVERSATION_MARK_READ_THROUGH)
+
+
+class ConversationMark(models.Model):
+    """`public.member_conversation_marks`: what the engine must remember about a conversation
+    whose turns it must not keep (CLAUDE.md section 7).
+
+    Deleting a conversation's turns is not enough: a client that sends another turn of it later
+    (one queued offline, or a client that does not know the rule) would start it again, and the
+    summary sweep would write it up. So a forget leaves a `forgotten` mark and every later turn of
+    that session is refused. A turn that read third-party text leaves a `read_through` mark, and
+    every later turn of that session is refused as well: the model still holds the text, so any
+    later reply may repeat it.
+
+    Holds the session id and the kind, never any text. Private to its member like a turn
+    (`owner_user = member`, a check constraint and the ADR 0052 owner guard).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
+    member = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
+    owner_user = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
+    session = models.TextField()
+    kind = models.TextField()
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        db_table = "member_conversation_marks"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["member", "session", "kind"], name="member_marks_once_per_kind"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=CONVERSATION_MARKS), name="member_marks_kind_valid"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(owner_user=models.F("member")),
+                name="member_marks_private_to_its_member",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} mark on {self.session}"

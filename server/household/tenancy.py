@@ -200,6 +200,9 @@ TENANT_TABLES: tuple[str, ...] = (
     # issue #451: a few sentences on each finished conversation, private to the member like its
     # turns (`OWNER_PATHS`; `member_memory/models.py`).
     "member_conversation_summaries",
+    # issue #450 review: a conversation forgotten or that read third-party text, so no later turn
+    # of it is kept; private to the member like its turns (`OWNER_PATHS`).
+    "member_conversation_marks",
     # memory-and-vault map (ADR 0076): the ID vault and its reveal audit, always private to one
     # member (`id_vault/models.py`).
     "vault_items",
@@ -330,6 +333,7 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
         "memory_review_changes",
         "member_conversation_turns",
         "member_conversation_summaries",
+        "member_conversation_marks",
         "vault_items",
         "vault_reveals",
         "body_profiles",
@@ -584,6 +588,8 @@ OWNER_PATHS: dict[str, str] = {
     "member_conversation_turns": "owner_user",
     # issue #451: never null, always the member whose conversation it sums up.
     "member_conversation_summaries": "owner_user",
+    # issue #450 review: never null, always the member whose conversation it marks.
+    "member_conversation_marks": "owner_user",
     # ADR 0076: never null, so `visible()` gives a member their own vault items and no one else's.
     "vault_items": "owner_user",
     "vault_reveals": "owner_user",
