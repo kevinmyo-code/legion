@@ -434,7 +434,9 @@ def test_the_doors_a_view_opens_to_recruiters_itself_are_named():
     section's models name, from the visitor's own version of the content, like the asset door
     (`tests/test_recruiter_media.py`). The store-rep doors (2026-11-22, `demo/shop/views.py`) read
     the visit's own scenario, orders and conversation record, switch its own scenario, and take
-    one callback form behind `LEGION_DEMO_HANDOFF` (`tests/test_demo_store_rep.py`)."""
+    one callback form behind `LEGION_DEMO_HANDOFF` (`tests/test_demo_store_rep.py`). The call-debug
+    door (2026-12-01, ticket 522, `demo/call_debug_views.py`) reads only the caller's own latest
+    conversation record, with no id to point elsewhere (`tests/test_demo_call_debug.py`)."""
     opened = {p for p, c in ROUTES if _guarded(c) and getattr(c, "allows_recruiter", False)}
     assert opened == {
         "/api/assistant/companion",
@@ -446,6 +448,7 @@ def test_the_doors_a_view_opens_to_recruiters_itself_are_named():
         "/api/assistant/turn",
         "/api/assistant/turn/cancel",
         "/api/demo/asset/x",
+        "/api/demo/call-debug",
         "/api/demo/chips",
         "/api/demo/content",
         "/api/demo/media/x",

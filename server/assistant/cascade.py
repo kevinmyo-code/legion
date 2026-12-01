@@ -160,7 +160,7 @@ from assistant import context as turn_context
 from assistant import echo, fillers, read_through, speech_tags, spoken_figures, web_greeting
 from assistant.models import AssistantCall
 from assistant.surface import off_registry_tool, refusal_for, tools_for
-from demo import suggestions
+from demo import call_debug, suggestions
 from demo.budget import tester_visit
 from demo.shop import guards as shop_guards
 from demo.shop import scenario as shop_scenario
@@ -1562,6 +1562,8 @@ def _answer(
             money_dropped=money_dropped,
             verbatim=int(verbatim_said),
             filler=int(task_said),
+            # The rounds' own numbers, for the recruiter's debug panel (`demo/call_debug.py`).
+            _rounds=call_debug.slim_rounds(rounds),
         )
         _meter(request, model_name, rounds)
 
@@ -1838,6 +1840,7 @@ def _greet(
         output_tokens=sum(r["output_tokens"] for r in rounds),
         first_sentence_ms=int((clock() - t0) * 1000),
         sentences=1,
+        _rounds=call_debug.slim_rounds(rounds),
     )
     _meter(request, model_name, rounds)
     yield ev.Event("greeting", {"kind": kind, "text": text})

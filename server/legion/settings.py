@@ -650,6 +650,8 @@ REST_FRAMEWORK = {
         # card per address; the callback form far tighter, on top of its own daily cap.
         "demo_shop_ip": "60/min",
         "demo_callback_ip": "3/hour",
+        # The debug panel's poll (`demo/call_debug_views.py`): one per two seconds while a call runs.
+        "demo_debug_ip": "90/min",
         "assistant_turn_ip": (
             os.environ.get("LEGION_ASSISTANT_TURN_IP_RATE", "").strip() or "120/hour"
         ),

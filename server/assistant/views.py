@@ -60,7 +60,7 @@ from assistant.prompt import MAX_OFFSET_MINUTES, MIN_OFFSET_MINUTES, RECRUITER_O
 from assistant.session import system_prompt_parts_for, token_request_for
 from assistant.surface import off_registry_tool, refusal_for
 from demo import budget as demo_budget
-from demo import suggestions
+from demo import call_debug, suggestions
 from demo.shop import tools as shop_tools
 from devicelogs import web_conversation
 from engine_mcp import cards
@@ -1022,6 +1022,12 @@ def _turn_sse(
             lines.append(web_conversation.engine_interrupted_line(now))
             turn_context.add_interrupted(request, row_id, now)
         timing = cascade.timing_line(report, spoken=spoken)
+        if is_recruiter(request.user):
+            # A recruiter's debug panel (`demo/call_debug.py`): rounds, guards and fillers, in the
+            # batch that already carries this turn's timing line. Names and numbers only.
+            lines.append(
+                call_debug.debug_line(now, report.timings, model=voice_engine.text_model())
+            )
         lines.append(web_conversation.engine_latency_line(now, timing))
         web_conversation.record_lines(request, row_id, lines)
         # Numbers and names only (`cascade.timing_line`), never words.
