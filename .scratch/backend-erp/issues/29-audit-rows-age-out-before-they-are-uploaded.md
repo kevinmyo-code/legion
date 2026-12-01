@@ -2,6 +2,7 @@
 type: decision
 status: resolved
 status-detail: "Moot 2026-12-01 (#538): the audit upload is retired and every phone row is deleted"
+no-build-needed: true
 blocked_by: []
 map: backend-erp
 ---

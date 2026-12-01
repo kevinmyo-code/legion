@@ -56,7 +56,7 @@ Grouped by what they are for:
 | **Places** | `TaggedPlace`, `PlaceReminder` *(tombstone)* |
 | **Voice notes** | `VoiceNote` |
 | **Books** | `BookRow`, `BookBookmark` *(local-only, never synced; ADR 0061)* |
-| **Memory, companion and AI** | `MemoryEntry`, `CompanionMemory`, `EpisodicTurn`, `CompanionProfileEntity`, `MemoryAudit`, `ConversationAudit` |
+| **Memory, companion and AI** | `MemoryEntry`, `CompanionMemory`, `EpisodicTurn`, `CompanionProfileEntity`, `MemoryAudit`, `ConversationAudit` (retired 2026-12-01, #538: nothing writes it, every row is deleted on each start) |
 | **Proactive and sitrep** | `ProactiveRaiseRow`, `ProactiveSetting`, `SitrepSchedule`, `SitrepModuleSetting`, `WellbeingDigestSchedule`, `MutedReminder`, `FeedSubscription` |
 | **Advisor and goals** | `Goal`, `AdvisorAdvice` |
 | **Metering and media** | `GeminiUsage`, `LiveConnectDay`, `MusicPlayHistoryEntry` |

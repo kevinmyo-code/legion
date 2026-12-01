@@ -50,7 +50,7 @@ listed first because they remove most of the egress.
 | #509 | 08 Phone: places off Supabase | S | YELLOW | none |
 | #510 | 09 Phone: voice notes off Supabase | S | YELLOW | none |
 | #511 | 10 Phone: body off Supabase | M | YELLOW | none |
-| #512 | 11 Phone: memory and conversation audit off Supabase | S | YELLOW | none |
+| #512 | 11 Phone: memory and conversation audit off Supabase (audit upload since retired, #538) | S | YELLOW | none |
 | #513 | 12 Phone: ledger off Supabase | M | YELLOW | 02 (ledger `since`) |
 | #514 | 13 Phone: pantry and receipt photos off Supabase | L | RED (new engine photo route) | none |
 | #515 | 14 Phone: fleet and OBD samples off Supabase | L | YELLOW | A25 run first |

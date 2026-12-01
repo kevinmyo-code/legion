@@ -2,6 +2,7 @@
 type: decision
 status: resolved
 status-detail: "Superseded 2026-12-01 (#538): the conversation audit upload is retired; the #450 turn log carries conversations to the engine"
+no-build-needed: true
 blocked_by: []
 map: backend-erp
 ---

@@ -27,7 +27,7 @@ for that reason. Every table is filled by the phone pushing, and the phone pushe
 | `ledger_transactions` (7 rows), `statements` (0) | 2026-09-02 | Manual upload from the phone only |
 | `receipts` (3) | 2026-08-26 | Manual only |
 | `obd_samples` (20,796), `drives` | 2026-08-30 | Resume-only push; possibly no drives since |
-| `conversation_audit` | 2026-09-10 | Broken: django-engine 17 |
+| `conversation_audit` | 2026-09-10 | Retired 2026-12-01 (#538): no writer, routes removed |
 | Backups | never | `backup_nightly` unbuilt |
 
 ## Rulings (Kevin, 2026-09-27, by interview)
