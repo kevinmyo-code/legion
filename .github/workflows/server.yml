@@ -36,6 +36,8 @@ on:
       - '!server/frontend/**'
       - '.github/workflows/server.yml'
       - '.github/scripts/junit_totals.py'
+      - '.github/scripts/skip_if_green.sh'
+      - '.github/workflows/skip-gate.yml'
       - '.github/known-failures/server.txt'
       - 'app/src/main/java/**'
       - 'app/src/main/assets/dtc_descriptions_seed.json'
@@ -60,6 +62,8 @@ on:
       - '!server/frontend/**'
       - '.github/workflows/server.yml'
       - '.github/scripts/junit_totals.py'
+      - '.github/scripts/skip_if_green.sh'
+      - '.github/workflows/skip-gate.yml'
       - '.github/known-failures/server.txt'
       - 'app/src/main/java/**'
       - 'app/src/main/assets/dtc_descriptions_seed.json'
@@ -89,8 +93,23 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
+  # A push to dev or main whose sha already has a green server.yml run skips the job below (#540): see
+  # skip-gate.yml. It cannot fail the run: when it cannot prove a skip safe it says "run".
+  gate:
+    name: gate
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/skip-gate.yml
+    with:
+      workflow: server.yml
+      # A change to these makes trunk run in full, so it refreshes its dependency cache.
+      cache_files: '^(server/requirements\.txt$|\.github/workflows/(server|skip-gate)\.yml$|\.github/scripts/skip_if_green\.sh$)'
+
   test:
     name: ruff, contract, pytest
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 

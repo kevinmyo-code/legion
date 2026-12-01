@@ -21,6 +21,8 @@ on:
       - 'server/tests/fixtures/recurrence_vectors.json'
       - '.github/workflows/frontend.yml'
       - '.github/scripts/junit_totals.py'
+      - '.github/scripts/skip_if_green.sh'
+      - '.github/workflows/skip-gate.yml'
   pull_request:
     paths:
       - 'server/frontend/**'
@@ -29,6 +31,8 @@ on:
       - 'server/tests/fixtures/recurrence_vectors.json'
       - '.github/workflows/frontend.yml'
       - '.github/scripts/junit_totals.py'
+      - '.github/scripts/skip_if_green.sh'
+      - '.github/workflows/skip-gate.yml'
   workflow_dispatch:
 
 permissions:
@@ -39,8 +43,23 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
+  # A push to dev or main whose sha already has a green frontend.yml run skips the job below (#540): see
+  # skip-gate.yml. It cannot fail the run: when it cannot prove a skip safe it says "run".
+  gate:
+    name: gate
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/skip-gate.yml
+    with:
+      workflow: frontend.yml
+      # A change to these makes trunk run in full, so it refreshes its dependency cache.
+      cache_files: '^(server/frontend/package(-lock)?\.json$|\.github/workflows/(frontend|skip-gate)\.yml$|\.github/scripts/skip_if_green\.sh$)'
+
   check:
     name: tsc, vitest, api contract
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

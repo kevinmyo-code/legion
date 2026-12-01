@@ -1,0 +1,74 @@
+# Reusable gate (#540 item 1): may this push skip its workflow because the same commit already has a
+# green run of it? Called by android.yml, server.yml and frontend.yml as their first job; their real
+# jobs run `if: needs.gate.outputs.skip != 'true'`. The decision is `.github/scripts/skip_if_green.sh`
+# (read its header for every case that turns into "run in full"). It runs only when another workflow
+# calls it (no push or dispatch trigger of its own), reads run metadata with the run's own token, holds
+# no secret, and always ends green: a skip is an output, never a failure.
+#
+# Only a push to dev or main can skip. A landing fast-forwards dev and main to the sha integrate/
+# already tested, so those two pushes used to repeat the whole suite on identical bytes.
+
+name: Skip gate
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: "File name of the calling workflow, e.g. android.yml"
+        required: true
+        type: string
+      cache_files:
+        description: "ERE over repo paths: a push touching one of them runs in full so trunk refreshes the shared caches"
+        required: true
+        type: string
+    outputs:
+      skip:
+        description: "'true' when the caller's jobs should be skipped"
+        value: ${{ jobs.decide.outputs.skip }}
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: skip if this sha is already green
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read   # lists the calling workflow's runs for this sha
+      contents: read
+    outputs:
+      skip: ${{ steps.verdict.outputs.skip }}
+    steps:
+      # Only a trunk push can skip; on every other ref this job ends here, with no checkout.
+      - name: Is this a trunk push?
+        id: trunk
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && { [ "$GITHUB_REF" = refs/heads/dev ] || [ "$GITHUB_REF" = refs/heads/main ]; }; then
+            echo "trunk=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "trunk=false" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Running in full: not a push to dev or main." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.trunk.outputs.trunk == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Same sha already green?
+        id: verdict
+        if: steps.trunk.outputs.trunk == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW: ${{ inputs.workflow }}
+          CACHE_FILES: ${{ inputs.cache_files }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/skip_if_green.sh
