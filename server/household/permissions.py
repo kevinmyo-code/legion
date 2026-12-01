@@ -31,11 +31,12 @@ have no household to be scoped to at all.
 
 **ADR 0069 (ticket 13, Kevin 2026-11-02) moved the fence, and it still only
 narrows.** Each visit now has its own throwaway household
-(`Household.is_demo_visit`) with the visitor as its only member, so the
-recruiter uses the normal app on it: every route named in
-`household.recruiter_routes` as allowed, reads and writes, and nothing named
-there as denied (outside accounts, devices, body, settings, `/mcp`). A view
-in neither list is refused. A recruiter whose household is NOT a demo visit
+(`Household.is_demo_visit`) with the visitor as its only member. Since issue
+#530 (2026-12-01) the visit gets `/try` and not the web app: the app's page
+APIs (`household.recruiter_routes.RECRUITER_TOOL_ROUTES`) answer it only when
+the demo assistant's own tool dispatched the request, and nothing named there
+as denied (outside accounts, devices, body, settings, `/mcp`) answers it at
+all. A view in no list is refused. A recruiter whose household is NOT a demo visit
 (one made before ticket 13, in the shared demo household) is refused
 everything, as an ended visit.
 """
@@ -188,7 +189,14 @@ class IsHouseholdMember(permissions.BasePermission):
                 raise exceptions.PermissionDenied(
                     {"detail": RECRUITER_VISIT_OVER, "code": RECRUITER_VISIT_OVER_CODE}
                 )
-            refusal = route_refusal(view, request.method, permissions.SAFE_METHODS)
+            from engine_mcp.dispatch import is_tool_dispatch
+
+            refusal = route_refusal(
+                view,
+                request.method,
+                permissions.SAFE_METHODS,
+                tool_dispatch=is_tool_dispatch(request),
+            )
             if refusal is not None:
                 raise exceptions.PermissionDenied(refusal)
         # engine-mcp ticket 05: a read-scoped token is refused on every unsafe

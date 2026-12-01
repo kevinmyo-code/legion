@@ -31,6 +31,17 @@ from django.urls import Resolver404, resolve
 
 _FACTORY = RequestFactory()
 
+# Set on the inner Django request `call_route` builds, and nowhere else: a Python attribute, so
+# nothing a client sends (a header, a parameter, a cookie, the session) can set it. A recruiter's
+# visit reaches the web app's page APIs only through it (#530, `household.recruiter_routes`).
+_TOOL_DISPATCH_ATTR = "_legion_engine_tool_dispatch"
+
+
+def is_tool_dispatch(request) -> bool:
+    """True when `request` (DRF or Django) is one `call_route` built for an engine tool."""
+    raw = getattr(request, "_request", request)
+    return getattr(raw, _TOOL_DISPATCH_ATTR, False) is True
+
 
 class RouteNotFound(Exception):
     """The path names no route. Raised rather than answered, so the tool
@@ -65,6 +76,7 @@ def call_route(outer, method: str, path: str, data: dict | None = None):
     )
     request._force_auth_user = outer.user
     request._force_auth_token = outer.auth
+    setattr(request, _TOOL_DISPATCH_ATTR, True)
     # The caller's session rides along (recruiter-demo ticket 13): a
     # recruiter's browser session is honoured only while the visitor token it
     # was issued beside is live (`household.permissions`), and that check

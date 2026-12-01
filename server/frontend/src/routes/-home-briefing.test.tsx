@@ -219,26 +219,15 @@ describe('reads that fail', () => {
   })
 })
 
-describe("a recruiter's demo visit", () => {
-  test('banner, no name in the greeting, no body, no books, no bank link, and never asks for them', async () => {
+describe("a recruiter's demo visit (#530: /try only)", () => {
+  test('is sent to /try and the briefing never asks for anything', async () => {
     const engine = briefingVisit()
-    renderApp('/', engine, 'workbench')
-    expect(await screen.findByRole('note', { name: 'Demo visit' })).toBeInTheDocument()
-    const heading = await screen.findByRole('heading', { level: 1 })
-    expect(heading.textContent).toBe('Good morning.')
-    expect(heading).not.toHaveTextContent(/Kevin|Mia/)
-
-    const worth = section('Worth a look')
-    await within(worth).findByText(/Oil change for the XJ/)
-    expect(within(worth).queryByText(/bank link/)).not.toBeInTheDocument()
-    const house = section('Around the house')
-    await within(house).findByRole('listitem', { name: 'Places' })
-    expect(within(house).queryByRole('listitem', { name: 'Body' })).not.toBeInTheDocument()
-    expect(within(house).queryByRole('listitem', { name: 'Books' })).not.toBeInTheDocument()
-
+    const { router } = renderApp('/', engine, 'workbench')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/try'))
+    expect(screen.queryByRole('heading', { name: 'Good morning.' })).not.toBeInTheDocument()
     const asked = Object.keys(engine.calls)
-    expect(asked.some((key) => key.includes('/api/ingest/plaid'))).toBe(false)
-    expect(asked.some((key) => key.includes('/api/body/'))).toBe(false)
-    expect(asked.some((key) => key.includes('/api/books/'))).toBe(false)
+    for (const page of ['/api/events', '/api/checklists', '/api/purchases', '/api/finance', '/api/places']) {
+      expect(asked.some((key) => key.includes(page))).toBe(false)
+    }
   })
 })

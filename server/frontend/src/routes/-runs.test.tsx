@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { CANT_READ_RUNS } from '@/api/procedures'
@@ -118,16 +118,12 @@ describe('the branch report', () => {
   })
 })
 
-describe("a recruiter's visit", () => {
-  test('sees the inspector, worded for the visit', async () => {
-    renderApp('/runs', visit())
-    expect(await screen.findByText(RUNS_COPY.introVisit)).toBeInTheDocument()
-    expect(await screen.findByRole('link', { name: /^car_check v1, OK/ })).toBeInTheDocument()
-    expect(screen.queryByText(/not part of the demo/)).toBeNull()
-  })
-
-  test('with no runs yet it says how to make one', async () => {
-    renderApp('/runs', visit({ runs: [] }))
-    expect(await screen.findByText(RUNS_COPY.emptyVisit)).toBeInTheDocument()
+describe("a recruiter's visit (#530: /try only)", () => {
+  test('is sent to /try and never asks for the runs', async () => {
+    const engine = visit()
+    const { router } = renderApp('/runs', engine)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/try'))
+    expect(screen.queryByText(RUNS_COPY.introVisit)).toBeNull()
+    expect(Object.keys(engine.calls).some((key) => key.includes('/api/procedures'))).toBe(false)
   })
 })

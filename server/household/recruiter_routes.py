@@ -2,22 +2,28 @@
 Kevin's ruling 1, 2026-11-02; ADR 0069 amending ADR 0068).
 
 Since ticket 13 a visitor is the only member of its own throwaway copy of the
-demo household, so it uses the NORMAL web app on that copy: Money, Fleet,
-Lists, Calendar, Places, Notes, and the rest, writes included. What stays
-closed is everything that reaches outside the household's own rows (a bank
-link, a feed's login, a device, a push endpoint, a laptop, the engine's MCP
-door), the body aspect (ruling 3), and the household's own settings.
+demo household. **Since issue #530 (Kevin, 2026-12-01) a visit gets `/try`
+(videos, resume, the assistant) and none of the web app.** The page APIs behind
+Money, Fleet, Lists, Calendar, Places, Notes and the rest are reached only by
+the demo assistant's own tools, which write through the routed views
+(`engine_mcp.dispatch.call_route` marks its request); a browser or a visitor
+token asking for one by hand is refused. What reaches outside the household's
+own rows (a bank link, a feed's login, a device, a push endpoint, a laptop, the
+engine's MCP door), the body aspect (ruling 3) and the household's own settings
+stay closed to both.
 
 Every routed view that `IsHouseholdMember` guards is named in exactly one of
-the three tables below, keyed by its dotted class path.
+the four tables below, keyed by its dotted class path.
 `tests/test_recruiter.py` walks the router and fails on a view that is in
 none of them, so a route added next month is classified before it ships.
 At run time a view in none of them is REFUSED (`unclassified_refusal`): the
 walk is the reminder, the default is still deny.
 
-- `RECRUITER_ALLOWED`: reads and writes, on the visit's own household, which
-  tenancy (`household.tenancy`) already scopes every query to.
-- `RECRUITER_READ_ONLY`: reads only; a write refuses with the reason given.
+- `RECRUITER_ALLOWED`: sign-out, by hand.
+- `RECRUITER_READ_ONLY`: reads only, by hand; a write refuses with the reason given.
+- `RECRUITER_TOOL_ROUTES`: reads and writes on the visit's own household, which
+  tenancy (`household.tenancy`) already scopes every query to, ONLY when an
+  engine tool dispatched the request; by hand, `WEB_APP_REFUSAL`.
 - `RECRUITER_DENIED`: refused outright, with the reason given, in words.
 
 `allows_recruiter = True` on a view (the assistant doors, the demo's own
@@ -31,9 +37,18 @@ from __future__ import annotations
 
 RECRUITER_ALLOWED: frozenset[str] = frozenset(
     {
-        # who am I / sign out
+        # sign out
         "household.views.LogoutView",
         "household.views.SessionLogoutView",
+    }
+)
+
+_WEB_APP = "the LEGION web app is not part of it; the visit is the /try page and its assistant"
+WEB_APP_REASON = _WEB_APP
+
+# The page APIs of the web app (#530): open to the demo assistant's tools only.
+RECRUITER_TOOL_ROUTES: frozenset[str] = frozenset(
+    {
         # dates and the changes feed (body and memory aspects refused inside
         # `api.changes.ChangesView`, see `RECRUITER_DENIED_ASPECTS`)
         "api.events.EventListCreateView",
@@ -100,19 +115,10 @@ RECRUITER_ALLOWED: frozenset[str] = frozenset(
 )
 
 _SETTINGS = "the household's own settings are not part of the demo"
-_INSPECTOR = "the run inspector only reads the visit's own runs"
 
 RECRUITER_READ_ONLY: dict[str, str] = {
-    # The app shell reads both; neither may be changed on a visit.
+    # /try asks who the browser is (`useMe`); the account may not be changed on a visit.
     "household.views.MeView": "the visitor's account is made by the demo and cannot be renamed",
-    "household.households.HouseholdMeView": _SETTINGS,
-    # procedures ticket 14 (ruling 07): the run inspector and branch report, on the visit's
-    # own runs. Tenancy scopes them to the visit household, and the views narrow a recruiter to
-    # their own runs on top. GET only today; a write added later refuses here.
-    "procedures.views.ProcedureListView": _INSPECTOR,
-    "procedures.views.RunListView": _INSPECTOR,
-    "procedures.views.RunDetailView": _INSPECTOR,
-    "procedures.views.BranchReportView": _INSPECTOR,
 }
 
 _BANK = "linking or syncing a bank (Plaid) reaches an outside account"
@@ -135,6 +141,13 @@ _AGENTS = (
 )
 
 RECRUITER_DENIED: dict[str, str] = {
+    # #530: the app shell's household read and the run inspector (procedures ticket 14 opened
+    # it read-only on the visit's own runs) are pages of the web app, and no tool reaches them.
+    "household.households.HouseholdMeView": _WEB_APP,
+    "procedures.views.ProcedureListView": _WEB_APP,
+    "procedures.views.RunListView": _WEB_APP,
+    "procedures.views.RunDetailView": _WEB_APP,
+    "procedures.views.BranchReportView": _WEB_APP,
     # architecture review 2026-11-10, item 15: model ids are for the household's own clients;
     # the demo page gets its model from the mint, never from this.
     "llm.views.ModelConfigView": "model ids are for the household's own phone, car and web",
@@ -376,9 +389,14 @@ def unclassified_refusal() -> str:
     return denied_refusal("this part of the engine has not been opened to demo visits")
 
 
-def route_refusal(view, method: str, safe_methods) -> str | None:
+WEB_APP_REFUSAL = denied_refusal(_WEB_APP)
+
+
+def route_refusal(view, method: str, safe_methods, *, tool_dispatch: bool = False) -> str | None:
     """None when a recruiter on its own visit household may use `view` with
-    `method`; otherwise why not, in words."""
+    `method`; otherwise why not, in words. `tool_dispatch` is True only for a
+    request `engine_mcp.dispatch.call_route` built for an engine tool, never
+    for anything a browser or a token sent."""
     if getattr(view, "allows_recruiter", False):
         return None
     key = view_key(view)
@@ -388,6 +406,8 @@ def route_refusal(view, method: str, safe_methods) -> str | None:
         if method in safe_methods:
             return None
         return f"{WRITE_REFUSAL_HEAD} {RECRUITER_READ_ONLY[key]}."
+    if key in RECRUITER_TOOL_ROUTES:
+        return None if tool_dispatch else WEB_APP_REFUSAL
     if key in RECRUITER_DENIED:
         return denied_refusal(RECRUITER_DENIED[key])
     return unclassified_refusal()
