@@ -3,6 +3,7 @@ package com.kevin.legion.service
 import com.kevin.legion.ai.AgentResult
 import com.kevin.legion.ai.RestOutcome
 import com.kevin.legion.service.ChatEntry.Kind
+import com.kevin.legion.service.conversationlog.TurnAction
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -139,6 +140,41 @@ class TypedChatTest {
         assertEquals("" to "", save.userText to save.assistantText)
         // The panel says so too, so the next typed turn is read-through as well.
         assertTrue(panel.entries.last().readThrough)
+    }
+
+    private fun TestScope.typedAfterSpokenRead(vararg replies: RestOutcome): List<TurnAction> {
+        val actions = mutableListOf<TurnAction>()
+        val typedAudit = TypedChatAudit(
+            enabled = { false },
+            audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it }),
+        )
+        panel = panel.turnComplete("read my latest email", "It is from Sam.", typed = false, readThrough = true)
+        val c = chat(replies = replies)
+        val words = "remember that the invoice is due Friday"
+        typedAudit.user(words)
+        c.onTyped(words)
+        advanceUntilIdle()
+        typedAudit.turn(records.single())
+        return actions
+    }
+
+    @Test
+    fun `a failed typed turn after a spoken read sends only a bare mark and keeps no fact`() = runTest {
+        val actions = typedAfterSpokenRead(RestOutcome.Network, RestOutcome.Network, RestOutcome.Network)
+        assertEquals("", records.single().replyText)
+        val save = actions.filterIsInstance<TurnAction.Save>().single().body
+        assertTrue(save.readThrough)
+        assertEquals("" to "", save.userText to save.assistantText)
+        assertTrue(actions.none { it is TurnAction.Remember })
+    }
+
+    @Test
+    fun `a blank typed reply after a spoken read sends only a bare mark and keeps no fact`() = runTest {
+        val actions = typedAfterSpokenRead(textReply(""), textReply(""), textReply(""))
+        assertEquals("", records.single().replyText)
+        val save = actions.filterIsInstance<TurnAction.Save>().single().body
+        assertTrue(save.readThrough)
+        assertTrue(actions.none { it is TurnAction.Remember })
     }
 
     @Test

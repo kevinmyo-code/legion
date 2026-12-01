@@ -169,8 +169,9 @@ internal class LiveAudit(
      * The turn was just marked read-through (`remember` refused for the rest of it), and why:
      * [source] is the read-through tool's name, `grounding` (the Live model's own Google Search),
      * `fleet_web` (a sub-agent behind [tool] got web text back, [com.kevin.legion.ai.WebReadMark]),
-     * `proactive` (a timed raise carrying third-party text) or `carry` (a NON_BLOCKING web result
-     * spoken in this turn, marked in the last). Names only: never a query, URL or any content. Once
+     * `proactive` (a timed raise carrying third-party text), `carry` (a NON_BLOCKING web result
+     * spoken in this turn, marked in the last) or `history` (a typed turn whose model history, the
+     * panel, held a read-through line). Names only: never a query, URL or any content. Once
      * per source and tool per turn: grounding metadata can ride on many messages of one turn.
      */
     @Synchronized
