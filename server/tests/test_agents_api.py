@@ -33,6 +33,9 @@ def _events(response) -> list[tuple[str, dict]]:
 @pytest.fixture
 def switched_on(monkeypatch):
     monkeypatch.setenv(TURN_ENV, "on")
+    # These tests are about the turn itself. Every caller now resolves its member's brain, and the
+    # default is the phone, so name the engine here (the brain's own tests: `test_agents_brain`).
+    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")
     monkeypatch.setenv("LEGION_GEMINI_KEY", "test-key-not-real")
 
 
@@ -90,6 +93,7 @@ def test_switched_on_a_turn_streams_as_server_sent_events(auth_client, switched_
 
 def test_no_key_refuses_in_words(auth_client, monkeypatch):
     monkeypatch.setenv(TURN_ENV, "on")
+    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")
     monkeypatch.delenv("LEGION_GEMINI_KEY", raising=False)
     response = auth_client.post("/api/agents/turn", {"transcript": "x"}, format="json")
     assert response.status_code == 503 and "LEGION_GEMINI_KEY" in response.data["detail"]

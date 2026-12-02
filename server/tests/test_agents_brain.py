@@ -217,3 +217,42 @@ def test_a_device_whose_member_chose_the_phone_gets_no_engine_turn(auth_client, 
     assert auth_client.post("/api/agents/limb", _MANIFEST, format="json").status_code == 200
     response = auth_client.post("/api/agents/turn", {"transcript": "hello"}, format="json")
     assert response.status_code == 409 and response.data["code"] == "brain_phone"
+
+
+# ---- the brain is the member's, so a caller with no limb is checked too (3b T0) -----------------
+
+
+def _caller_without_a_limb(kind, household_a, household_user) -> APIClient:
+    """A browser session, a head unit's token, or a phone token that never attached: none has a
+    `Limb` row, which is what the first version of the check skipped."""
+    if kind == "browser":
+        from tests.test_assistant import browser
+
+        return browser(household_user)
+    if kind == "headunit":
+        from headunit_signin.models import HeadUnitCredential
+
+        _unit, raw = HeadUnitCredential.mint(
+            household=household_a, owner_user=household_user, label="Invented unit"
+        )
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {raw}")
+        return client
+    return _device(household_user, "Invented unattached phone")
+
+
+@pytest.mark.parametrize("kind", ["browser", "headunit", "unattached_phone"])
+def test_a_caller_with_no_limb_gets_the_members_brain_not_a_free_pass(
+    kind, household_a, household_user, switched_on
+):
+    from agents.models import Limb
+
+    caller = _caller_without_a_limb(kind, household_a, household_user)
+    assert not Limb.objects.exists()
+    body = {"transcript": "hello"}
+    refused = caller.post("/api/agents/turn", body, format="json")
+    assert refused.status_code == 409 and refused.data["code"] == "brain_phone"
+    # The member's own choice opens it: the caller resolves the same brain a limb would.
+    MemberBrain.objects.create(household=household_a, owner_user=household_user, asked="engine")
+    opened = caller.post("/api/agents/turn", body, format="json")
+    assert opened.data.get("code") != "brain_phone"

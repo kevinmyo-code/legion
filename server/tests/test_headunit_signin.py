@@ -57,6 +57,13 @@ def _fresh_throttles():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def _engine_brain(monkeypatch):
+    """A unit has no limb row and every caller resolves its member's brain (3b T0), which is the
+    phone unless chosen: these tests are about the unit's door, so the engine is the default."""
+    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")
+
+
 @pytest.fixture
 def phone(auth_client):
     """The member's phone: a live device token of `household_user`."""
