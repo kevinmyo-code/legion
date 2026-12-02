@@ -197,9 +197,8 @@ class DjangoFleetBackend(private val http: EngineHttp) : FleetBackend {
      * **#556 closed the INSERT half of "THE ONE GAP" for vehicles** (this paragraph used to say an
      * INSERT is refused without sending anything). A car with `serverId == null` and an
      * [VehicleUpload.originGuid] is `PUT` to that guid, which the engine creates or updates
-     * idempotently; with neither it is still refused in [LIVE_VEHICLE_REFUSAL]'s words. An UPDATE of a car the engine already holds goes to that row's
-     * own
-     * `origin_guid`, the address memory-and-vault ticket 13 settled for the plate
+     * idempotently; with neither it is still refused in [LIVE_VEHICLE_REFUSAL]'s words. An UPDATE of
+     * a car the engine already holds goes to that row's own `origin_guid`, the address memory-and-vault ticket 13 settled for the plate
      * ([DjangoVehiclePlateBackend]): read the engine's live rows, find this car by its server id,
      * and `PUT` the upload's fields to the guid the engine handed back. Never to a guid the engine
      * did not hand back (the route INSERTS on an unknown one), and a car with no `origin_guid` is
