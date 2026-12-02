@@ -51,7 +51,7 @@ class FilePendingForgets(private val file: File) : PendingForgets {
         lock.withLock {
             try {
                 file.parentFile?.mkdirs()
-                file.writeText(edit(readNow()).joinToString("\n"))
+                writeAtomically(edit(readNow()).joinToString("\n"))
                 true
             } catch (ignored: IOException) {
                 false
