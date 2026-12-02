@@ -201,16 +201,31 @@ class MemoryControllerTest {
     }
 
     @Test
+    fun `forget of a memory the cache has not seen fetches the list first, so its words are cleared`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "Locker code is blue")))
+        val copies = RecordingCopies()
+        val c = copiesController(backend, InMemoryMemoryCache(), InMemoryPendingForgets(), copies)
+        val result = (c.forget("a") as MemoryOutcome.Ok).value
+        assertEquals(MemoryController.Forgot.DELETED, result)
+        assertEquals(listOf("Locker code is blue"), copies.removed)
+    }
+
+    @Test
     fun `forget with no copy of its words in the phone's list says so`() = runBlocking {
-        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+        val fake = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+        // An older version the engine's default list leaves out: deletable, but not in the list.
+        val hidden = object : MemberMemoryBackend by fake {
+            override suspend fun list(limit: Int): MemoryOutcome<List<MemberMemory>> = MemoryOutcome.Ok(emptyList())
+        }
         val pending = InMemoryPendingForgets()
-        val c = copiesController(backend, InMemoryMemoryCache(), pending, NoLocalCopies)
-        backend.failWith = offline
+        val c = MemoryController(hidden, InMemoryMemoryCache(), now = { NOW }, pending = pending)
+        fake.failWritesWith = offline
         val offlineUnseen = (c.forget("a") as MemoryOutcome.Ok).value
         assertEquals(MemoryController.Forgot.QUEUED_UNSEEN, offlineUnseen)
         assertTrue(MemoryWording.forgot(offlineUnseen).contains("could not clear any words"))
-        backend.failWith = null
-        val onlineUnseen = (c.forget("a") as MemoryOutcome.Ok).value
+        fake.failWritesWith = null
+        fake.store += memory("b", "two")
+        val onlineUnseen = (c.forget("b") as MemoryOutcome.Ok).value
         assertEquals(MemoryController.Forgot.DELETED_UNSEEN, onlineUnseen)
     }
 

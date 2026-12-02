@@ -147,10 +147,19 @@ class MemoryController(
     suspend fun forget(id: String): MemoryOutcome<Forgot> {
         val clean = id.trim()
         if (clean.isEmpty()) return MemoryOutcome.Refused("Which memory? Nothing was deleted.")
-        val words = cache.read()?.memories?.firstOrNull { it.id == clean }?.text
+        // The words are needed to clear this phone's other copies, and the list is where they are:
+        // a memory the cache has not seen yet (saved elsewhere since) is fetched before it goes.
+        var words = cachedText(clean)
+        if (words == null) {
+            refresh()
+            words = cachedText(clean)
+        }
         val outcome = backend.delete(clean)
         return if (outcome is MemoryOutcome.Refused) outcome else MemoryOutcome.Ok(settle(clean, words, outcome))
     }
+
+    private suspend fun cachedText(id: String): String? =
+        cache.read()?.memories?.firstOrNull { it.id == id }?.text
 
     /** The engine answered, or did not: take the words off this phone either way, and say which. */
     private suspend fun settle(id: String, words: String?, outcome: MemoryOutcome<Unit>): Forgot {
