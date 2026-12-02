@@ -23,7 +23,7 @@ from common import Paths, read_json, write_json_atomic  # noqa: E402
 
 
 class TempOriginWorld(GW.World):
-    """The scrubbed World the claim really uses, with the `file:` transport on for the temp origin."""
+    """The scrubbed World the claim really uses, `file:` transport on for the temp origin."""
 
     file_protocol = "always"
 
