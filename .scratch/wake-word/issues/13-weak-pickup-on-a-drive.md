@@ -3,12 +3,12 @@ map: wake-word
 ticket: 13
 title: "The wake word sometimes does not hear him on a drive"
 type: bug
-status: open
+status: resolved
 status-detail: ""
 blockers: []
 blocked-by: []
 open-blockers: 0
-ready: true
+ready: false
 tags: [ticket]
 ---
 # The wake word sometimes does not hear him on a drive
@@ -57,3 +57,7 @@ alone never gets pulled. Check whether it fired during the misses.
 2026-08-17 listener comment is the worked example of obeying it: instrument first, react once the
 evidence exists. **That instrumentation is what made the silent-audio bug findable within minutes.**
 Do the same here rather than tuning a threshold on a hunch.
+
+## Dropped (2026-12-01)
+
+Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.

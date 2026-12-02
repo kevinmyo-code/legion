@@ -3,11 +3,11 @@ map: wake-word
 ticket: "07"
 title: "How many false triggers is too many, and how would Kevin ever know?"
 type: grilling
-status: open
+status: resolved
 status-detail: ""
 blockers: ["06"]
 blocked-by: ["[[06-prove-it-on-the-phone]]"]
-open-blockers: 1
+open-blockers: 0
 ready: false
 tags: [ticket]
 ---
@@ -33,3 +33,7 @@ Once the trigger is proven on the phone:
 
 The opposite failure matters just as much and is easier to miss: **a wake word that never fires
 looks identical to a quiet room.** Whatever is decided here should make both directions visible.
+
+## Dropped (2026-12-01)
+
+Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.

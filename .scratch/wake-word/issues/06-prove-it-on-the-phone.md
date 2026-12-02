@@ -3,12 +3,12 @@ map: wake-word
 ticket: "06"
 title: "Prove hey-name fires on the A25, screen off, on battery"
 type: task
-status: open
+status: resolved
 status-detail: "Step 1 CONFIRMED on the A25 2026-08-20 by Kevin: he said hey alfred, it went to listening. Steps 2-4 (screen off on battery, survives a call/Spotify/live turn, name follows the profile) are untouched."
 blockers: ["01", "02", "05"]
 blocked-by: ["[[01-mic-under-doze]]", "[[02-the-settings-toggle]]", "[[05-mic-ownership]]"]
 open-blockers: 0
-ready: true
+ready: false
 tags: [ticket]
 ---
 # Prove hey-name fires on the A25, screen off, on battery
@@ -33,3 +33,7 @@ Report failures with the logcat that shows them. `WakeWordEngine` keeps a 20-eve
 (`EVENT_LIMIT`) for exactly this - use it rather than guessing from behaviour, and remember the app's
 tags do reach logcat on this device, so an absence of log lines is evidence of a silent code path,
 not of a broken channel.
+
+## Dropped (2026-12-01)
+
+Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.

@@ -3,7 +3,7 @@ map: wake-word
 ticket: 15
 title: "Make a deaf microphone visible"
 type: build
-status: built
+status: resolved
 status-detail: "Levels, watchdog and paired open/release logging all in. Thresholds are GUESSED - the first real capture is what calibrates them."
 blockers: []
 blocked-by: []
@@ -110,3 +110,7 @@ after its own mic loop was cancelled and 50ms after the socket closed, and the w
 another 400ms later. Whether 43233 was ever released was unanswerable. **The missing guard in
 `openMicForUser` was deliberately NOT fixed** - it is a plausible story, and this bug has already
 survived one of those. Prove it with a capture first.
+
+## Dropped (2026-12-01)
+
+Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.

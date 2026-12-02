@@ -80,10 +80,6 @@ Open tickets whose blockers are all resolved.
 | [[.scratch/two-clients/map\|two-clients]] | [[06-google-calendar-is-a-snapshot\|06]] | decision | Google Calendar rows are a snapshot from 2026-09-01, not a feed |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[01-the-recorder-and-the-mic\|01]] | build | The recorder, and the fourth claim on the microphone |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[02-the-store\|02]] | build | Where a voice note lives, on the phone and on the server |
-| [[.scratch/wake-word/map\|wake-word]] | [[03-measure-the-battery-cost\|03]] | task | What always-on Vosk actually costs the A25 in a day |
-| [[.scratch/wake-word/map\|wake-word]] | [[06-prove-it-on-the-phone\|06]] | task | Prove hey-name fires on the A25, screen off, on battery |
-| [[.scratch/wake-word/map\|wake-word]] | [[13-weak-pickup-on-a-drive\|13]] | bug | The wake word sometimes does not hear him on a drive |
-| [[.scratch/wake-word/map\|wake-word]] | [[20-tune-to-kevins-voice\|20]] | build | Tune the wake word to Kevin's own voice |
 | [[.scratch/watches/map\|watches]] | [[04-phone-run\|04]] | test | Run watches on the phone |
 | [[.scratch/watches/map\|watches]] | [[05-web-and-mcp\|05]] | grilling | Web assistant and /mcp watch tools |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[07-email-delivery\|07]] | decision | Email delivery: invites by mail, address verification, password reset |
@@ -247,10 +243,6 @@ Code exists and the suite is green. Nothing here has been used on the phone.
 | [[.scratch/retro-games/map\|retro-games]] | [[06-build-race-phone\|06]] | build | Build: phone Tetris solo and race, background invite poll, local notification |
 | [[.scratch/voice-browser/map\|voice-browser]] | [[01-browser-screen-and-voice-tool\|01]] | build | The browser screen, its persistent profile, and the one `browser` voice tool |
 | [[.scratch/voice-browser/map\|voice-browser]] | [[02-feed-blocker-in-the-browser\|02]] | build | The feed blocker reaches the browser: feed sites bounce like feed apps |
-| [[.scratch/wake-word/map\|wake-word]] | [[12-deaf-in-the-jeep\|12]] | task | Deaf in the Jeep, fine outside it |
-| [[.scratch/wake-word/map\|wake-word]] | [[15-see-a-deaf-mic\|15]] | build | Make a deaf microphone visible |
-| [[.scratch/wake-word/map\|wake-word]] | [[17-follow-up-window\|17]] | build | An 8 second follow-up window closes a conversation nobody continues |
-| [[.scratch/wake-word/map\|wake-word]] | [[18-two-stage-detector\|18]] | build | A two-stage wake detector, the way Siri does it |
 | [[.scratch/watches/map\|watches]] | [[01-engine\|01]] | build | Engine: registry, evaluator, endpoints |
 | [[.scratch/watches/map\|watches]] | [[02-phone\|02]] | build | Phone: delivery, voice tool, Watches screen |
 | [[.scratch/watches/map\|watches]] | [[03-mail-reply\|03]] | build | Phone-evaluated mail_reply: a company you applied to emails back |
@@ -423,8 +415,6 @@ Code exists and the suite is green. Nothing here has been used on the phone.
 | [[.scratch/voice-browser/map\|voice-browser]] | [[03-on-phone-run\|03]] | test | On the phone: the voice browser end to end  waiting on [[01-browser-screen-and-voice-tool\|01]], [[02-feed-blocker-in-the-browser\|02]] |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[03-transcribe-and-summarize\|03]] | build | One upload, a transcript and a summary out  waiting on [[01-the-recorder-and-the-mic\|01]] |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[04-voice-tools-and-the-hands-path\|04]] | build | Two voice tools, and the screen that does the same thing  waiting on [[01-the-recorder-and-the-mic\|01]], [[02-the-store\|02]], [[03-transcribe-and-summarize\|03]] |
-| [[.scratch/wake-word/map\|wake-word]] | [[04-what-drain-is-acceptable\|04]] | grilling | What drain is acceptable, and what happens when it is not met?  waiting on [[03-measure-the-battery-cost\|03]] |
-| [[.scratch/wake-word/map\|wake-word]] | [[07-false-triggers\|07]] | grilling | How many false triggers is too many, and how would Kevin ever know?  waiting on [[06-prove-it-on-the-phone\|06]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[02b-rls-belt\|02]] | build | Postgres RLS keyed on a session variable Django sets per request  waiting on [[02b-rls-belt\|02]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[03-accounts-signup-invites\|03]] | build | Accounts: signup, create a household, invite codes, join, members; session auth for the browser  waiting on [[02b-rls-belt\|02]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[11-report-endpoints\|11]] | build | Report endpoints: aggregates computed once, described in the contract, unverified carried through  waiting on [[02b-rls-belt\|02]] |
@@ -551,7 +541,7 @@ Parked on purpose. Open, but off the queue until Kevin says otherwise.
 | [[.scratch/two-clients/map\|two-clients]] | 6 | 6 | [[.scratch/two-clients/two-clients.canvas\|open]] |
 | [[.scratch/voice-browser/map\|voice-browser]] | 3 | 3 | [[.scratch/voice-browser/voice-browser.canvas\|open]] |
 | [[.scratch/voice-notes/map\|voice-notes]] | 4 | 4 | [[.scratch/voice-notes/voice-notes.canvas\|open]] |
-| [[.scratch/wake-word/map\|wake-word]] | 20 | 10 | [[.scratch/wake-word/wake-word.canvas\|open]] |
+| [[.scratch/wake-word/map\|wake-word]] | 20 | 0 | [[.scratch/wake-word/wake-word.canvas\|open]] |
 | [[.scratch/watches/map\|watches]] | 5 | 5 | [[.scratch/watches/watches.canvas\|open]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | 14 | 7 | [[.scratch/web-and-households/web-and-households.canvas\|open]] |
 | [[.scratch/web-assistant/map\|web-assistant]] | 10 | 4 | [[.scratch/web-assistant/web-assistant.canvas\|open]] |
