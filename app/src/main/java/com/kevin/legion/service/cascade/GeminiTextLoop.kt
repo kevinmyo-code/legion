@@ -571,30 +571,14 @@ class GeminiTextLoop(
         .put("parts", JSONArray().put(JSONObject().put("text", state.text.toString().trim().ifEmpty { "..." })))
 
     // The result is what is stored and compared (history, records, checks): never a tag ([TtsTags]).
-    private fun reply(state: TurnState) = Result(
-        text = TtsTags.strip(state.text.toString()).trim(),
-        failure = null,
-        failureWords = null,
-        writesDone = state.writesDone.toList(),
-        toolsRan = state.toolsRan.toList(),
-        readThrough = state.readThrough,
-        usage = state.usage,
-        fillerContinued = state.fillerContinued,
-        fillerAgain = state.fillerAgain,
-        verbatimSpoken = state.verbatim,
-        moneyDropped = state.moneyDropped,
-        diagDropped = state.diagDropped,
-        trailingFillerDropped = state.trailingFillerDropped,
-        codeLines = state.codeLines,
-        saidDropped = state.saidDropped,
-        closingDropped = state.closingDropped,
-        undoneDropped = state.undoneDropped,
-    )
+    private fun reply(state: TurnState) = result(state, null)
 
-    private fun fail(failure: TextFailure, state: TurnState) = Result(
+    private fun fail(failure: TextFailure, state: TurnState) = result(state, failure)
+
+    private fun result(state: TurnState, failure: TextFailure?) = Result(
         text = TtsTags.strip(state.text.toString()).trim(),
         failure = failure,
-        failureWords = failureWords(failure, state),
+        failureWords = failure?.let { failureWords(it, state) },
         writesDone = state.writesDone.toList(),
         toolsRan = state.toolsRan.toList(),
         readThrough = state.readThrough,
