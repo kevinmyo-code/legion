@@ -18,9 +18,9 @@ object WriteIntent {
     private const val LEAD = "(?:please|kindly|can you|could you|would you|will you|go ahead and|" +
         "i want you to|i'd like you to|i need you to|you can|ok|okay|now|just|also|then|and|lets|let's|alfred)"
 
-    private const val CLAUSE = "(?:^|[,.;:!?]|\band\b|\bthen\b|\balso\b|\bbut\b)"
+    private const val CLAUSE = "(?:^|[,.;:!?]|\\band\\b|\\bthen\\b|\\balso\\b|\\bbut\\b)"
 
-    private val ASK = Regex("$CLAUSE\s*(?:$LEAD\s+)*(?:$VERBS)\b", RegexOption.IGNORE_CASE)
+    private val ASK = Regex("$CLAUSE\\s*(?:$LEAD\\s+)*(?:$VERBS)\\b", RegexOption.IGNORE_CASE)
 
     /** True when [words] ask for a change in so many words; false for null, blank or no match. */
     fun asksForChange(words: String?): Boolean {
