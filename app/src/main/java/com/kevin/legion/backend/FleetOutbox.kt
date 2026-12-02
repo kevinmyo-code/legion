@@ -28,7 +28,7 @@ class FleetNoEngineException : Exception(
  * [OutboxEntry.operation] and [OutboxEntry.lastError] (the reason, in words):
  * - waiting: no engine configured or unreachable. Never counted, so a week offline strands nothing.
  * - sign in: the token is dead. Never counted; the line repeats the engine's own "Sign in again".
- * - retrying: a 5xx or a non-engine error. Counted, and after [EventsOutboxDrain.MAX_ATTEMPTS]
+ * - retrying: a 5xx, a malformed reply or a non-engine error. Counted, and after [EventsOutboxDrain.MAX_ATTEMPTS]
  *   tries the entry becomes gave-up, so the line says "couldn't sync" instead of "waiting" forever.
  * - refused: the engine said no (a 4xx). Stored at once at the attempt cap, so the drain skips it.
  * Refused and gave-up entries are stuck: not re-sent until the car is edited again, and that edit
@@ -43,7 +43,8 @@ class FleetNoEngineException : Exception(
  *
  * **What this KDoc used to claim**, replaced in the #556 review: a 4xx was "never queued" (it is
  * now queued as a visible refused marker) and only a drain-time refusal could poison an entry
- * (now a live refusal does too, and a 5xx or non-engine error gives up after the cap).
+ * (now a live refusal does too, and a 5xx or non-engine error gives up after the cap). A malformed
+ * reply used to be refused at once; it now retries with back-off, since the engine never said no.
  */
 object FleetOutbox {
     /** What a failure means for the car's marker. */
@@ -55,7 +56,8 @@ object FleetOutbox {
             is EngineFailure.Unreachable -> Outcome.WAIT
             is EngineFailure.Unauthorized -> Outcome.SIGN_IN
             is EngineFailure.Refused -> if (f.status >= SERVER_ERROR) Outcome.RETRY else Outcome.REFUSED
-            is EngineFailure.Malformed -> Outcome.REFUSED
+            // The engine did not say no; its reply (or our request) was malformed, so a retry may work.
+            is EngineFailure.Malformed -> Outcome.RETRY
         }
         else -> Outcome.RETRY
     }

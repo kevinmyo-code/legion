@@ -321,6 +321,21 @@ class FleetOutboxTest {
     }
 
     @Test
+    fun `a malformed reply is retried with back-off and then said as could not sync, never refused`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Malformed("Couldn't save: bad shape") }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        assertTrue(lines()!!.contains("waiting"))
+
+        drainUntilStuck()
+
+        val line = lines()!!
+        assertTrue(line, line.contains("Couldn't sync"))
+        assertTrue(line, line.contains("bad shape"))
+        assertTrue(line, !line.contains("refused"))
+    }
+
+    @Test
     fun `a car refused on the drain is said refused, and an edit replaces it`() = runBlocking {
         FleetEngineStore.createVehicle(context, car())
         val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(422, "name too long") }
