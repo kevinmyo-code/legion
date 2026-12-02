@@ -76,7 +76,8 @@ class World:
                 out = ""
             _SYSTEM_PAIRS.extend(line for line in out.splitlines()
                                  if line.split("=", 1)[0].lower() in SYSTEM_KEYS_KEPT)
-        pairs = [*_SYSTEM_PAIRS, "core.fsmonitor=false", f"core.hooksPath={self.safe() / 'nohooks'}",
+        hooks = self.safe() / "nohooks"
+        pairs = [*_SYSTEM_PAIRS, "core.fsmonitor=false", f"core.hooksPath={hooks}",
                  "credential.helper=", f"credential.helper={CREDENTIAL_HELPER}",
                  "push.followTags=false", f"protocol.file.allow={self.file_protocol}",
                  "core.sshCommand=ssh", "http.proxy=", "core.quotepath=off"]
