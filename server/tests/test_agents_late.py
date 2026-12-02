@@ -1202,10 +1202,19 @@ def test_a_line_claimed_but_never_emitted_stays_owed_and_is_not_read_out(househo
     OwedLine.objects.filter(pk=line.pk).update(
         delivered_client=f"{late.LEASE_MARK}web:{int(timezone.now().timestamp()) - 120}"
     )
-    again, _ = late.claim(request, "phone")
-    assert again is not None and again.pk == line.pk
-    # Never claimed as "already read out" while nobody heard it.
-    assert late.intercept(request, "anything pending?", "phone").text != late.LAST_ONE
+    # Never "already read out" while nobody heard it: asking says the line itself.
+    reply = late.intercept(request, "anything pending?", "phone")
+    assert reply.owed is not None and reply.owed.pk == line.pk
+    assert "WEBWORDS" in reply.text
+
+
+def test_pending_while_another_door_holds_the_claim_is_not_the_cap_line(household_user, late_on):
+    from agents.evals.runner import member_request
+
+    _done_task_with_line(household_user)
+    request = member_request(household_user)
+    assert late.claim(request, "web")[0] is not None  # leased, not yet said
+    assert late.intercept(request, "anything pending?", "phone") is None
 
 
 def test_an_expired_line_that_was_claimed_but_never_said_is_still_blanked(household_user, late_on):
@@ -1283,3 +1292,11 @@ def test_switched_off_the_prune_still_blanks_an_expired_line(household_user, mon
     line.refresh_from_db()
     task.refresh_from_db()
     assert line.text == "" and task.answer == ""
+
+
+def test_the_sweep_blanks_a_dead_running_attempts_answer(household_user, late_on):
+    task = _task(household_user, status="running", answer="WEBWORDS dead attempt.")
+    LateTask.objects.filter(pk=task.pk).update(lease_until=timezone.now() - timedelta(minutes=10))
+    late.blank_expired()
+    task.refresh_from_db()
+    assert task.answer == ""

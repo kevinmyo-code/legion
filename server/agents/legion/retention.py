@@ -2,7 +2,9 @@
 
 - Turns, conversations and tool calls: `TURN_RETENTION_DAYS` (30).
 - Checkpoints (full state, for resume and replay): `CHECKPOINT_RETENTION_DAYS` (7).
-- Late-answer tasks and owed lines (`late.py`): `TURN_RETENTION_DAYS` (30), deleted whole.
+- Late-answer tasks and owed lines (`late.py`): `TURN_RETENTION_DAYS` (30), deleted
+  whole; an owed line's text and a task's answer are blanked as soon as it is said or expires,
+  switch on or off (`late.blank_expired`).
 - Model-call numbers: `METRIC_RETENTION_DAYS` (90). A model-call row belongs to its turn, so a
   turn past 30 days whose numbers are still inside 90 is kept as a shell: its words are blanked
   (transcript, final text, history) and its tool calls deleted, and the row itself goes at 90.

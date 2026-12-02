@@ -338,7 +338,8 @@ class LateTask(_Owned):
 
 class OwedLine(_Owned):
     """One line Alfred owes him, built by code, said once at his next turn on an engine door
-    (claimed by setting `delivered_at`), or never if it expires first."""
+    (said, then marked by `delivered_at` and its text blanked, `late.deliver`; a door's claim on it
+    before that is a lease in `delivered_client`), or never if it expires first."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner_user = _owner_cascading_in_the_database()

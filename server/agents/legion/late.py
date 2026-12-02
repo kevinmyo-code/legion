@@ -1,6 +1,7 @@
 """The late-answer path (design 2026-11-20):
 work goes to the background while the conversation stays free, and Alfred says the result at
-his next turn. DARK: nothing here reads or writes a row unless `LEGION_LATE_ANSWERS=on`.
+his next turn. DARK: no task is made, run or said unless `LEGION_LATE_ANSWERS=on`; the one thing
+that runs with it off is `blank_expired` (from the prune), so no outside text outlives its expiry.
 
 Three parts, each a public function a door or the runner calls:
 
@@ -13,10 +14,11 @@ Three parts, each a public function a door or the runner calls:
   conversation: never his live one, so his history, turn numbers and waiting yes are untouched.
   `writes: none` makes the guard refuse every write, so a background task cannot change anything.
   The answer becomes an owed line (`OwedLine`), built by code.
-- **`claim`** (a door, at the start of his next turn): at most one owed line, claimed with one
-  atomic update, so phone, web and head unit can never all say it. Said first, as a `sentence`
-  with `role: "late"`; it is NOT put into that turn's model context, so a web-search answer cannot
-  taint the turn he is in.
+- **`claim`** and **`deliver`** (a door, at the start of his next turn): at most one owed line,
+  leased with one atomic update so phone and web cannot both say it, and marked said, its text
+  dropped, by `deliver` once the sentence is out (a dead stream leaves it owed). Said first, as a
+  `sentence` with `role: "late"`; it is NOT put into that turn's model context, so a web-search
+  answer cannot taint the turn he is in.
 
 Never for a recruiter (every entry returns None for one), never on a head unit: a task is not
 started from one (a rebuilt request would lose the unit's narrow scope) and nothing is said on
@@ -328,13 +330,13 @@ def _pending(request, client: str) -> Reply | None:
     )
     if running:
         return Reply(STILL_WORKING.format(topics=" and ".join(_topic(q) for q in running)))
-    if (
-        _mine(OwedLine, request)
-        .filter(delivered_at__isnull=True, expires_at__gt=dj_timezone.now())
-        .exists()
-    ):
-        # Lines wait, but today's spoken cap is reached (`claim` gave none).
-        return Reply(CAPPED_WAITING)
+    now = dj_timezone.now()
+    waiting = _mine(OwedLine, request).filter(delivered_at__isnull=True, expires_at__gt=now)
+    if waiting.exists():
+        # Lines wait and `claim` gave none: either today's spoken cap is reached, or another door
+        # holds the line's claim this minute (its sentence is going out). Only the first is said;
+        # the second is the model's turn, as when nothing is owed.
+        return Reply(CAPPED_WAITING) if _spoken_cap_reached(_mine(OwedLine, request), now) else None
     last = (
         _mine(OwedLine, request)
         .filter(delivered_at__gte=dj_timezone.now() - OWED_TTL)
@@ -383,7 +385,7 @@ def claim(request, client: str) -> tuple[OwedLine | None, str]:
         return None, ""
     now = dj_timezone.now()
     mine = _mine(OwedLine, request)
-    if mine.filter(delivered_at__gte=_midnight(now)).count() >= MAX_SPOKEN_PER_DAY:
+    if _spoken_cap_reached(mine, now):
         return None, ""
     waiting = mine.filter(delivered_at__isnull=True, expires_at__gt=now).order_by("ready_at")
     for line in waiting[:3]:
@@ -401,6 +403,10 @@ def claim(request, client: str) -> tuple[OwedLine | None, str]:
             more = MORE.format(n=others, are="is" if others == 1 else "are") if others else ""
             return line, more
     return None, ""
+
+
+def _spoken_cap_reached(mine, now: datetime) -> bool:
+    return mine.filter(delivered_at__gte=_midnight(now)).count() >= MAX_SPOKEN_PER_DAY
 
 
 def _leased(line: OwedLine, now: datetime) -> bool:
@@ -457,9 +463,13 @@ def blank_expired(now: datetime | None = None) -> int:
         _blank_answers(source_ids)
         # A done task's line is built in the same breath as its status, so a task past one tick
         # with no line is an orphan; a line already said or expired is blank and has no use for it.
+        # (or a running one whose lease ran out: its attempt died after writing the answer).
         LateTask.objects.filter(
-            status__in=(LATE_DONE, LATE_FAILED, LATE_CANCELLED),
-            finished_at__lt=now - ORPHAN_GRACE,
+            Q(
+                status__in=(LATE_DONE, LATE_FAILED, LATE_CANCELLED),
+                finished_at__lt=now - ORPHAN_GRACE,
+            )
+            | Q(status=LATE_RUNNING, lease_until__lt=now - ORPHAN_GRACE)
         ).exclude(answer="").exclude(pk__in=_waiting_task_ids(now)).update(answer="")
     return count
 
