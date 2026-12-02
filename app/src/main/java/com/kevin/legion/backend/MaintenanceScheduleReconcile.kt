@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.MaintenanceItem
 import com.kevin.legion.engine.fleet.FleetRecordBridge
@@ -203,14 +201,9 @@ object MaintenanceScheduleReconcile {
      * `MainActivity.onResume`'s hook - `maintenance_schedules` had a full server schema and RLS
      * with zero writers before this ticket (see this object's own class doc). Same guard shape as
      * [EventsSync.maybeAutoPull]/[LedgerReconcile.maybeAutoRun]: no-ops silently, with a logged
-     * breadcrumb, when Supabase is not configured or nobody is signed in. Fire-and-forget on
-     * [autoRunScope]; never suspends the caller.
-     *
-     * **Cold-start fix, 2026-09-02.** The guard inside [autoRunScope]'s coroutine used to be a raw
-     * `currentUserId() == null` read - the same race [EventsSync.maybeAutoPull]'s own doc comment
-     * traces, never carried over here. It now awaits [SupabaseAuth.resolveSignedInUserId] instead,
-     * which is fine to do from inside the launched coroutine since [lastAutoRunAt] is already
-     * reserved synchronously below, before the launch.
+     * breadcrumb, when this device has no usable engine. Fire-and-forget on [autoRunScope]; never
+     * suspends the caller. (Until #515 this also waited on a Supabase session on the Supabase
+     * transport, which no longer exists.)
      */
     // Transport switch (django-engine Phase 5). Unlike [FleetReconcile]/[PantryReconcile]/
     // [LedgerReconcile]/[PlacesReconcile], this object does NOT decline on Django: those four read
@@ -225,14 +218,10 @@ object MaintenanceScheduleReconcile {
         if (now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS) return
         val app = context.applicationContext
         val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_FLEET)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_FLEET) == Transport.DJANGO
+        if (!backends.engineUsable()) return
         lastAutoRunAt = now
         autoRunScope.launch {
             try {
-                // The Supabase session resolve is SKIPPED on the Django branch - see
-                // BodySync.maybeAutoPull's own doc comment for why.
-                if (!onDjango && SupabaseAuth(app).resolveSignedInUserId() == null) return@launch
                 val backend = backends.fleetBackend() ?: return@launch
                 val report = run(app, backend).getOrThrow()
                 MidnightEvents.maintenanceScheduleAutoReconcileSucceeded(

@@ -6,7 +6,7 @@ package com.kevin.legion.ledger
  * Andromeda's `duo_ledger.bronze.parsers._money`, built for the statement parsers under
  * `ledger/parsers/` - every one of which is gone now that the phone never ingests a bank
  * statement. [parseMoneyCents] itself has a second, unrelated caller that predates none of this
- * deletion touches: [com.kevin.legion.pantry.PantryReceiptAgent] parses the same
+ * deletion touches: removed PantryReceiptAgent parses the same
  * `[-+]$?digits.cents` shape out of a receipt's OWN printed figures (total, per-item price) as
  * part of the pantry reconciliation gate. Kept as its own small file in the `ledger` package
  * (unchanged from where pantry's import already pointed) rather than duplicated into `pantry/`,

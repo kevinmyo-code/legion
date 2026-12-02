@@ -137,6 +137,8 @@ TENANT_TABLES: tuple[str, ...] = (
     # (`assistant/models.py`).
     "assistant_companions",
     "assistant_calls",
+    # #475: an open web conversation's transient context (`assistant.context`).
+    "assistant_turn_context",
     # Kevin, 2026-10-15: a device's uploaded log batches, Django-managed and
     # born tenanted like `push_*` (`devicelogs/models.py`).
     "device_logs",
@@ -198,6 +200,12 @@ TENANT_TABLES: tuple[str, ...] = (
     # issue #451: a few sentences on each finished conversation, private to the member like its
     # turns (`OWNER_PATHS`; `member_memory/models.py`).
     "member_conversation_summaries",
+    # issue #450 review: a conversation forgotten or that read third-party text, so no later turn
+    # of it is kept; private to the member like its turns (`OWNER_PATHS`).
+    "member_conversation_marks",
+    # #559: per member, the time a forget has reached, so a late upload cannot re-learn it
+    # (private to the member, `OWNER_PATHS`; `member_memory/models.py`).
+    "member_forget_cutoffs",
     # memory-and-vault map (ADR 0076): the ID vault and its reveal audit, always private to one
     # member (`id_vault/models.py`).
     "vault_items",
@@ -302,6 +310,7 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
         "purchases",
         "assistant_companions",
         "assistant_calls",
+        "assistant_turn_context",
         "device_logs",
         "game_matches",
         "briefs",
@@ -327,6 +336,8 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
         "memory_review_changes",
         "member_conversation_turns",
         "member_conversation_summaries",
+        "member_conversation_marks",
+        "member_forget_cutoffs",
         "vault_items",
         "vault_reveals",
         "body_profiles",
@@ -388,7 +399,10 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
 # release, and the APK it names holds no household data. Owners publish; members read.
 # `agents_late_heartbeat` (late-answer path): when the engine's runner last ran, one row for the
 # whole engine; it holds no household's data.
-ENGINE_WIDE_TABLES: frozenset[str] = frozenset({"releases_apprelease", "agents_late_heartbeat"})
+# `egress_day` (#505): the engine's estimate of its own database egress, per day and source.
+ENGINE_WIDE_TABLES: frozenset[str] = frozenset(
+    {"releases_apprelease", "agents_late_heartbeat", "egress_day"}
+)
 
 BOOTSTRAP_ID_ENV = "LEGION_BOOTSTRAP_HOUSEHOLD_ID"
 BOOTSTRAP_NAME_ENV = "LEGION_BOOTSTRAP_HOUSEHOLD_NAME"
@@ -581,6 +595,10 @@ OWNER_PATHS: dict[str, str] = {
     "member_conversation_turns": "owner_user",
     # issue #451: never null, always the member whose conversation it sums up.
     "member_conversation_summaries": "owner_user",
+    # issue #450 review: never null, always the member whose conversation it marks.
+    "member_conversation_marks": "owner_user",
+    # #559: never null, always the member who forgot.
+    "member_forget_cutoffs": "owner_user",
     # ADR 0076: never null, so `visible()` gives a member their own vault items and no one else's.
     "vault_items": "owner_user",
     "vault_reveals": "owner_user",

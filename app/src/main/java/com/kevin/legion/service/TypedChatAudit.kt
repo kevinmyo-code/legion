@@ -53,8 +53,22 @@ internal class TypedChatAudit(
     /** The typed turn was marked read-through: `read_through source=<tool|fleet_web> [tool=<name>]`. */
     fun readThrough(source: String, tool: String?) = audit.readThrough(source, tool)
 
+    /** A typed crisis line: its conversation is forgotten now, since no turn end follows it. */
+    fun crisis() = audit.crisis()
+
     fun turn(record: TypedTurnRecord) {
-        if (record.replyText.isNotBlank()) audit.assistant(record.replyText, readThrough = record.readThrough)
+        if (record.replyText.isNotBlank()) {
+            audit.assistant(record.replyText, readThrough = record.readThrough)
+        } else if (record.readThrough) {
+            // No reply carries the mark (the turn failed or came back blank), yet his words were
+            // typed with third-party text in the model's history: the turn is read-through still.
+            audit.readThrough(HISTORY_SOURCE)
+        }
         audit.turnComplete()
+    }
+
+    private companion object {
+        /** `read_through source=history`: the typed model's history held a read-through line. */
+        const val HISTORY_SOURCE = "history"
     }
 }

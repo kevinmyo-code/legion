@@ -72,16 +72,27 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" --role roles/iam.worklo
   >/dev/null
 echo "bound"
 
-say "Reading the live service (non-secret settings only)"
+say "Reading the live service and job (non-secret settings only)"
 DESC="$(gcloud run services describe "$SERVICE" --region "$REGION" --format=json)"
-ENV_TEXT="$(printf '%s' "$DESC" | python3 -c '
+# The job too: a name set on the job alone (LEGION_BOOTSTRAP_HOUSEHOLD_ID was, until 2026-12-01)
+# would otherwise be missing from CLOUDRUN_ENV, and ship.yml's drop guard stops every deploy on it.
+# The service's value wins when both carry a name.
+JOB_DESC="$(gcloud run jobs describe legion-worker --region "$REGION" --format=json)"
+ENV_TEXT="$(python3 -c '
 import json, sys
-svc = json.load(sys.stdin)
-envs = svc["spec"]["template"]["spec"]["containers"][0].get("env", [])
-for e in envs:
-    if "value" in e and "valueFrom" not in e:  # plain settings only; secrets stay in Secret Manager
-        print(e["name"] + "=" + e["value"])
-')"
+svc = json.loads(sys.argv[1])
+job = json.loads(sys.argv[2])
+seen = set()
+for envs in (
+    svc["spec"]["template"]["spec"]["containers"][0].get("env", []),
+    job["spec"]["template"]["spec"]["template"]["spec"]["containers"][0].get("env", []),
+):
+    for e in envs:
+        # plain settings only; secrets stay in Secret Manager
+        if "value" in e and "valueFrom" not in e and e["name"] not in seen:
+            seen.add(e["name"])
+            print(e["name"] + "=" + e["value"])
+' "$DESC" "$JOB_DESC")"
 URL="$(printf '%s' "$DESC" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["url"])')"
 BUCKET="$(printf '%s\n' "$ENV_TEXT" | sed -n 's/^LEGION_APK_BUCKET=//p')"
 grep -q '^GOOGLE_CLOUD_PROJECT=' <<<"$ENV_TEXT" || ENV_TEXT="${ENV_TEXT}

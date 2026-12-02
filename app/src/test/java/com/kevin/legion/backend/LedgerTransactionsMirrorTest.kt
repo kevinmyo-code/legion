@@ -42,12 +42,25 @@ class LedgerTransactionsMirrorTest {
         val rows: MutableList<RemoteLedgerTransaction> = mutableListOf(),
         var complete: Boolean = true,
         var failWith: Exception? = null,
+        /** The list's ETag; null is an engine with none. */
+        var etag: String? = null,
     ) : LedgerBackend {
+        var reads = 0
+        /** Runs while a read is in flight, to land a purge between the fetch and the tag save. */
+        var duringRead: (suspend () -> Unit)? = null
+
         override suspend fun fetchActiveTransactions(): Result<List<RemoteLedgerTransaction>> = Result.success(rows)
         override suspend fun uploadMigratedTransaction(txn: MigratedLedgerTransaction): Result<Boolean> =
             Result.failure(LedgerBackendException("not used"))
-        override suspend fun fetchTransactionSet(): Result<RemoteTransactionSet> =
-            failWith?.let { Result.failure(it) } ?: Result.success(RemoteTransactionSet(rows.toList(), complete))
+        override suspend fun fetchTransactionSet(etag: String?): Result<RemoteTransactionSet> {
+            if (etag != null && etag == this.etag) {
+                return Result.success(RemoteTransactionSet(emptyList(), false, etag, true))
+            }
+            reads++
+            duringRead?.invoke()
+            return failWith?.let { Result.failure(it) }
+                ?: Result.success(RemoteTransactionSet(rows.toList(), complete, this.etag))
+        }
     }
 
     @Before
@@ -122,6 +135,82 @@ class LedgerTransactionsMirrorTest {
             stored.filter { it.sourceFile == SYNCED_SOURCE_FILE }.map { it.syncId }.toSet())
         assertEquals("Groceries", stored.single { it.syncId == "s-2" }.category)
         assertTrue("the voice-logged row survives", stored.any { it.sourceFile == "voice" })
+    }
+
+    @Test
+    fun `provenance and money survive the mirror exactly, never upgraded or rounded`() = runBlocking {
+        // Carried over from the retired Supabase pull's tests (#513): CLAUDE.md section 4 says a row
+        // keeps the tag it arrived with and money is exact Long cents, on the one path left.
+        val engine = FakeEngine()
+        engine.rows += remote("s-d", "HEB GROCERY", -123_456_789L, "DETERMINISTIC")
+        engine.rows += remote("s-l", "WHOLE FOODS", -1_000L, "LLM_RECONCILED")
+
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+
+        val stored = db.ledgerTransactionDao().getAll().associateBy { it.syncId }
+        assertEquals(IngestMethod.DETERMINISTIC, stored.getValue("s-d").ingestMethod)
+        assertEquals(-123_456_789L, stored.getValue("s-d").amountCents)
+        assertEquals(IngestMethod.LLM_RECONCILED, stored.getValue("s-l").ingestMethod)
+    }
+
+    @Test
+    fun `an unchanged list is answered by its etag and touches nothing, a changed one is read again`() = runBlocking {
+        val engine = FakeEngine(etag = "t1")
+        engine.rows += remote("s-1", "A", -100L, "UNRECONCILED")
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals(1, engine.reads)
+
+        // Same tag: the engine sends no rows, and what the phone holds stays. (The list now holds a
+        // different row; an unchanged tag means the phone never looks.)
+        engine.rows.clear()
+        engine.rows += remote("s-2", "B", -100L)
+        val unchanged = LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals(1, engine.reads)
+        assertEquals(0, unchanged.deleted)
+        assertFalse(unchanged.deletionsSkipped)
+        assertEquals(setOf("s-1"), db.ledgerTransactionDao().getAll().map { it.syncId }.toSet())
+
+        // A new tag is a full read again, and the removed row goes.
+        engine.etag = "t2"
+        val changed = LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals(2, engine.reads)
+        assertEquals(1, changed.deleted)
+        assertEquals(setOf("s-2"), db.ledgerTransactionDao().getAll().map { it.syncId }.toSet())
+    }
+
+    @Test
+    fun `purging the ledger forgets the etag, so the next pass reads the table instead of a 304`() = runBlocking {
+        val engine = FakeEngine(etag = "t1")
+        engine.rows += remote("s-1", "A", -100L)
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals("t1", LedgerTransactionsPullCursor.mirrorEtag(context))
+
+        LedgerController.purgeAll(context)
+        assertNull(LedgerTransactionsPullCursor.mirrorEtag(context))
+
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals(2, engine.reads)
+        assertEquals(setOf("s-1"), db.ledgerTransactionDao().getAll().map { it.syncId }.toSet())
+    }
+
+    @Test
+    fun `a purge that lands during a pass is not undone by the pass saving its tag`() = runBlocking {
+        val engine = FakeEngine(etag = "t1")
+        engine.rows += remote("s-1", "A", -100L)
+        engine.duringRead = { LedgerController.purgeAll(context) }
+
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+
+        assertNull(LedgerTransactionsPullCursor.mirrorEtag(context))
+    }
+
+    @Test
+    fun `a pass that refused a row does not remember the etag`() = runBlocking {
+        val engine = FakeEngine(etag = "t1")
+        engine.rows += remote("s-1", "A", -100L, "SOMETHING_NEW")
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+        LedgerTransactionsSync.mirror(context, engine, noRules)
+        assertEquals(2, engine.reads)
     }
 
     @Test

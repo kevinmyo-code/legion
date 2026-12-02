@@ -79,7 +79,7 @@ data class CompanionMemory(
     @ColumnInfo(defaultValue = "''") val syncId: String = java.util.UUID.randomUUID().toString(),
     /** This row's server uuid once round-tripped - see [MemoryEntry.serverId]'s own doc comment. */
     val serverId: String? = null,
-    /** LWW clock for [com.kevin.legion.backend.MemorySync.pull] - see [MemoryEntry.updatedAtMs]'s
+    /** Last-write clock (the retired MemorySync.pull compared it to the server's) - see [MemoryEntry.updatedAtMs]'s
      * own doc comment for why this is a separate column from [createdAt]/[lastAccessedAt] rather
      * than reusing either. */
     @ColumnInfo(defaultValue = "0") val updatedAtMs: Long = 0,

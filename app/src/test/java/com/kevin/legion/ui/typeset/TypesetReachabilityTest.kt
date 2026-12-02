@@ -50,7 +50,6 @@ class TypesetReachabilityTest {
         LegionRoute.NAVIGATE to Screen(LegionRoute.FLEET_PLACES, "Navigate"),
         LegionRoute.CONDITIONS to Screen(LegionRoute.FLEET_PLACES, "Conditions"),
         LegionRoute.MONEY_PANTRY to Screen(LegionRoute.MONEY, "Groceries"),
-        LegionRoute.MONEY_PANTRY_IMPORT to Screen(LegionRoute.MONEY_PANTRY, "Import"),
         LegionRoute.TETRIS to Screen("sheet:games", "Tetris"),
         LegionRoute.DASHBOARD to Screen(LegionRoute.SETTINGS, "Dashboard"),
         LegionRoute.SETTINGS_ASSISTANT to Screen(LegionRoute.SETTINGS, "Assistant"),

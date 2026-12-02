@@ -56,29 +56,61 @@ class FleetEngineStoreVehicleCutoverTest {
     private val context = RuntimeEnvironment.getApplication()
     private val db get() = CarDatabase.getDatabase(context)
 
-    /** Fails any call this ticket must not make - every fleet table besides `vehicles`. */
-    private class FakeVehicleBackend : FleetBackend {
+    /** Fails any call this ticket must not make - every fleet table besides `vehicles`. (Two harmless
+     * reads answer for the pull: `fetchChangedVehiclesSince` and `countObdSamples`.) */
+    internal class FakeVehicleBackend : FleetBackend {
         val vehicles = mutableMapOf<String, RemoteVehicle>()
         private var counter = 0
         var clock = 1_000L
         var nextUpsertFails = false
+
+        /** #556: every call fails the way an unreachable engine does (a transient failure). */
+        var unreachable = false
+        var upsertCalls = 0
+
+        /** #556 review: every upsert answers with this failure (a 4xx refusal, a 5xx, a dead token). */
+        var failWith: com.kevin.legion.backend.engine.EngineFailure? = null
+
+        /** #556 review: every upsert throws-as-a-result this non-engine error (a parse or glue failure). */
+        var failThrowable: Throwable? = null
+
+        /** #556 review: the engine COMMITS the row, then the reply never arrives (unreachable). */
+        var replyLost = false
+
+        override suspend fun fetchChangedVehiclesSince(sinceMs: Long): Result<List<RemoteVehicle>> =
+            Result.success(vehicles.values.filter { it.updatedAtMs >= sinceMs })
 
         override suspend fun fetchActiveVehicles(): Result<List<RemoteVehicle>> = Result.success(vehicles.values.toList())
         override suspend fun uploadMigratedVehicle(vehicle: MigratedVehicle): Result<Boolean> =
             error("out of scope for this ticket")
 
         override suspend fun upsertVehicle(vehicle: VehicleUpload): Result<RemoteVehicle> {
+            upsertCalls++
+            if (unreachable) {
+                return Result.failure(
+                    com.kevin.legion.backend.engine.EngineHttpException(
+                        com.kevin.legion.backend.engine.EngineFailure.Unreachable("engine.test", "no route"),
+                    ),
+                )
+            }
+            failThrowable?.let { return Result.failure(it) }
+            failWith?.let { return Result.failure(com.kevin.legion.backend.engine.EngineHttpException(it)) }
             if (nextUpsertFails) {
                 nextUpsertFails = false
                 return Result.failure(FleetBackendException("simulated network failure"))
             }
-            val row = if (vehicle.serverId == null) {
+            // The engine's PUT-by-guid: a known guid updates the row, an unknown one creates it.
+            val byGuid = vehicle.originGuid?.let { g -> vehicles.values.firstOrNull { it.originGuid == g } }
+            val row = if (vehicle.serverId == null && byGuid != null) {
+                byGuid.copy(name = vehicle.name, updatedAtMs = ++clock, archived = vehicle.archived)
+            } else if (vehicle.serverId == null) {
                 RemoteVehicle(
                     serverId = "vehicle-${++counter}",
                     name = vehicle.name, make = vehicle.make, model = vehicle.model, year = vehicle.year,
                     trim = vehicle.trim, engine = vehicle.engine, confirmed = vehicle.confirmed,
                     odometerBaseline = vehicle.odometerBaseline, odometerBaselineAtMs = vehicle.odometerBaselineAtMs,
-                    updatedAtMs = ++clock, deleted = false, originGuid = null, archived = vehicle.archived,
+                    updatedAtMs = ++clock, deleted = false, originGuid = vehicle.originGuid,
+                    archived = vehicle.archived,
                 )
             } else {
                 val existing = vehicles[vehicle.serverId] ?: return Result.failure(FleetBackendException("no such row"))
@@ -90,6 +122,13 @@ class FleetEngineStoreVehicleCutoverTest {
                 )
             }
             vehicles[row.serverId] = row
+            if (replyLost) {
+                return Result.failure(
+                    com.kevin.legion.backend.engine.EngineHttpException(
+                        com.kevin.legion.backend.engine.EngineFailure.Unreachable("engine.test", "reply lost"),
+                    ),
+                )
+            }
             return Result.success(row)
         }
 
@@ -115,7 +154,7 @@ class FleetEngineStoreVehicleCutoverTest {
         override suspend fun fetchActiveMaintenanceSchedules(): Result<List<RemoteMaintenanceSchedule>> = error("out of scope")
         override suspend fun upsertMaintenanceSchedule(schedule: MaintenanceScheduleUpload): Result<RemoteMaintenanceSchedule> = error("out of scope")
         override suspend fun uploadObdSampleBatch(batch: List<ObdSampleUpload>): Result<Unit> = error("out of scope")
-        override suspend fun countObdSamples(): Result<Long> = error("out of scope")
+        override suspend fun countObdSamples(): Result<Long> = Result.success(0L)
     }
 
     @Before

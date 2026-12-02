@@ -50,13 +50,14 @@ from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 
-from ingest import vault
+from ingest import egress, vault
 from ingest.drive import FOLDER_MIME, DriveClient, DriveRefused, app_property_clause
 from ingest.jobs import record_not_configured, run_job
 from ingest.models import IngestRun, Outcome, SessionSource, Source
 
 ROOT_FOLDER_NAME = "LEGION backups"
-KEEP_DAILY = 90
+# Monthly since 2026-11-30 (Kevin), so twelve is a year of history.
+KEEP_BACKUPS = 12
 DUMP_MIME = "application/octet-stream"
 
 # appProperties this job stamps on everything it creates. `kind` is one of
@@ -82,7 +83,7 @@ MEDIA_NOT_BACKED_UP = (
 )
 MIRRORED_OK = "The engine's database was backed up to the Drive of the household that runs it."
 MIRRORED_FAILED = (
-    "The engine's nightly backup did not complete. The household that runs this "
+    "The engine's monthly backup did not complete. The household that runs this "
     "engine has the details."
 )
 LOGIN_COMMAND = "tools/connect_session.py drive --backup"
@@ -223,11 +224,18 @@ def _tail(text: str, lines: int = 20) -> str:
     return "\n".join((text or "").strip().splitlines()[-lines:])
 
 
+# Tables whose rows never go into a backup, only their shape (so a restore still has them, empty):
+# an open web conversation's transient context (#475, `assistant.context`), read-through text
+# kept for the live turn only and deleted within the hour.
+TRANSIENT_TABLES: tuple[str, ...] = ("assistant_turn_context",)
+
+
 def pg_dump(path: Path, *, run=subprocess.run, binary: str | None = None) -> None:
-    """`pg_dump -Fc` of the LEGION schemas into `path`."""
+    """`pg_dump -Fc` of the LEGION schemas into `path`, without the rows of TRANSIENT_TABLES."""
     binary = binary or pg_binary("pg_dump")
     args = [binary, "--format=custom", f"--file={path}"]
     args += [f"--schema={name}" for name in schemas()]
+    args += [f"--exclude-table-data=*.{table}" for table in TRANSIENT_TABLES]
     completed = run(args, env=libpq_env(), capture_output=True, text=True, check=False)
     if completed.returncode != 0:
         raise BackupError(
@@ -315,8 +323,9 @@ def dumps_in(client: DriveClient, folder_id: str) -> list[dict]:
     ]
 
 
-def apply_retention(client: DriveClient, root_id: str, keep: int = KEEP_DAILY) -> list[str]:
-    """Trash every day folder this job made beyond the newest `keep`, by date.
+def apply_retention(client: DriveClient, root_id: str, keep: int = KEEP_BACKUPS) -> list[str]:
+    """Trash every day folder this job made beyond the newest `keep` (a backup per
+    month, so twelve is a year), by date.
     Returns the dates trashed. Anything without this job's appProperties is
     never touched, whatever Drive's query returned."""
     days = [f for f in _folders(client, f"'{root_id}' in parents") if _is_day_folder(f)]
@@ -373,6 +382,7 @@ def run_backup(
                 if earlier["id"] != uploaded["id"]:
                     client.trash(earlier["id"])
             trashed = apply_retention(client, root["id"])
+            egress.record_backup(schemas())
         except DriveRefused as exc:
             raise vault.refuse_session(credential, str(exc)) from exc
 
@@ -688,6 +698,9 @@ def compare(restored: dict[str, int], live: dict[str, int]) -> tuple[list[str], 
             mismatched.append(table)
         elif r == lv:
             lines.append(f"{table}: {r} = live")
+        elif r == 0 and table.rpartition(".")[2] in TRANSIENT_TABLES:
+            # Dumped without its rows on purpose (`TRANSIENT_TABLES`): empty is the right restore.
+            lines.append(f"{table}: 0 restored, transient and never backed up (live has {lv})")
         else:
             delta = lv - r
             why = (

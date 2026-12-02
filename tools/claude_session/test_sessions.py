@@ -423,6 +423,40 @@ class TestWorkerCard(Base):
         tok = read_json(self.paths.tokens / f"42-{S.SEND_KIND}.json")
         self.assertEqual(tok["plan_sha"], t["send_plan_sha"])
 
+    def test_a_pr_card_is_written_from_its_plan_and_its_yes_mints_only_an_open_pr_token(self):
+        t = {"id": 41, "parent": None, "request": "take ticket 5", "status": "running",
+             "kind": "ask", "started_at": time.time(), "turns": 0}
+        self.w.state["tasks"]["41"] = t
+        plan = {"task": 41, "session_id": S.PR_PREFIX + "fix/x", "name": "fix/x",
+                "folder": "pull request", "text": "Open a pull request from fix/x? Open it?",
+                "bind": ["abc123", "Fix x", "Body."], "at": 1.0}
+        plan["sha256"] = S.plan_sha(plan)
+        write_json_atomic(S.plan_path(self.paths, 41), plan)
+        self.w.finish(t, "needs_confirmation", "", "Shall I open it, boss?")
+        self.assertEqual(t["question"], plan["text"])
+        payload = self.w.state["outbox"][-1]["payload"]
+        self.assertNotIn("session_id", payload)  # no session thread: it is not a message
+        follow = {"id": 42, "parent": 41, "request": "yes", "status": "running", "kind": "ask",
+                  "confirms": True, "started_at": time.time(), "turns": 0}
+        self.w.state["tasks"]["42"] = follow
+        text = self.w.task_message(follow, self.paths.task_work(42))
+        self.assertIn("open_pr.py run --task 42 --token", text)
+        self.assertNotIn("sessions.py send", text)
+        kinds = sorted(read_json(f)["kind"] for f in self.paths.tokens.glob("*.json"))
+        self.assertEqual(kinds, [S.OPEN_PR_KIND])
+        tok = read_json(self.paths.tokens / f"42-{S.OPEN_PR_KIND}.json")
+        self.assertEqual(tok["plan_sha"], t["send_plan_sha"])
+        self.assertIsNone(self.w.sent_plan(follow))  # no transcript to watch for a reply
+
+    def test_the_plan_hash_of_a_message_is_unchanged_and_a_pr_plan_covers_what_it_binds(self):
+        import hashlib
+        msg = {"session_id": "a", "name": "b", "text": "c"}
+        self.assertEqual(S.plan_sha(msg), hashlib.sha256(
+            json.dumps(["a", "b", "c"], ensure_ascii=False).encode("utf-8")).hexdigest())
+        one = S.plan_sha({**msg, "bind": ["h1", "t", "b"]})
+        self.assertNotEqual(one, S.plan_sha(msg))
+        self.assertNotEqual(one, S.plan_sha({**msg, "bind": ["h2", "t", "b"]}))
+
     def test_an_ordinary_question_keeps_its_words_and_yes_token(self):
         t = {"id": 41, "parent": None, "request": "tidy", "status": "running", "kind": "ask",
              "started_at": time.time(), "turns": 0}

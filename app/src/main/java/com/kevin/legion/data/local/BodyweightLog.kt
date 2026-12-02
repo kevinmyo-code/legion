@@ -23,7 +23,7 @@ import com.kevin.legion.plan.TrustTier
  * **[guid]/[serverId]/[updatedAtMs]/[deleted] joined v59 -> v60 (body-supabase ticket), mirroring
  * [Event]'s own four sync columns field for field** - see that entity's own doc comment for the
  * full reasoning. [guid] is minted once at row creation and carried forward unchanged; it is what
- * [com.kevin.legion.backend.SupabaseBodyBackend] upserts ON (`origin_guid` server-side), so unlike
+ * [com.kevin.legion.backend.engine.DjangoBodyBackend] upserts ON (`origin_guid` server-side), so unlike
  * [Event] there is no create/update fork on this table at all - every write is a genuine upsert
  * keyed on an identity this row has had since the moment it was written, never a client-minted
  * placeholder that later needs replacing. [serverId] is filled in for real by the next

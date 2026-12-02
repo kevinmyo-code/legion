@@ -490,10 +490,8 @@ def test_anything_pending_names_what_runs_then_says_what_is_ready(
     assert _sentences(_turn(auth_client, "what's ready")) == [
         "About the made-up museum: it opens at nine."
     ]
-    # Said once; asked again, it is read back as the last one.
-    assert _sentences(_turn(auth_client, "anything pending")) == [
-        "Nothing new. The last one was: About the made-up museum: it opens at nine."
-    ]
+    # Said once and dropped (#479): asked again, it says so and does not repeat the text.
+    assert _sentences(_turn(auth_client, "anything pending")) == [late.LAST_ONE]
     assert fake_model["model"].requests == []
 
 
@@ -651,10 +649,10 @@ def test_a_pronoun_topic_is_asked_back_and_queues_nothing(
     assert fake_model["model"].requests == []
 
 
-# -- review 2026-11-20, item i: switched off, the turn's prune issues no late-answer query -------
+# -- review 2026-11-20, item i: switched off, the prune deletes no late row ----------------------
 
 
-def test_switched_off_prune_leaves_the_late_tables_alone(household_user, monkeypatch):
+def test_switched_off_prune_deletes_no_late_rows(household_user, monkeypatch):
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
@@ -665,12 +663,13 @@ def test_switched_off_prune_leaves_the_late_tables_alone(household_user, monkeyp
     LateTask.objects.update(created_at=timezone.now() - timedelta(days=31))
     with CaptureQueriesContext(connection) as queries:
         out = prune()
+    # The deletes wait for the switch; the blanking of expired text does not (#479).
     assert "late_tasks" not in out
+    assert LateTask.objects.count() == 1
     assert not any(
-        "agents_late_task" in q["sql"] or "agents_owed_line" in q["sql"]
+        q["sql"].lstrip().upper().startswith("DELETE") and "agents_late_task" in q["sql"]
         for q in queries.captured_queries
     )
-    assert LateTask.objects.count() == 1
 
 
 # -- review 2026-11-20, item g: the owner keys delete with the user at the database ---------------
@@ -1126,3 +1125,178 @@ def test_a_failed_run_logs_no_words_of_the_question(household_user, late_on, cap
     for record in caplog.records:
         assert "secret" not in record.getMessage()
         assert record.exc_info is None
+
+
+# -- outside text lives only until it is said or expires (#479, ADR 0090) -------------------------
+
+
+def _done_task_with_line(user, **line):
+    task = _task(user, status="done", tainted=True, answer="WEBWORDS it opens at nine.")
+    return task, _owe(
+        user, text="About it: WEBWORDS it opens at nine.", source_id=str(task.pk), **line
+    )
+
+
+def test_saying_a_line_blanks_its_text_and_the_tasks_answer(household_user, late_on):
+    from agents.evals.runner import member_request
+
+    task, line = _done_task_with_line(household_user)
+    said, _ = late.claim(member_request(household_user), "phone")
+    assert said.text.endswith("WEBWORDS it opens at nine.")  # this reply still has it
+    line.refresh_from_db()
+    assert line.delivered_at is None and line.text  # claimed is not said: still owed
+    assert late.deliver(said, "phone")
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.delivered_at is not None and line.text == "" and task.answer == ""
+
+
+def test_an_expired_line_and_its_answer_are_blanked(household_user, late_on):
+    task, line = _done_task_with_line(
+        household_user, expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    assert late.blank_expired() == 1
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.text == "" and line.delivered_at is None and task.answer == ""
+
+
+def test_the_prune_blanks_an_expired_line(household_user, late_on):
+    from agents.legion import retention
+
+    task, line = _done_task_with_line(
+        household_user, expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    retention.prune()
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.text == "" and task.answer == ""
+
+
+def test_a_cancel_that_lands_while_it_runs_leaves_no_answer_on_the_task(household_user, late_on):
+    task = _task(household_user)
+
+    class CancelMidway:
+        requests = []
+
+        def stream(self, req):
+            LateTask.objects.filter(pk=task.pk).update(status="cancelled")
+            yield from m.say("WEBWORDS It opens at nine.")
+
+    late.run_due(lambda: CancelMidway())
+    task.refresh_from_db()
+    assert task.status == "cancelled" and task.answer == ""
+
+
+def test_a_line_claimed_but_never_emitted_stays_owed_and_is_not_read_out(household_user, late_on):
+    from agents.evals.runner import member_request
+
+    task, line = _done_task_with_line(household_user)
+    request = member_request(household_user)
+    assert late.claim(request, "web")[0] is not None  # the stream dies before the sentence
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.delivered_at is None and line.text and task.answer
+    # Another door must not say it in the lease, but may once the lease ran out.
+    assert late.claim(request, "phone") == (None, "")
+    OwedLine.objects.filter(pk=line.pk).update(
+        delivered_client=f"{late.LEASE_MARK}web:{int(timezone.now().timestamp()) - 120}"
+    )
+    # Never "already read out" while nobody heard it: asking says the line itself.
+    reply = late.intercept(request, "anything pending?", "phone")
+    assert reply.owed is not None and reply.owed.pk == line.pk
+    assert "WEBWORDS" in reply.text
+
+
+def test_pending_while_another_door_holds_the_claim_is_not_the_cap_line(household_user, late_on):
+    from agents.evals.runner import member_request
+
+    _done_task_with_line(household_user)
+    request = member_request(household_user)
+    assert late.claim(request, "web")[0] is not None  # leased, not yet said
+    assert late.intercept(request, "anything pending?", "phone") is None
+
+
+def test_an_expired_line_that_was_claimed_but_never_said_is_still_blanked(household_user, late_on):
+    from agents.evals.runner import member_request
+
+    task, line = _done_task_with_line(household_user)
+    late.claim(member_request(household_user), "web")
+    OwedLine.objects.filter(pk=line.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+    assert late.blank_expired() == 1
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.text == "" and task.answer == ""
+
+
+def test_anything_pending_stores_no_web_text_on_the_turn(
+    auth_client, household_user, door_on, late_on, fake_model
+):
+    from agents.graph.state import OUTSIDE_REPLY_STUB
+    from agents.models import AgentCheckpoint
+
+    _tainted_line(household_user)
+    events = _turn(auth_client, "anything pending?")
+    assert _sentences(events) == [PLANTED]  # said to him
+    turn = AgentTurn.objects.get()
+    assert turn.final_text == OUTSIDE_REPLY_STUB
+    kept = json.dumps(
+        [turn.final_text, turn.history, [c.state for c in AgentCheckpoint.objects.all()]],
+        default=str,
+    )
+    assert "made-up museum" not in kept
+    assert OwedLine.objects.get().text == "" and OwedLine.objects.get().delivered_at is not None
+
+
+def test_the_give_up_path_blanks_a_crashed_attempts_answer(household_user, late_on):
+    task = _task(household_user, status="running", attempts=late.MAX_ATTEMPTS, answer="WEBWORDS x.")
+    LateTask.objects.filter(pk=task.pk).update(lease_until=timezone.now() - timedelta(minutes=5))
+    late.run_due(lambda: m.FakeModel([]))
+    task.refresh_from_db()
+    assert task.status == "failed" and task.answer == ""
+
+
+def test_a_crash_before_the_line_is_owed_leaves_no_answer_after_the_sweep(household_user, late_on):
+    task = _task(household_user, status="done", answer="WEBWORDS orphan.", tainted=True)
+    LateTask.objects.filter(pk=task.pk).update(finished_at=timezone.now() - timedelta(minutes=10))
+    late.blank_expired()
+    task.refresh_from_db()
+    assert task.answer == ""
+
+
+def test_the_sweep_keeps_the_answer_of_a_task_whose_line_still_waits(household_user, late_on):
+    task, line = _done_task_with_line(household_user)
+    LateTask.objects.filter(pk=task.pk).update(finished_at=timezone.now() - timedelta(minutes=10))
+    late.blank_expired()
+    task.refresh_from_db()
+    assert task.answer
+
+
+def test_cancelling_a_running_task_drops_an_earlier_attempts_answer(household_user, late_on):
+    from agents.evals.runner import member_request
+
+    task = _task(household_user, status="running", answer="WEBWORDS earlier attempt.")
+    assert late.intercept(member_request(household_user), "cancel the research", "web")
+    task.refresh_from_db()
+    assert task.status == "cancelled" and task.answer == ""
+
+
+def test_switched_off_the_prune_still_blanks_an_expired_line(household_user, monkeypatch):
+    from agents.legion.retention import prune
+
+    task, line = _done_task_with_line(
+        household_user, expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    monkeypatch.delenv(LATE_ANSWERS_ENV, raising=False)
+    prune()
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.text == "" and task.answer == ""
+
+
+def test_the_sweep_blanks_a_dead_running_attempts_answer(household_user, late_on):
+    task = _task(household_user, status="running", answer="WEBWORDS dead attempt.")
+    LateTask.objects.filter(pk=task.pk).update(lease_until=timezone.now() - timedelta(minutes=10))
+    late.blank_expired()
+    task.refresh_from_db()
+    assert task.answer == ""

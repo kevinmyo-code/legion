@@ -2,7 +2,9 @@
 
 - Turns, conversations and tool calls: `TURN_RETENTION_DAYS` (30).
 - Checkpoints (full state, for resume and replay): `CHECKPOINT_RETENTION_DAYS` (7).
-- Late-answer tasks and owed lines (`late.py`): `TURN_RETENTION_DAYS` (30), deleted whole.
+- Late-answer tasks and owed lines (`late.py`): `TURN_RETENTION_DAYS` (30), deleted
+  whole; an owed line's text and a task's answer are blanked as soon as it is said or expires,
+  switch on or off (`late.blank_expired`).
 - Model-call numbers: `METRIC_RETENTION_DAYS` (90). A model-call row belongs to its turn, so a
   turn past 30 days whose numbers are still inside 90 is kept as a shell: its words are blanked
   (transcript, final text, history) and its tool calls deleted, and the row itself goes at 90.
@@ -54,9 +56,13 @@ def prune(now: datetime.datetime | None = None) -> dict[str, int]:
         .delete()[1]
         .get("agents.AgentTurn", 0)
     )
+    from agents.legion import late
+
+    # Lines that ran out unsaid lose their text now, not at the 30-day delete, and with the switch
+    # off too: rows left from a time it was on must not hold outside text until the delete (#479).
+    out["late_blanked"] = late.blank_expired(now)
     if flags.late_answers_enabled():
-        # Switched off, no query at all: no rows are made while off (rows left from a time it was
-        # on wait for the next prune with it on).
+        # Switched off, the deletes below wait for the next prune with it on.
         out["late_tasks"] = LateTask.objects.filter(created_at__lt=content_cutoff).delete()[0]
         out["owed_lines"] = OwedLine.objects.filter(created_at__lt=content_cutoff).delete()[0]
     out["conversations"] = AgentConversation.objects.filter(

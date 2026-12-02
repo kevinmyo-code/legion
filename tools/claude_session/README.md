@@ -9,7 +9,7 @@ stdlib only. No `ANTHROPIC_API_KEY` (the worker strips it from the child), never
 
 ```
 Task Scheduler "LEGION Claude session" (at logon, runs through a lock, pythonw.exe)
-  worker.py           heartbeat 20 s, claim, keep-awake on mains, cancel, 30 min cap, uploads
+  worker.py           heartbeat 60 s, claim, keep-awake on mains, cancel, 30 min cap, uploads
     session.py        claude -p --input-format stream-json --output-format stream-json --verbose
                         --permission-mode dontAsk --permission-prompts none
                         --settings %APPDATA%\legion-claude\worker-settings.json  (absolute)
@@ -21,6 +21,8 @@ Task Scheduler "LEGION Claude session" (at logon, runs through a lock, pythonw.e
       helpers finish with:  python report.py --task N --status done|failed|needs_confirmation ...
       helpers send mail with: python send_mail.py --task N --token T ...   (only with a token)
       helpers ship with: python ship.py ask ... / ship.py run --task N --token T   (only after Kevin's yes)
+      helpers open a PR with: python open_pr.py ask ... / open_pr.py run --task N --token T   (Kevin's yes per PR; never merges)
+      helpers read his own ticket with: python open_pr.py ticket --task N --number M   (title and body only; no taint)
       helpers build with: python build_lock.py --task N --cwd <dir> -- <gradle or suite>
       helpers reach Kevin's sessions with: python sessions.py list|read|ask ... / send --token T
     asklist_hook.py   PreToolUse hook, only in worker-settings.json, never in ~/.claude/settings.json
@@ -43,7 +45,9 @@ Task Scheduler "LEGION Claude session" (at logon, runs through a lock, pythonw.e
 | `integrity.py` | Review round 4c: sha256 manifest of this folder's `.py` files, kept outside it (`<root>/code-manifest.json`). `--write` after each deploy of this folder; the worker checks it at start and every heartbeat (`code_intact` in health), the hook before every contained script (none runs on a mismatch, an extra file or no manifest). |
 | `main_session_prompt.md` | The main session's appended system prompt. |
 | `install.ps1` / `uninstall.ps1` / `status.ps1` | Kevin runs these by hand. |
-| `sessions.py` | Kevin's other Claude Code sessions (alfred-sessions, 2026-11-22): `list`, `read` (a bounded text-only excerpt; taints the task; never the worker's own sessions), `ask` (stores the send plan in `sends/`, the worker writes the card from it), `send --token` (Kevin's yes to that card only; runs the courier). |
+| `open_pr.py` | Issue 550. `ask` checks, pushes nothing, pins a plan (head, title, summary, same store and hash as `sessions.py`) and prints the read-back for Kevin's yes; `run --token` (the worker's `open_pr` token for that plan) pushes the task's own warm-worktree branch (from the lease, never an argument) to `up/<branch>`, no force, and opens a PR against `dev` of `kevinmyo-code/legion`; prints number, URL, commits, files. The whole description (at most 600 characters) is read back and published, nothing past it; the bound commit is what is pushed; names are read from the net diff NUL-separated; a branch holding a merge commit is refused; every git call runs with system/global config off and the risky keys overridden, and a worktree whose own config can run a command is refused. `ticket --number` prints the title and body (bounded) of an issue Kevin's own account wrote in that repo (an account, not his own words: every agent shares the login), never comments, other authors, other repos or PRs, and does not taint the task. Refuses: a work laptop, a task not asked by Kevin, a task that read untrusted content, a non-`feat/`/`fix/` branch, another repo, uncommitted or empty work, `.github/`, secret names or content, a remote `up/` branch it does not contain. Never merges, approves, labels or deploys. Hook: allowed alone like `send_mail.py`; raw `git push` and `gh pr` stay denied. |
+| `gitworld.py` | The one place `open_pr.py` runs git and gh (review M2): system and global git config off, the system keys needed to read this checkout (autocrlf, symlinks, TLS backend) carried over by name, `-c` overrides on the keys that run commands, the `manager` credential helper by name, no `GIT_*` or `GH_*` inherited (PATH, HOME and GH_CONFIG_DIR set explicitly), and an allowlist of repo-config keys: any other key (gpg.program, log.showSignature, pager, ssh, include, ...) refuses the worktree. Replace objects are off on every call (`--no-replace-objects`, `GIT_NO_REPLACE_OBJECTS`), and `open_pr.py` refuses a repo holding `refs/replace/*` or `info/grafts`. |
+| `sessions.py` | Kevin's other Claude Code sessions (alfred-sessions, 2026-11-22): `list`, `read` (a bounded text-only excerpt; taints the task; never the worker's own sessions), `ask` (stores the send plan in `sends/`, the worker writes the card from it), `send --token` (Kevin's yes to that card only; runs the courier). Also lists the mailbox roles (config `mailbox_dir`, default `~/.legion/mailbox`) as kind `mailbox`; `ask`/`send` to one writes the planned text as ONE new `<time>-alfred.md` in an existing role folder, same plan hash and yes token, no courier; a task that read untrusted content queues none (ask and send both refuse). |
 | `courier_hook.py` | The courier's PreToolUse gate: SendMessage passes once, only with exactly the planned target and text. Fails closed. |
 | `fake_claude.py`, `fake_engine.py`, `test_*.py` | Tests. Never the real CLI, never real mail. |
 
@@ -108,6 +112,12 @@ question); it keeps existing hooks, writes `settings.json.bak-<stamp>`, and is s
 - **Cancel and the 30 minute cap** send `[cancel N]` / `[stop N]` asking the main session to
   `TaskStop` that one helper, and finish the task in words (`cancelled` or `failed`). Kill and `--resume` only when
   the main session does not answer for 10 minutes.
+- **Worker-update procedure: a tree move or a prompt change forces a new session.** The worker stores a
+  hash of the main prompt (and this folder's path) in `state.json`; a restart resumes only when it matches,
+  else the log says `main session started (new: prompt changed)`. A resumed session keeps the prompt it
+  was created with, and the hook trusts `report.py` only at its own folder, so a stale prompt means every
+  report is refused (#557). After an update, check that log line. State from before this change has no
+  hash and starts one new session.
 - **Restart:** the worker resumes the same session id the same day; tasks running at the restart
   are finished `failed` (helpers die with the process). Not re-sent: a re-run could repeat a send.
 - **Rotation:** a new session id each day, at the first idle moment. Follow-ups carry the parent

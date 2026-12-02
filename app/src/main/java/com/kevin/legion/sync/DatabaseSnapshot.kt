@@ -1,9 +1,11 @@
 package com.kevin.legion.sync
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.kevin.legion.MidnightEvents
+import com.kevin.legion.backend.LedgerTransactionsPullCursor
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.ui.sync.GoogleGrantResolver
 import java.io.ByteArrayInputStream
@@ -126,14 +128,15 @@ import org.json.JSONObject
  *     exception OR a plain `false` return from the install rename (Ravi's review, BLOCKING
  *     finding 1 - `File.renameTo` is documented to throw `SecurityException`), roll back
  *     from the STEP-4 safety snapshot, never from the moved-aside raw file (ALSO-FIX 4).
- *  6. Returns [RestoreResult.Ok], which the UI must treat as "the app must fully restart
- *     before anything touches Room again" - [CarDatabase.getDatabase] would otherwise happily
+ *  6. Calls [AppRestart.now] still inside the lock (#480 review 2; it used to leave the restart to
+ *     the screen, which left a window where `getDatabase` could reopen Room), so the process ends
+ *     before anything can touch Room. [RestoreResult.Ok] is therefore only ever seen where the
+ *     restart was swapped out. Why a restart: [CarDatabase.getDatabase] would otherwise happily
  *     open a brand new connection pool against the restored file mid-session, which is
  *     fine in isolation, but every OTHER in-memory cache/controller in the process (much of
  *     `ai/`, `ledger/`, `pantry/`, `vehicle/`) still holds state read from the database that
  *     no longer exists. A full process relaunch is the only way to guarantee nothing reads
- *     stale in-memory state after a restore; this file does not attempt to restart the
- *     process itself (that's an Activity-level concern - see `ui/DriveSyncScreen.kt`).
+ *     stale in-memory state after a restore.
  */
 object DatabaseSnapshot {
     private const val TAG = "DatabaseSnapshot"
@@ -259,7 +262,7 @@ object DatabaseSnapshot {
     suspend fun listLocalRecoveries(context: Context): List<LocalRecovery> = withContext(Dispatchers.IO) {
         val out = mutableListOf<LocalRecovery>()
         val preRestoreDir = File(context.filesDir, "pre_restore_backups")
-        preRestoreDir.listFiles()?.filter { it.isFile }?.forEach { f ->
+        preRestoreDir.listFiles()?.filter { it.isFile && it.name.endsWith(".db") }?.forEach { f ->
             val ts = f.name.removePrefix("pre_restore_").removeSuffix(".db").toLongOrNull() ?: f.lastModified()
             out.add(LocalRecovery(f, ts, LocalRecoveryKind.PRE_RESTORE_COPY, "Safety copy from before a restore"))
         }
@@ -517,7 +520,7 @@ object DatabaseSnapshot {
      * [sourceFile] came from differs. See this object's class doc comment for the full
      * numbered sequence this implements.
      */
-    private fun installDatabaseFile(context: Context, sourceFile: File): RestoreResult {
+    internal fun installDatabaseFile(context: Context, sourceFile: File): RestoreResult {
         val liveDb = context.getDatabasePath(CarDatabase.DATABASE_FILE_NAME)
         val liveWal = File(liveDb.path + "-wal")
         val liveShm = File(liveDb.path + "-shm")
@@ -535,21 +538,16 @@ object DatabaseSnapshot {
             )
         }
 
-        // ALSO-FIX 4 (belt and braces): explicitly checkpoint the live WAL back into the main
-        // file on the connection that is about to close, rather than assuming close() does
-        // this thoroughly enough on its own.
-        val liveHelper = CarDatabase.getDatabase(context).openHelper.writableDatabase
-        runCatching { liveHelper.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() } }
-            .onFailure { Log.w(TAG, "pre-restore checkpoint failed (non-fatal, exportLocalCopy has its own fallback)", it) }
-
         // Step 4/verified rollback source: taken while Room is STILL OPEN (exportLocalCopy
         // needs a live connection). ALSO-FIX 4: THIS file, not the raw moved-aside .db below,
         // is what a failed install rolls back from - it is a verified-consistent VACUUM
         // INTO/checkpoint+copy output, not an assumption about what close() leaves behind.
         val preRestoreDir = File(context.filesDir, "pre_restore_backups").apply { mkdirs() }
         val preRestoreFile = File(preRestoreDir, "pre_restore_${System.currentTimeMillis()}.db")
-        exportLocalCopy(context, preRestoreFile)
-        prunePreRestoreBackups(preRestoreDir)
+        takeSafetyCopy(context, liveDb, preRestoreFile)
+        // sourceFile may itself be one of these safety copies (restoreFromLocal): never prune it away
+        // between the copy above and the rename below (#480 review).
+        prunePreRestoreBackups(preRestoreDir, keep = sourceFile)
 
         // Ravi's review, BLOCKING finding 2: held across the ENTIRE close-then-replace-file
         // window, not just the instant closeAndClear nulls the singleton - see
@@ -557,6 +555,9 @@ object DatabaseSnapshot {
         // this closes.
         return CarDatabase.withDatabaseLock {
             CarDatabase.closeAndClear()
+            // The stored ledger list tag describes the database being replaced; kept, it would turn
+            // the next mirror pass into a 304 over whatever the restored file holds.
+            LedgerTransactionsPullCursor.setMirrorEtag(context, null)
 
             if (liveDb.exists() && !liveDb.renameTo(movedAside)) {
                 return@withDatabaseLock RestoreResult.Failed(
@@ -572,8 +573,11 @@ object DatabaseSnapshot {
             // Ravi's review, BLOCKING finding 1: File.renameTo is documented to be able to
             // throw (SecurityException), not just return false - both outcomes must trigger
             // rollback, not just the boolean path the previous version handled.
+            // A source that kept sidecars (a safety copy whose WAL fold failed) carries data in them:
+            // copy first, so a failed main rename loses nothing, and drop the originals only on success.
             val installed = try {
-                (installRenameOverride ?: File::renameTo)(sourceFile, liveDb)
+                copySidecars(sourceFile, liveDb) &&
+                    (installRenameOverride ?: File::renameTo)(sourceFile, liveDb)
             } catch (t: Throwable) {
                 Log.w(TAG, "install rename threw", t)
                 false
@@ -583,9 +587,99 @@ object DatabaseSnapshot {
                 return@withDatabaseLock rollbackTo(preRestoreFile, movedAside, liveDb)
             }
 
+            INSTALL_SIDECARS.forEach { File(sourceFile.path + it).delete() }
             movedAside.delete()
+            AppRestart.now(context)
             RestoreResult.Ok
         }
+    }
+
+    /**
+     * The safety copy of the CURRENT database, taken before anything is replaced. Normally through
+     * Room (WAL checkpoint, then [exportLocalCopy], ALSO-FIX 4). When Room cannot open the live file,
+     * which is the case a pre-migration restore exists for (a migration that fails), a raw copy of the
+     * main file stands in; its -wal is not in it. Throws when no copy could be made, so the restore
+     * stops with the live file untouched.
+     */
+    private fun takeSafetyCopy(context: Context, liveDb: File, preRestoreFile: File) {
+        try {
+            // ALSO-FIX 4 (belt and braces): explicitly checkpoint the live WAL back into the main
+            // file on the connection that is about to close, rather than assuming close() does
+            // this thoroughly enough on its own.
+            val liveHelper = CarDatabase.getDatabase(context).openHelper.writableDatabase
+            runCatching { liveHelper.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() } }
+                .onFailure {
+                    Log.w(TAG, "pre-restore checkpoint failed (non-fatal, exportLocalCopy has its own fallback)", it)
+                }
+            exportLocalCopy(context, preRestoreFile)
+        } catch (e: Exception) {
+            Log.w(TAG, "Room cannot open the live database; keeping a raw copy of its files instead", e)
+            rawSafetyCopy(liveDb, preRestoreFile)
+        }
+    }
+
+    private val RAW_SIDECARS = listOf("-wal", "-shm", "-journal")
+    /** Sidecars an install carries with the main file; the -shm is an index SQLite rebuilds. */
+    private val INSTALL_SIDECARS = listOf("-wal", "-journal")
+
+    /** Copies [source]'s non-empty sidecars next to [liveDb]. False when one could not be copied. */
+    private fun copySidecars(source: File, liveDb: File): Boolean {
+        for (suffix in INSTALL_SIDECARS) {
+            val side = File(source.path + suffix)
+            if (!side.exists() || side.length() == 0L) continue
+            val out = File(liveDb.path + suffix)
+            if (runCatching { side.copyTo(out, overwrite = true); fsync(out) }.isFailure) {
+                INSTALL_SIDECARS.forEach { File(liveDb.path + it).delete() }
+                return false
+            }
+        }
+        return true
+    }
+
+    /**
+     * Room-free copy of the live database: the main file AND its sidecars, because commits not yet
+     * checkpointed live only in the -wal and [installDatabaseFile] deletes the live sidecars next
+     * (#480 review). Order: try a checkpoint on the live file (plain SQLite, no migration runs), copy
+     * main plus sidecars with fsync, then fold the copy's own WAL into it so the safety copy is one
+     * file. If that fold fails the sidecars stay beside the copy; nothing is deleted that is not kept.
+     */
+    private fun rawSafetyCopy(liveDb: File, dest: File) {
+        if (!liveDb.exists()) return
+        runCatching { checkpointRaw(liveDb) }
+            .onFailure { Log.w(TAG, "raw checkpoint of the live database failed, copying its WAL instead", it) }
+        liveDb.copyTo(dest, overwrite = true)
+        fsync(dest)
+        for (suffix in RAW_SIDECARS) {
+            val side = File(liveDb.path + suffix)
+            val out = File(dest.path + suffix)
+            if (side.exists() && side.length() > 0) {
+                side.copyTo(out, overwrite = true)
+                fsync(out)
+            } else {
+                out.delete()
+            }
+        }
+        if (RAW_SIDECARS.any { File(dest.path + it).exists() }) {
+            val folded = runCatching { checkpointRaw(dest) }
+            if (folded.isSuccess) {
+                fsync(dest)
+                RAW_SIDECARS.forEach { File(dest.path + it).delete() }
+            } else {
+                Log.w(TAG, "WAL not folded into the safety copy; sidecars stay beside it", folded.exceptionOrNull())
+            }
+        }
+    }
+
+    private fun checkpointRaw(file: File) {
+        SQLiteDatabase.openDatabase(
+            file.path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        ).use { db -> db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() } }
+    }
+
+    internal fun fsync(file: File) {
+        java.io.FileOutputStream(file, true).use { it.fd.sync() }
     }
 
     /**
@@ -596,6 +690,8 @@ object DatabaseSnapshot {
      * also fails. ALSO-FIX 4: this is the "belt and braces" the task brief asked for.
      */
     private fun rollbackTo(preRestoreFile: File, movedAside: File, liveDb: File): RestoreResult {
+        // Sidecars copied in for the failed install belong to the source, not to the file restored below.
+        INSTALL_SIDECARS.forEach { File(liveDb.path + it).delete() }
         val copiedBack = runCatching { preRestoreFile.copyTo(liveDb, overwrite = true) }.isSuccess
         return if (copiedBack) {
             movedAside.delete()
@@ -636,6 +732,8 @@ object DatabaseSnapshot {
 
         return CarDatabase.withDatabaseLock {
             CarDatabase.closeAndClear()
+            // The recovered file is another table than the one the stored ledger tag describes.
+            LedgerTransactionsPullCursor.setMirrorEtag(context, null)
             liveWal.delete()
             liveShm.delete()
             liveJournal.delete()
@@ -654,6 +752,7 @@ object DatabaseSnapshot {
                         "deleted - it's still available in \"Recover locally\".",
                 )
             }
+            AppRestart.now(context)
             RestoreResult.Ok
         }
     }
@@ -725,9 +824,15 @@ object DatabaseSnapshot {
     /** Keeps only the [MAX_GENERATIONS] most recent local pre-restore safety copies -
      * these are an undo net for a single mistaken restore, not a generational archive
      * (Drive already is one), so unbounded growth here would just be wasted disk. */
-    private fun prunePreRestoreBackups(dir: File) {
-        val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
-        files.drop(MAX_GENERATIONS).forEach { it.delete() }
+    private fun prunePreRestoreBackups(dir: File, keep: File? = null) {
+        // Sidecars (a kept raw copy's -wal) travel with their main file, so only main files count.
+        val mains = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".db") }
+            ?.sortedByDescending { it.lastModified() } ?: return
+        for (old in mains.drop(MAX_GENERATIONS)) {
+            if (old == keep) continue
+            old.delete()
+            RAW_SIDECARS.forEach { File(old.path + it).delete() }
+        }
     }
 
     // --------------------------------------------------------------------- metadata mechanics

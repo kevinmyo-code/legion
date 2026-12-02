@@ -19,14 +19,6 @@ import org.json.JSONObject
 internal object Declarations {
     fun declarations(): List<JSONObject> = buildList {
         add(fn(
-            name = "import_receipt",
-            description = "Open the camera or gallery picker to log a grocery receipt into the " +
-                "pantry. Use when the user asks to log, add, or scan a grocery receipt.",
-            params = obj(),
-            required = listOf(),
-        ))
-
-        add(fn(
             name = "list_recent_groceries",
             description = "Read back recently logged grocery items. Calorie/protein/carb/fat figures " +
                 "are ESTIMATES the model guessed at ingestion time, never measured - always phrase " +

@@ -1,10 +1,6 @@
 package com.kevin.legion.backend
 
 import android.content.Context
-import com.kevin.legion.MidnightEvents
-import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.BuildEntry
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.ChassisQuirk
@@ -1221,53 +1217,4 @@ object FleetReconcile {
         deleted = deleted,
         originGuid = originGuid,
     )
-
-    @Volatile
-    private var lastAutoRunAt = 0L
-
-    /** How often a foreground pass may log the stand-down breadcrumb (see [maybeAutoRun]). This
-     * floor used to throttle a ten-table upload; with the upload gone it only keeps a phone that
-     * still resolves `fleet` to Supabase from writing the same line on every resume. */
-    private const val AUTO_RUN_MIN_INTERVAL_MS = 5 * 60 * 1000L
-
-    /** The floor [maybeAutoRun]'s breadcrumb is rate-limited by, as a pure predicate so a test can
-     *  exercise its arithmetic against [setLastAutoRunAtForTest]. */
-    internal fun isThrottled(now: Long): Boolean = now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS
-
-    /** Test-only escape hatch for [isThrottled] - never called from [maybeAutoRun]. */
-    internal fun setLastAutoRunAtForTest(atMs: Long) {
-        lastAutoRunAt = atMs
-    }
-
-    /**
-     * `MainActivity.onResume`'s hook. **It uploads nothing, on either transport (2026-11-09).**
-     *
-     * On [Transport.DJANGO] it has stood down since the 2026-09-08 ruling (decisions.md: "two fleet
-     * reconciles do NOT decline", this is one of the four that does) - unchanged here, and silent.
-     *
-     * On [Transport.SUPABASE] it used to build a [SupabaseFleetBackend] and upload every engine
-     * vehicle. That write can no longer succeed for any device: ADR 0044 retires Supabase as a
-     * store, and ADR 0045's tenancy migration put `household_id NOT NULL` with no default on every
-     * `public` table, a column [SupabaseFleetBackend] never sends (see [EngineTransport]'s
-     * `DJANGO_BY_DEFAULT` doc). The A25 logged `fleet_auto_reconcile_failed ... null value in column
-     * "household_id" of relation "vehicles"` on every foreground pass. The run died at its first
-     * `uploadMigratedVehicle`, before the replica wipe, so it never uploaded or deleted anything;
-     * standing down changes neither, and every local row stays where it is.
-     *
-     * A device still on Supabase for `fleet` gets one rate-limited breadcrumb saying so, with
-     * whether that is an explicit pin or the no-engine fallback, because that is the real anomaly
-     * (a Supabase-resolved `fleet` also points [FleetSync] and `FleetEngineStore` at the dead
-     * store). Whether the pin and the fallback should exist at all is django-engine ticket 17, not
-     * this function. Re-pointing this upload at the engine is its own ticket, per the 09-08 ruling.
-     */
-    fun maybeAutoRun(context: Context, now: Long = System.currentTimeMillis()) {
-        val transport = EngineTransport(context)
-        if (transport.transportFor(EngineBackends.ASPECT_FLEET) == Transport.DJANGO) return
-        if (isThrottled(now)) return
-        lastAutoRunAt = now
-        MidnightEvents.fleetAutoReconcileStoodDown(
-            pinned = transport.isPinned(EngineBackends.ASPECT_FLEET),
-            fallingBack = transport.isFallingBackToSupabase(EngineBackends.ASPECT_FLEET),
-        )
-    }
 }

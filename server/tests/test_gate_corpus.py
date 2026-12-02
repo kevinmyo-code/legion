@@ -1,9 +1,9 @@
 """The shared gate corpus, run against this port - twice.
 
 Once against the pure functions in `ingest/gate.py`, with no database anywhere
-near it, and once end to end through `POST /api/ingest/statement` and
-`POST /api/ingest/receipt`. Both matter and neither replaces the other: the pure
-run pins the arithmetic, and the HTTP run pins that the view actually calls it
+near it, and once end to end through `POST /api/ingest/statement` and the in-process receipt
+commit (`POST /api/ingest/receipt` was removed, ADR 0089). Both matter and neither replaces the
+other: the pure run pins the arithmetic, and the HTTP run pins that the view actually calls it
 and turns its verdict into the right outcome.
 
 `tools/gate_corpus_sql.py` emits the identical cases for the SQL side, which is
@@ -21,6 +21,7 @@ import pytest
 
 from ingest import gate
 from tests.gate_corpus import case_id, ledger_payload, load_corpus, receipt_payload
+from tests.test_ingest_api import post_receipt
 
 CORPUS = load_corpus()
 LEDGER_CASES = list(enumerate(CORPUS["ledger"]))
@@ -95,6 +96,6 @@ def test_ledger_case_end_to_end(auth_client, index, case):
     ("index", "case"), PANTRY_CASES, ids=[case_id(i, c) for i, c in PANTRY_CASES]
 )
 def test_pantry_case_end_to_end(auth_client, index, case):
-    response = auth_client.post("/api/ingest/receipt", receipt_payload(index, case), format="json")
+    response = post_receipt(auth_client, receipt_payload(index, case))
     assert response.status_code in (200, 201), response.data
     assert response.data["outcome"] == case["expect"], case["why"]

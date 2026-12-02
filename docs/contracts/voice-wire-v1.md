@@ -240,7 +240,7 @@ No write is left unrecorded when a client dies.
 
 ## 9. Warm
 
-`HEAD /api/agents/warm` answers 204 (EXISTS `agents/views.py:269-273`, behind `LEGION_AGENTS_TURN`).
+`HEAD /api/agents/warm` answers 204 (EXISTS `agents/views.py:269-273`, NOT behind `LEGION_AGENTS_TURN` since 2026-12-01: the cascade phone sends it at wake).
 The client sends it when the session opens (tap, push-to-talk or wake word), before the first
 utterance is finished.
 

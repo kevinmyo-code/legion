@@ -10,7 +10,7 @@ import org.robolectric.RobolectricTestRunner
 /**
  * Verifies [SubAgent.userParts]' JSON shape: text-only when no image is
  * supplied, text + inlineData when one is. No network involved - this is the
- * pure part of the vision extension pantry's [com.kevin.legion.pantry.PantryReceiptAgent]
+ * pure part of the vision extension pantry's removed PantryReceiptAgent
  * depends on. Runs under Robolectric because `android.util.Base64` is a stub
  * that throws on a plain JVM unit test runner (no `returnDefaultValues`
  * configured); Robolectric shadows it with a real implementation instead.

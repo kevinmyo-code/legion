@@ -16,7 +16,7 @@ import { useSurface } from '@/lib/surface'
 
 import { CascadeClient, type CascadeDeps } from './cascade-client'
 import type { AssistantClient } from './client'
-import { createCascadeDeps, createLiveDeps, preloadAudio } from './deps'
+import { createCascadeDeps, createLiveDeps, DEMO_VOICE_BARGE_IN, preloadAudio } from './deps'
 import { LiveClient, type AssistantState, type LiveDeps } from './live-client'
 
 /**
@@ -173,7 +173,7 @@ export function AssistantProvider({
   const voiceFirstRef = useRef(voiceFirst)
   const [client, setClient] = useState<AssistantClient>(() =>
     voiceFirstRef.current
-      ? new CascadeClient(cascadeDeps ?? createCascadeDeps({ funnelRef: voiceFirstRef.current.funnelRef }), {
+      ? new CascadeClient(cascadeDeps ?? createCascadeDeps({ funnelRef: voiceFirstRef.current.funnelRef, bargeIn: DEMO_VOICE_BARGE_IN }), {
           companionName: null,
           sessionMinutes: voiceFirstRef.current.sessionMinutes ?? null,
           endOnHidden: () => surfaceRef.current === 'family',

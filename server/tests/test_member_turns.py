@@ -32,8 +32,20 @@ def mia_client(mia):
     return _client_for(mia)
 
 
+def _member_of(client) -> str:
+    """The sign-in's own `user_id`, as the phone stores it at login: the claim a turn carries."""
+    return str(client.get("/api/auth/me").data["user_id"])
+
+
 def _turn(client, turn=0, session="s1", **fields):
-    body = {"session": session, "turn": turn, "user_text": "", "assistant_text": "", **fields}
+    body = {
+        "session": session,
+        "turn": turn,
+        "user_text": "",
+        "assistant_text": "",
+        "member": _member_of(client),
+        **fields,
+    }
     return client.post(URL, body, format="json")
 
 
@@ -82,23 +94,49 @@ def test_a_tool_turn_keeps_alfreds_spoken_words_and_only_the_tool_names(auth_cli
     }
 
 
+SECRET_USER = "what did Zed Quimby email me about the zebra invoice"
+SECRET_REPLY = "Zed Quimby says the zebra invoice is overdue."
+OUTSIDE_WORDS = ("Zed", "Quimby", "zebra", "invoice")
+
+
+def _every_stored_word() -> str:
+    return " ".join(
+        f"{r.user_text} {r.assistant_text} {r.tools}" for r in ConversationTurn.objects.all()
+    )
+
+
 @pytest.mark.parametrize(
-    "fields",
+    ("fields", "stub"),
     [
-        {"read_through": True},
-        {"tools": ["search_mail"]},
-        {"tools": ["web_search"]},
-        {"assistant_text": "[redacted: third-party content]"},
+        ({"read_through": True}, "Asked about something looked up."),
+        ({"tools": ["search_mail"]}, "Asked about email."),
+        ({"tools": ["read_mail", "ask_mail"]}, "Asked about email."),
+        ({"tools": ["web_search"]}, "Asked about something looked up on the web."),
+        ({"tools": ["get_sitrep"]}, "Asked about the weather or the news."),
+        (
+            {"tools": ["web_search", "get_sitrep"]},
+            "Asked about the weather or the news and something looked up on the web.",
+        ),
+        ({"tools": ["gmail_send_draft"]}, "Asked about email."),
+        ({"assistant_text": "[redacted: third-party content]"}, "Asked about something looked up."),
     ],
 )
-def test_a_read_through_turn_is_not_kept_not_even_his_words(auth_client, fields):
-    body = {"user_text": "what did Sam email me", "assistant_text": "Sam says hello.", **fields}
+def test_a_read_through_turn_is_stored_as_a_topic_stub_never_as_himself(auth_client, fields, stub):
+    body = {"user_text": SECRET_USER, "assistant_text": SECRET_REPLY, **fields}
     saved = _turn(auth_client, **body)
-    assert saved.status_code == 200
-    assert saved.data["kept"] is False
+    assert saved.status_code in (200, 201)
+    assert saved.data["kept"] is True
     assert saved.data["reason"] == "read_through"
-    assert "third-party" in saved.data["detail"]
-    assert ConversationTurn.objects.count() == 0
+    row = ConversationTurn.objects.get()
+    assert (row.user_text, row.assistant_text, row.tools) == (stub, "", ["read_through"])
+    for word in (*OUTSIDE_WORDS, "redacted", "search_mail", "web_search"):
+        assert word not in _every_stored_word()
+
+
+def test_every_read_through_tool_has_a_topic():
+    from member_memory import read_topics
+
+    assert read_topics.unmapped() == set()
 
 
 def test_a_crisis_phrase_deletes_the_whole_conversation(auth_client):
@@ -220,3 +258,173 @@ def test_a_recruiter_is_refused_every_turn_route(db):
         response = getattr(client, method)(path, {"session": "s1", "turn": 0}, format="json")
         assert response.status_code == 403, (method, response.status_code)
     assert ConversationTurn.objects.count() == 0
+
+
+# Review of the merged memory chain (issue #450): a conversation the engine must keep nothing
+# more of stays that way, whatever a client sends for it afterwards.
+
+
+def test_a_forgotten_conversation_keeps_no_turn_that_arrives_after_the_forget(auth_client):
+    _turn(auth_client, 0, user_text="rough week, everything is falling apart")
+    # The phone heard the crisis phrase and forgot the conversation; its words never arrive here.
+    assert auth_client.delete(f"{URL}?session=s1").data == {"deleted": 1}
+    late = _turn(auth_client, 1, user_text="anyway, what is the weather")
+    assert (late.status_code, late.data["kept"], late.data["reason"]) == (200, False, "crisis")
+    assert ConversationTurn.objects.count() == 0
+    # Another conversation is untouched.
+    assert _turn(auth_client, 0, session="next", user_text="play jazz").data["kept"] is True
+
+
+def test_an_engine_found_crisis_also_refuses_the_rest_of_the_conversation(auth_client):
+    _turn(auth_client, 0, user_text="I want to die")
+    assert _turn(auth_client, 1, user_text="never mind").data["reason"] == "crisis"
+    assert ConversationTurn.objects.count() == 0
+
+
+def test_after_a_read_one_turn_is_a_stub_then_the_call_is_kept_again(auth_client):
+    assert _turn(auth_client, 0, user_text="hello", assistant_text="Hi.").data["kept"] is True
+    _turn(auth_client, 1, user_text="read my latest email", tools=["ask_mail"])
+    # A client that sends the next turn whole: no flag, no tool, the reply repeats the email.
+    carry = _turn(auth_client, 2, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    assert (carry.data["kept"], carry.data["reason"]) == (True, "read_through")
+    # The carry has cleared: this one is kept in full.
+    later = _turn(auth_client, 3, user_text="play jazz", assistant_text="Jazz it is.")
+    assert (later.data["kept"], later.data["reason"]) == (True, None)
+    rows = {r["turn"]: r for r in _listed(auth_client)}
+    assert rows[1]["user_text"] == "Asked about email."
+    assert rows[2]["user_text"] == "Followed up after a lookup. What was said is not kept."
+    assert (rows[2]["assistant_text"], rows[2]["tools"]) == ("", ["read_through_carry"])
+    assert rows[3]["user_text"] == "play jazz"
+    for word in OUTSIDE_WORDS:
+        assert word not in _every_stored_word()
+    # The mark is per conversation: the next one is kept.
+    assert _turn(auth_client, 0, session="next", user_text="play jazz").data["reason"] is None
+
+
+def test_a_second_read_later_in_the_call_carries_too(auth_client):
+    _turn(auth_client, 0, tools=["get_sitrep"])
+    _turn(auth_client, 1, user_text="thanks", assistant_text="Welcome.")
+    _turn(auth_client, 2, user_text="and the news", tools=["brief_latest"])
+    after = _turn(auth_client, 3, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    assert after.data["reason"] == "read_through"
+    assert _turn(auth_client, 4, user_text="ok").data["reason"] is None
+    assert [r["tools"] for r in sorted(_listed(auth_client), key=lambda r: r["turn"])] == [
+        ["read_through"],
+        ["read_through_carry"],
+        ["read_through"],
+        ["read_through_carry"],
+        [],
+    ]
+
+
+def test_a_bare_read_mark_from_the_phone_is_a_wordless_stub_not_a_wiped_call(auth_client):
+    mark = _turn(auth_client, 1, read_through=True)
+    assert mark.data["reason"] == "read_through"
+    row = ConversationTurn.objects.get()
+    assert (row.user_text, row.assistant_text) == ("", "")
+    # The turn after it is the carry; the one after that is kept.
+    assert _turn(auth_client, 2, user_text="who was it from").data["reason"] == "read_through"
+    assert _turn(auth_client, 3, user_text="play jazz").data["kept"] is True
+    assert ConversationTurn.objects.get(turn=3).user_text == "play jazz"
+
+
+def test_marks_are_private_to_the_member(auth_client, mia_client):
+    auth_client.delete(f"{URL}?session=s1")
+    _turn(auth_client, 0, session="read", read_through=True)
+    # Mia's conversations with the same ids are hers: her turn 1 is no carry of his read.
+    assert _turn(mia_client, 0, session="read", user_text="hello").data["reason"] is None
+    assert _turn(mia_client, 1, session="read", user_text="hello").data["reason"] is None
+
+
+# The installed phone builds before the review fixes send no `member`, never send the turn that
+# read third-party text, and never send a forget for a typed crisis. None of that can be told
+# apart here, so their turns are refused whole.
+
+
+def test_an_old_build_flushing_a_mixed_queue_leaves_nothing_behind(auth_client):
+    def old(turn, session, **fields):
+        body = {"session": session, "turn": turn, "user_text": "", "assistant_text": "", **fields}
+        return auth_client.post(URL, body, format="json")
+
+    # Typed chat before a crisis line (which an old build never sends).
+    typed = old(
+        0, "typed", user_text="rough week, everything is falling apart", assistant_text="Hm."
+    )
+    # The turn after a mail read (the read itself was never sent), repeating the mail.
+    after = old(2, "voice", user_text="who was it from", assistant_text="Sam, about lunch.")
+    # A crisis phrase that does reach the engine.
+    crisis = old(0, "crisis", user_text="I want to die")
+    for answer in (typed, after):
+        assert (answer.status_code, answer.data["kept"], answer.data["reason"]) == (
+            200,
+            False,
+            "unclaimed",
+        )
+        assert "Update the app" in answer.data["detail"]
+    assert crisis.data["reason"] == "crisis"
+    end = auth_client.post(f"{URL}/end", {"session": "typed", "ended_by": "closed"}, format="json")
+    assert end.data["summarized"] is False
+    assert ConversationTurn.objects.count() == 0
+    # Its forget still works without a claim, and still leaves the tombstone.
+    assert auth_client.delete(f"{URL}?session=typed").status_code == 200
+    assert _turn(auth_client, 1, session="typed", user_text="hello").data["reason"] == "crisis"
+    assert _turn(auth_client, 0, session="crisis", user_text="hello").data["reason"] == "crisis"
+
+
+def test_a_turn_claimed_for_another_member_is_not_kept(auth_client, mia_client):
+    claim = _member_of(mia_client)
+    other = _turn(auth_client, 0, user_text="my gym is on Main Street", member=claim)
+    assert (other.data["kept"], other.data["reason"]) == (False, "wrong_member")
+    assert ConversationTurn.objects.count() == 0
+
+
+def test_a_read_that_arrives_after_later_turns_stubs_the_next_one_and_drops_its_summary(
+    auth_client,
+):
+    from household.models import User
+    from member_memory.models import ConversationSummary
+
+    _turn(auth_client, 0, user_text="hello", assistant_text="Hi.")
+    _turn(auth_client, 2, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    _turn(auth_client, 3, user_text="play jazz", assistant_text="Jazz it is.")
+    row = ConversationTurn.objects.get(turn=2)
+    user = User.objects.get(pk=row.member_id)
+    ConversationSummary.objects.create(
+        household_id=row.household_id,
+        member=user,
+        owner_user=user,
+        session="s1",
+        source="phone",
+        text="Zed wrote about the zebra invoice.",
+        ended_by="closed",
+        turns_read=3,
+        started_at=row.spoken_at,
+        ended_at=row.spoken_at,
+    )
+    _turn(auth_client, 1, tools=["search_mail"])
+    by_turn = {r["turn"]: r for r in _listed(auth_client)}
+    assert by_turn[2]["tools"] == ["read_through_carry"]
+    assert by_turn[3]["user_text"] == "play jazz"
+    assert ConversationSummary.objects.count() == 0
+    for word in OUTSIDE_WORDS:
+        assert word not in _every_stored_word()
+
+
+def test_a_turn_written_while_its_read_lands_is_stubbed_not_kept(auth_client, monkeypatch):
+    # The read at turn 1 lands between the carry turn's check and its write: the late check.
+    from member_memory import turns as turns_module
+
+    real = turns_module._follows_read
+    calls = {"n": 0}
+
+    def late(request, session, turn):
+        calls["n"] += 1
+        return False if calls["n"] == 1 else real(request, session, turn)
+
+    _turn(auth_client, 1, tools=["web_search"])
+    monkeypatch.setattr(turns_module, "_follows_read", late)
+    saved = _turn(auth_client, 2, user_text=SECRET_USER, assistant_text=SECRET_REPLY)
+    assert saved.data["reason"] == "read_through"
+    assert ConversationTurn.objects.get(turn=2).tools == ["read_through_carry"]
+    for word in OUTSIDE_WORDS:
+        assert word not in _every_stored_word()

@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.CompanionMemory
 import com.kevin.legion.data.local.MemoryEntry
@@ -15,50 +13,35 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * The push half of memory sync: write-through on every create/delete the four existing writers
- * already perform ([com.kevin.legion.ai.AriaBrain.remember], `MemoryConsolidator` (deleted 2026-11-09),
- * `ReflectionEngine` (deleted 2026-11-09), `LiveToolbox.rememberGoalPlanConstraint`), plus the
- * durable outbox that makes an offline write survive - mirrors [BodyWriteThrough]/
- * [BodyOutboxDrain]'s own shape.
+ * The forgets this phone makes in the older memory tables (`memories`, `companion_memories`), and
+ * the durable outbox that keeps each one until the engine has it. Nothing on the phone creates
+ * rows in these tables any more: memory v2 (ADR 0075) keeps memories on the engine through
+ * `MemoryController`. [MemoryBackfill] sends the rows this phone already holds; this file sends
+ * their deletes.
  *
- * **`memory_audit` is deliberately absent from this file.** Nothing on the phone soft-deletes an
- * individual audit row, and routing every one of `MemoryAuditDao.record()`'s five call sites
- * through a live write-through push would mean touching all five (that function has no [Context]
- * to reach [SupabaseClientProvider] with) for a table nothing ever reads back into a prompt or
- * shows the driver live. `backend/MemoryBackfill.kt`'s periodic sweep already reaches every new
- * row within its own auto-run interval with zero call-site changes - see that file's own class doc
- * for the full reasoning. This is a genuine, reasoned deviation from [BodyWriteThrough]'s "every
- * table gets live write-through" shape, not an oversight: audit's own doc comment
- * ([com.kevin.legion.data.local.MemoryAudit]'s class doc) already states it is "a record of what
- * happened, never an input to behaviour" with nothing reading it back live, so a few minutes'
- * push latency costs nothing a driver would ever notice.
+ * **A forgotten row is blanked, then purged.** The words are blanked in the same write that
+ * tombstones the row, and the tombstone is hard-deleted once the engine confirms the delete (2xx or
+ * 404). Until then only ids remain, so nothing forgotten sits in Room or the Drive backup.
  *
- * **This paragraph used to read "Local write always happens first, unconditionally - same posture
- * as [BodyWriteThrough]'s own class doc". It still points at that class doc, which now says the
- * opposite for one of the two transports.** Both files were reversed together by
- * `.scratch/django-engine/issues/15-*`: on [com.kevin.legion.backend.engine.Transport.DJANGO] an
- * upsert pushes FIRST, a 4xx refusal writes nothing locally and hands back the engine's own
- * sentence, and anything else that failed writes locally, queues, and is said in words. On
- * [com.kevin.legion.backend.engine.Transport.SUPABASE] - still `memory`'s default - nothing
- * changed. See [BodyWriteThrough]'s class doc for the full reasoning; it is identical here, and
- * memory is where it bites hardest, because `MemoryConsolidator` (deleted 2026-11-09) and
- * `ReflectionEngine` (deleted 2026-11-09) write unattended with nobody watching to notice a row
- * that was accepted locally and refused forever.
+ * **The engine is the only path (#512).** A delete tombstones the row locally first, then tells the
+ * engine. When the engine cannot be reached, or this phone has no engine address and sign-in at
+ * all, the delete is queued and [MemoryOutboxDrain] sends it once it can: never dropped, and never
+ * sent anywhere else. Local first on purpose: a refusal on a delete is routinely a 404 for a row
+ * the engine never had, and refusing to tombstone on that would leave a row nobody can forget.
  *
- * **Deletes stay local-first on both transports**, same reasoning as body's.
+ * **`memory_audit` has no path here.** Nothing on the phone deletes an audit row; [MemoryBackfill]
+ * is that table's only route to the engine.
  */
 object MemoryWriteThrough {
     /** Test seam, same mechanism as [BodyWriteThrough.backendOverride]. */
     @Volatile
     internal var backendOverride: MemoryBackend? = null
 
-    /**
-     * **This used to read `SupabaseClientProvider.get(context) ?: return null` followed by
-     * `SupabaseMemoryBackend(client)`, i.e. Supabase or nothing.** It now asks [EngineBackends]
-     * which transport `memory` is on and gets that same Supabase backend, a
-     * `DjangoMemoryBackend`, or null when neither is configured (django-engine Phase 5).
-     * `memory` still DEFAULTS to Supabase, so an untouched install behaves exactly as it did.
-     */
+    /** The words a delete queued with no engine at all carries as its last error. */
+    private const val NO_ENGINE = "no engine configured"
+
+    /** The engine's backend, or null when this device has no usable engine. There is no other
+     * path (#512): the Supabase memory backend is deleted. */
     private fun backend(context: Context): MemoryBackend? {
         backendOverride?.let { return it }
         return EngineBackends(context).memoryBackend()
@@ -102,90 +85,24 @@ object MemoryWriteThrough {
         }
     }
 
-    /**
-     * One upsert, described rather than performed - see [BodyWriteThrough]'s own `Upsert` for why
-     * this bundle exists. It differs in one way: [store] hands back the row AS STORED rather than
-     * Unit, because [addCompanionMemory]'s caller needs the id Room assigned (its audit line
-     * points at it) and body's eight tables never do.
-     */
-    private class Upsert<T>(
-        val target: String,
-        val payload: String,
-        val store: suspend (CarDatabase) -> T,
-        val localId: (T) -> Long,
-        val push: suspend (MemoryBackend) -> Result<*>,
-    )
-
-    /** The ordering rule, in one place - see [BodyWriteThrough]'s own `write`, which this mirrors
-     * line for line, and this object's class doc for why it forks on the transport. The one
-     * difference is that [Upsert.store] hands back the stored row, so a caller can read the id
-     * Room assigned. */
-    private suspend fun <T> write(context: Context, upsert: Upsert<T>): WriteThroughOutcome<T> {
-        val db = CarDatabase.getDatabase(context)
-        val backend = backend(context)
-        val serverFirst = EngineTransport(context).transportFor(EngineBackends.ASPECT_MEMORY) == Transport.DJANGO
-        if (backend == null || !serverFirst) {
-            // Supabase (or an unconfigured install), unchanged: local write first, push after,
-            // enqueue on failure, and nothing new said.
-            val storedLocally = upsert.store(db)
-            val legacyResult = backend?.let { upsert.push(it) }
-            if (legacyResult != null && legacyResult.isFailure) {
-                enqueue(
-                    db, upsert.target, OutboxOperation.UPSERT, upsert.localId(storedLocally), upsert.payload,
-                    legacyResult.exceptionOrNull()?.message,
-                )
-            }
-            return WriteThroughOutcome.StoredLocally(storedLocally)
-        }
-        val result = upsert.push(backend)
-        // A refusal ends it BEFORE the local write - nothing in Room, nothing in the outbox.
-        val refusal = refusalSentence(result.exceptionOrNull())
-        return if (refusal != null) {
-            WriteThroughOutcome.Refused(refusal)
-        } else {
-            val stored = upsert.store(db)
-            if (result.isSuccess) {
-                WriteThroughOutcome.Sent(stored)
-            } else {
-                val reason = result.exceptionOrNull()?.message ?: "unknown error"
-                enqueue(db, upsert.target, OutboxOperation.UPSERT, upsert.localId(stored), upsert.payload, reason)
-                WriteThroughOutcome.Queued(stored, reason)
-            }
-        }
-    }
-
-    suspend fun addMemoryEntry(context: Context, row: MemoryEntry): WriteThroughOutcome<MemoryEntry> = write(
-        context,
-        Upsert(
-            target = OutboxTarget.MEMORY_MEMORIES,
-            payload = Json.encodeToString(MemoryEntryPayload.serializer(), MemoryEntryPayload.from(row)),
-            store = { db ->
-                db.memoryDao().insert(row)
-                row
-            },
-            localId = { it.id },
-            push = { backend -> backend.upsertMemoryEntry(row.syncId, MemoryEntryPayload.from(row).toFields()) },
-        ),
-    )
-
-    /** Soft-deletes and pushes a tombstone for one remembered fact - the driver rejecting a row on
-     * the memory screen, or [deleteAllMemoryEntries]'s per-row loop. On an unconfigured install
-     * (or a still-pending create this call cancels outright), falls back to a hard delete, same
-     * shape as [BodyWriteThrough.deleteBodyweightLog]. */
+    /** Tombstones one remembered fact and tells the engine, or queues the delete when it cannot
+     * (see the class doc). A create still waiting in the outbox is cancelled outright instead,
+     * since the engine never saw it. */
     suspend fun deleteMemoryEntry(context: Context, entry: MemoryEntry) {
         val db = CarDatabase.getDatabase(context)
-        val backend = backend(context)
-        if (backend == null) {
-            db.memoryDao().deleteById(entry.id)
-            return
-        }
         if (cancelPendingCreateIfPending(db, OutboxTarget.MEMORY_MEMORIES, entry.id)) {
             db.memoryDao().deleteById(entry.id)
             return
         }
-        db.memoryDao().update(entry.copy(deleted = true, updatedAtMs = System.currentTimeMillis()))
-        val result = backend.softDeleteMemoryEntry(entry.syncId)
-        if (result.isFailure) {
+        // Blank the words in the SAME write that tombstones: forgetting is a hard delete (ADR 0075),
+        // so the text must be gone from this phone (and its Drive backup) whether or not the engine
+        // can be reached. The tombstone keeps only what the queued delete needs (ids).
+        db.memoryDao().update(entry.copy(text = "", deleted = true, updatedAtMs = System.currentTimeMillis()))
+        val result = backend(context)?.softDeleteMemoryEntry(entry.syncId)
+            ?: Result.failure(MemoryBackendException(NO_ENGINE))
+        if (result.isSuccess) {
+            db.memoryDao().purgeTombstone(entry.id)
+        } else {
             enqueue(
                 db, OutboxTarget.MEMORY_MEMORIES, OutboxOperation.SOFT_DELETE, entry.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(entry.syncId)),
@@ -194,19 +111,12 @@ object MemoryWriteThrough {
         }
     }
 
-    /** The "forget everything" reset's configured-install path - see
-     * [com.kevin.legion.ai.CompanionReset.resetMemories]. Tombstones and pushes every currently
-     * active row rather than a bare local `deleteAll()`, so the rows do not simply get pulled
-     * straight back down on the next [MemorySync.pull] (the exact resurrection shape
-     * `.scratch/live-sync/map.md` documents EventsReconcile's own wipe-and-refill producing). On an
-     * unconfigured install, falls back to the original bare `deleteAll()` - unchanged behaviour for
-     * every install that never had a server copy to resurrect from. */
+    /** The "forget everything" reset for `memories` - see
+     * [com.kevin.legion.ai.CompanionReset.resetMemories]. Every active row goes through
+     * [deleteMemoryEntry], so the engine hears each forget now or once it can. With no engine this
+     * used to be a bare local wipe, which left the engine's copy of every row standing (#512). */
     suspend fun deleteAllMemoryEntries(context: Context) {
         val db = CarDatabase.getDatabase(context)
-        if (backend(context) == null) {
-            db.memoryDao().deleteAll()
-            return
-        }
         for (row in db.memoryDao().getAll().filter { !it.deleted }) {
             deleteMemoryEntry(context, row)
         }
@@ -234,46 +144,26 @@ object MemoryWriteThrough {
         }
     }
 
-    /**
-     * **A refusal here returns [WriteThroughOutcome.Refused] and NO row**, which is what every
-     * caller's audit line turns on: `MemoryConsolidator` (deleted 2026-11-09),
-     * `ReflectionEngine` (deleted 2026-11-09) and `LiveToolbox.rememberGoalPlanConstraint` each
-     * record a [com.kevin.legion.data.local.MemoryAudit] line saying `WRITTEN` and pointing at
-     * this row's id. There is no id when nothing was written, and an audit line claiming a write
-     * that did not happen is the same lie in the archive that "logged it" is out loud.
-     */
-    suspend fun addCompanionMemory(
-        context: Context,
-        row: CompanionMemory,
-    ): WriteThroughOutcome<CompanionMemory> = write(
-        context,
-        Upsert(
-            target = OutboxTarget.MEMORY_COMPANION_MEMORIES,
-            payload = Json.encodeToString(CompanionMemoryPayload.serializer(), CompanionMemoryPayload.from(row)),
-            store = { db -> row.copy(id = db.companionMemoryDao().insert(row)) },
-            localId = { it.id },
-            push = { backend ->
-                backend.upsertCompanionMemory(row.syncId, CompanionMemoryPayload.from(row).toFields())
-            },
-        ),
-    )
-
-    /** Soft-deletes and pushes a tombstone for one learned memory - same shape as
+    /** Tombstones one learned memory and tells the engine, or queues the delete - same shape as
      * [deleteMemoryEntry]. */
     suspend fun deleteCompanionMemory(context: Context, memory: CompanionMemory) {
         val db = CarDatabase.getDatabase(context)
-        val backend = backend(context)
-        if (backend == null) {
-            db.companionMemoryDao().deleteById(memory.id)
-            return
-        }
         if (cancelPendingCreateIfPending(db, OutboxTarget.MEMORY_COMPANION_MEMORIES, memory.id)) {
             db.companionMemoryDao().deleteById(memory.id)
             return
         }
-        db.companionMemoryDao().update(memory.copy(deleted = true, updatedAtMs = System.currentTimeMillis()))
-        val result = backend.softDeleteCompanionMemory(memory.syncId)
-        if (result.isFailure) {
+        // Same blanking as [deleteMemoryEntry], plus the embedding (a pure function of the text).
+        db.companionMemoryDao().update(
+            memory.copy(
+                text = "", embeddingVector = null, embeddingModel = null,
+                deleted = true, updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+        val result = backend(context)?.softDeleteCompanionMemory(memory.syncId)
+            ?: Result.failure(MemoryBackendException(NO_ENGINE))
+        if (result.isSuccess) {
+            db.companionMemoryDao().purgeTombstone(memory.id)
+        } else {
             enqueue(
                 db, OutboxTarget.MEMORY_COMPANION_MEMORIES, OutboxOperation.SOFT_DELETE, memory.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(memory.syncId)),
@@ -282,14 +172,10 @@ object MemoryWriteThrough {
         }
     }
 
-    /** The "forget everything" reset's configured-install path for `companion_memories` - see
-     * [deleteAllMemoryEntries]'s own doc comment for the full reasoning; identical shape. */
+    /** The "forget everything" reset for `companion_memories` - same shape and reason as
+     * [deleteAllMemoryEntries]. */
     suspend fun deleteAllCompanionMemories(context: Context) {
         val db = CarDatabase.getDatabase(context)
-        if (backend(context) == null) {
-            db.companionMemoryDao().deleteAll()
-            return
-        }
         for (row in db.companionMemoryDao().getAll().filter { !it.deleted }) {
             deleteCompanionMemory(context, row)
         }
@@ -297,7 +183,7 @@ object MemoryWriteThrough {
 }
 
 /** The wire shape queued for every [OutboxOperation.SOFT_DELETE] entry across memory's two
- * write-through tables - just the [MemoryBackend]'s own upsert key, matching
+ * tables - just the [MemoryBackend]'s own upsert key, matching
  * [BodyDeletePayload]'s shape. */
 @Serializable
 internal data class MemoryDeletePayload(val guid: String)
@@ -306,8 +192,8 @@ internal data class MemoryDeletePayload(val guid: String)
  * Retries every still-pending memory-table [OutboxEntry], across [OutboxTarget.MEMORY_MEMORIES]
  * and [OutboxTarget.MEMORY_COMPANION_MEMORIES] - mirrors [BodyOutboxDrain]'s own shape and
  * bounded-attempts reasoning exactly. `ui/MainActivity.kt`'s `onResume` hook calls this BEFORE
- * [MemoryBackfill.maybeAutoRun] and [MemorySync.maybeAutoPull], same load-bearing ordering
- * [BodyOutboxDrain]'s own class doc explains for body.
+ * [MemoryBackfill.maybeAutoRun]. Old queued UPSERT entries (from the create path #512 deleted)
+ * still drain, so none is lost.
  */
 object MemoryOutboxDrain {
     const val MAX_ATTEMPTS = EventsOutboxDrain.MAX_ATTEMPTS
@@ -360,6 +246,9 @@ object MemoryOutboxDrain {
         for (entry in pending) {
             val result = run(entry)
             if (result.isSuccess) {
+                // The engine has the delete (or never had the row: a 404 comes back as success), so
+                // the blank tombstone has done its job and goes (#512 review).
+                if (entry.operation == OutboxOperation.SOFT_DELETE) purgeTombstone(db, target, entry.localId)
                 dao.delete(entry.id)
                 succeeded++
                 continue
@@ -372,17 +261,17 @@ object MemoryOutboxDrain {
         return DrainReport(succeeded, stillPending, poisoned)
     }
 
+    private suspend fun purgeTombstone(db: CarDatabase, target: String, localId: Long) {
+        if (target == OutboxTarget.MEMORY_MEMORIES) db.memoryDao().purgeTombstone(localId)
+        else db.companionMemoryDao().purgeTombstone(localId)
+    }
+
     /** `MainActivity.onResume`'s hook - see this object's own class doc for the ordering that
-     * matters. No-ops silently when Supabase is not configured or nobody is signed in. */
+     * matters. No-ops when this device has no usable engine: queued rows stay queued, with no
+     * attempt spent, until there is one (#512). */
     suspend fun maybeDrain(context: Context) {
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5) - see [BodyOutboxDrain.maybeDrain] for the full
-        // reasoning, which is identical here: the backend comes from EngineBackends, and the
-        // Supabase session gate is skipped on the Django branch because an engine device has no
-        // session to resolve and gating on one would leave a flipped aspect never draining.
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_MEMORY) == Transport.DJANGO
         val backend = EngineBackends(app).memoryBackend() ?: return
-        if (!onDjango && SupabaseAuth(app).resolveSignedInUserId() == null) return
         try {
             val report = drain(app, backend)
             MidnightEvents.memoryOutboxDrainSucceeded(report.succeeded, report.stillPending, report.poisoned)

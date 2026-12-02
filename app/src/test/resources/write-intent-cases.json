@@ -1,0 +1,105 @@
+{
+ "comment": "Shared by server/tests/test_write_intent.py and WriteIntentTest.kt: one list for the two copies of the rule (#558 review). Words are invented.",
+ "cases": [
+  {
+   "words": "add milk to my list",
+   "asks": true
+  },
+  {
+   "words": "Search the invented fair and add it to my calendar.",
+   "asks": true
+  },
+  {
+   "words": "please delete the dentist on Friday",
+   "asks": true
+  },
+  {
+   "words": "Could you please rename the garage to Shop?",
+   "asks": true
+  },
+  {
+   "words": "remove eggs from the groceries",
+   "asks": true
+  },
+  {
+   "words": "mark the essay done",
+   "asks": true
+  },
+  {
+   "words": "remind me to call the plumber tomorrow",
+   "asks": true
+  },
+  {
+   "words": "look it up, then put it on my to-do list",
+   "asks": true
+  },
+  {
+   "words": "remember that I like oat milk",
+   "asks": true
+  },
+  {
+   "words": "can you move the meeting to Thursday",
+   "asks": true
+  },
+  {
+   "words": "Okay, set a reminder for noon",
+   "asks": true
+  },
+  {
+   "words": "add up these numbers for me",
+   "asks": true,
+   "note": "known false positive: a verb used otherwise"
+  },
+  {
+   "words": "search how much it costs and save me the trouble of reading it",
+   "asks": true,
+   "note": "known false positive"
+  },
+  {
+   "words": "what's on my list",
+   "asks": false
+  },
+  {
+   "words": "search for how to delete a file",
+   "asks": false
+  },
+  {
+   "words": "tell me about adding fractions",
+   "asks": false
+  },
+  {
+   "words": "search the invented museum hours",
+   "asks": false
+  },
+  {
+   "words": "when does the invented fair open?",
+   "asks": false
+  },
+  {
+   "words": "",
+   "asks": false
+  },
+  {
+   "words": null,
+   "asks": false
+  },
+  {
+   "words": "   ",
+   "asks": false
+  },
+  {
+   "words": "a\u00f1ade leche a mi lista",
+   "asks": false
+  },
+  {
+   "words": "milk on my list please",
+   "asks": false,
+   "note": "known false negative: no verb at a clause start"
+  },
+  {
+   "words": "the dentist should go on Friday instead",
+   "asks": false,
+   "note": "known false negative"
+  }
+ ]
+}

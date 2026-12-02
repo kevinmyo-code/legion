@@ -1,6 +1,6 @@
 """`/api/claude/` (claude-session ticket 03, ADR 0067).
 
-The state machine, claim routing (ruling 4), the read-time clock rules (90 s
+The state machine, claim routing (ruling 4), the read-time clock rules (180 s
 offline, 30 min cap, 10 min silence), cancel both ways, the send-file round
 trip through the heartbeat, the work laptop's `listed` scope (ruling 5), the
 `deliver` flag (ruling 17), tenancy, and the 30 day prune.
@@ -100,7 +100,7 @@ def test_a_named_task_is_queued_for_that_machine_and_claimed_by_it(token_a):
 def test_unnamed_goes_to_the_only_machine_online(token_a):
     _beat(token_a, "Alienware")
     _beat(token_a, "work laptop", scope="listed")
-    _age_machine("work laptop", 120)  # offline
+    _age_machine("work laptop", 240)  # offline (past the 180 s mark)
     created = _create(token_a)
     assert created.data["status"] == "queued"
     assert created.data["machine"]["name"] == "Alienware"
@@ -384,13 +384,21 @@ def test_list_is_newest_first_and_filters(token_a):
 # --- the clock, computed at read time -------------------------------------------
 
 
-def test_a_machine_silent_for_90_seconds_is_offline(token_a):
+def test_a_machine_silent_for_three_beats_is_offline(token_a):
+    # The worker beats every 60 s (#544), so 180 s is three beats.
     _beat(token_a, state="busy")
     assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "busy"
-    _age_machine("Alienware", 89)
+    _age_machine("Alienware", 179)
     assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "busy"
-    _age_machine("Alienware", 91)
+    _age_machine("Alienware", 181)
     assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "offline"
+
+
+def test_one_missed_beat_does_not_flap_a_machine_offline(token_a):
+    # A failed contact retries a full interval later: 120 s plus the 15 s request timeout.
+    _beat(token_a, state="idle")
+    _age_machine("Alienware", 140)
+    assert token_a.get(f"{API}status/").data["machines"][0]["state"] == "idle"
 
 
 def test_a_task_running_past_30_minutes_is_failed_at_read_time(token_a):

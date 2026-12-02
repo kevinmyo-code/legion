@@ -6524,6 +6524,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/Detail'
           description: That file is not loaded.
+  /api/demo/call-debug:
+    get:
+      operationId: api_demo_call_debug_retrieve
+      summary: The debug and audit log of this visit's latest conversation (reads
+        only)
+      parameters:
+      - in: query
+        name: since
+        schema:
+          type: string
+        description: The `cursor` the last answer carried; an unchanged log answers
+          `unchanged` without its body.
+      tags:
+      - demo
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallDebug'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemoRefusal'
+          description: Not a recruiter's visit.
   /api/demo/chips:
     post:
       operationId: api_demo_chips_create
@@ -9346,8 +9376,9 @@ paths:
           description: One entry per scheduled source, always all of them, for the
             caller's household only. Render `sentence` as it is; do not compose a
             phrase from `last_ok_at`. `stale` is true when no run succeeded inside
-            the source's threshold (canvas 2h, webassign/drive_statements/backup/obd_rollup
-            36h, heartbeat 1h), and false for a source the household has not set up.
+            the source's threshold (canvas 2h, webassign/drive_statements/obd_rollup
+            36h, backup 35 days, heartbeat 1h), and false for a source the household
+            has not set up.
   /api/games/matches/:
     post:
       operationId: api_games_matches_create
@@ -10307,58 +10338,6 @@ paths:
           description: Plaid refused. `detail` says what it said.
         '503':
           description: The server has no Plaid keys, or no vault key.
-  /api/ingest/receipt:
-    post:
-      operationId: api_ingest_receipt_create
-      description: |-
-        `public.commit_receipt(payload jsonb)`, moved into Django.
-
-        The request body IS that RPC's `payload`, unchanged, and is a free-form JSON object on purpose (see this module's source for why it is not a serializer). Keys read: `content_sha256` (required), `provenance` (defaults to `LLM_RECONCILED`), `items` (array of `{name, quantity?, unit_price_cents?, total_price_cents, estimated_calories_kcal?, estimated_protein_g?, estimated_carbs_g?, estimated_fat_g?}`), the anchors `total_cents` / `subtotal_cents?` / `tax_cents?` / `other_charges_cents?`, `store`, `purchase_date`, `currency`, `photo_object_path?`, and the file facts `source_file_id?` / `display_name?` / `size_bytes?`. Money is an integer number of cents. **The four `estimated_*` fields are estimates and are excluded from the reconciliation arithmetic** (CLAUDE.md section 4 rule 5).
-      tags:
-      - ingest
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: {}
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-              additionalProperties: {}
-          multipart/form-data:
-            schema:
-              type: object
-              additionalProperties: {}
-      security:
-      - deviceToken: []
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ReceiptCommitted'
-          description: The gate passed and line items were written.
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/IngestOutcome'
-          description: Nothing was written, and that is a normal answer. Either this
-            exact receipt was already committed, or the gate refused it and the refusal
-            is now on record with its reason.
-        '400':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Detail'
-          description: 'The gate could not RUN - a missing `content_sha256`, a money
-            field that is not an integer number of cents, a bad date, an `UNRECONCILED`
-            provenance (there is no provisional path here), or a database constraint
-            the payload tripped. Nothing was written, and no quarantine row was recorded
-            either, because this is not a verdict about a document: it is a payload
-            nothing could evaluate. Distinct from a quarantine, which is a 200.'
   /api/ingest/sessions:
     get:
       operationId: api_ingest_sessions_list
@@ -12267,9 +12246,10 @@ paths:
       operationId: api_member_memories_turns_save
       description: 'Saves one finished turn for the caller the moment it ends. Saving
         the same session and turn again rewrites it (200). A turn that read third-party
-        text, holds a crisis phrase (every turn of that session is then deleted),
-        or looks like it holds an identity or bank number is not kept: 200 with `kept:
-        false`, never retry it.'
+        text, and the one right after it, are stored as a one-line topic stub (never
+        his words, the reply or a result). A turn that holds a crisis phrase (every
+        turn of that session is then deleted), or looks like it holds an identity
+        or bank number is not kept: 200 with `kept: false`, never retry it.'
       tags:
       - member-memories
       requestBody:
@@ -12540,80 +12520,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/Detail'
           description: No such row. Nothing was changed.
-  /api/memory/conversation_audit/batch/:
-    post:
-      operationId: api_memory_conversation_audit_batch_create
-      description: |-
-        `POST /api/memory/conversation_audit/batch/` -
-        `ConversationAuditBackend.uploadConversationAuditBatch` on the engine.
-
-        Idempotent on `(household_id, client_uuid)`: a re-posted batch writes
-        nothing and answers 200 with `inserted: 0` and `held` equal to the batch.
-        There is no PUT, PATCH or DELETE: an audit trail with rows edited or
-        removed is not an audit trail.
-      tags:
-      - memory
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: array
-              items:
-                $ref: '#/components/schemas/ConversationAuditUpload'
-          application/x-www-form-urlencoded:
-            schema:
-              type: array
-              items:
-                $ref: '#/components/schemas/ConversationAuditUpload'
-          multipart/form-data:
-            schema:
-              type: array
-              items:
-                $ref: '#/components/schemas/ConversationAuditUpload'
-        required: true
-      security:
-      - deviceToken: []
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConversationAuditBatchResult'
-          description: At least one row was written.
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConversationAuditBatchResult'
-          description: 'Nothing was written, and that is a normal answer: every row
-            was already held under the same `client_uuid`, or the batch was empty.'
-        '400':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Detail'
-          description: Nothing was written. The body was not a JSON array, a row was
-            malformed, the batch was over the size cap, or the database refused it.
-  /api/memory/conversation_audit/count/:
-    get:
-      operationId: api_memory_conversation_audit_count
-      description: |-
-        `GET /api/memory/conversation_audit/count/` -
-        `ConversationAuditBackend.countConversationAudit`. This household's rows,
-        one integer, no rows downloaded.
-      tags:
-      - memory
-      security:
-      - deviceToken: []
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConversationAuditCount'
-          description: ''
   /api/memory/memories/:
     get:
       operationId: api_memory_memories_list
@@ -15857,6 +15763,11 @@ components:
           default: false
           description: 'With `text`: the page transcribed the utterance early (`POST
             /api/assistant/transcribe`) and the answer is spoken, as for `audio`.'
+        typed:
+          type: boolean
+          description: 'With `text`: the person typed or tapped these words; they
+            are always for the assistant (a microphone is what hears side talk). Sent
+            by the page whether or not the answer is spoken (`spoken`).'
         barge_in:
           type: boolean
           description: 'With `audio`: the utterance began while a reply was playing
@@ -16843,12 +16754,14 @@ components:
       - money
       - car
       - news
+      - engine
       type: string
       description: |-
         * `canvas` - canvas
         * `money` - money
         * `car` - car
         * `news` - news
+        * `engine` - engine
     BriefSectionStatusEnum:
       enum:
       - ok
@@ -17130,11 +17043,16 @@ components:
         median_first_audio_ms:
           type: integer
           nullable: true
+          description: Over the spoken turns only; with one sample it is that sample.
+        first_audio_samples:
+          type: integer
+          description: How many spoken turns it is over.
         record:
           type: object
           additionalProperties: {}
           description: 'What a CRM would receive: a plain JSON record.'
       required:
+      - first_audio_samples
       - median_first_audio_ms
       - outcome
       - outcome_words
@@ -17154,6 +17072,66 @@ components:
         * `needs_human` - needs_human
         * `quoted_not_placed` - quoted_not_placed
         * `browsing` - browsing
+    CallDebug:
+      type: object
+      properties:
+        state:
+          type: string
+          description: '`none`: no conversation on this visit yet. `unchanged`: the
+            record has not grown since `since`; nothing else is sent. `ok`: the whole
+            parsed log.'
+        cursor:
+          type: string
+          description: Send back as `since` to skip an unchanged log.
+        conversation_id:
+          type: string
+        started_at:
+          type: string
+        updated_at:
+          type: string
+          nullable: true
+        open:
+          type: boolean
+          description: No end has been recorded yet.
+        route:
+          type: string
+        model:
+          type: string
+          nullable: true
+        end_reason:
+          type: string
+          nullable: true
+        source_words:
+          type: array
+          items:
+            type: string
+          description: 'Where tool results come from: which are invented and which
+            are Kevin''s own.'
+        not_measured:
+          type: array
+          items:
+            type: string
+          description: What this path does not measure.
+        totals:
+          $ref: '#/components/schemas/DebugTotals'
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugTurn'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugEvent'
+        in_flight:
+          allOf:
+          - $ref: '#/components/schemas/DebugInFlight'
+          nullable: true
+        opened_at:
+          type: string
+          nullable: true
+      required:
+      - cursor
+      - state
     CallLine:
       type: object
       properties:
@@ -19127,97 +19105,6 @@ components:
       - text
       - updated_at
       - vehicle_id
-    ConversationAuditBatchResult:
-      type: object
-      properties:
-        received:
-          type: integer
-          description: How many rows were in the request body.
-        inserted:
-          type: integer
-          description: How many rows this request wrote.
-        already_present:
-          type: integer
-          description: 'How many rows this household already held under the same `client_uuid`.
-            Not an error: the phone mints that uuid once per turn, so it is the same
-            row, re-posted after an interrupted upload.'
-        duplicates_in_batch:
-          type: integer
-          description: Rows that repeated an earlier row's `client_uuid` in the same
-            body; the first was kept.
-        held:
-          type: integer
-          description: '`inserted + already_present`: rows of this batch the server
-            now holds. What the phone advances its upload watermark by.'
-      required:
-      - already_present
-      - duplicates_in_batch
-      - held
-      - inserted
-      - received
-    ConversationAuditCount:
-      type: object
-      properties:
-        count:
-          type: integer
-          description: How many `conversation_audit` rows this household has.
-      required:
-      - count
-    ConversationAuditUpload:
-      type: object
-      description: |-
-        One row in a `POST .../batch/` body - the phone's
-        `ConversationAuditUpload`, field for field. A plain `Serializer` because
-        the insert is one raw statement with a named conflict target (see
-        `ConversationAuditBatchView`).
-      properties:
-        device_id:
-          type: string
-          maxLength: 200
-        local_id:
-          type: integer
-        client_uuid:
-          type: string
-          maxLength: 100
-        turn_seq:
-          type: integer
-        kind:
-          $ref: '#/components/schemas/ConversationAuditUploadKindEnum'
-        tool_name:
-          type: string
-          default: ''
-        args:
-          type: string
-          default: ''
-        content:
-          type: string
-        redacted:
-          type: boolean
-          default: false
-        vehicle_id:
-          type: string
-          default: ''
-        recorded_at:
-          type: string
-          format: date-time
-      required:
-      - client_uuid
-      - content
-      - device_id
-      - kind
-      - local_id
-      - recorded_at
-      - turn_seq
-    ConversationAuditUploadKindEnum:
-      enum:
-      - user
-      - companion
-      - tool_result
-      type: string
-      description: |-
-        * `user` - user
-        * `companion` - companion
-        * `tool_result` - tool_result
     ConversationUpload:
       type: object
       properties:
@@ -19383,6 +19270,285 @@ components:
       - calories_kcal
       - effective_from
       - protein_g
+    DebugBrowser:
+      type: object
+      properties:
+        reply_ms:
+          type: integer
+          nullable: true
+        first_audio_ms:
+          type: integer
+          nullable: true
+      required:
+      - first_audio_ms
+      - reply_ms
+    DebugEvent:
+      type: object
+      properties:
+        at:
+          type: string
+        kind:
+          type: string
+        detail:
+          type: string
+      required:
+      - at
+      - detail
+      - kind
+    DebugFiller:
+      type: object
+      properties:
+        kind:
+          type: string
+        at_ms:
+          type: integer
+          nullable: true
+          description: Ms into the turn.
+        line:
+          type: string
+          nullable: true
+      required:
+      - at_ms
+      - kind
+      - line
+    DebugGuard:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The rule that fired. Never the sentence it blocked.
+        count:
+          type: integer
+      required:
+      - count
+      - name
+    DebugInFlight:
+      type: object
+      properties:
+        heard:
+          type: string
+          nullable: true
+        heard_typed:
+          type: boolean
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugTool'
+        guards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugGuard'
+      required:
+      - guards
+      - heard
+      - heard_typed
+      - tools
+    DebugRound:
+      type: object
+      properties:
+        model:
+          type: string
+        first_token_ms:
+          type: integer
+        total_ms:
+          type: integer
+        prompt_tokens:
+          type: integer
+        cached_tokens:
+          type: integer
+        output_tokens:
+          type: integer
+        finish_reason:
+          type: string
+    DebugStages:
+      type: object
+      properties:
+        audio_ms:
+          type: integer
+          nullable: true
+          description: Length of the audio heard.
+        stt_ms:
+          type: integer
+          nullable: true
+          description: Speech-to-text, whole utterance.
+        model_first_token_ms:
+          type: integer
+          nullable: true
+        model_total_ms:
+          type: integer
+          nullable: true
+        first_sentence_ms:
+          type: integer
+          nullable: true
+        tts_first_audio_ms:
+          type: integer
+          nullable: true
+        first_sound_ms:
+          type: integer
+          nullable: true
+          description: 'Engine side: the words reaching the engine to the first sound.'
+        turn_ms:
+          type: integer
+          nullable: true
+      required:
+      - audio_ms
+      - first_sentence_ms
+      - first_sound_ms
+      - model_first_token_ms
+      - model_total_ms
+      - stt_ms
+      - tts_first_audio_ms
+      - turn_ms
+    DebugTokens:
+      type: object
+      properties:
+        prompt:
+          type: integer
+          nullable: true
+        cached:
+          type: integer
+          nullable: true
+        output:
+          type: integer
+          nullable: true
+      required:
+      - cached
+      - output
+      - prompt
+    DebugTool:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        at:
+          type: string
+        ok:
+          type: boolean
+          nullable: true
+        outcome:
+          type: string
+          nullable: true
+          description: '`ok`, `refused`, `failed`...'
+        ms:
+          type: integer
+          nullable: true
+        refused:
+          type: boolean
+        source:
+          type: string
+          description: '`shop`, `profile` or `household`.'
+        source_words:
+          type: string
+          description: Where this tool's data comes from, in words.
+      required:
+      - at
+      - id
+      - ms
+      - name
+      - ok
+      - outcome
+      - refused
+      - source
+      - source_words
+    DebugTotals:
+      type: object
+      properties:
+        turns:
+          type: integer
+        tool_calls:
+          type: integer
+        refusals:
+          type: integer
+        guards_fired:
+          type: integer
+        median_first_sound_ms:
+          type: integer
+          nullable: true
+      required:
+      - guards_fired
+      - median_first_sound_ms
+      - refusals
+      - tool_calls
+      - turns
+    DebugTurn:
+      type: object
+      properties:
+        n:
+          type: integer
+        kind:
+          type: string
+          description: '`greeting` or `turn`.'
+        status:
+          type: string
+        status_words:
+          type: string
+        at:
+          type: string
+        spoken:
+          type: boolean
+        heard:
+          type: string
+          nullable: true
+          description: The final transcript.
+        heard_typed:
+          type: boolean
+        said_chars:
+          type: integer
+          nullable: true
+          description: How many characters the assistant said. Its words are never
+            stored.
+        stages:
+          $ref: '#/components/schemas/DebugStages'
+        browser:
+          $ref: '#/components/schemas/DebugBrowser'
+        model:
+          type: string
+          nullable: true
+        rounds:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugRound'
+        tokens:
+          $ref: '#/components/schemas/DebugTokens'
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugTool'
+        guards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugGuard'
+        fillers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DebugFiller'
+        interrupted:
+          type: boolean
+        addressed:
+          type: string
+          nullable: true
+      required:
+      - addressed
+      - at
+      - browser
+      - fillers
+      - guards
+      - heard
+      - heard_typed
+      - interrupted
+      - kind
+      - model
+      - n
+      - rounds
+      - said_chars
+      - spoken
+      - stages
+      - status
+      - status_words
+      - tokens
+      - tools
     Delivered:
       type: object
       properties:
@@ -25713,69 +25879,6 @@ components:
       - tax_cents
       - total_cents
       - unaccounted_cents
-    ReceiptAnchors:
-      type: object
-      properties:
-        total_cents:
-          type: integer
-        subtotal_cents:
-          type: integer
-          nullable: true
-        tax_cents:
-          type: integer
-          nullable: true
-        other_charges_cents:
-          type: integer
-          nullable: true
-        note:
-          type: string
-      required:
-      - note
-      - other_charges_cents
-      - subtotal_cents
-      - tax_cents
-      - total_cents
-    ReceiptCommitted:
-      type: object
-      description: 'The 201 body: line items were written.'
-      properties:
-        outcome:
-          type: string
-          description: Always `COMMITTED` on a 201.
-        receipt_id:
-          type: string
-          format: uuid
-        inserted:
-          type: integer
-          description: Line items written.
-        anchors:
-          $ref: '#/components/schemas/ReceiptAnchors'
-        estimates:
-          $ref: '#/components/schemas/ReceiptEstimates'
-      required:
-      - anchors
-      - estimates
-      - inserted
-      - outcome
-      - receipt_id
-    ReceiptEstimates:
-      type: object
-      description: |-
-        Section 4 rule 5 as a response a caller cannot miss: anything the
-        document does not state is an estimate and is labelled one.
-      properties:
-        fields:
-          type: array
-          items:
-            type: string
-        items_carrying_an_estimate:
-          type: integer
-        note:
-          type: string
-      required:
-      - fields
-      - items_carrying_an_estimate
-      - note
     ReceiptLineItem:
       type: object
       description: |-
@@ -28606,8 +28709,14 @@ components:
         read_through:
           type: boolean
           default: false
-          description: The client saw third-party text in this turn; the turn is then
-            not kept.
+          description: 'The conversation read third-party text in or before this turn:
+            it is not kept, and no later turn of the conversation is.'
+        member:
+          type: string
+          default: ''
+          description: The id of the member the turn was made under (the sign-in's
+            user_id). A turn without it, or with another member's, is not kept.
+          maxLength: 64
         spoken_at:
           type: string
           format: date-time
@@ -28623,8 +28732,9 @@ components:
         reason:
           type: string
           nullable: true
-          description: 'Why it was not kept: read_through, crisis, sensitive or empty.
-            Null when kept.'
+          description: 'Why it was not kept as said: read_through (it is then kept
+            as a topic-only stub and `kept` is true), crisis, sensitive, empty, unclaimed
+            or wrong_member. Null when kept in full.'
         detail:
           type: string
           nullable: true

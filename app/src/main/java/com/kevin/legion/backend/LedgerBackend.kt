@@ -98,7 +98,7 @@ data class MigratedLedgerTransaction(
 /**
  * The Phase 4 ledger seam for THIS wave - the one `Transaction` record type
  * [com.kevin.legion.engine.ledger.LedgerAspectSeeder] defines. Mirrors [FleetBackend]/
- * [PantryBackend]'s shape exactly: narrow, no [io.github.jan.supabase.SupabaseClient] in any
+ * [PantryBackend]'s shape exactly: narrow, no Supabase client type in any
  * signature, every function returns [Result] rather than throwing or returning a nullable.
  *
  * **Deliberately has no `uploadMigratedStatement`/`fetchActiveStatements` pair.** [FleetBackend]'s
@@ -145,8 +145,13 @@ interface LedgerBackend {
      * can be mirrored for inserts and category updates but never deletes anything. Only
      * [com.kevin.legion.backend.engine.DjangoLedgerBackend] overrides it, from the page loop's own
      * `next: null` signal.
+     *
+     * [etag] is the list's ETag from the last pass that stored all of it (#503). The engine
+     * answers 304 when nothing it serves has changed, and the result is then
+     * [RemoteTransactionSet.notModified]: keep what is stored. **A transport with no ETag ignores
+     * [etag]** and reads everything, which is what the default does.
      */
-    suspend fun fetchTransactionSet(): Result<RemoteTransactionSet> =
+    suspend fun fetchTransactionSet(etag: String? = null): Result<RemoteTransactionSet> =
         fetchActiveTransactions().map { RemoteTransactionSet(it, complete = false) }
 
     /**
@@ -168,9 +173,17 @@ interface LedgerBackend {
 
 /** [LedgerBackend.fetchTransactionSet]'s answer. [complete] false means "at least these rows",
  * never "exactly these rows". */
-data class RemoteTransactionSet(val rows: List<RemoteLedgerTransaction>, val complete: Boolean)
+data class RemoteTransactionSet(
+    val rows: List<RemoteLedgerTransaction>,
+    val complete: Boolean,
+    /** The list's ETag when the engine sent one; null from a transport that has none. */
+    val etag: String? = null,
+    /** The engine answered 304: [rows] is empty and is not the table. See
+     * [LedgerBackend.fetchTransactionSet]. */
+    val notModified: Boolean = false,
+)
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseLedgerBackend] for every failure branch - owned
- * by this package, never a raw supabase-kt/Ktor exception, same posture as [FleetBackendException]/
+/** Thrown (wrapped in [Result.failure]) by [com.kevin.legion.backend.engine.DjangoLedgerBackend] for
+ * every failure branch - owned by this package, never a raw Ktor exception, same posture as [FleetBackendException]/
  * [PantryBackendException]. */
 class LedgerBackendException(message: String) : Exception(message)

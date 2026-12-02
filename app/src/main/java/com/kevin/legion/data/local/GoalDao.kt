@@ -54,10 +54,8 @@ interface GoalDao {
      * `updatedAtMs` sync clock (it reuses [Goal.updatedAt], see that entity's own v63 doc comment),
      * and this in-place UPDATE is the one write this DAO makes that does not go through a fresh
      * [insert] (whose own `System.currentTimeMillis()` default would otherwise stamp it). Without
-     * this, a close() would never look "changed" to [com.kevin.legion.backend.LastAspectsSync]'s
-     * merge, and the write-through push that follows it in
-     * [com.kevin.legion.backend.LastAspectsWriteThrough.closeGoal] would be the only thing telling
-     * the server anything happened at all.
+     * this, a close() would never look "changed" to [com.kevin.legion.backend.HomesPull]'s
+     * merge or to the engine's own updated-at compare.
      */
     @Query(
         "UPDATE goals SET status = :status, closedAt = :closedAt, updatedAt = :closedAt WHERE id = (" +
@@ -66,7 +64,7 @@ interface GoalDao {
     )
     suspend fun close(lineageId: Long, status: String, closedAt: Long)
 
-    /** By-PK REPLACE, added for [com.kevin.legion.backend.LastAspectsSync]'s pull merge alone -
+    /** By-PK REPLACE, added for [com.kevin.legion.backend.HomesPull]'s pull merge alone -
      * every other in-app write goes through [insert] (a new revision) or [close] (the one in-place
      * status flip), never this. A remote row is matched to a local one by [Goal.syncId] first (the
      * merge's own `localByGuid` lookup), so this always overwrites the SAME row the match already
@@ -74,9 +72,8 @@ interface GoalDao {
     @Update
     suspend fun update(goal: Goal)
 
-    /** Every row regardless of lineage/status, INCLUDING tombstoned - [LastAspectsSync]/
-     * [LastAspectsBackfill]'s merge/push read, same role [CategoryDao.getAllIncludingDeleted]
-     * plays for categories. */
+    /** Every row regardless of lineage/status, INCLUDING tombstoned - [com.kevin.legion.backend.HomesSync]'s
+     * push read, same role [CategoryDao.getAllIncludingDeleted] plays for categories. */
     @Query("SELECT * FROM goals")
     suspend fun getAllIncludingDeleted(): List<Goal>
 

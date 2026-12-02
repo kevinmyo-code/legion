@@ -346,9 +346,21 @@ def test_warm_answers_a_member_with_an_empty_204_and_touches_nothing(
     assert not Limb.objects.exists()
 
 
-def test_warm_is_off_with_the_turn(auth_client, monkeypatch):
+def test_warm_answers_with_the_turn_switch_off(
+    auth_client, monkeypatch, django_assert_max_num_queries
+):
+    # The warm call is not the turn: it only starts an instance, so it answers on prod, where the
+    # switch is unset (issue 10). Still a member's, and still no model call or row written.
     monkeypatch.delenv(TURN_ENV, raising=False)
-    assert auth_client.head("/api/agents/warm").status_code == 404
+    with django_assert_max_num_queries(4):
+        response = auth_client.head("/api/agents/warm")
+    assert response.status_code == 204 and not response.content
+    assert not Limb.objects.exists()
+
+
+def test_warm_still_needs_a_member_with_the_switch_off(monkeypatch):
+    monkeypatch.delenv(TURN_ENV, raising=False)
+    assert APIClient().head("/api/agents/warm").status_code in (401, 403)
 
 
 def test_warm_needs_a_member_and_is_head_only(auth_client, switched_on):

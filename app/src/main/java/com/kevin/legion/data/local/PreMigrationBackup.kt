@@ -22,9 +22,10 @@ import java.io.File
  * copy a restore needs. The newest [KEEP] copies are kept, each a different pair.
  *
  * The copy lives in `noBackupFilesDir`, so Android's own device backup never carries it: it is a
- * local copy and nothing else. Restore is manual and written up in `docs/architecture/c3-data.md`.
- * It is not offered in the app, because the running build is the one whose migration a restore
- * would be undoing, and opening the copy with it runs that migration again.
+ * local copy and nothing else. Restore is a button on the Drive sync screen
+ * (`sync/PreMigrationRestore.kt`, ticket 480), because the everyday `fast` build has no `run-as`.
+ * Opening a restored copy runs the migration again, so it is useful once a fixed build is installed;
+ * the screen's confirm says so.
  */
 object PreMigrationBackup {
     private const val TAG = "PreMigrationBackup"
@@ -79,11 +80,21 @@ object PreMigrationBackup {
         }
     }
 
-    /** Never throws: a failed copy is recorded for the Drive screen and the app opens anyway. */
-    private fun runBeforeOpen(context: Context, dbFile: File, targetVersion: Int) {
+    /**
+     * Never throws: a failed copy is recorded for the Drive screen and the app opens anyway.
+     * [backUp] is a test seam, so the outer catch (a failure outside the copy loop) can be driven.
+     */
+    internal fun runBeforeOpen(
+        context: Context,
+        dbFile: File,
+        targetVersion: Int,
+        backUp: (File, File, Int, Long) -> Outcome = { db, root, target, at ->
+            backUpIfSchemaChanges(db, root, target, at)
+        },
+    ) {
         val root = rootDir(context)
         val now = System.currentTimeMillis()
-        val outcome = runCatching { backUpIfSchemaChanges(dbFile, root, targetVersion, now) }
+        val outcome = runCatching { backUp(dbFile, root, targetVersion, now) }
             .getOrElse { e ->
                 val reason = e.message ?: e.javaClass.simpleName
                 recordFailure(root, now, reason)
@@ -96,12 +107,20 @@ object PreMigrationBackup {
         }
     }
 
-    /** Writes the failure the Drive screen shows. Best effort: an unwritable root cannot record it. */
+    /**
+     * A failure that could not be written to disk (an unwritable root), kept for this process so the
+     * Drive screen still says "failed" instead of "none yet" (review 221 r2, finding 5). Keyed by root
+     * path; cleared by the next successful copy or by a failure that did reach the disk.
+     */
+    private val unsavedFailures = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+
+    /** Writes the failure the Drive screen shows. An unwritable root keeps it in memory instead. */
     internal fun recordFailure(root: File, nowMs: Long, reason: String) {
-        runCatching {
-            root.mkdirs()
+        val saved = runCatching {
+            check(root.isDirectory || root.mkdirs()) { "cannot create ${root.name}" }
             File(root, FAILURE_FILE).writeText("$nowMs\n$reason")
-        }
+        }.isSuccess
+        if (saved) unsavedFailures.remove(root.path) else unsavedFailures[root.path] = nowMs to reason
     }
 
     internal fun backUpIfSchemaChanges(
@@ -137,11 +156,16 @@ object PreMigrationBackup {
             check(partial.mkdirs()) { "could not create ${partial.name}" }
             for (suffix in SIDECARS) {
                 val source = File(dbFile.path + suffix)
-                if (source.exists()) copyFile(source, File(partial, source.name))
+                if (source.exists()) {
+                    val copy = File(partial, source.name)
+                    copyFile(source, copy)
+                    syncToDisk(copy)
+                }
             }
             val final = File(root, "${nowMs}_v${stored ?: "unknown"}_to_v$targetVersion")
             check(partial.renameTo(final)) { "could not finish ${final.name}" }
             File(root, FAILURE_FILE).delete()
+            unsavedFailures.remove(root.path)
             list(root).drop(KEEP).forEach { it.dir.deleteRecursively() }
             Outcome.Taken(Backup(nowMs, stored, targetVersion, final))
         }.getOrElse { e ->
@@ -150,6 +174,11 @@ object PreMigrationBackup {
             recordFailure(root, nowMs, reason)
             Outcome.Failed(reason)
         }
+    }
+
+    /** Forces [file]'s bytes to disk before the rename that makes the copy count (review 221 r2, finding 4). */
+    private fun syncToDisk(file: File) {
+        java.io.RandomAccessFile(file, "rw").use { it.fd.sync() }
     }
 
     /**
@@ -177,10 +206,13 @@ object PreMigrationBackup {
     fun status(root: File): Status {
         val latest = list(root).firstOrNull()
         val failure = File(root, FAILURE_FILE).takeIf { it.isFile }?.readLines()
-        val failedAt = failure?.firstOrNull()?.toLongOrNull()
-        if (failedAt != null && (latest == null || failedAt > latest.takenAtMs)) {
-            return Status.Failed(failedAt, failure.drop(1).joinToString(" "), latest)
+        val onDisk = failure?.firstOrNull()?.toLongOrNull()?.let { it to failure.drop(1).joinToString(" ") }
+        // A failure that never reached the disk (unwritable root) is still one, review 221 r2 finding 5.
+        val newestFailure = onDisk ?: unsavedFailures[root.path]
+        return if (newestFailure != null && (latest == null || newestFailure.first > latest.takenAtMs)) {
+            Status.Failed(newestFailure.first, newestFailure.second, latest)
+        } else {
+            latest?.let { Status.Taken(it) } ?: Status.None
         }
-        return latest?.let { Status.Taken(it) } ?: Status.None
     }
 }

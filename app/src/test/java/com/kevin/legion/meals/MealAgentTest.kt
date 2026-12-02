@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Exercises [MealAgent.parse] against canned model output - no network needed, same posture as
  * [com.kevin.legion.workouts.WorkoutPlanAgentTest]. Unlike
- * [com.kevin.legion.pantry.PantryReceiptAgentTest] there is no reconciliation arithmetic to
+ * removed PantryReceiptAgentTest there is no reconciliation arithmetic to
  * exercise here - see [MealAgent]'s doc comment for why - so these tests are purely about the
  * JSON shape surviving a round trip, including null macro fields.
  */

@@ -153,13 +153,15 @@ class LegionRouteTest {
         // Navigation restores its back stack from saved state - so a saved stack naming a deleted
         // destination is the same crash by a road that needs no stale notification at all.
         assertEquals(LegionRoute.HOME, LegionRoute.resolveDeepLink("meters"))
+        // The retired receipt-photo import screen lands on the Groceries list (ADR 0089).
+        assertEquals(LegionRoute.MONEY_PANTRY, LegionRoute.resolveDeepLink("money/pantry/import"))
     }
 
     @Test
     fun `a live route passes through resolveDeepLink untouched`() {
         val routes = listOf(
             LegionRoute.HOME, LegionRoute.CALENDAR, LegionRoute.ASK,
-            LegionRoute.FLEET_PLACES, LegionRoute.MONEY_PANTRY_IMPORT,
+            LegionRoute.FLEET_PLACES, LegionRoute.MONEY_PANTRY,
         )
         for (route in routes) {
             assertEquals(route, LegionRoute.resolveDeepLink(route))
@@ -205,6 +207,7 @@ class LegionRouteTest {
         val live = setOf(
             LegionRoute.HOME, LegionRoute.CALENDAR, LegionRoute.ASK, LegionRoute.DASHBOARD,
             LegionRoute.BODY, LegionRoute.MONEY, LegionRoute.FLEET, LegionRoute.SETTINGS,
+            LegionRoute.MONEY_PANTRY,
         )
         for ((legacy, target) in LegionRoute.LEGACY_DEEP_LINK_ROUTES) {
             assertTrue("'$legacy' maps to '$target', which is not a live route", target in live)

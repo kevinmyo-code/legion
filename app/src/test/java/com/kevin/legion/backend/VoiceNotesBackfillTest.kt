@@ -1,10 +1,7 @@
 package com.kevin.legion.backend
 
-import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.VoiceNote
 import com.kevin.legion.data.local.VoiceNoteKind
@@ -268,22 +265,7 @@ class VoiceNotesBackfillTest {
     // ------------------------------------------------------------------ transport guards
 
     @Test
-    fun `maybeAutoRun does nothing at all on the Supabase transport`() = runBlocking {
-        assertEquals(
-            Transport.SUPABASE,
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_VOICE_NOTES),
-        )
-        note(startedAt = 1_000L)
-
-        VoiceNotesBackfill.maybeAutoRun(context)
-
-        assertEquals("no cursor may even be created", 0L, VoiceNotesBackfillCursor.lastBackfilledId(context))
-        assertNull("and nothing was stamped", dao().getAll().single().serverId)
-    }
-
-    @Test
-    fun `maybeAutoRun on Django with no engine configured is a silent no-op`() = runBlocking {
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_VOICE_NOTES, Transport.DJANGO)
+    fun `maybeAutoRun with no engine configured is a silent no-op`() = runBlocking {
         note(startedAt = 1_000L)
 
         VoiceNotesBackfill.maybeAutoRun(context)

@@ -120,6 +120,90 @@ def test_env_drop():
     assert ship.env_drop({"A"}, {"A", "C"}) == set()
 
 
+# Every env NAME the live engine carried on 2026-12-01, per side (names only, read with
+# `gcloud run services|jobs describe ... env[].name`). ship.yml's guard (deploy/ship_engine_deploy.sh)
+# stops a deploy that would drop any live name, and the only names a deploy can carry are the ones
+# _common.py lists. A name live but in no list blocks every ship: LEGION_BOOTSTRAP_HOUSEHOLD_ID did,
+# 2026-12-01. Add a name here when a ship sets a new one.
+LIVE_SERVICE_ENV_NAMES = {
+    "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "DATABASE_URL", "DJANGO_DEBUG", "GOOGLE_CLOUD_PROJECT",
+    "LEGION_APK_BUCKET", "LEGION_CLAUDE_FILES_BUCKET",
+    "LEGION_DEMO_MEDIA_BUCKET", "LEGION_GEMINI_KEY", "LEGION_GUNICORN_THREADS",
+    "LEGION_GUNICORN_WORKERS", "LEGION_MCP", "LEGION_MEMORY_REVIEW", "LEGION_OPEN_LOOPS",
+    "LEGION_VAULT_KEY", "MEDIA_ROOT", "PLAID_CLIENT_ID", "PLAID_ENV", "PLAID_SANDBOX_SECRET",
+    "PLAID_SECRET", "SECRET_KEY", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT",
+}
+LIVE_JOB_ENV_NAMES = LIVE_SERVICE_ENV_NAMES | {"LEGION_BOOTSTRAP_HOUSEHOLD_ID"}
+BOOTSTRAP = "LEGION_BOOTSTRAP_HOUSEHOLD_ID"
+
+
+def _site_env() -> dict[str, str]:
+    """A CLOUDRUN_ENV that sets every live plain name."""
+    secrets = set(_common.SECRET_ENV_VARS) | set(_common.OPTIONAL_SECRET_ENV_VARS)
+    return {name: "x" for name in LIVE_JOB_ENV_NAMES - secrets}
+
+
+def test_a_deploy_keeps_every_live_env_name_on_each_side():
+    site = _site_env()
+    secrets = set(_common.secret_names_for(site))
+    service_plan = set(_common.plain_env_from(site)) | secrets
+    job_plan = set(_common.job_plain_env_from(site)) | secrets
+    assert ship.env_drop(LIVE_SERVICE_ENV_NAMES, service_plan) == set()
+    assert ship.env_drop(LIVE_JOB_ENV_NAMES, job_plan) == set()
+    # And adds nothing to either side: the service plan is exactly what the service runs today.
+    assert service_plan == LIVE_SERVICE_ENV_NAMES
+    assert job_plan == LIVE_JOB_ENV_NAMES
+
+
+def test_the_bootstrap_household_id_is_job_only():
+    """ADR 0045 / ADR 0069: on the service the default-household lookup must stay as it is, so the
+    id never reaches the service env; the job keeps it. Set only when set: a fresh clone gains no
+    blank one."""
+    assert BOOTSTRAP in SERVER_READS
+    assert BOOTSTRAP in _common.JOB_ONLY_PLAIN_ENV_VARS
+    for listed in (
+        _common.PLAIN_ENV_VARS, _common.DEFAULTED_PLAIN_ENV_VARS, _common.OPTIONAL_PLAIN_ENV_VARS
+    ):
+        assert BOOTSTRAP not in listed
+    site = {**_site_env(), BOOTSTRAP: "00000000-0000-4000-8000-000000000001"}
+    assert BOOTSTRAP not in _common.plain_env_from(site)
+    assert _common.job_plain_env_from(site)[BOOTSTRAP] == "00000000-0000-4000-8000-000000000001"
+    assert BOOTSTRAP not in _common.job_plain_env_from({})
+    assert BOOTSTRAP not in _common.job_plain_env_from({BOOTSTRAP: ""})
+
+
+def test_deploy_job_builds_its_env_with_the_job_only_vars():
+    """deploy_job.py is the one job deploy (ship_engine_deploy.sh runs it; ship.py builds its
+    command from it). Read its source: main() needs gcloud and cannot run here."""
+    src = (CLOUD / "deploy_job.py").read_text(encoding="utf-8")
+    assert "plain_env = job_plain_env_from(cloud_env)" in src
+    service_src = (CLOUD / "deploy.py").read_text(encoding="utf-8")
+    assert "job_plain_env_from" not in service_src
+
+
+def _job(env):
+    return {"spec": {"template": {"spec": {"template": {"spec": {"containers": [{"env": env}]}}}}}}
+
+
+def test_carried_forward_fills_the_bootstrap_id_from_the_live_job():
+    """2026-12-01: the id was live on the job only and CLOUDRUN_ENV never held it."""
+    job = _job([{"name": BOOTSTRAP, "value": "job-id"}, {"name": "MEDIA_ROOT", "value": "/tmp/x"}])
+    for site in ({}, {BOOTSTRAP: ""}):
+        carried = _common.carried_forward(site, job)
+        assert carried == {BOOTSTRAP: "job-id"}
+        assert _common.job_plain_env_from({**site, **carried})[BOOTSTRAP] == "job-id"
+        assert BOOTSTRAP not in _common.plain_env_from({**site, **carried})
+    # The secret's own value wins.
+    assert _common.carried_forward({BOOTSTRAP: "site-id"}, job) == {}
+    # Not live, or only as a secret reference: nothing carried (a fresh engine gains nothing).
+    assert _common.carried_forward({}, _job([])) == {}
+    ref = [{"name": BOOTSTRAP, "valueFrom": {"secretKeyRef": {"name": BOOTSTRAP, "key": "latest"}}}]
+    assert _common.carried_forward({}, _job(ref)) == {}
+    # Only the job-only list: another live plain name the secret omits is not carried.
+    assert "MEDIA_ROOT" not in _common.carried_forward({}, job)
+
+
+
 def test_refused_window():
     assert ship.in_refused_window(30) and ship.in_refused_window(45) and ship.in_refused_window(40)
     assert not ship.in_refused_window(29) and not ship.in_refused_window(46)
@@ -156,3 +240,40 @@ def test_migrations_in_tree_finds_django_migrations():
     found = ship.migrations_in_tree(SERVER)
     assert "core.0001_create_django_schema" in found
     assert all(re.fullmatch(r"\w+\.\d{4}_\w+", m) for m in found)
+
+
+def test_a_differing_bootstrap_id_in_the_secret_is_a_conflict_by_name_only():
+    job = _job([{"name": BOOTSTRAP, "value": "job-id"}])
+    assert _common.conflicting_job_only({BOOTSTRAP: "other-id"}, job) == [BOOTSTRAP]
+    assert _common.conflicting_job_only({BOOTSTRAP: "job-id"}, job) == []
+    # Unset or blank on either side is carry-forward's case, not a conflict.
+    assert _common.conflicting_job_only({}, job) == []
+    assert _common.conflicting_job_only({BOOTSTRAP: ""}, job) == []
+    assert _common.conflicting_job_only({BOOTSTRAP: "x"}, _job([])) == []
+
+
+PINNED = (
+    "server/memory/migrations/0004_a.py abc\n"
+    "server/memory/migrations/0005_memory_embeddings.py def\nweb/x.js g\n"
+)
+
+
+def test_unconfirmed_migrations_waits_for_every_pinned_name():
+    partial = "memory\n [X] 0004_a\n"  # the 2026-12-01 shape: the log landed in pieces
+    assert _common.unconfirmed_migrations(PINNED, partial) == ["0005_memory_embeddings"]
+    assert _common.unconfirmed_migrations(PINNED, "") == ["0004_a", "0005_memory_embeddings"]
+    full = partial + " [X] 0005_memory_embeddings\n"
+    assert _common.unconfirmed_migrations(PINNED, full) == []
+    # An unapplied box and a longer name sharing the prefix are not confirmation.
+    mixed = " [ ] 0004_a\n [X] 0004_a_more\n [X] 0005_memory_embeddings\n"
+    assert _common.unconfirmed_migrations(PINNED, mixed) == ["0004_a"]
+    assert _common.unconfirmed_migrations("web/x.js g\n", "") == []
+
+
+def test_ship_script_runs_probes_even_when_the_schema_check_times_out():
+    src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
+    assert "exit 1; }\n  OUT=" not in src  # no stop between the job and the read loop
+    probes = src.index("bash deploy/post_deploy_probes.sh")
+    assert probes > src.index("MIGRATION_FAIL=\"not confirmed")
+    assert src.index('[ -n "$MIGRATION_FAIL" ]') > probes
+    assert src.index("conflicting_job_only") < src.index("carried_forward(values")

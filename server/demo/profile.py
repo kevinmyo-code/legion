@@ -99,6 +99,35 @@ def split_sentences(text: str) -> list[str]:
     return out
 
 
+# A stage direction: a parenthetical that tells the assistant what to do ("(Assistant says this and
+# offers his contact details.)"), written into a profile section by mistake. The profile is spoken
+# verbatim, so it would be read out to the visitor as the answer (QA sweep 2026-12-01, #526).
+STAGE_DIRECTION = re.compile(
+    r"\s*\(\s*(?:the\s+)?(?:assistant|alfred|ai|model|bot|narrator)\b[^)]*\)", re.IGNORECASE
+)
+_MENTIONS_CONTACT = re.compile(r"\bcontact|\breach\b|\be-?mail\b|\blinkedin\b", re.IGNORECASE)
+
+
+def strip_stage_directions(text: str) -> tuple[str, bool]:
+    """`text` without its stage directions, and whether one of them promised contact details."""
+    wants_contact = any(
+        _MENTIONS_CONTACT.search(m.group(0)) for m in STAGE_DIRECTION.finditer(text)
+    )
+    return STAGE_DIRECTION.sub("", text).strip(), wants_contact
+
+
+def contact_line(links: dict | None) -> str | None:
+    """How to reach him from the links the page already shows (email, LinkedIn); never a phone
+    number, which the content does not carry. None when the content has neither."""
+    links = links or {}
+    routes = []
+    if links.get("email"):
+        routes.append(f"by email at {links['email'].removeprefix('mailto:')}")
+    if links.get("linkedin"):
+        routes.append(f"on LinkedIn at {links['linkedin']}")
+    return f"You can reach him {' or '.join(routes)}." if routes else None
+
+
 @dataclass(frozen=True)
 class Section:
     id: str
@@ -110,20 +139,28 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_") or "section"
 
 
-def sections_of(profile: dict | None, order: list | None = None) -> list[Section]:
+def sections_of(
+    profile: dict | None, order: list | None = None, links: dict | None = None
+) -> list[Section]:
     """The profile's sections in the order Kevin wrote them, each with a stable id from its title.
 
     Postgres keeps a JSON object's keys in its own order, so the loader stores the file's order
     beside the profile (`PROFILE_ORDER`, `demo.content.load`); a row loaded before that has none
-    and keeps the stored order. A section with no text is left out (there is nothing to say)."""
+    and keeps the stored order. A section with no text is left out (there is nothing to say). A
+    stage direction in a section is dropped; one that promised contact details becomes the
+    contact line from `links` (`contact_line`): a real route instead of a promise."""
     profile = profile or {}
     titles = [t for t in (order or []) if t in profile]
     titles += [t for t in profile if t not in titles]
     out: list[Section] = []
     taken: set[str] = set()
     for title in titles:
-        text = profile[title]
-        sentences = tuple(split_sentences(text if isinstance(text, str) else ""))
+        text = profile[title] if isinstance(profile[title], str) else ""
+        text, wants_contact = strip_stage_directions(text)
+        sentences = tuple(split_sentences(text))
+        line = contact_line(links) if wants_contact else None
+        if line and sentences:
+            sentences += (line,)
         if not sentences:
             continue
         base = _slug(str(title))

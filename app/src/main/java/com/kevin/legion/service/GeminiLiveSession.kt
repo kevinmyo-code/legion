@@ -29,11 +29,8 @@ import com.kevin.legion.ai.LiveUsageFold
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.car.CarProbeLog
 import com.kevin.legion.data.local.CarDatabase
-import com.kevin.legion.data.local.ConversationAudit
 import com.kevin.legion.data.local.EpisodicTurn
 import com.kevin.legion.data.local.MemoryAudit
-import com.kevin.legion.data.local.UNTRANSCRIBED_USER_TURN
-import com.kevin.legion.data.local.auditContent
 import com.kevin.legion.data.local.record
 import com.kevin.legion.look.LookController
 import com.kevin.legion.look.LookRules
@@ -625,6 +622,11 @@ class GeminiLiveSession(
     // turn is still open. Moved into the flag, then cleared, on the next turnComplete.
     @Volatile private var readThroughCarry = false
 
+    // #558: the person's turn number on the shared ReadThroughLedger, taken when a turn starts and
+    // handed back when it is answered, so this door and every other door share one carry.
+    // Never ahead of the ledger: a stale number answers nothing (fails closed).
+    @Volatile private var ledgerTurn = ReadThroughLedger.shared.current()
+
     // 2026-09-07: whether ANY tool was called this turn, mail-shaped or not. Set from
     // [handleToolCall] beside [mailToolCalledThisTurn] and cleared on the same turnComplete.
     //
@@ -637,19 +639,6 @@ class GeminiLiveSession(
     // - and until now the transcript was the only evidence either the audit trail or the connect
     // meter looked at. See [turnCarriedWork] and [userSpokeButWasNotTranscribed].
     @Volatile private var toolCalledThisTurn = false
-
-    // Ticket 23 (hands-and-senses, "an audit trail of every conversation and every tool call"):
-    // groups every [com.kevin.legion.data.local.ConversationAudit] row minted from one exchange -
-    // the driver's line, the companion's reply, and every tool call in between - without a
-    // foreign key. [LiveSessionController.handleToolCall] reads the CURRENT value (via
-    // [currentTurnSeq]) at the moment each tool call resolves, which always lands BEFORE this
-    // turn's own turnComplete runs (a tool call is mid-generation; turnComplete is the round's own
-    // end), so every tool row and this turn's USER/COMPANION rows share one number.
-    // [auditConversationTurn] captures the CURRENT value with `getAndIncrement()` exactly once per
-    // turnComplete - the capture happens before the increment, so this turn's own rows use the same
-    // number a same-turn tool call already read via [currentTurnSeq], and the NEXT turn's tool
-    // calls (which cannot start until this turn's turnComplete has fired) see the bumped value.
-    private val turnSeq = java.util.concurrent.atomic.AtomicLong(0)
 
     // Zero's own speech this turn, from outputAudioTranscription - only requested
     // when the debug subtitle toggle is on, and emitted as LiveEvent.Subtitle.
@@ -1091,6 +1080,7 @@ class GeminiLiveSession(
         userTurnText.setLength(0)
         userTurnText.append(text)
         companionTurnText.setLength(0)
+        ledgerTurn = ReadThroughLedger.shared.current()
         if (micClosed) {
             suppressMicNextTurn = true
             ConversationState.setBusy(true)
@@ -1207,15 +1197,8 @@ class GeminiLiveSession(
      */
     fun userTextThisTurn(): String = userTurnText.toString()
 
-    /**
-     * Ticket 23: the turn number [LiveSessionController.handleToolCall] tags a tool call's
-     * [com.kevin.legion.data.local.ConversationAudit] row with, so it lands in the same group as
-     * the USER/COMPANION rows [auditConversationTurn] writes when this turn completes. Read-only
-     * for the same reason [readThroughToolTouchedThisTurn] is: the write itself belongs to the
-     * caller that already has the tool's name/args/result in hand, not to this class reaching back
-     * out for them.
-     */
-    fun currentTurnSeq(): Long = turnSeq.get()
+    /** The ledger turn this Live turn captured as it started: what its tool calls check writes against (#558). */
+    fun ledgerTurnThisTurn(): Long = ledgerTurn
 
     /**
      * Marks this turn as carrying read-through content, so [captureEpisodicTurn] skips it and
@@ -1240,6 +1223,7 @@ class GeminiLiveSession(
      */
     fun markTurnReadThrough() {
         markReadThrough(READ_THROUGH_PROACTIVE)
+        ReadThroughLedger.shared.readOutside()
         readThroughCarry = true
     }
 
@@ -1294,6 +1278,7 @@ class GeminiLiveSession(
      */
     fun markLookSeen() {
         markReadThrough(READ_THROUGH_LOOK)
+        ReadThroughLedger.shared.readOutside()
         readThroughCarry = true
     }
 
@@ -1704,84 +1689,23 @@ class GeminiLiveSession(
     }
 
     /**
-     * Ticket 23: writes this turn's USER and COMPANION rows to [ConversationAudit], sharing
-     * [currentTurnSeq] with whatever [LiveSessionController.handleToolCall] already wrote for the
-     * tool calls this turn made (see [turnSeq]'s own doc comment for why the ordering guarantees
-     * that).
-     *
-     * **Runs on every turnComplete, unlike [captureEpisodicTurn].** That function returns early on
-     * a blank driver line specifically to keep proactive/greeting lines out of long-term memory -
-     * ticket 20's own postmortem names that early-return as the reason the greeting bug had no
-     * record anywhere. This audit exists to catch exactly that class of gap, so it does not
-     * inherit the same skip: a blank driver line (a proactive raise) still gets a COMPANION row.
-     *
-     * **Driver text is never redacted.** The driver's own words cannot themselves be fetched
-     * read-through content - see [ConversationAudit]'s class doc for why tool RESULTS get redacted
-     * per-call but this turn's free text is redacted as a whole when flagged.
-     *
-     * **[userSpokeUntranscribed] closes a hole found 2026-09-07.** A USER row was written only when
-     * [driverText] was non-blank, and `inputAudioTranscription` sometimes returns nothing on a turn
-     * the model plainly heard and acted on - so the audit trail was quietly missing the user half
-     * of real turns (the motivating one: "I've created the grocery list and added milk for you",
-     * with no USER row anywhere near it). When the caller's own
-     * [userSpokeButWasNotTranscribed] says the microphone forwarded audio and the model answered,
-     * the row is written with [com.kevin.legion.data.local.UNTRANSCRIBED_USER_TURN] as its content.
-     * **Nothing is invented** - the marker records the absence, which is a true statement, where no
-     * row at all was a false one.
+     * The conversation audit table this used to write is retired (#538): only the time of his line
+     * is kept ([com.kevin.legion.data.local.LastTalked]), for the greeting's continuity gap. A turn
+     * he demonstrably spoke with no transcript back ([userSpokeButWasNotTranscribed]) still counts
+     * as him talking.
      */
-    private fun auditConversationTurn(
-        driverText: String,
-        companionText: String,
-        userSpokeUntranscribed: Boolean = false,
-    ) {
-        if (driverText.isBlank() && companionText.isBlank() && !userSpokeUntranscribed) return
-        val seq = turnSeq.getAndIncrement()
-        val redacted = mailToolCalledThisTurn
-        val vehicleId = ActiveVehicle.current(appContext)
-        io.launch {
-            runCatching {
-                val dao = CarDatabase.getDatabase(appContext).conversationAuditDao()
-                // The upload watermark, read once per turn and handed to the trim inside record():
-                // retention must never delete a row the server has not confirmed. See
-                // ConversationAuditDao.trimUploadedOlderThan for why a blind timer over an audit
-                // trail is a shredder.
-                val uploadedThrough =
-                    com.kevin.legion.backend.conversationAuditUploadedThroughId(appContext)
-                // Kind.USER either way, deliberately - see [UNTRANSCRIBED_USER_TURN] for why a
-                // fourth `kind` would be rejected by the server's own check constraint.
-                val userContent = when {
-                    driverText.isNotBlank() -> driverText
-                    userSpokeUntranscribed -> UNTRANSCRIBED_USER_TURN
-                    else -> ""
-                }
-                if (userContent.isNotEmpty()) {
-                    dao.record(
-                        turnSeq = seq,
-                        kind = ConversationAudit.Kind.USER,
-                        content = userContent,
-                        vehicleId = vehicleId,
-                        uploadedThroughId = uploadedThrough,
-                    )
-                }
-                if (companionText.isNotBlank()) {
-                    dao.record(
-                        turnSeq = seq,
-                        kind = ConversationAudit.Kind.COMPANION,
-                        content = auditContent(companionText, redacted),
-                        redacted = redacted,
-                        vehicleId = vehicleId,
-                        uploadedThroughId = uploadedThrough,
-                    )
-                }
-            }
+    private fun noteLastTalked(driverText: String, userSpokeUntranscribed: Boolean) {
+        if (driverText.isNotBlank() || userSpokeUntranscribed) {
+            com.kevin.legion.data.local.LastTalked.note(appContext)
         }
     }
-
 
     private fun checkForCrisis() {
         if (crisisFiredThisTurn) return
         if (!CrisisDetector.detect(userTurnText.toString())) return
         crisisFiredThisTurn = true
+        // Forget the conversation now: the teardown ends the session before any whole-turn line.
+        audit.crisis()
         Log.w(TAG, "Crisis phrase detected in transcript - flushing audio, notifying owner")
         flushAudio()
         speakingThisTurn = false
@@ -1961,10 +1885,9 @@ class GeminiLiveSession(
             // none is. Deterministic and free - no model round trip to ask "was that a no?".
             io.launch { runCatching { ProactiveBus.noteReply(appContext, heard) } }
             auditSpokenTurn(said)
-            auditConversationTurn(
+            noteLastTalked(
                 heard,
-                said,
-                // The one case where a USER row is written with no transcript behind it. Evaluated
+                // He spoke though no transcript came back. Evaluated
                 // HERE, while `bytesThisTurn` and the per-turn flags still hold this turn's values
                 // - they are reset a few lines down.
                 userSpokeButWasNotTranscribed(
@@ -1991,6 +1914,10 @@ class GeminiLiveSession(
             modelTurnStartedAtMs = 0L
             audit.turnComplete()
             startNextTurnReadThrough()
+            // Only a turn the person SPOKE answers one: a proactive opener or a typed turn must not
+            // advance the ledger past a read he has not yet been answered for (#558 review).
+            if (!wasTyped && heard.isNotEmpty()) ReadThroughLedger.shared.answered(ledgerTurn)
+            ledgerTurn = ReadThroughLedger.shared.current()
             toolCalledThisTurn = false
             userTurnText.setLength(0)
             companionTurnText.setLength(0)
@@ -2555,6 +2482,7 @@ class GeminiLiveSession(
         }
 
         override fun onUserTurnStart(bargeIn: Boolean) {
+            ledgerTurn = ReadThroughLedger.shared.current()
             typedTurnInFlight = false
             stillChecking.onUserActivity()
             idleJob?.cancel()
@@ -3831,8 +3759,8 @@ class GeminiLiveSession(
 
         /**
          * Whether the person demonstrably SPOKE this turn even though nothing was transcribed -
-         * the condition under which [auditConversationTurn] writes a USER row saying exactly that
-         * (2026-09-07). See [com.kevin.legion.data.local.UNTRANSCRIBED_USER_TURN].
+         * the condition under which [noteLastTalked] counts the turn as him talking (2026-09-07; it
+         * used to write a marked USER row to the conversation audit table, retired in #538).
          *
          * **[micBytesForwarded] is the anchor, and it is why this is not simply "the transcript was
          * blank".** A greeting, a proactive line and an onboarding prompt all complete turns with

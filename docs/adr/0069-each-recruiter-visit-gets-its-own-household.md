@@ -1,9 +1,10 @@
 ---
-status: accepted
+status: amended
 decided: 2026-11-02
 decided-by: Kevin
 source: "[[decisions#2026-11-02 - Each recruiter visit gets its own household; gated rows deletable only there (Kevin)]]"
 tags: [adr]
+amended: 2026-12-01
 ---
 
 # 69. Each recruiter visit gets its own household, and only there may a gated row be deleted
@@ -17,6 +18,9 @@ only when its household carries that flag**, so a visit can be deleted whole whe
 amends [[0068-recruiter-role-narrows-only]] ("no writes by any credential") and narrows the scope of
 the gated-row immutability [[0042-business-rules-live-in-postgres]] keeps in SQL; it does not change
 what a gated row means anywhere else.
+
+**AMENDED 2026-12-01 (Kevin): the visitor never uses the web app.** A visit reaches `/try` only;
+the household copy below survives as the demo assistant's sandbox. See the amendment at the end.
 
 ## Context
 
@@ -82,3 +86,19 @@ Run, so visit households are now usually seeded before anyone asks and claimed a
   another build, too old, or the door closed), and tops the pool up to `LEGION_DEMO_SPARE_POOL`.
 - **"Seeding a visit runs the whole demo seed inside the request."** Only when no spare is ready.
   The refill runs only in the hourly job, never in the request process.
+
+## Amendment, 2026-12-01: the visitor sees /try only, never the web app
+
+Kevin, 2026-12-01: *"we dont give visitor access to try legion webapp. only see the video."* A
+recruiter visit gets `/try` only: the videos, the resume and the assistant. The per-visit household
+copy stays, but only as the demo assistant's sandbox, reached through the assistant's tool dispatch
+(`RECRUITER_TOOL_ROUTES`, narrowed in #537), never by the visitor's own requests (#530, `456a70277`;
+#537, `8824b38ed`). The invariants above (flag, deletion exemption, prune) are unchanged; these
+sentences now read as follows.
+
+- **"The recruiter uses the normal web app and assistant on that copy, writes included."** The
+  visitor uses the assistant on `/try`. The web app is not offered, and the visitor's own requests
+  do not read or write the copy; only the assistant's tools do.
+- **"The recruiter fence moves, and still only narrows. Routes: ..."** The route fence no longer
+  serves a visitor a member-app page. What the assistant may touch is the named tool list
+  (`RECRUITER_TOOL_ROUTES`), default deny.

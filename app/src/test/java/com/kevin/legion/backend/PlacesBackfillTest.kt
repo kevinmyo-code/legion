@@ -1,10 +1,7 @@
 package com.kevin.legion.backend
 
-import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.TaggedPlace
 import com.kevin.legion.testutil.RoomTestReset
@@ -253,27 +250,12 @@ class PlacesBackfillTest {
     }
 
     @Test
-    fun `maybeAutoRun does nothing at all on the Supabase transport`() = runBlocking {
-        assertEquals(
-            Transport.SUPABASE,
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_PLACES),
-        )
+    fun `maybeAutoRun does nothing at all with no engine configured`() = runBlocking {
         tag("home")
 
         PlacesBackfill.maybeAutoRun(context)
 
         assertTrue("no cursor may even be created on this transport", PlacesBackfillCursor.accounted(context).isEmpty())
         assertEquals("and the local row is untouched", 1, dao().getAll().size)
-    }
-
-    @Test
-    fun `maybeAutoRun on Django with no engine configured is a silent no-op`() = runBlocking {
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_PLACES, Transport.DJANGO)
-        tag("home")
-
-        PlacesBackfill.maybeAutoRun(context)
-
-        assertTrue(PlacesBackfillCursor.accounted(context).isEmpty())
-        assertEquals(1, dao().getAll().size)
     }
 }

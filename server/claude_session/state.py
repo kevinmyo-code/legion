@@ -4,7 +4,7 @@ Three facts are never written down, because writing them would need a job
 running on a clock, and a fact that is only true once that job has run is a
 fact that is wrong in between:
 
-- a machine with no heartbeat for 90 s is **offline**;
+- a machine with no heartbeat for 180 s (three 60 s beats) is **offline**;
 - a running task past 30 minutes is **failed** ("stopped after 30 minutes");
 - a running task whose machine has been silent for 10 minutes is **failed**.
 

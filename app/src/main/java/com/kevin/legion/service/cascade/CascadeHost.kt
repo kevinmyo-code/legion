@@ -22,10 +22,12 @@ interface CascadeHost {
         readThrough: Boolean,
         userText: String,
         turnSeq: Long,
+        /** The ledger turn this call's turn captured as it started, so the write guard checks THAT one (#558). */
+        ledgerTurn: Long,
     ): JSONObject
 
     /** One finished turn for the panel. */
-    fun turnTranscript(heard: String, said: String)
+    fun turnTranscript(heard: String, said: String, readThrough: Boolean)
 
     /** Genuine distress in what he said: the same teardown a crisis heard on Live gets. */
     fun crisis()

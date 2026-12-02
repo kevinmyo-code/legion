@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
  * follow-up to engine retirement step 2). Three additive `ALTER TABLE ADD COLUMN`s, same shape as
  * [CarDatabaseMigration42To43Test] - see [MIGRATION_43_44]'s own doc comment for why the legacy
  * table genuinely needed these columns (not a cosmetic addition: it is what stops
- * `PantryController.writeReceipt`'s repoint onto this table from silently discarding the
+ * `PantryController.writeReceipt` (removed)'s repoint onto this table from silently discarding the
  * reconciliation gate's own inputs - the exact damage CLAUDE.md section 4 rule 7's 2026-08-26
  * amendment, ticket 08, describes for rows that already lost them).
  *

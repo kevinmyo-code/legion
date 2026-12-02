@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.backend.engine.guardingForeground
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.VoiceNote
@@ -58,10 +56,9 @@ internal object VoiceNotesPullCursor {
  * so a pull can put text on this phone and can never take a recording off one. The only file this
  * class ever touches is one it DELETES, through [VoiceNoteStore], on ADR 0041's cascade.
  *
- * **Django only, by construction.** The pull needs [VoiceNotesIncrementalPull] and only
- * [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend] implements it, so [maybeAutoPull]'s
- * `as?` resolves to null on Supabase. An install that has not flipped the `voice_notes` transport
- * row behaves byte-for-byte as it did before this file existed.
+ * **Engine only (#510).** The pull needs [VoiceNotesIncrementalPull], which only
+ * [com.kevin.legion.backend.engine.DjangoVoiceNotesBackend] implements. A device with no usable
+ * engine pulls nothing, and the Setup SYNC NOW line says so in words.
  */
 object VoiceNotesSync {
 
@@ -237,13 +234,7 @@ object VoiceNotesSync {
      * after the backend resolves and not before. */
     private fun dueBackend(app: Context, now: Long): VoiceNotesIncrementalPull? {
         val throttled = now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS
-        val onDjango =
-            EngineTransport(app).transportFor(EngineBackends.ASPECT_VOICE_NOTES) == Transport.DJANGO
-        val backend = if (throttled || !onDjango) {
-            null
-        } else {
-            EngineBackends(app).voiceNotesBackend() as? VoiceNotesIncrementalPull
-        }
+        val backend = if (throttled) null else EngineBackends(app).voiceNotesBackend() as? VoiceNotesIncrementalPull
         if (backend != null) lastAutoPullAt = now
         return backend
     }

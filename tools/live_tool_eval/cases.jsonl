@@ -29,7 +29,6 @@
 {"say": "yes, the corner bakery is groceries", "covers": "set_category"}
 {"say": "I just spent forty dollars at the hardware store on the visa", "covers": "log_pending_transaction"}
 {"say": "that pending hardware store charge posted, clear it", "covers": "clear_pending_transaction"}
-{"say": "open the receipt scanner", "covers": "import_receipt"}
 {"say": "bench 135 for 8, three sets", "covers": "log_workout_set"}
 {"say": "I weigh 181 this morning", "covers": "log_bodyweight"}
 {"say": "I had a turkey sandwich and an apple for lunch", "covers": "log_meal"}

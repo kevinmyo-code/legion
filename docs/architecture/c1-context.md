@@ -45,7 +45,7 @@ graph TB
 
     subgraph EngineOut["Called by the engine, on the household's own credentials"]
         Plaid["Plaid<br/>bank transaction feed"]
-        EDrive["Google Drive<br/>statements folder + nightly backup"]
+        EDrive["Google Drive<br/>statements folder + monthly backup"]
         Canvas["Canvas<br/>coursework poll"]
         EGemini["Gemini<br/>statement fallback + web assistant"]
     end
@@ -91,8 +91,8 @@ graph TB
 | Events | `server/api/events.py` | Hand-written ahead of the generic viewset, and still its own code path |
 | Checklists | `server/checklists/models.py` | The first tables Django owns end to end, with no legacy shape to honour |
 | Identity and tenancy | `server/household/models.py`, `server/household/authentication.py`, `server/household/tenancy.py` | `Household`, `User`, `DeviceToken`, `Invite`; the token auth class; `TENANT_TABLES` |
-| The §4 gate | `server/ingest/gate.py`, `server/ingest/views.py` | The reconciliation arithmetic in pure Python, behind `POST /api/ingest/statement` and `/api/ingest/receipt` |
-| Scheduled jobs | `deploy/crontab`, `server/ingest/management/commands/` | The one schedule. Canvas polling, the Drive statements watcher, the Plaid sync, the nightly backup to Drive and Web Push dispatch, each a `manage.py` command. Compose's `worker` runs it under supercronic; `deploy/cloudrun/install_schedule.py` turns each line into a Cloud Scheduler entry |
+| The §4 gate | `server/ingest/gate.py`, `server/ingest/views.py` | The reconciliation arithmetic in pure Python, behind `POST /api/ingest/statement` (the receipt route is gone, ADR 0089) |
+| Scheduled jobs | `deploy/crontab`, `server/ingest/management/commands/` | The one schedule. Canvas polling, the Drive statements watcher, the Plaid sync, the monthly backup to Drive and Web Push dispatch, each a `manage.py` command. Compose's `worker` runs it under supercronic; `deploy/cloudrun/install_schedule.py` turns each line into a Cloud Scheduler entry |
 | Bank feed | `server/ingest/plaid_client.py`, `server/ingest/plaid_sync.py`, `server/ingest/plaid_views.py` | Plaid link and sync. Rows land as `BANK_API`, ungated by ruling ([[0057-the-bank-feed-is-the-ledgers-truth]]) |
 | Bought log | `server/purchases/` | The household's purchases, and the Groceries tick hook ([[0055-a-groceries-tick-is-a-purchase]]) |
 | Web assistant | `server/assistant/` | The Gemini Live token mint, the session-authenticated tool door, each member's companion ([[0056-the-household-key-serves-the-web-assistant]]) |
@@ -136,12 +136,10 @@ as the rollback of the two.
 
 ## Three things that are easy to get wrong
 
-**The phone has two backends, not one, and the switch is per aspect.**
-`backend/engine/EngineTransport.kt` answers `SUPABASE` or `DJANGO` for each aspect name, and
-`backend/engine/EngineBackends.kt` turns that answer into an object. All nine aspects now default to
-Django **when the device has an engine address and a token**; with neither, every aspect falls back
-to Supabase exactly as before. So "which server does this write go to" has no single answer at rest
-- read the transport. [[c2-containers]] carries the detail.
+**The phone has one backend: the engine.** `backend/engine/EngineBackends.kt` turns each aspect
+into the engine's backend when the device has an engine address and a token, and into nothing when it
+has neither (Room, a queued write, and words saying so). There is no Supabase client on the phone
+and no per-aspect switch (#516). [[c2-containers]] carries the detail.
 
 **Calendar is not a REST integration, and is no longer a ContentProvider read either.** One-today
 ticket 01 cut the live `CalendarContract` read and write entirely. Events are rows
@@ -173,9 +171,10 @@ Absences worth knowing, because each was a choice and each gets proposed again o
   `server/legion/settings.py` names this as an open gap, not a design.
 - **No WorkManager, JobScheduler, or CoroutineWorker.** `androidx.work` is not a dependency.
   `AlarmManager` via `notes/AlarmScheduler.kt` is the only OS scheduler on the phone.
-- **No embedding API call.** `data/local/CompanionMemory.kt` has `embeddingVector` and
-  `embeddingModel` columns and nothing populates them. Memory recall in `ai/AriaBrain.kt` is lexical,
-  written so one term can be swapped for cosine similarity later.
+- **No embedding call by default.** Memory recall is word matching. The engine's embedding path
+  (`server/member_memory/embeddings.py`) sits behind `LEGION_MEMORY_EMBEDDINGS`, which is off until
+  its similarity floor is calibrated. The phone's `data/local/CompanionMemory.kt` has
+  `embeddingVector` and `embeddingModel` columns that nothing populates.
 - **No FusedLocationProvider.** `location/LocationController.kt` uses raw `LocationManager` GPS and
   NETWORK providers. `play-services-location` is in the build only for geofencing
   (`location/GeofenceManager.kt`).

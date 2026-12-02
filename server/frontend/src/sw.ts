@@ -5,6 +5,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { NetworkOnly } from 'workbox-strategies'
 
 import { handleNotificationClick, handlePush } from './lib/push-sw'
+import { networkFirstShell } from './lib/shell-fetch'
 
 /**
  * LEGION's service worker (vite-plugin-pwa `injectManifest`; web-revamp 15).
@@ -27,7 +28,8 @@ import { handleNotificationClick, handlePush } from './lib/push-sw'
  *    is, shown as current. The shell may be stale, the data may not. No response
  *    from `/api/` is ever cached by this file, and the push handler below stores
  *    nothing either.
- *  - **Navigations fall back to the cached shell EXCEPT the paths Django owns**,
+ *  - **Navigations go to the network first and fall back to the cached shell** (offline, slow, or a
+ *    server error; #548) **EXCEPT the paths Django owns**,
  *    the mirror of the negative lookahead in `legion/urls.py`. Without the
  *    denylist the worker would answer `/admin` and `/api` with the SPA.
  */
@@ -39,10 +41,18 @@ clientsClaim()
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
 
+// Network first, so a deploy's new shell (and the bundle it names) reaches the very next load
+// (#548); the precached shell answers only offline, slow or on a server error (`lib/shell-fetch.ts`).
+const precachedShell = createHandlerBoundToURL('index.html')
 registerRoute(
-  new NavigationRoute(createHandlerBoundToURL('index.html'), {
-    denylist: [/^\/api/, /^\/admin/, /^\/media/, /^\/static/, /^\/health/],
-  }),
+  new NavigationRoute(
+    (options) =>
+      networkFirstShell(options.request, {
+        fetch: (request) => fetch(request),
+        fallback: () => precachedShell(options),
+      }),
+    { denylist: [/^\/api/, /^\/admin/, /^\/media/, /^\/static/, /^\/health/] },
+  ),
 )
 
 registerRoute(({ url }) => url.pathname.startsWith('/api/'), new NetworkOnly(), 'GET')

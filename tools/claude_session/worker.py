@@ -1,7 +1,7 @@
 """LEGION Claude session worker (map claude-session, ticket 04). One per laptop.
 
 Runs in Kevin's logon session (Task Scheduler "LEGION Claude session", at logon, through a lock):
-- heartbeat to the engine every 20 s, claim queued tasks, keep the PC awake while on mains power;
+- heartbeat to the engine every 60 s (#544), claim queued tasks, keep the PC awake while on mains power;
 - one long-lived main Claude session (session.py) that gets `[task N]` messages and hands each to a
   background helper subagent; rotated daily, resumed with `--resume` after a restart;
 - drains report.py's queue and forwards each result to the engine (report.py is the source of
@@ -48,6 +48,7 @@ import argparse
 import collections
 import ctypes
 import datetime
+import hashlib
 import json
 import logging
 import logging.handlers
@@ -83,7 +84,7 @@ log = logging.getLogger("legion.claude")
 DEFAULTS = {
     "claude_cmd": ["claude"],
     "claude_images": ["claude.exe", "node.exe"],
-    "heartbeat_s": 20.0,
+    "heartbeat_s": 60.0,
     "tick_s": 0.5,
     "task_cap_s": 30 * 60.0,
     "report_grace_s": 60.0,
@@ -303,6 +304,11 @@ def helper_python() -> str:
     return str(exe)
 
 
+def is_pr_plan(plan: dict) -> bool:
+    """A pinned plan that asks to open a pull request (open_pr.py ask), not to send a message."""
+    return str(plan.get("session_id", "")).startswith(sessions.PR_PREFIX)
+
+
 def cmd_path(p) -> str:
     """A path written so it runs as the first word in both Bash and PowerShell."""
     s = str(p).replace("\\", "/")
@@ -348,7 +354,8 @@ class Worker:
                       "session_started": bool(st.get("session_started")),
                       "tasks": st.get("tasks", {}), "outbox": st.get("outbox", []),
                       "agents": st.get("agents", {}), "subagents": st.get("subagents", {}),
-                      "last_work_prune": st.get("last_work_prune")}
+                      "last_work_prune": st.get("last_work_prune"),
+                      "prompt_hash": st.get("prompt_hash")}
         self.dirty = False
         self.session: MainSession | None = None
         self.session_started_at = 0.0
@@ -489,6 +496,7 @@ class Worker:
                      # alfred-builds tickets 03, 05, 08: the ship step, undo, the build lock.
                      "<<SHIP>>": cmd_path(HERE / "ship.py"), "<<UNDO>>": cmd_path(HERE / "undo.py"),
                      "<<BUILD_LOCK>>": cmd_path(HERE / "build_lock.py"),
+                     "<<OPEN_PR>>": cmd_path(HERE / "open_pr.py"),
                      "<<WARM>>": cmd_path(HERE / "warm_worktree.py"),
                      "<<FETCH>>": cmd_path(HERE / "fetch_file.py"),
                      "<<TO_XLSX>>": cmd_path(HERE / "to_xlsx.py"),
@@ -521,16 +529,28 @@ class Worker:
             return
         self.start_session(now)
 
+    def prompt_hash(self, prompt: str) -> str:
+        """Hash of the prompt AND the folder it was rendered from. The prompt names this tree's own
+        report.py and the hook trusts only that path, but a resumed session keeps the prompt it was
+        created with: after the tree moved (2026-12-01) every report line was refused (#557)."""
+        return hashlib.sha256((str(HERE) + "|" + prompt).encode("utf-8")).hexdigest()
+
     def start_session(self, now: float, fresh: bool = False) -> None:
         today = self.today()
+        prompt = self.system_prompt()
+        phash = self.prompt_hash(prompt)
         resume = (not fresh and self.state["session_id"] and self.state["session_started"]
                   and self.state["session_date"] == today and self.resume_failures < 2)
+        changed = bool(resume) and self.state.get("prompt_hash") != phash  # no stored hash counts
+        if changed:
+            resume = False
         if not resume:
             self.state.update(session_id=str(uuid.uuid4()), session_date=today, session_started=False)
             self.resume_failures = 0
             self.dirty = True
+        self.state["prompt_hash"] = phash
         cmd = build_command(self.cfg["claude_cmd"], settings=self.paths.settings,
-                            prompt=self.system_prompt(), session_id=self.state["session_id"],
+                            prompt=prompt, session_id=self.state["session_id"],
                             resume=bool(resume), scope=self.scope, add_dirs=self.add_dirs())
         self.session = MainSession(cmd, self.paths.work, child_env(self.base_env, self.paths.root))
         try:
@@ -544,7 +564,8 @@ class Worker:
             return
         self.session_started_at = now
         write_json_atomic(self.paths.pid, {"pid": pid, "session": self.state["session_id"]})
-        log.info("main session started (%s) pid=%s", "resume" if resume else "new", pid)
+        log.info("main session started (%s) pid=%s",
+                 "resume" if resume else "new: prompt changed" if changed else "new", pid)
         self.save()
 
     def stop_session(self, kill: bool = False) -> None:
@@ -775,6 +796,9 @@ class Worker:
         plan = sessions.pinned_plan(self.paths, parent)
         if not plan or plan.get("sha256") != p["send_plan_sha"]:
             return None
+        if str(plan.get("session_id", "")).startswith((sessions.MAILBOX_PREFIX,
+                                                       sessions.PR_PREFIX)):
+            return None  # a mailbox file or a pull request has no transcript to watch (551, 550)
         return plan if plan.get("delivered") is True else None
 
     def watching_replies(self) -> bool:
@@ -1015,13 +1039,14 @@ class Worker:
             return {}
         if status == "needs_confirmation":
             plan = sessions.pinned_plan(self.paths, t["id"])
-            if plan is not None:
+            if plan is not None and not is_pr_plan(plan):
                 return {"session_id": plan["session_id"], "session_text": plan["text"]}
         parent = t.get("parent")
         if parent and t.get("confirms"):
             p = self._task(parent) or {}
             plan = sessions.pinned_plan(self.paths, parent) if p.get("send_plan_sha") else None
-            if plan is not None and plan.get("sha256") == p.get("send_plan_sha"):
+            if (plan is not None and plan.get("sha256") == p.get("send_plan_sha")
+                    and not is_pr_plan(plan)):
                 return {"session_id": plan["session_id"]}
         return {}
 
@@ -1461,25 +1486,41 @@ class Worker:
             if plan_sha and p.get("send_answered"):
                 # Review finding 2: one card, one yes, one token. A second yes to the same card
                 # mints nothing; sessions.py also refuses a plan that was already sent.
-                if (sessions.pinned_plan(self.paths, parent) or {}).get("delivered"):
-                    lines.append(f"Kevin already said yes to task {parent}'s message card once and "
-                                 "it was delivered. Do not send anything. Report done saying the "
-                                 "message was already sent.")
+                pinned = sessions.pinned_plan(self.paths, parent) or {}
+                noun = "pull request" if is_pr_plan(pinned) else "message"
+                if pinned.get("delivered"):
+                    lines.append(f"Kevin already said yes to task {parent}'s {noun} card once and "
+                                 f"it was delivered. Do not send or open anything. Report done "
+                                 f"saying the {noun} was already handled.")
                 else:  # re-review 5: never "handled" when it never went
-                    lines.append(f"Kevin already used his yes to task {parent}'s message card, and "
-                                 "that message was not delivered. Do not send anything. Report "
-                                 "done saying: not delivered, ask again for a new card.")
+                    lines.append(f"Kevin already used his yes to task {parent}'s {noun} card, and "
+                                 f"that {noun} was not delivered. Do not send or open anything. "
+                                 "Report done saying: not delivered, ask again for a new card.")
             elif plan_sha:
                 p["send_answered"] = True
                 self.dirty = True
                 # A yes to a message card unlocks that one message and nothing else: no `yes`
                 # token, so ship.py, send_mail.py and the ask list stay shut (alfred-sessions).
-                tok = self.issue_token(tid, parent, sessions.SEND_KIND, plan_sha=plan_sha)
-                lines.append(f"This is Kevin's answer to task {parent}'s question, which asked to "
-                             "send a message to one of his Claude sessions. If it is a clear yes, "
-                             f"run only: {cmd_path(helper_python())} {cmd_path(HERE / 'sessions.py')} "
-                             f"send --task {tid} --token={tok} and put its last line in the "
-                             "summary. Not a clear yes: do not run it, report what Kevin said.")
+                if is_pr_plan(sessions.pinned_plan(self.paths, parent) or {}):
+                    # Kevin's yes per pull request (ruled 2026-12-01): the open_pr token, bound to
+                    # that plan's hash, unlocks open_pr.py run for this one PR and nothing else.
+                    tok = self.issue_token(tid, parent, sessions.OPEN_PR_KIND, plan_sha=plan_sha)
+                    lines.append(f"This is Kevin's answer to task {parent}'s question, which asked "
+                                 "to open one pull request. If it is a clear yes, run only: "
+                                 f"{cmd_path(helper_python())} {cmd_path(HERE / 'open_pr.py')} "
+                                 f"run --task {tid} --token={tok} and put its output in the "
+                                 "summary (PR number, title, files, what it does; never say "
+                                 "merged or shipped). Not a clear yes: do not run it, report "
+                                 "what Kevin said.")
+                else:
+                    tok = self.issue_token(tid, parent, sessions.SEND_KIND, plan_sha=plan_sha)
+                    lines.append(f"This is Kevin's answer to task {parent}'s question, which "
+                                 "asked to send a message to one of his Claude sessions. If it is "
+                                 "a clear yes, run only: "
+                                 f"{cmd_path(helper_python())} {cmd_path(HERE / 'sessions.py')} "
+                                 f"send --task {tid} --token={tok} and put its last line in the "
+                                 "summary. Not a clear yes: do not run it, report what Kevin "
+                                 "said.")
             elif t.get("confirms"):  # the phone marked this as Kevin's answer to task P's question
                 tok = self.issue_token(tid, parent, "yes")
                 lines.append(f"This is Kevin's answer to task {parent}'s question. If it is a clear "

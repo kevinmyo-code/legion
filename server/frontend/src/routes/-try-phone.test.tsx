@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { DemoPhone } from '@/api/demo'
@@ -58,13 +58,14 @@ async function phoneSection() {
 }
 
 describe('the phone section', () => {
-  test('renders every clip title and body, and a Phone entry in the nav', async () => {
+  test('renders every clip as a labelled tab, the chosen clip text, and a Phone entry in the nav', async () => {
     renderApp('/try', visitWith(phone()), 'family')
     const section = await phoneSection()
     for (const clip of phone().clips) {
-      expect(within(section).getByRole('heading', { level: 3, name: clip.title })).toBeInTheDocument()
-      expect(within(section).getByText(clip.body)).toBeInTheDocument()
+      expect(within(section).getByRole('tab', { name: new RegExp(clip.title) })).toBeInTheDocument()
     }
+    expect(within(section).getByRole('heading', { level: 3, name: 'Wake word and barge-in' })).toBeInTheDocument()
+    expect(within(section).getByText('Say the name, ask, and interrupt it.')).toBeInTheDocument()
     expect(within(section).getByText('Cut from one recording.')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'On this page' })
     expect(within(nav).getByRole('link', { name: 'Phone' })).toHaveAttribute('href', '#phone')
@@ -93,7 +94,6 @@ describe('the phone section', () => {
     expect(track).toHaveAttribute('kind', 'captions')
     expect(track).toHaveAttribute('src', '/static/demo/wake.vtt')
     expect(track).toHaveAttribute('default')
-    expect(within(section).getByText('1 of 3: Wake word and barge-in')).toBeInTheDocument()
     expect(container.querySelectorAll('video')).toHaveLength(1)
     // The whole take is linked under the section.
     expect(within(section).getByRole('link', { name: 'watch it end to end' })).toHaveAttribute('href', '/static/demo/full.mp4')
@@ -124,26 +124,61 @@ describe('the phone section', () => {
     return played
   }
 
-  test('a tap on a row puts that clip in the player and plays it', async () => {
-    const played = stubPlayer()
+  test('the picker is the next thing after the player, one tab per clip, the first selected', async () => {
     renderApp('/try', visitWith(phone()), 'family')
     const section = await phoneSection()
-    const row = await within(section).findByRole('button', { name: 'Play: Car check over OBD' })
-    act(() => row.click())
+    const player = section.querySelector('.rc-player-wrap')!
+    const list = within(section).getByRole('tablist', { name: 'Choose a clip' })
+    expect(player.nextElementSibling).toBe(list)
+    const tabs = within(list).getAllByRole('tab')
+    expect(tabs).toHaveLength(3)
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+    expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1'])
+    expect(within(section).getByRole('tabpanel')).toHaveAccessibleName(/Wake word and barge-in/)
+  })
+
+  test('a tap on a tab puts that clip in the player and plays it, without scrolling', async () => {
+    const played = stubPlayer()
+    const scroll = vi.fn()
+    vi.stubGlobal('scrollBy', scroll)
+    Element.prototype.scrollIntoView = scroll
+    vi.stubGlobal('scrollTo', scroll)
+    renderApp('/try', visitWith(phone()), 'family')
+    const section = await phoneSection()
+    const tab = await within(section).findByRole('tab', { name: /Car check over OBD/ })
+    scroll.mockClear()
+    act(() => tab.click())
     expect(played).toEqual(['/static/demo/obd.mp4'])
     expect(section.querySelectorAll('video')).toHaveLength(1)
     expect(section.querySelector('video')).toHaveAttribute('src', '/static/demo/obd.mp4')
-    expect(within(section).getByText('3 of 3: Car check over OBD')).toBeInTheDocument()
-    expect(row).toHaveAttribute('aria-current', 'true')
-    expect(within(section).getByRole('button', { name: 'Play: Wake word and barge-in' })).not.toHaveAttribute('aria-current')
+    expect(within(section).getByRole('heading', { level: 3, name: 'Car check over OBD' })).toBeInTheDocument()
+    expect(within(section).getByText('The dongle reads trouble codes.')).toBeInTheDocument()
+    expect(tab).toHaveAttribute('aria-selected', 'true')
+    expect(within(section).getByRole('tab', { name: /Wake word/ })).toHaveAttribute('aria-selected', 'false')
+    expect(scroll).not.toHaveBeenCalled()
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
   })
 
-  test('a clip with no recording has no Play, and its slot says so in words', async () => {
+  test('arrow keys move between tabs', async () => {
+    stubPlayer()
+    renderApp('/try', visitWith(phone()), 'family')
+    const section = await phoneSection()
+    const first = within(section).getByRole('tab', { name: /Wake word/ })
+    first.focus()
+    fireEvent.keyDown(first, { key: 'ArrowRight' })
+    expect(within(section).getByRole('tab', { name: /Morning briefing/ })).toHaveAttribute('aria-selected', 'true')
+    expect(within(section).getByRole('tab', { name: /Morning briefing/ })).toHaveFocus()
+    fireEvent.keyDown(within(section).getByRole('tab', { name: /Morning briefing/ }), { key: 'End' })
+    expect(within(section).getByRole('tab', { name: /Car check/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('a clip with no recording is still a tab, and its slot says so in words', async () => {
+    stubPlayer()
     renderApp('/try', visitWith({ ...phone(), clips: [phone().clips[1], phone().clips[0]] }), 'family')
     const section = await phoneSection()
-    expect(within(section).queryByRole('button', { name: 'Play: Morning briefing' })).toBeNull()
     expect(section.querySelector('video')).toBeNull()
     expect(within(section).getByText('Recording to come')).toBeInTheDocument()
-    expect(within(section).getByRole('button', { name: 'Play: Wake word and barge-in' })).toBeInTheDocument()
+    fireEvent.click(within(section).getByRole('tab', { name: /Wake word/ }))
+    expect(section.querySelector('video')).not.toBeNull()
   })
 })

@@ -1,10 +1,7 @@
 package com.kevin.legion.backend
 
-import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.testutil.RoomTestReset
 import com.kevin.legion.workouts.WorkoutController
@@ -33,10 +30,9 @@ import org.robolectric.RuntimeEnvironment
  * | 400, "exercise cannot be blank." | nothing | nothing | the server's own words, success = false |
  * | 500 | the row | queued | logged, plus "not on the server yet" - never a refusal |
  * | unreachable | the row | queued | logged, plus "not on the server yet" |
- * | 400, but on the SUPABASE transport | the row | queued | logged - byte-identical to before |
  *
- * The last row is the one that would be easy to break by accident, and it is the one ticket 15's
- * brief protects explicitly: "nothing may change for an install that has not flipped".
+ * **The fourth row this table used to carry (a 400 on the SUPABASE transport: the row, queued) is
+ * gone with the Supabase path (#511).** An old stored SUPABASE row is ignored and pushes first.
  *
  * **The 400 case is also how the six duplicated Kotlin guards would be deleted safely.** The
  * server's `exercise cannot be blank.` (`server/api/body.py`'s `WorkoutSetLogSerializer`) reaches
@@ -129,10 +125,6 @@ class BodyServerFirstWriteTest {
         RoomTestReset.drainArchDiskIoPool()
     }
 
-    /** The override supplies the backend; the transport supplies the ORDER, and they are separate
-     * knobs on purpose - see `BodyWriteThrough.route`'s own doc comment. */
-    private fun onDjango() = EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)
-
     private fun refused(status: Int, body: String) =
         Result.failure<RemoteWorkoutSetLog>(EngineHttpException(EngineFailure.Refused(status, body)))
 
@@ -142,7 +134,6 @@ class BodyServerFirstWriteTest {
 
     @Test
     fun `a 400 writes nothing to Room, queues nothing, and hands back the server's own sentence`() = runBlocking {
-        onDjango()
         backend.setLogResult = refused(400, "exercise cannot be blank.")
 
         val outcome = logOneSet()
@@ -167,7 +158,6 @@ class BodyServerFirstWriteTest {
      */
     @Test
     fun `a DRF field-error body reaches the user as a readable sentence, not JSON`() = runBlocking {
-        onDjango()
         backend.setLogResult = refused(400, """{"reps":["0 is not a valid reps. It must be greater than 0."]}""")
 
         val outcome = logOneSet()
@@ -195,7 +185,6 @@ class BodyServerFirstWriteTest {
      */
     @Test
     fun `a DRF detail body reads the same way`() = runBlocking {
-        onDjango()
         backend.setLogResult = refused(400, """{"detail":"JSON parse error - Expecting value."}""")
 
         val outcome = logOneSet()
@@ -209,7 +198,6 @@ class BodyServerFirstWriteTest {
 
     @Test
     fun `a 500 is not a refusal - the write lands locally, queues, and says so`() = runBlocking {
-        onDjango()
         // EngineHttp.classify files 5xx under Refused too (it keeps the status). "The engine
         // failed on its side" is a fault, not something the user asked for and was told no about,
         // so this must NOT take the refusal branch.
@@ -230,7 +218,6 @@ class BodyServerFirstWriteTest {
 
     @Test
     fun `an unreachable engine still writes locally, queues, and says so in words`() = runBlocking {
-        onDjango()
         backend.setLogResult = Result.failure(
             EngineHttpException(
                 EngineFailure.Unreachable("http://192.168.1.117:8000", "Nothing was sent - the engine is unreachable."),
@@ -253,26 +240,7 @@ class BodyServerFirstWriteTest {
     }
 
     @Test
-    fun `on the Supabase transport a refusal behaves exactly as it did before this ticket`() = runBlocking {
-        // No setTransport call: `body` defaults to SUPABASE and this install has not flipped.
-        assertEquals(Transport.SUPABASE, EngineTransport(context).transportFor(EngineBackends.ASPECT_BODY))
-        backend.setLogResult = refused(400, "exercise cannot be blank.")
-
-        val outcome = logOneSet()
-
-        // The old behaviour, unchanged and deliberately so: local write first, push after, queue
-        // on failure, and not a word about it. That is what makes the six duplicated Kotlin guards
-        // still load-bearing on this transport.
-        assertTrue(outcome.success)
-        assertTrue("no new words on the unflipped path: ${outcome.message}", outcome.message.endsWith("logged."))
-        val db = CarDatabase.getDatabase(context)
-        assertEquals("the row is written locally regardless of the refusal", 1, db.workoutSetLogDao().getAll().size)
-        assertEquals("and the failed push is queued", 1, db.outboxDao().getAll().size)
-    }
-
-    @Test
     fun `a successful push writes the row and says nothing extra`() = runBlocking {
-        onDjango()
         backend.setLogResult = Result.success(
             RemoteWorkoutSetLog(
                 serverId = "srv-1", exercise = "goblet squat", sets = 3, reps = 10, weightValue = null,

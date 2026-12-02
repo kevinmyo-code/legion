@@ -8,6 +8,7 @@ import {
   ENTRY_STALLED,
   TONE_RATE,
   SPEECH_STOPPED,
+  NO_ANSWER,
   TURN_STALLED,
   UNREACHABLE,
   closingTone,
@@ -66,6 +67,8 @@ export interface TurnRequest {
   text?: string
   /** `text` came from an early transcript of speech: answered aloud. */
   spoken?: boolean
+  /** `text` was typed or tapped (always for the assistant), whether or not it is answered aloud. */
+  typed?: boolean
   greet?: boolean
   greetingHistory?: GreetingHistory
   conversationId: string | null
@@ -166,6 +169,13 @@ export interface CascadeOptions {
 
 /** After the reply ends, this much audio is not listened to: its tail is still in the room. */
 export const ECHO_TAIL_MS = 300
+/**
+ * The same, with barge-in on (the /try demo, #523): the speaker, the room and the mic buffer outlast
+ * 300 ms, and a late echo came through as an ordinary turn in the real-room runs
+ * (`e2e/bargein.spec.ts`). The output's own latency is added. Without barge-in a quick "yes" right
+ * after a reply must still be heard, so the household page keeps ECHO_TAIL_MS.
+ */
+export const ECHO_TAIL_BARGE_MS = 500
 /** Pre-roll kept ahead of the first voiced chunk (20 ms chunks), so the first word is not clipped. */
 const PREROLL_CHUNKS = 15
 
@@ -176,6 +186,7 @@ type TurnInput = {
   text?: string
   greet?: boolean
   spoken?: boolean
+  typed?: boolean
   bargeIn?: boolean
   chip?: string
 }
@@ -552,7 +563,7 @@ export class CascadeClient {
     this.stopListening()
     if (aloud) {
       // The engine says it back as `heard`, which draws the line.
-      void this.afterPrepare(() => this.turn({ text, spoken: true, chip: chip.token }, true))
+      void this.afterPrepare(() => this.turn({ text, spoken: true, typed: true, chip: chip.token }, true))
     } else {
       this.push({ kind: 'me', text, via: 'typed', open: false })
       void this.afterPrepare(() => this.turn({ text, chip: chip.token }, false, true))
@@ -716,7 +727,7 @@ export class CascadeClient {
     if (!keepTurn) {
       this.speechStarted = false
       this.detector?.reset()
-      this.tailLeftMs = ECHO_TAIL_MS
+      this.tailLeftMs = this.deps.bargeIn === true ? ECHO_TAIL_BARGE_MS + (this.audioIO?.outputLatencyMs?.() ?? 0) : ECHO_TAIL_MS
       this.bargeTurn = false
     }
     this.set({ mic: 'on', phase: this.state.phase === 'idle' ? 'live' : this.state.phase })
@@ -995,7 +1006,10 @@ export class CascadeClient {
     this.typedEcho = typed ? given.text ?? null : null
     // Every upload passes here, so none is ever over the engine's cap.
     const { audio: raw, ...rest } = given
-    const input: TurnInput = raw ? { ...rest, audio: utterance(raw) } : rest
+    const input: TurnInput = {
+      ...(raw ? { ...rest, audio: utterance(raw) } : rest),
+      ...(typed ? { typed: true } : {}),
+    }
     this.strip = { tools: [], costUsd: null }
     // A new turn: the last answer's chips go (the next answer brings its own).
     this.chips = []
@@ -1064,10 +1078,17 @@ export class CascadeClient {
     let open: number | null = null
     let end = false
     let offer: string | null = null
+    // Silence is only right for a spoken turn the engine ruled was not for it (room noise, an
+    // echo, a cancel). A typed turn always gets an answer or a message (#529).
+    let quiet = false
+    const linesBefore = this.state.lines.length
     try {
       for await (const event of start.events) {
         if (generation !== this.turnGeneration) return
         deadline.heard()
+        if (event.type === 'done' && !typed && (typeof event.data.ignored === 'string' || event.data.status === 'cancelled')) {
+          quiet = true
+        }
         if (event.type === 'done' && event.data.end === true) end = true
         if (event.type === 'done') {
           if (typeof event.data.cost_usd === 'number') {
@@ -1086,6 +1107,9 @@ export class CascadeClient {
         this.turnId = null
         deadline.clear()
         this.closeAi(open, false)
+        // Whatever the engine did, the person sees an answer, a tool line or a failure.
+        const answered = this.state.lines.slice(linesBefore).some((l) => l.kind !== 'me')
+        if (!answered && !quiet && !end) this.push({ kind: 'sys', text: NO_ANSWER })
         this.awaiting = false
         this.abort = null
         void this.record?.flush()

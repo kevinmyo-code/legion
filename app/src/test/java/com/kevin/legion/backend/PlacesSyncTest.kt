@@ -1,8 +1,5 @@
 package com.kevin.legion.backend
 
-import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.TaggedPlace
 import com.kevin.legion.testutil.RoomTestReset
@@ -161,15 +158,9 @@ class PlacesSyncTest {
     }
 
     @Test
-    fun `maybeAutoPull does nothing at all on the Supabase transport`() = runBlocking {
-        // "On SUPABASE every one of these behaves exactly as it does today" - and today `places`
-        // has no pull. The guard is structural as well as explicit: SupabasePlacesBackend does not
-        // implement PlacesIncrementalPull, so there is no route for this to take even if the
-        // transport check were removed.
-        assertEquals(
-            Transport.SUPABASE,
-            EngineTransport(context).transportFor(EngineBackends.ASPECT_PLACES),
-        )
+    fun `maybeAutoPull with no engine on this device does nothing at all`() = runBlocking {
+        // #509: the Supabase path is deleted, so a device with no engine address or sign-in syncs
+        // nothing (EngineBackends.placesBackend() answers null) and the local rows are untouched.
         dao().upsert(TaggedPlace("home", 29.0, -95.0, timestamp = 1_000L, deleted = false))
 
         PlacesSync.maybeAutoPull(context)
@@ -180,9 +171,8 @@ class PlacesSyncTest {
 
     @Test
     fun `maybeAutoPull on Django with no engine configured is a silent no-op`() = runBlocking {
-        // Transport flipped, but this device holds no engine address or token, so
+        // This device holds no engine address or token, so
         // EngineBackends.placesBackend() answers null. Never a crash, never a dialog.
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_PLACES, Transport.DJANGO)
 
         PlacesSync.maybeAutoPull(context)
 

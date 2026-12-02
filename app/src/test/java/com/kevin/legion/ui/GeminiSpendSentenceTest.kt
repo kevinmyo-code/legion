@@ -19,7 +19,7 @@ import org.junit.Test
  * Every test below pins one of the three states apart from the other two.
  *
  * Pure functions, so no Robolectric: this is the whole reason they were pulled out of the
- * Composable, the same reasoning [auditTrailBacklogSentence]'s own doc gives.
+ * Composable.
  */
 class GeminiSpendSentenceTest {
 

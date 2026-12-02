@@ -98,6 +98,11 @@ private fun fleetJsonOrNull(text: String?): JsonElement = text?.let { fleetJson(
  * row's own `origin_guid` (the address memory-and-vault ticket 13 settled for the plate); only an
  * INSERT is still refused, for the reason below.** The original gap, as written:
  *
+ * **#556 update: [upsertVehicle] no longer has the gap below** (a car created on the phone is PUT
+ * to its own `origin_guid`, see [VehicleUpload.originGuid]); [upsertServiceHistory] keeps its
+ * own `originGuid` route (engine-brain ticket 03). The paragraph that follows is the original
+ * statement of the gap, kept for its reasoning.
+ *
  * **THE ONE GAP, stated here rather than buried: [upsertVehicle] and [upsertServiceHistory] cannot
  * be served by this transport and refuse in words.** Those two interface functions are keyed on
  * [VehicleUpload.serverId] / [ServiceHistoryUpload.serverId] - a `vehicles.id` uuid, null meaning
@@ -107,10 +112,12 @@ private fun fleetJsonOrNull(text: String?): JsonElement = text?.let { fleetJson(
  * the other would mean either minting an `origin_guid` for a live-created car (the column means
  * "migration provenance" - see [com.kevin.legion.backend.RemoteVehicle.originGuid] - and is null on
  * every server-created row) or looking one up and finding null. **That is a decision about what
- * `origin_guid` means, not a transport detail, so it is refused rather than guessed at.** Fleet
- * still defaults to [Transport.SUPABASE], so nothing changes for any install today; the two
- * migration uploads ([uploadMigratedVehicle], [uploadMigratedServiceHistory]) DO carry an
- * `origin_guid` and work.
+ * `origin_guid` means, not a transport detail, so it is refused rather than guessed at.** This
+ * paragraph used to say fleet still defaulted to Supabase so nothing changed for any
+ * install; since #515 the engine is the ONLY fleet path, so a car or service record created on
+ * the phone stays in Room until that decision is made (the homes backfill pushes service
+ * records, see `HomesSync`). The two migration uploads ([uploadMigratedVehicle],
+ * [uploadMigratedServiceHistory]) DO carry an `origin_guid` and work.
  */
 // FleetBackend declares 37 functions - eleven tables x (fetch active, upsert, fetch changed) plus
 // obd_samples' three - so any class implementing it has 37 too, and detekt's TooManyFunctions
@@ -187,14 +194,16 @@ class DjangoFleetBackend(private val http: EngineHttp) : FleetBackend {
         }
 
     /**
-     * An INSERT (`serverId == null`) is refused without sending anything - see this class's own doc
-     * comment, "THE ONE GAP". An UPDATE of a car the engine already holds goes to that row's own
-     * `origin_guid`, the address memory-and-vault ticket 13 settled for the plate
-     * ([DjangoVehiclePlateBackend]): read the engine's live rows, find this car by its server id,
-     * and `PUT` the upload's fields to the guid the engine handed back. Never to a guid the engine
-     * did not hand back (the route INSERTS on an unknown one), and a car with no `origin_guid` is
-     * refused in [DjangoVehiclePlateBackend.NO_GUID]'s words. `plate` is not named, so the engine
-     * keeps the stored one (`VehicleSerializer.plate`: optional, no default).
+     * **#556 closed the INSERT half of "THE ONE GAP" for vehicles** (this paragraph used to say an
+     * INSERT is refused without sending anything). A car with `serverId == null` and an
+     * [VehicleUpload.originGuid] is `PUT` to that guid, which the engine creates or updates
+     * idempotently; with neither it is still refused in [LIVE_VEHICLE_REFUSAL]'s words. An UPDATE of a car
+     * the engine already holds goes to that row's own `origin_guid`, the address memory-and-vault ticket
+     * 13 settled for the plate ([DjangoVehiclePlateBackend]): read the engine's live rows, find this car
+     * by its server id, and `PUT` the upload's fields to the guid the engine handed back. Never to a guid
+     * the engine did not hand back (the route INSERTS on an unknown one), and a car with no `origin_guid`
+     * is refused in [DjangoVehiclePlateBackend.NO_GUID]'s words. `plate` is not named, so the engine keeps
+     * the stored one (`VehicleSerializer.plate`: optional, no default).
      *
      * **Why (2026-11-05).** This refused every call, and [com.kevin.legion.vehicle.FleetEngineStore]
      * serves a synced car from the replica that only this write refreshes, so on the Django
@@ -202,13 +211,24 @@ class DjangoFleetBackend(private val http: EngineHttp) : FleetBackend {
      * read went on showing the old value.
      */
     override suspend fun upsertVehicle(vehicle: VehicleUpload): Result<RemoteVehicle> {
+        // #556: a car with no server id yet is created under its own origin_guid. PUT creates on an
+        // unknown guid and updates on a known one, so nothing is listed first and a retry is one row.
+        val createGuid = vehicle.originGuid?.takeIf { it.isNotBlank() }
         val serverId = vehicle.serverId
-            ?: return Result.failure(EngineHttpException(EngineFailure.Refused(HTTP_NOT_FOUND, LIVE_VEHICLE_REFUSAL)))
+        if (serverId == null && createGuid == null) {
+            return Result.failure(EngineHttpException(EngineFailure.Refused(HTTP_NOT_FOUND, LIVE_VEHICLE_REFUSAL)))
+        }
         return translatingEngineCall("save that vehicle") {
-            val row = vehicles.fetchActive().firstOrNull { it.id == serverId }
-                ?: throw EngineHttpException(EngineFailure.Refused(HTTP_NOT_FOUND, UNKNOWN_VEHICLE_REFUSAL))
-            val guid = row.originGuid?.takeIf { it.isNotBlank() }
-                ?: throw EngineHttpException(EngineFailure.Refused(HTTP_NOT_FOUND, DjangoVehiclePlateBackend.NO_GUID))
+            val guid = if (serverId == null) {
+                requireNotNull(createGuid) { "checked above: a null serverId here carries an origin guid" }
+            } else {
+                val row = vehicles.fetchActive().firstOrNull { it.id == serverId }
+                    ?: throw EngineHttpException(EngineFailure.Refused(HTTP_NOT_FOUND, UNKNOWN_VEHICLE_REFUSAL))
+                row.originGuid?.takeIf { it.isNotBlank() }
+                    ?: throw EngineHttpException(
+                        EngineFailure.Refused(HTTP_NOT_FOUND, DjangoVehiclePlateBackend.NO_GUID),
+                    )
+            }
             val body = engineSyncedJson.encodeToString(
                 DjangoVehicleWrite.serializer(),
                 DjangoVehicleWrite(

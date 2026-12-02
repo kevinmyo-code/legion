@@ -169,15 +169,32 @@ internal class LiveAudit(
      * The turn was just marked read-through (`remember` refused for the rest of it), and why:
      * [source] is the read-through tool's name, `grounding` (the Live model's own Google Search),
      * `fleet_web` (a sub-agent behind [tool] got web text back, [com.kevin.legion.ai.WebReadMark]),
-     * `proactive` (a timed raise carrying third-party text) or `carry` (a NON_BLOCKING web result
-     * spoken in this turn, marked in the last). Names only: never a query, URL or any content. Once
+     * `proactive` (a timed raise carrying third-party text), `carry` (a NON_BLOCKING web result
+     * spoken in this turn, marked in the last) or `history` (a typed turn whose model history, the
+     * panel, held a read-through line). Names only: never a query, URL or any content. Once
      * per source and tool per turn: grounding metadata can ride on many messages of one turn.
      */
     @Synchronized
     fun readThrough(source: String, tool: String? = null) {
-        turn?.readThrough()
+        turn?.readThrough(source)
         val line = "read_through source=${token(source)}" + (tool?.let { " tool=${token(it)}" } ?: "")
         if (readThroughLoggedThisTurn.add(line)) emit(line)
+    }
+
+    /**
+     * A crisis phrase was heard: the conversation is forgotten now ([TurnAssembler.crisis]), not at
+     * a turn end that may never come (a typed crisis sends none; Live tears down first). No line:
+     * the user line that carried the phrase is the record.
+     */
+    @Synchronized
+    fun crisis() {
+        turn?.crisis()
+    }
+
+    /** The turn so far is not answered and not kept (a refused language): no line, no saved turn. */
+    @Synchronized
+    fun discardTurn() {
+        turn?.discardTurn()
     }
 
     /** Logs the turn's end, then clears the per-turn read-through state. */

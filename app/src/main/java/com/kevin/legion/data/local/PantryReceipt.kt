@@ -12,7 +12,7 @@ import androidx.room.PrimaryKey
  * rather than a column nobody reads.
  *
  * [totalCents] is the receipt's OWN printed total - the reconciliation gate
- * ([com.kevin.legion.pantry.PantryReceiptAgent]) requires the sum of this
+ * (removed PantryReceiptAgent) requires the sum of this
  * receipt's [PantryLineItem]s to equal it exactly before anything is written.
  * `Long` cents, not `Double`, for the same exactness reason as
  * [LedgerTransaction.amountCents].
@@ -22,7 +22,7 @@ import androidx.room.PrimaryKey
  * - null on every ordinary receipt. Non-null means this receipt charged more than its captured
  * lines explain and could never be re-verified (the source photo is gone); it is what the old
  * class comment above still calls "LLM-extracted by construction", now split into two provenance
- * shapes rather than one. **Never fed back into [PantryReceiptAgent]'s reconciliation arithmetic**
+ * shapes rather than one. **Never fed back into removed PantryReceiptAgent's reconciliation arithmetic**
  * - it is the residual the gate could not explain, not a new anchor. [provenance] carries the
  * server's own value (`"LLM_RECONCILED"` or `"UNRECONCILED"`) so a UI surface never has to
  * re-derive it from nullability alone. Every surface rendering a receipt with a non-null
@@ -33,30 +33,21 @@ import androidx.room.PrimaryKey
  * [subtotalCents]/[taxCents]/[otherChargesCents] mirror the three ENGINE-only fields cutover 2 added
  * to [com.kevin.legion.engine.pantry.PantryAspectSeeder] (`FIELD_SUBTOTAL`/`FIELD_TAX`/
  * `FIELD_OTHER_CHARGES`, "the gate invariant is re-checkable post-hoc") but that this entity never
- * carried - repointing [com.kevin.legion.pantry.PantryController.writeReceipt] onto this table
+ * carried - repointing removed PantryController.writeReceipt onto this table
  * without them would have silently discarded the reconciliation gate's own inputs for every
  * receipt an unconfigured install writes from now on, which is precisely the "new ingestion path"
  * CLAUDE.md section 4 rule 7's 2026-08-26 amendment (ticket 08) refuses to license - that amendment
  * covers rows already stored with no anchors, never a path that keeps producing more of them. All
  * three are nullable `MONEY_CENTS`-shaped `Long` for the identical reason the engine fields are
  * optional: a receipt legitimately prints no subtotal/tax line (the tax-inclusive-basket branch in
- * [com.kevin.legion.pantry.PantryReceiptAgent]'s own reconciliation), and a pre-v44 row genuinely
+ * removed PantryReceiptAgent's own reconciliation), and a pre-v44 row genuinely
  * has none at all (null here means "not printed" or "predates this column," never "not checked" -
  * the gate itself already ran either way).
  *
- * **v45 -> v46 (ticket 09, `.scratch/backend-erp/issues/09-backups-do-not-cover-files.md`).**
- * [photoObjectPath] mirrors `receipts.photo_object_path` server-side - null on every unconfigured
- * install (there is no bucket to upload to) and on any configured receipt whose upload to
- * [com.kevin.legion.backend.SupabasePhotoBackend] failed (see
- * [com.kevin.legion.pantry.PantryController.commitReceiptRemote]'s own doc comment: a failed photo
- * upload never blocks or rolls back the receipt commit). Non-null means the photo bytes have a
- * durable copy in the household's Storage bucket even after [sourceImagePath]'s local staging file
- * is gone - which, per that field's own comment, is true of EVERY successfully-committed receipt
- * by design, not just ones affected by the ticket 09 incident. [PhotoFieldResolver] reads this
- * (via a caller-supplied `hasRemoteCopy` bit) to tell "gone and unrecoverable" apart from "not on
- * this device, but safely backed up" - collapsing those two would be exactly the "unreadable and
- * empty are different sentences" mistake this ticket exists to fix, aimed at a photo instead of a
- * permission.
+ * **v45 -> v46 (ticket 09).** [photoObjectPath] mirrors `receipts.photo_object_path` server-side.
+ * Ticket 09 filled it from a Supabase Storage upload; #514 deleted that upload (the bucket held no
+ * objects, nothing read it back, ADR 0089 retires receipt photos), so it is now always null on a new
+ * row. The column stays: Room migrations are additive only.
  */
 @Entity(tableName = "pantry_receipts")
 data class PantryReceipt(
@@ -65,8 +56,8 @@ data class PantryReceipt(
     val purchaseDate: Long, // epoch millis
     val currency: LedgerCurrency,
     val totalCents: Long,
-    // May point to a file PantryPhotoStore has since deleted (success case) -
-    // kept as a text record of provenance, not a live reference.
+    // The local photo file; empty on a row pulled from the engine. Older rows may point to a file
+    // deleted after a ticket 09 upload - kept as a text record of provenance, not a live reference.
     val sourceImagePath: String,
     val syncId: String = java.util.UUID.randomUUID().toString(),
     val provenance: String = "LLM_RECONCILED",

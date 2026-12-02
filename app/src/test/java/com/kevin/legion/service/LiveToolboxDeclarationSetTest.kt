@@ -96,8 +96,8 @@ class LiveToolboxDeclarationSetTest {
     /**
      * [LiveToolbox.agentToolsFor] must return a non-empty list for each of the five domains, and
      * every tool it hands back must actually belong to that domain (never another domain's tool
-     * leaking in, and never a UI-scoped tool - `import_receipt`/
-     * `show_saved_places` all return null from [LiveToolbox.dispatch] because they need an
+     * leaking in, and never a UI-scoped tool - `show_saved_places`
+     * returns null from [LiveToolbox.dispatch] because they need an
      * Activity a sub-agent doesn't have, so dispatching one from inside an investigate loop would
      * be a silent no-op).
      */
@@ -120,7 +120,7 @@ class LiveToolboxDeclarationSetTest {
         // retirement tests below) because both are retired outright, not because either moved
         // behind a dispatcher.
         val uiScoped = setOf(
-            "import_receipt", "show_saved_places",
+            "show_saved_places",
             "show_agenda_modal",
         )
         for ((_, toolNames) in DISPATCHED_FOR_TEST) {
@@ -368,7 +368,7 @@ class LiveToolboxDeclarationSetTest {
      * The voice-called-modal tools (ADR 0040): each must be declared to the live session with no
      * required params, and [LiveToolbox.dispatch] must return null for it (the UI-scoped
      * contract - [LiveSessionController] owns showing the modal, same shape as
-     * `show_saved_places`/`import_receipt`). Used to be three, then two - `show_groceries_modal`
+     * `show_saved_places`). Used to be three, then two - `show_groceries_modal`
      * retired (one-today ticket 10 slice B, 2026-09-05) and `show_list_modal` retired (one-today
      * ticket 10 slice C, 2026-09-05), see the retirement tests above.
      */

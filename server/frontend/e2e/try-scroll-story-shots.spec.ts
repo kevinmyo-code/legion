@@ -517,7 +517,10 @@ for (const size of SIZES) {
       story: document.querySelectorAll('[data-story]').length,
       reveal: document.querySelectorAll('[data-reveal]').length,
       side: document.querySelectorAll('[data-stage="side"]').length,
-      scene: document.querySelectorAll('[data-scene]').length,
+      // The LEGION scene stays under reduced motion (4d4955bb0: "the same steps, with instant
+      // changes"), so it is counted by what is off, not by whether it exists.
+      sceneMoving: document.querySelectorAll('[data-scene]:not([data-motion="off"])').length,
+      sceneKept: document.querySelectorAll('[data-scene][data-motion="off"]').length,
       stage: document.querySelectorAll('.rc-scrolly[data-mode="stage"]').length,
     }))
     // The plain page's own cost, measured the same way: the baseline for the story's numbers.
@@ -534,13 +537,13 @@ for (const size of SIZES) {
     await page.screenshot({ path: path.join(OUT, `${size.name}-reduced-legion.png`) })
     fs.writeFileSync(path.join(OUT, `${size.name}-reduced.json`), JSON.stringify({ ...plain, baseline }, null, 2))
     await ctx.close()
-    expect(plain).toEqual({ story: 0, reveal: 0, side: 0, scene: 0, stage: 0 })
+    expect(plain).toEqual({ story: 0, reveal: 0, side: 0, sceneMoving: 0, sceneKept: 1, stage: 0 })
   })
 }
 
 /**
- * Short screens (review 2026-11-20): what is pinned must fit. A pinned LEGION diagram leaves room
- * under it for its parts; the phone stage pins only when the whole phone fits; nothing pinned runs
+ * Short screens (review 2026-11-20): what is pinned must fit. The LEGION stage holds its words and fits the
+ * screen; the phone stage pins only when the whole phone fits; nothing pinned runs
  * off the foot of the screen.
  */
 const SHORT = [
@@ -592,10 +595,15 @@ for (const size of SHORT) {
     fs.writeFileSync(path.join(OUT, `${size.name}-short.json`), JSON.stringify(numbers, null, 2))
     console.log(JSON.stringify(numbers))
     await ctx.close()
+    // Since 4d4955bb0 (2026-11-22) the LEGION stage is one screen tall (100svh, less the phone's
+    // foot bar), pinned down to 500 px tall, with its words inside it. What must hold: a pinned
+    // stage fits the screen, and under 500 px it is not pinned at all.
     if (pin && pin.position === 'sticky') {
-      expect(h, 'pinned only at 700 px tall and up').toBeGreaterThanOrEqual(700)
-      expect(pin.bottom, 'the pinned diagram leaves the lower 40% of the screen for its parts').toBeLessThanOrEqual(h * 0.6)
+      expect(h, 'pinned only from 500 px tall').toBeGreaterThanOrEqual(500)
+      expect(pin.top, 'the pinned stage starts at the top of the screen').toBeGreaterThanOrEqual(0)
+      expect(pin.bottom, 'the pinned stage fits the screen').toBeLessThanOrEqual(h)
     }
+    if (h < 500) expect(pin?.position, 'not pinned under 500 px tall').not.toBe('sticky')
     if (stage === 'stage') expect(phoneBottom!, 'the pinned phone, controls included, fits the screen').toBeLessThanOrEqual(h)
     if (h < 720) expect(stage, 'no pinned phone under 720 px tall').not.toBe('stage')
   })

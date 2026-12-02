@@ -195,8 +195,8 @@ internal object Declarations {
 
         // Voice-called modals (ADR 0040: "voice is a LAUNCHER, not a renderer"). Each brings an
         // existing, hand-reachable screen to the foreground as an interactive bottom sheet -
-        // dispatch() returns null for all three, same UI-scoped contract as show_saved_places/
-        // import_receipt just above; LiveSessionController owns the screen.
+        // dispatch() returns null for all three, same UI-scoped contract as show_saved_places;
+        // LiveSessionController owns the screen.
         add(fn(
             name = "show_agenda_modal",
             // Note added one-today ticket 10 slice C, 2026-09-05: "any to-do with a date today" was

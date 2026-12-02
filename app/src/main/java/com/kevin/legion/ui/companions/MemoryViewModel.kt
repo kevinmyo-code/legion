@@ -54,7 +54,7 @@ data class MemoryUiState(
     val query: String = "",
     val dialog: MemoryDialog? = null,
     val busy: Boolean = false,
-    /** The last write's result in words ("Deleted for good.", or why nothing changed). */
+    /** The last write's result in words ("Forgotten. ...", or why nothing changed). */
     val message: String? = null,
     val review: ReviewState = ReviewState(),
     val filter: MemoryFilter = MemoryFilter.Live,
@@ -80,7 +80,7 @@ data class MemoryUiState(
  * controller the `memory` voice tool calls (ADR 0035), and every sentence comes from [MemoryWording].
  *
  * **Forget is a hard delete and asks first** (memory-and-vault ticket 11): [askForget] opens the
- * confirm, [confirmForget] deletes and says "Deleted for good." only from the engine's 204.
+ * confirm, [confirmForget] deletes and says "Forgotten." only from the engine's 204.
  */
 @Suppress("TooManyFunctions") // one function per screen action, the same shape as VaultViewModel
 class MemoryViewModel(
@@ -217,7 +217,7 @@ class MemoryViewModel(
         val dialog = _state.value.dialog as? MemoryDialog.ConfirmForget ?: return
         runWrite {
             when (val outcome = controller.forget(dialog.memory.id)) {
-                is MemoryOutcome.Ok -> done(MemoryWording.DELETED)
+                is MemoryOutcome.Ok -> done(MemoryWording.forgot(outcome.value))
                 else -> _state.update {
                     it.copy(dialog = null, message = MemoryWording.writeFailed(outcome, "deleted"))
                 }

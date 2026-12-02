@@ -13,4 +13,16 @@ internal object ConversationLogCopy {
     const val MIRROR_DETAIL = "Only a computer connected over ADB can read it."
     const val SEND_NOW = "Send now"
     const val SENDING = "Sending..."
+
+    /**
+     * Turns and facts made under a sign-in that is not the current one. They are never sent under
+     * this one: that would make one person's conversation another's.
+     */
+    fun held(count: Int): String? = when {
+        count <= 0 -> null
+        count == 1 -> "1 conversation item from another sign-in is held on this phone. It is not sent " +
+            "unless that account signs in again."
+        else -> "$count conversation items from another sign-in are held on this phone. They are not sent " +
+            "unless that account signs in again."
+    }
 }

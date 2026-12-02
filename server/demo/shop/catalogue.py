@@ -138,6 +138,12 @@ def available(sku: str, placed: dict[str, int] | None = None) -> int:
     return max(product.stock - (placed or {}).get(sku, 0), 0)
 
 
+def stock_phrase(product: Product, count: int) -> str:
+    """The one way a rep may say stock: the guard drops a stock claim that is not this exact
+    text (`guards`), and the lookup tells the model to say it word for word."""
+    return f"{product.name}: {count} in stock" if count else f"{product.name}: out of stock"
+
+
 def stock_words(count: int) -> str:
     return f"{count} in stock" if count else "out of stock, no restock date known"
 

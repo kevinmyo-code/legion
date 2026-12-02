@@ -163,42 +163,11 @@ class GeminiTextLoop(
         val saidDropped: Int = 0,
         /** The closing round's text was not spoken: it followed confirmed writes alone ([ClosingRound]). */
         val closingDropped: Boolean = false,
+        /** Model sentences not spoken because they claimed an outcome after a failed write ([UndoneClaimFilter]). */
+        val undoneDropped: Int = 0,
     )
 
     @Volatile private var searchRejected = false
-
-    private class TurnState {
-        val text = StringBuilder()
-        val writesDone = mutableListOf<String>()
-        val writesUnconfirmed = mutableListOf<String>()
-        val toolsRan = mutableListOf<String>()
-        var readThrough = false
-        var usage = Usage()
-        var fillerContinued = 0
-        var fillerAgain = false
-        var verbatim = false
-        var verbatimFrom: String? = null
-
-        /** The words the phone said itself this turn ([speakVerbatim]), for [DiagFilter]'s repeat check. */
-        var verbatimLine: String? = null
-        var moneyDropped = 0
-        var diagDropped = 0
-        var trailingFillerDropped = 0
-
-        /** The calls whose write code already said ([Listener.onCodeLine]), and how many lines. */
-        val writesSaid = mutableListOf<String>()
-        var codeLines = 0
-
-        /** What the last code line named ([ScriptedLines.namesIn]), for the next round only; sentences dropped. */
-        val saidNames = mutableListOf<String>()
-        var saidDropped = 0
-
-        /** The next round's text is held: the round before was confirmed writes alone ([ClosingRound]). */
-        var closingMayDrop = false
-
-        /** A closing round's text was not spoken: it followed confirmed writes alone ([ClosingRound]). */
-        var closingDropped = false
-    }
 
     /** One call's result, and its write's facts when it was a write. */
     private class Ran(val result: AgentProtocol.ToolResult, val fact: ScriptedLines.WriteFact?)
@@ -285,9 +254,13 @@ class GeminiTextLoop(
             // Only the round right after a code line (review round 2 A1), then the names are spent.
             val said = if (state.saidNames.isEmpty()) null else SaidFilter(state.saidNames.toList())
             state.saidNames.clear()
+            // A failed write nothing has redone since: no sentence of the model's claims the outcome (issue 554).
+            // From a claim-like sentence on, the round's text is held until its own calls have run.
+            val undone = UndoneClaimFilter(state.undone)
             fun filtered(t: String): String {
                 val m = money?.feed(t) ?: t
-                return said?.feed(m) ?: m
+                val s = said?.feed(m) ?: m
+                return undone.feed(s)
             }
             // Ruling D-prime: after a round of confirmed writes alone, this round's text is held to its
             // end and spoken only if the round also calls a tool ([ClosingRound]).
@@ -338,23 +311,35 @@ class GeminiTextLoop(
             first?.end(calls = turn.calls.isNotEmpty() && !force)?.let { pass(it) }
             money?.let {
                 val m = it.flush()
-                out(trail.feed(said?.feed(m) ?: m))
+                val s = said?.feed(m) ?: m
+                out(trail.feed(undone.feed(s)))
                 if (it is DiagFilter) state.diagDropped += it.dropped else state.moneyDropped += it.dropped
             }
             said?.let {
-                out(trail.feed(it.flush()))
+                val rest = it.flush()
+                out(trail.feed(undone.feed(rest)))
                 state.saidDropped += it.dropped
             }
-            out(trail.flush())
-            state.trailingFillerDropped += trail.dropped
-            if (holdClosing) {
-                // Text alone after confirmed writes could only repeat them; with a tool call it is kept.
-                if (turn.calls.isEmpty() || force) {
-                    if (closing.isNotBlank()) state.closingDropped = true
-                } else {
-                    emit(closing.toString(), state, listener)
+            out(trail.feed(undone.flush()))
+            // Text held for a claim-like sentence waits for this round's calls (they may fail); the
+            // round's end (settle, trailing filler, closing hold) then runs after them.
+            val settleAfterCalls = undone.holding && turn.calls.isNotEmpty() && !force &&
+                turn.blockReason == null && (turn.error == null || turn.hasParts())
+            fun endRound() {
+                out(trail.feed(undone.settle()))
+                state.undoneDropped += undone.dropped
+                out(trail.flush())
+                state.trailingFillerDropped += trail.dropped
+                if (holdClosing) {
+                    // Text alone after confirmed writes could only repeat them; with a tool call it is kept.
+                    if (turn.calls.isEmpty() || force) {
+                        if (closing.isNotBlank()) state.closingDropped = true
+                    } else {
+                        emit(closing.toString(), state, listener)
+                    }
                 }
             }
+            if (!settleAfterCalls) endRound()
             if (turn.blockReason != null) return fail(TextFailure.BLOCKED, state)
             if (turn.error != null && !turn.hasParts()) return fail(TextFailure.MODEL_ERROR, state)
             if (turn.grounded && !state.readThrough) {
@@ -415,6 +400,7 @@ class GeminiTextLoop(
                     }
                 }.awaitAll()
             }
+            if (settleAfterCalls) endRound()
             sayWrites(ran, state, listener)
             state.closingMayDrop = ClosingRound.dropsText(ran.map { ClosingRound.Call(it.fact, it.result.response) })
             val results = ran.map { it.result }
@@ -459,19 +445,14 @@ class GeminiTextLoop(
             synchronized(state) { state.readThrough = true }
             listener.onReadThrough(READ_THROUGH_FLEET_WEB)
         }
-        var writeDone = false
         val write = isMutating(call.name, call.args)
-        synchronized(state) {
+        val writeDone = synchronized(state) {
             state.toolsRan.add(call.name)
-            if (write) {
-                when {
-                    confirmed && response.optBoolean("success", false) -> {
-                        state.writesDone.add(call.name)
-                        writeDone = true
-                    }
-                    !confirmed -> state.writesUnconfirmed.add(call.name)
-                }
-            }
+            write && state.noteWrite(call.name, call.args, response, confirmed)
+        }
+        if (write && !writeDone && !response.has("not_done")) {
+            val note = if (confirmed) UndoneClaimFilter.NOT_DONE_NOTE else UndoneClaimFilter.UNCONFIRMED_NOTE
+            response.put("not_done", note)
         }
         listener.onToolResult(call.name, call.args, response, now() - started, writeDone)
         val fact = factOf(call, response, write, writeDone, confirmed, listener)
@@ -547,29 +528,14 @@ class GeminiTextLoop(
         .put("parts", JSONArray().put(JSONObject().put("text", state.text.toString().trim().ifEmpty { "..." })))
 
     // The result is what is stored and compared (history, records, checks): never a tag ([TtsTags]).
-    private fun reply(state: TurnState) = Result(
-        text = TtsTags.strip(state.text.toString()).trim(),
-        failure = null,
-        failureWords = null,
-        writesDone = state.writesDone.toList(),
-        toolsRan = state.toolsRan.toList(),
-        readThrough = state.readThrough,
-        usage = state.usage,
-        fillerContinued = state.fillerContinued,
-        fillerAgain = state.fillerAgain,
-        verbatimSpoken = state.verbatim,
-        moneyDropped = state.moneyDropped,
-        diagDropped = state.diagDropped,
-        trailingFillerDropped = state.trailingFillerDropped,
-        codeLines = state.codeLines,
-        saidDropped = state.saidDropped,
-        closingDropped = state.closingDropped,
-    )
+    private fun reply(state: TurnState) = result(state, null)
 
-    private fun fail(failure: TextFailure, state: TurnState) = Result(
+    private fun fail(failure: TextFailure, state: TurnState) = result(state, failure)
+
+    private fun result(state: TurnState, failure: TextFailure?) = Result(
         text = TtsTags.strip(state.text.toString()).trim(),
         failure = failure,
-        failureWords = failureWords(failure, state),
+        failureWords = failure?.let { failureWords(it, state) },
         writesDone = state.writesDone.toList(),
         toolsRan = state.toolsRan.toList(),
         readThrough = state.readThrough,
@@ -583,6 +549,7 @@ class GeminiTextLoop(
         codeLines = state.codeLines,
         saidDropped = state.saidDropped,
         closingDropped = state.closingDropped,
+        undoneDropped = state.undoneDropped,
     )
 
     /**
@@ -590,6 +557,12 @@ class GeminiTextLoop(
      * "Nothing was changed" is never said after one (the line said it was).
      */
     private fun failureWords(failure: TextFailure, state: TurnState): String {
+        // Every sentence was dropped as a claim, yet another write went through: "Nothing was changed"
+        // would be false, so name only what did not go through ([UndoneClaimFilter]).
+        val someDone = state.writesDone.isNotEmpty() || state.writesUnconfirmed.isNotEmpty()
+        if (failure == TextFailure.NO_TEXT && state.undoneDropped > 0 && someDone) {
+            state.undone.notDoneWords()?.let { return it }
+        }
         val unsaid = state.writesDone.toMutableList().apply { state.writesSaid.forEach { remove(it) } }
         return when {
             state.writesSaid.isEmpty() ->

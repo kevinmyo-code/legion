@@ -1,6 +1,8 @@
 ---
 type: decision
-status: open
+status: resolved
+status-detail: "Superseded 2026-12-01 (#538): the conversation audit upload is retired; the #450 turn log carries conversations to the engine"
+no-build-needed: true
 blocked_by: []
 map: backend-erp
 ---
@@ -131,3 +133,18 @@ used to accept a cloud system of record at all.
   than as the doc comment described it when written. A tool added since is the gap, and it is now a
   gap that reaches a server.
 - **Retention is still unanswered.** The store is small today; small is what every large table starts as.
+
+## Retired 2026-12-01 (Kevin, GitHub #538)
+
+The conversation audit upload is retired, and the audit rows already stored on phones are deleted.
+A RED review of #162 found the upload a second, weaker door beside the #450 turn log: outside text
+(web, brief, GitHub) in tool rows reached the engine in clear, the phone backlog held clear outside
+text no gate could pair, and the route had no crisis check and no session id. The #450 turn log
+already carries conversations to the engine with read-through marks and crisis forgets.
+
+- Engine: `POST /api/memory/conversation_audit/batch/` and `GET .../count/` are removed (404).
+  Nothing writes `public.conversation_audit`; the model and table stay (additive schema only).
+- Phone: the uploader, its reconcile, cursor, count and the Setup backlog line are removed. Nothing
+  writes Room `conversation_audit` any more, and every row is deleted on each app start
+  (`ConversationAuditPurge`). The greeting's continuity gap reads one timestamp (`LastTalked`).
+- Head unit: had no uploader for this route; unchanged.

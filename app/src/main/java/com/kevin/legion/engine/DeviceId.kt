@@ -14,7 +14,7 @@ import android.provider.Settings
  *
  * **CORRECTED 2026-08-29 (`.scratch/backend-erp/issues/24-*.md`,
  * `.scratch/backend-erp/issues/14-*.md`): this value DOES now leave the device.**
- * [com.kevin.legion.backend.ConversationAuditReconcile] uploads it as `conversation_audit.device_id`
+ * The conversation audit upload (retired 2026-12-01, #538) sent it as `conversation_audit.device_id`
  * so a conversation row can be told apart from the same turn number recorded by the other phone -
  * see that table's own migration comment (`20260829000100_obd_samples_and_conversation_audit.sql`)
  * for why a conversation row is NOT a shared fact the way a vehicle or a place is. The claim below

@@ -140,7 +140,66 @@ TOPIC_PICKS: tuple[tuple[re.Pattern, tuple[tuple[str, str], ...]], ...] = (
             ),
         ),
     ),
+    # "How do you keep data private?" cited ADR 0057, the bank feed (QA sweep 2026-12-01, #527).
+    # Tenancy and privacy are 45 (households), 52 (a private row), 68 and 69 (a recruiter's own
+    # copy). A memory question ("how does memory work") does not match and keeps BM25's ranking.
+    (
+        re.compile(
+            r"\bprivacy\b|\btenan\w*|\bmulti-?tenan\w*|\bwho can (?:see|read|access)\b"
+            r"|\b(?:data|records?|rows?|information)\b.*\b(?:private|separate\w*|isolated)\b"
+        ),
+        (
+            ("docs/adr/0045-households-are-tenants.md", "45. Households are tenants > Decision"),
+            (
+                "docs/adr/0052-a-row-may-be-private-to-one-member.md",
+                "52. A row may be private to one member > Decision",
+            ),
+            (
+                "docs/adr/0068-recruiter-role-narrows-only.md",
+                "68. Recruiter is a third household role, and it only narrows > Decision",
+            ),
+            (
+                "docs/adr/0069-each-recruiter-visit-gets-its-own-household.md",
+                "69. Each recruiter visit gets its own household, and only there may a gated row "
+                "be deleted > Decision",
+            ),
+        ),
+    ),
 )
+
+
+_ADR_HEADING = re.compile(r"^(\d+)\.\s+(.+?)(?:\s>\s|$)")
+# "ADR 0045", "ADR 45", optionally followed by a quoted or bracketed title: ADR 45 "Households".
+_ADR_CITE = re.compile(r"\bADR\s+0*(\d+)\b(?:\s*[,:(-]?\s*[\"“(]([^\"”)]{3,80})[\"”)])?")
+
+
+def adr_titles() -> dict[int, str]:
+    """ADR number -> title, read from the committed corpus (the engine image has no docs/)."""
+    chunks = json.loads(CORPUS.read_text(encoding="utf-8"))["chunks"]
+    titles: dict[int, str] = {}
+    for chunk in chunks:
+        if chunk["path"].startswith("docs/adr/"):
+            match = _ADR_HEADING.match(chunk["heading"])
+            if match:
+                titles.setdefault(int(match.group(1)), match.group(2))
+    return titles
+
+
+def cite_problems(text: str) -> list[str]:
+    """Every "ADR n" in `text` that names no ADR, or whose quoted title is not that ADR's (#527:
+    the privacy answer cited the bank feed's ADR). A bracketed word that is not a title (a status,
+    "ADR 45 (amended)") is not judged."""
+    titles = adr_titles()
+    problems = []
+    for number, quoted in ((int(m.group(1)), m.group(2)) for m in _ADR_CITE.finditer(text)):
+        if number not in titles:
+            problems.append(f"ADR {number} does not exist")
+        elif quoted and len(quoted.split()) > 1:
+            real = {_stem(w) for w in _WORD.findall(titles[number].lower())}
+            said = {_stem(w) for w in _WORD.findall(quoted.lower())}
+            if not (said & real):
+                problems.append(f'ADR {number} is "{titles[number]}", not "{quoted}"')
+    return problems
 
 
 def topic_picks(query: str) -> tuple[tuple[str, str], ...]:

@@ -48,7 +48,7 @@ from legacy.models.ledger import LedgerTransaction, Statement
 from legacy.models.notes import VoiceNote
 from legacy.models.pantry import Receipt, ReceiptLineItem
 from legacy.models.places import Place
-from tests.test_ingest_api import RECEIPT_URL, a_receipt
+from tests.test_ingest_api import a_receipt, post_receipt
 
 pytestmark = pytest.mark.django_db
 
@@ -430,9 +430,9 @@ def test_the_seed_never_writes_into_another_household(token_b, household_a, hous
     content hash as one of the demo's. Seeding changes no row outside the demo
     household, and B's copy does not make the demo's look already committed."""
     shared = month_receipts(statement_months(TODAY)[0])[0]
-    response = token_b.post(RECEIPT_URL, shared, format="json")
+    response = post_receipt(token_b, shared)
     assert response.status_code == 201, response.data
-    response = token_b.post(RECEIPT_URL, a_receipt(), format="json")
+    response = post_receipt(token_b, a_receipt())
     assert response.status_code == 201, response.data
 
     before = {

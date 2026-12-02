@@ -1,13 +1,22 @@
 # CI for the phone app (web-and-households ticket 08; split into jobs by the 2026-11-10
-# architecture review, item 1: "make CI green and honest").
+# architecture review, item 1: "make CI green and honest"; sharded and de-duplicated by #540, 2026-12-01).
 #
-# Three jobs, run in parallel, so one tool's verdict can never hide another's:
+# Jobs, run in parallel, so one tool's verdict can never hide another's:
 #
-#   - **unit-tests**: `compileDebugKotlin testDebugUnitTest -Pnokey`, the FULL suite in one Gradle
-#     run. The laptop runs it in package chunks for RAM (`.legion/scripts/chunks.sh`); a 16 GB
-#     runner does not need to, and one run cannot silently skip a package the chunk list forgot.
-#   - **detekt**: its own job. Before the split, detekt failed first and the tests never wrote XML
-#     (`files=0 tests=0`), so CI said nothing about tests for two months.
+#   - **gate** (skip-gate.yml): a push to dev or main skips everything below when the SAME sha already has a green
+#     run of this workflow (`.github/scripts/skip_if_green.sh` says exactly when). A landing
+#     fast-forwards dev and main to the sha integrate/ already tested, so those two pushes used to
+#     repeat the whole suite on identical bytes. A skipped run still ends `success`, so `ci.sh green`
+#     and ship.yml read it unchanged. Every other ref and every dispatch runs in full.
+#   - **unit-shard** (x3): `compileDebugKotlin testDebugUnitTest -Pnokey -PtestShard=<i>/3`. The
+#     FULL suite split by a hash of the outer test class name (app/build.gradle.kts), so the split is
+#     computed, never a hand-kept list, and every class lands in exactly one shard. The laptop's
+#     package chunks (`.legion/scripts/chunks.sh`) are for RAM; this is for wall time.
+#   - **unit-tests**: the merge of the shards, still named "compile + full unit suite". It checks no
+#     test class ran in two shards, totals the XML, and uploads ONE `android-test-results` artifact,
+#     exactly what `ci.sh totals` has always read. It fails if any shard failed or was cancelled.
+#   - **detekt**: its own job, once (not per shard). Before the split, detekt failed first and the
+#     tests never wrote XML (`files=0 tests=0`), so CI said nothing about tests for two months.
 #   - **roborazzi**: the screenshot verify, NON-BLOCKING (see that job's comment).
 #
 # Shared facts:
@@ -45,6 +54,9 @@ on:
       - '.github/robolectric-android-all.txt'
       - '.github/scripts/robolectric_prefetch.sh'
       - '.github/scripts/junit_totals.py'
+      - '.github/scripts/skip_if_green.sh'
+      - '.github/scripts/merge_shards.py'
+      - '.github/workflows/skip-gate.yml'
   pull_request:
     paths:
       - 'app/**'
@@ -65,6 +77,9 @@ on:
       - '.github/robolectric-android-all.txt'
       - '.github/scripts/robolectric_prefetch.sh'
       - '.github/scripts/junit_totals.py'
+      - '.github/scripts/skip_if_green.sh'
+      - '.github/scripts/merge_shards.py'
+      - '.github/workflows/skip-gate.yml'
   workflow_dispatch:
 
 permissions:
@@ -77,12 +92,30 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
-  unit-tests:
-    name: compile + full unit suite
+  # A push to dev or main whose sha already has a green Android run skips the jobs below (#540): see
+  # skip-gate.yml. It cannot fail the run: when it cannot prove a skip safe it says "run".
+  gate:
+    name: gate
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/skip-gate.yml
+    with:
+      workflow: android.yml
+      # Files whose change makes trunk refresh the shared Gradle and Robolectric caches (see the script).
+      cache_files: '^(gradle/|gradlew$|gradle\.properties$|build\.gradle\.kts$|settings\.gradle\.kts$|app/build\.gradle\.kts$|\.github/workflows/(android|skip-gate)\.yml$|\.github/robolectric-android-all\.txt$|\.github/scripts/(robolectric_prefetch|skip_if_green)\.sh$)'
+
+  unit-shard:
+    name: unit tests, shard ${{ matrix.shard }} of 3
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
-    # The suite is ~3,500 tests including Robolectric. The default 360-minute limit would let a hung
-    # Gradle daemon burn six hours before anyone noticed.
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      # A failing shard must not cancel the others: their XML is the evidence of what else broke.
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     # Pin the JVM default locale to the phone's (en-US). Some formatting reads Locale.getDefault()
     # (`navigation/NavFormat.kt`'s miles-vs-km), and the runner's bare C locale turns "2.0 mi" into
     # "3.2 km" (TrafficSummaryTest, first CI run 2026-11-10). The laptop is en-US, so this makes
@@ -145,23 +178,70 @@ jobs:
           key: ${{ steps.rb-cache.outputs.cache-primary-key }}
 
       # `--continue` so a failing test class does not stop the others from writing XML.
-      - name: compile + unit tests
-        run: ./gradlew compileDebugKotlin testDebugUnitTest -Pnokey --continue --no-daemon
+      # -PtestShard=<i>/3 keeps only the test classes whose outer-class-name hash falls in shard i
+      # (app/build.gradle.kts); without the property the task runs everything.
+      - name: compile + unit tests (shard ${{ matrix.shard }} of 3)
+        run: ./gradlew compileDebugKotlin testDebugUnitTest -Pnokey -PtestShard=${{ matrix.shard }}/3 --continue --no-daemon
 
       - name: Totals from the JUnit XML
         if: always()
         run: python3 .github/scripts/junit_totals.py 'app/build/test-results/testDebugUnitTest/*.xml'
+
+      # Not named like `ci.sh totals`' artifact pattern (test-results / junit): the MERGED artifact in
+      # unit-tests is the one it reads, so a shard's copy is never counted twice.
+      - name: Upload this shard's XML
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-shard-xml-${{ matrix.shard }}
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+
+  unit-tests:
+    name: compile + full unit suite
+    needs: [gate, unit-shard]
+    # Runs after a failed shard too (the verdict is the failure), never after a cancel or a skip.
+    if: ${{ !cancelled() && needs.gate.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Every shard passed
+        env:
+          SHARDS: ${{ needs.unit-shard.result }}
+        run: |
+          [ "$SHARDS" = success ] || { echo "::error::unit-shard result is '$SHARDS', not success (read the shard jobs and their totals)"; exit 1; }
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: always()
+        with:
+          pattern: android-shard-xml-*
+          path: shards
+
+      # The partition is by construction (a class hashes to exactly one shard); this proves it held:
+      # no test class has results in two shards. Then the totals over all of them, and ONE artifact.
+      - name: Merge, check the shards are disjoint, totals
+        if: always()
+        run: |
+          python3 .github/scripts/merge_shards.py shards merged 3
+          python3 .github/scripts/junit_totals.py 'merged/*.xml'
 
       - name: Upload the unit-test XML
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: android-test-results
-          path: app/build/test-results/testDebugUnitTest/*.xml
+          path: merged/*.xml
           if-no-files-found: warn
 
   detekt:
     name: detekt (no new findings)
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -235,6 +315,8 @@ jobs:
 
   roborazzi:
     name: roborazzi verify (non-blocking)
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # NON-BLOCKING, on purpose and stated: 43 goldens already differ on clean dev (integrate-all

@@ -68,7 +68,8 @@ class FakeEmbedder:
 
 
 @pytest.fixture
-def fake(monkeypatch):
+def fake(monkeypatch, settings):
+    settings.LEGION_MEMORY_EMBEDDINGS = True  # off by default; these tests are about it on
     embedder = FakeEmbedder()
     monkeypatch.setenv("LEGION_GEMINI_KEY", KEY)
     monkeypatch.setattr(embeddings, "_transport", embedder)
@@ -336,7 +337,10 @@ def test_the_backfill_command_prints_counts_never_a_memory(household_user, house
     assert "Austin" not in said and "sister" not in said
 
 
-def test_the_backfill_with_no_key_embeds_nothing_and_says_so(household_user, monkeypatch):
+def test_the_backfill_with_no_key_embeds_nothing_and_says_so(
+    household_user, monkeypatch, settings
+):
+    settings.LEGION_MEMORY_EMBEDDINGS = True
     monkeypatch.delenv("LEGION_GEMINI_KEY", raising=False)
     out = io.StringIO()
     call_command("embed_memories", stdout=out)
@@ -381,3 +385,69 @@ def test_pack_and_unpack_round_trip():
     assert embeddings.unpack(None) is None
     assert embeddings.unpack(["not a number"]) is None
     assert embeddings._unit([0.0, 0.0]) is None
+
+
+def test_recall_never_loads_a_vector_into_python(auth_client, fake, monkeypatch):
+    # The dot product is taken by the database: no row's 768 floats cross the wire (egress, #504).
+    _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a vector was read into Python")
+
+    monkeypatch.setattr(embeddings, "unpack", refuse)
+    assert _recall(auth_client, "where do I usually work out") == ["Kevin's gym is on Main Street"]
+
+
+def test_the_database_cosine_is_the_dot_product_and_skips_a_wrong_size(auth_client, fake):
+    kept = _save_and_sweep(auth_client, "Kevin's gym is on Main Street")
+    short = _save_and_sweep(auth_client, "Kevin's sister lives in Austin")
+    MemberMemory.objects.filter(pk=short["id"]).update(embedding=[0.5, 0.5])
+    query = embeddings._unit(_vector("gym"))
+    found = embeddings.cosines_in_db([kept["id"], short["id"]], query)
+    stored = embeddings.unpack(MemberMemory.objects.get(pk=kept["id"]).embedding)
+    assert len(found) == 1
+    expected = sum(a * b for a, b in zip(query, stored, strict=True))
+    assert next(iter(found.values())) == pytest.approx(expected)
+
+
+# =============================================================================
+# Off by default (blind review 2026-12-01): the 0.65 floor is uncalibrated
+# =============================================================================
+
+
+def test_the_setting_is_off_unless_explicitly_on(monkeypatch):
+    import importlib
+
+    from legion import settings as legion_settings
+
+    for raw, expected in [(None, False), ("", False), ("off", False), ("on", True), ("1", True)]:
+        if raw is None:
+            monkeypatch.delenv("LEGION_MEMORY_EMBEDDINGS", raising=False)
+        else:
+            monkeypatch.setenv("LEGION_MEMORY_EMBEDDINGS", raw)
+        assert importlib.reload(legion_settings).LEGION_MEMORY_EMBEDDINGS is expected
+    monkeypatch.delenv("LEGION_MEMORY_EMBEDDINGS", raising=False)
+    importlib.reload(legion_settings)
+
+
+def test_unset_nothing_is_embedded_no_vector_is_read_and_recall_is_words_only(
+    auth_client, monkeypatch, settings, django_capture_on_commit_callbacks
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    embedder = FakeEmbedder()
+    monkeypatch.setenv("LEGION_GEMINI_KEY", KEY)
+    monkeypatch.setattr(embeddings, "_transport", embedder)
+    settings.LEGION_MEMORY_EMBEDDINGS = False  # what an unset variable gives
+    with django_capture_on_commit_callbacks(execute=True):
+        _save(auth_client, "Kevin's gym is on Main Street")
+    assert embeddings.sweep().off
+    with CaptureQueriesContext(connection) as queries:
+        assert _recall(auth_client, "where do I usually work out") == []  # the real empty result
+        assert _recall(auth_client, "which gym") == ["Kevin's gym is on Main Street"]
+    assert embedder.calls == []
+    for q in queries.captured_queries:
+        # The vector column is never selected, filtered or checked (its small model tag may be).
+        assert '"embedding"' not in q["sql"], q["sql"]
+    assert not MemberMemory.objects.exclude(embedding__isnull=True).exists()

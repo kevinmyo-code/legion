@@ -3,7 +3,10 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.Phase
+import com.kevin.legion.service.ReadThroughLedger
+import com.kevin.legion.service.ReadThroughWriteGuard
 import com.kevin.legion.testutil.MainSource
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -523,8 +526,8 @@ class CascadeWiringTest {
             post = { it() },
             setPhase = { p, _ -> phases.add(p) },
             showNotice = {},
-            tool = { _, _, _, _, _ -> JSONObject() },
-            transcript = { _, _ -> },
+            tool = { _, _, _, _, _, _ -> JSONObject() },
+            transcript = { _, _, _ -> },
             onCrisis = {},
             toLive = { _, _ -> toLive++ },
             onClosed = {},
@@ -537,19 +540,62 @@ class CascadeWiringTest {
         assertEquals(1, toLive)
     }
 
+    // --- #558 review: the spoken door checks the turn it captured --------------------------------
+
+    @Test
+    fun `a bridge hands the captured ledger turn to the runner, so a typed answer cannot move the check`() {
+        val ledger = ReadThroughLedger()
+        val args = JSONObject()
+        val bridge = CascadeBridge(
+            post = { it() },
+            setPhase = { _, _ -> },
+            showNotice = {},
+            // What the controller's lambda does: check the write against the number the turn captured.
+            tool = { name, a, readThrough, userText, _, ledgerTurn ->
+                ReadThroughWriteGuard.check(name, a, readThrough, userText, ledgerTurn, ledger)
+                    ?: JSONObject().put("success", true)
+            },
+            transcript = { _, _, _ -> },
+            onCrisis = {},
+            toLive = { _, _ -> },
+            onClosed = {},
+        )
+        // A typed turn read mail at 0 and was answered; the spoken turn is the carried one.
+        ledger.readOutside()
+        ledger.answered(0)
+        val spokenTurn = ledger.current()
+        // A typed message is sent and answered while the spoken turn is still open.
+        ledger.answered(ledger.current())
+        assertTrue("the live number moved past the carry", ledger.current() > spokenTurn)
+        val refused = runBlocking { bridge.runTool("log_meal", args, false, "log lunch", 7L, spokenTurn) }
+        assertFalse("the spoken turn's write is refused", refused.optBoolean("success", false))
+        // The bug this pins: checked at the live number, the same write passes.
+        val live = runBlocking { bridge.runTool("log_meal", args, false, "log lunch", 7L, ledger.current()) }
+        assertTrue(live.optBoolean("success", false))
+    }
+
     // --- ADR 0090 on the phone (2026-11-17) -------------------------------------------------------
 
     @Test
     fun `the one write guard runs before any resolved tool, on every path`() {
         val c = controller()
         val runTool = bodyOf(c, "runTool")
-        val guardAt = runTool.indexOf("ReadThroughWriteGuard.refusal(name, args, readThrough)")
+        val guardAt = runTool.indexOf("ReadThroughWriteGuard.check(name, args, readThrough, userText, turn)")
         assertTrue("runTool asks the guard", guardAt >= 0)
         assertTrue("before anything runs", guardAt < runTool.indexOf("runResolvedTool("))
         // runTool is the only way in: one runResolvedTool caller, one dispatch caller.
         assertEquals(2, Regex.fromLiteral("runResolvedTool(").findAll(c).count()) // the call and the definition
         assertEquals(1, Regex.fromLiteral("LiveToolbox.dispatch(").findAll(c).count())
-        assertTrue(bodyOf(c, "runToolBounded").contains("runTool(name, args, readThrough, userText)"))
+        assertTrue(bodyOf(c, "runToolBounded").contains("runTool(name, args, readThrough, userText, turn)"))
+        // #558 review: every door hands the turn number it captured as its turn began, never `current()`.
+        assertFalse("no default turn on the runners", c.contains("turn: Long = ReadThroughLedger"))
+        assertTrue(c.contains("tool = { name, args, readThrough, userText, _, ledgerTurn ->"))
+        assertTrue(bodyOf(c, "cascadeTool").contains("runToolBounded(name, args, readThrough, userText, ledgerTurn)"))
+        assertTrue(c.contains("s.userTextThisTurn(), s.ledgerTurnThisTurn())"))
+        assertTrue(bodyOf(session(), "runDated").contains("words, seq, record.ledgerTurn)"))
+        // A Live turn answers the ledger only when the person spoke it (not an opener, not typed).
+        val live = File(sourceRoot(), "service/GeminiLiveSession.kt").readText()
+        assertTrue(live.contains("if (!wasTyped && heard.isNotEmpty()) ReadThroughLedger.shared.answered(ledgerTurn)"))
     }
 
     @Test
@@ -558,11 +604,11 @@ class CascadeWiringTest {
     }
 
     @Test
-    fun `the audit row is judged and named as the tool the call stands for`() {
-        val audit = bodyOf(controller(), "auditToolCall")
-        val resolveAt = audit.indexOf("LiveSurface.resolve(wireName, wireArgs)")
-        assertTrue(resolveAt >= 0)
-        assertTrue(resolveAt < audit.indexOf("isEpisodicExcludedTool(name)"))
+    fun `neither voice path writes the retired conversation audit table`() {
+        // #538: the table is retired and purged on every start; a tool row or a turn row written
+        // here again would be outside text kept in clear with nothing left to delete it but the purge.
+        assertFalse(controller().contains("conversationAuditDao"))
+        assertFalse(session().contains("conversationAuditDao"))
     }
 
     @Test
@@ -573,7 +619,11 @@ class CascadeWiringTest {
         // Logged under the called name with its args; LiveAudit redacts on the resolved call (LiveAuditTest).
         assertTrue(exec.contains("audit.toolCall(id, name, false, args.toString())"))
         assertTrue(bodyOf(s, "runDated").contains("readThrough || record.startMarked,"))
-        assertTrue(bodyOf(s, "recordTurn").contains("if (fromUser && said.isNotBlank()) readThroughCarry.answered()"))
+        val recorded = bodyOf(s, "recordTurn")
+        assertTrue(recorded.contains("if (fromUser && said.isNotBlank()) {"))
+        assertTrue(recorded.contains("readThroughCarry.answered()"))
+        // #558: his answered turn also advances the one ledger, by the number it took at its start.
+        assertTrue(recorded.contains("ReadThroughLedger.shared.answered(turn?.ledgerTurn"))
         val answer = bodyOf(s, "answerTurn")
         val carryAt = answer.indexOf("readThroughCarry.startTurn(record.fromUser, record.startMarked)")
         assertTrue("the carry is taken as a turn starts", carryAt >= 0)

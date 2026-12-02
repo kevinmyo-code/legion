@@ -33,9 +33,9 @@ credential to Google.
   tool marks the request before it runs (`read_through.before_tool`) and every write after it in
   the same request is refused in words by `run_engine_tool`. The turn is also marked on the
   record (`read_through.set_turn` with this turn's number, never None), as the Live door does.
-- **History** is the conversation record's own engine-written `user` / `assistant` lines
-  (`web_conversation.history`), last `HISTORY_TURNS` exchanges: no new table, and a browser upload
-  can never put words in the assistant's mouth.
+- **History** is the conversation's transient context (`assistant.context.history`, #475), last
+  `HISTORY_TURNS` exchanges, written only by the engine, so a browser upload can never put words
+  in the assistant's mouth. The record keeps his words and never the assistant's.
 - **Speech**: each sentence to speech as soon as it is whole, at most two at once, played in order
   (spec 5). A filler line from memory when the model goes to a slow tool before saying anything
   (spec 22); a reply that opens with exactly a filler line loses it (spec 23, first half).
@@ -156,10 +156,19 @@ from agents.voice.stage import (  # noqa: F401 - prices read as cascade.X
     transcribe,
     turn_cost_usd,
 )
-from assistant import echo, fillers, read_through, speech_tags, spoken_figures, web_greeting
+from assistant import context as turn_context
+from assistant import (
+    echo,
+    filler_timing,
+    fillers,
+    read_through,
+    speech_tags,
+    spoken_figures,
+    web_greeting,
+)
 from assistant.models import AssistantCall
 from assistant.surface import off_registry_tool, refusal_for, tools_for
-from demo import suggestions
+from demo import call_debug, suggestions
 from demo.budget import tester_visit
 from demo.shop import guards as shop_guards
 from demo.shop import scenario as shop_scenario
@@ -258,6 +267,7 @@ CHANGED_SO_FOR_YOU = (
 )
 NOT_FOR_ME_NO_WRITE = "Nothing was changed: that sentence was not for the assistant."
 NAMED_RESPONSE = "They said your name: it was for you. Answer them."
+TYPED_RESPONSE = "They typed this to you: it was for you. Answer them."
 # What the page shows (never says) when it is not sure the sentence was for it (section 10.4).
 UNSURE_CUE = "Were you talking to me? Say my name or tap to go on."
 _SECOND_PERSON = re.compile(
@@ -450,6 +460,10 @@ class WebDoor:
         # Section 10: the model said the sentence was not for it, and the code-read signals.
         self.not_for_me = False
         self.addressed: dict[str, bool] = {}
+        # Words typed into the page are always for the assistant: side talk is something a
+        # microphone hears. A typed turn the model called "not for me" got no reply and kept no
+        # line (#529), which reads as a hang. Set from the page's explicit `typed` flag only.
+        self.typed = False
         self._tools = None
         self._declarations = None
         # The carry (ADR 0090 amended, 2026-11-21): the turn after one that read outside text
@@ -535,7 +549,8 @@ class WebDoor:
         elif len(self.calls) >= MAX_TOOL_CALLS:
             ok, outcome, text, guard = False, Outcome.REFUSED, TOO_MANY_TOOLS, "limit"
         elif name == NOT_FOR_ME_TOOL:
-            named = self.addressed.get("named", False)
+            named = self.addressed.get("named", False) or self.typed
+            reply_text = NAMED_RESPONSE if self.addressed.get("named", False) else TYPED_RESPONSE
             if self.wrote():
                 # A turn in which a change went through was for the assistant, whatever the model
                 # says now: it must say what was done (round 2 finding 4).
@@ -545,7 +560,7 @@ class WebDoor:
                 ok, outcome, text, guard = (
                     True,
                     Outcome.OK,
-                    (NAMED_RESPONSE if named else NOT_FOR_ME_RESPONSE),
+                    (reply_text if named else NOT_FOR_ME_RESPONSE),
                     None,
                 )
         elif self.not_for_me and self._writes(name):
@@ -602,6 +617,7 @@ class WebDoor:
         # Known at once: whatever fails after this, the turn knows the write went through.
         self.calls.append(DoorCall(name, ok, outcome, text, None, None, 0))
         self._audit(outcome, name)
+        ended = datetime.now(UTC)
         web_conversation.record_tool(
             self.request,
             self.conversation_id,
@@ -609,11 +625,27 @@ class WebDoor:
             name=name,
             args=args,
             started=started,
-            ended=datetime.now(UTC),
+            ended=ended,
             success=ok,
             outcome=outcome,
             text=text,
         )
+        if ok and result is not None and name in shop_tools.ALL_TOOLS:
+            products = shop_tools.products_line(name, args, result.structured)
+            if products:
+                web_conversation.record_lines(
+                    self.request,
+                    self.conversation_id,
+                    [
+                        (
+                            ended,
+                            web_conversation.line(
+                                ended, web_conversation.TID_ENGINE, web_conversation.AUDIT, products
+                            ),
+                        )
+                    ],
+                )
+        turn_context.add_tool(self.request, self.conversation_id, ended, name, ok)
         card = cards.for_viewer(result.card, self.recruiter) if result is not None else None
         spoken = _verbatim(name, result) if ok else None
         if spoken is not None and spoken.for_model:
@@ -681,6 +713,10 @@ class TurnInput:
     # A text turn the page transcribed early and sends as spoken (the phone's speculation, spec
     # 33 adapted): answered aloud like an utterance, recorded as spoken.
     spoken: bool = False
+    # The person typed or tapped these words (the page says so): always for the assistant, so the
+    # model's "not for me" cannot silence it (#529). Never inferred from `spoken` or from a
+    # missing `audio`: an early-transcribed mic turn is text too.
+    typed: bool = False
     # The page marked this utterance a barge-in (it began while a reply played), and the reply
     # that was playing: only then is the transcript checked for an echo (round 4 ruling).
     barge_in: bool = False
@@ -852,10 +888,19 @@ class Ticking:
     def __init__(self, inner, every: float | None = None):
         self.inner = inner
         self.every = TICK_S if every is None else every
+        self.last_text_at: float | None = None
+
+    @property
+    def streaming(self) -> bool:
+        """The model is talking right now: text arrived within `filler_timing.STREAM_FRESH_S`. A
+        line over a model that is already streaming would only sit in front of its answer."""
+        at = self.last_text_at
+        return at is not None and time.monotonic() - at < filler_timing.STREAM_FRESH_S
 
     def stream(self, req):
         items: queue.Queue = queue.Queue()
         stop = threading.Event()
+        self.last_text_at = None
 
         def read() -> None:
             stream = self.inner.stream(req)
@@ -887,6 +932,8 @@ class Ticking:
                     return
                 if isinstance(item, Exception):
                     raise item
+                if isinstance(item, TextDelta):
+                    self.last_text_at = time.monotonic()
                 yield item
         finally:
             stop.set()
@@ -994,6 +1041,7 @@ def run_turn(
     report.door = door
     door.cancelled = cancelled
     door.on_write = on_write
+    door.typed = turn_input.typed
     speaker = Speaker(speech, voice, enabled=speak, clock=clock)
     speaker.cancelled = cancelled
     speaker.cancelled_often = getattr(cancelled, "often", cancelled)
@@ -1140,6 +1188,7 @@ def _answer(
             conversation_id_of(door),
             [web_conversation.engine_user_line(heard_at, words, typed=not speak)],
         )
+        turn_context.add_user(request, conversation_id_of(door), heard_at, words)
 
     # An ordinary visitor's "that sounded robotic" is just words (the marker is the strip's).
     if door.strip and is_robotic_remark(words):
@@ -1175,12 +1224,21 @@ def _answer(
         report.say(late_reply.text, replay=None if late_reply.history else "")
         speaker.add(late_reply.text)
         yield ev.Event("sentence", {"text": late_reply.text})
+        if late_reply.owed is not None:
+            late.deliver(late_reply.owed, "web")  # said: now it is delivered and dropped
         yield from speaker.drain()
         yield ev.done("done", late_reply.text, False)
         return
     # This turn's fillers of every kind: the acknowledgement, the task line and the chained wait
     # lines, counted together against one cap (`agents/voice/wait_lines.py`, the phone's rule).
-    held = wait_lines.TurnFillers(last_end=clock())
+    # The /try demo's two doors time their lines from the turn's stage timings
+    # (`filler_timing`); members and the phone keep the phone's gaps and `FILLER_WAIT_S`.
+    demo_timing = door.recruiter
+    held = wait_lines.TurnFillers(
+        last_end=clock(),
+        first_gap_ms=filler_timing.DEMO_FIRST_GAP_MS if demo_timing else None,
+        next_gap_ms=filler_timing.DEMO_NEXT_GAP_MS if demo_timing else None,
+    )
     # Why no acknowledgement was said, for the turn's log; None once one was.
     ack_skip = fillers.ack_skip(
         from_user=True,
@@ -1284,7 +1342,7 @@ def _answer(
     shop_drops: list[str] = []
 
     def shop_dropped(text: str) -> bool:
-        reason = shop_guards.claim_reason(text, door.calls, shop_known)
+        reason = shop_guards.claim_reason(text, door.calls, shop_known, words)
         if reason is None and states_unbacked_figure(text, backed_cents(door.calls)):
             reason = "engine_figure"
         if reason is not None:
@@ -1301,15 +1359,24 @@ def _answer(
     sentences = 0
 
     # The first lookup of the turn and when it started; its line waits for FILLER_WAIT_S.
-    lookup: tuple[str, float] | None = None
+    lookup: tuple[str, float, float] | None = None
     cancelled_often = getattr(door.cancelled, "often", door.cancelled)
+
+    def model_streaming() -> bool:
+        return demo_timing and bool(getattr(model, "streaming", False))
 
     def lookup_line():
         """The lookup's line, once FILLER_WAIT_S has passed since it started with nothing said;
         never once an answer sentence is ready, never a second TASK line in the turn."""
         if lookup is None or task_said or sentences or not speak or held.capped:
             return None
-        if clock() - lookup[1] < FILLER_WAIT_S or cancelled_often():
+        if demo_timing:
+            # The demo: due when the silence would otherwise go dead (an answer in hand sooner
+            # finds it not yet due); never over a model already streaming.
+            due = filler_timing.lookup_line_due(last_end=held.last_end, tool_end=lookup[2])
+            if clock() < due or model_streaming() or cancelled_often():
+                return None
+        elif clock() - lookup[1] < FILLER_WAIT_S or cancelled_often():
             # Never after a cancel. Asked only once the line is due, through the door's rate-limited
             # check: a due line with no clip in hand is asked again on every tick.
             return None
@@ -1351,6 +1418,9 @@ def _answer(
         if not speak or filler_skip is not None or cancelled_often():
             return None
         if speaker.first_audio_ms is not None or not held.due_now(clock()):
+            return None
+        if model_streaming():
+            # The model is already talking: its sentence is on the way, a line would sit in front.
             return None
         ready = held.ready(lambda line: filler_audio.get(voice, line) is not None)
         if not ready:
@@ -1509,7 +1579,8 @@ def _answer(
                 elif speak and done.ok and lookup is None:
                     # A lookup returned and the answer is not in hand yet: its line is due if the
                     # answer still is not, FILLER_WAIT_S after the lookup started.
-                    lookup = (done.name, clock() - done.ms / 1000)
+                    now = clock()
+                    lookup = (done.name, now - done.ms / 1000, now)
                 line = yield from lookup_line()
                 task_said = task_said or line is not None
                 if line is None:
@@ -1558,6 +1629,8 @@ def _answer(
             money_dropped=money_dropped,
             verbatim=int(verbatim_said),
             filler=int(task_said),
+            # The rounds' own numbers, for the recruiter's debug panel (`demo/call_debug.py`).
+            _rounds=call_debug.slim_rounds(rounds),
         )
         _meter(request, model_name, rounds)
 
@@ -1609,6 +1682,7 @@ def _answer(
                 yield say(text, tagged)
         report.rounds = len(rounds)
         timings["rounds"] = len(rounds)
+        timings["_rounds"] = call_debug.slim_rounds(rounds)
         _meter(request, model_name, rounds[-1:])
     # A change ADR 0090 held back (`agents/legion/closing.py`).
     guard_refused = closing.guard_refused(door.calls)
@@ -1685,6 +1759,7 @@ def _answer(
             report.say(owed_line.data["text"], replay="")
             speaker.add(owed_line.data["text"], model=True)
             yield owed_line
+            late.deliver(owed, "web")  # said: now it is delivered and dropped
     yield from speaker.drain()
     if door.cancelled():
         # Stopped while its speech played out (round 3 N4): the turn ends as cancelled.
@@ -1834,6 +1909,7 @@ def _greet(
         output_tokens=sum(r["output_tokens"] for r in rounds),
         first_sentence_ms=int((clock() - t0) * 1000),
         sentences=1,
+        _rounds=call_debug.slim_rounds(rounds),
     )
     _meter(request, model_name, rounds)
     yield ev.Event("greeting", {"kind": kind, "text": text})

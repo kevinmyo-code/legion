@@ -83,7 +83,7 @@ class RecordStore(
          * **Senior review, 2026-08-24 (SHOULD-FIX, taken as a traced no-op rather than a code
          * change): every [tryEmit] call below fires INSIDE whatever `db.withTransaction` block the
          * caller may be running - `ledger/IngestPipeline.commit`'s multi-row statement write is the
-         * hot case cutover 3 introduced, but [PantryController.writeReceipt] already had the same
+         * hot case cutover 3 introduced, but removed PantryController.writeReceipt already had the same
          * shape. That means a row this transaction eventually ROLLS BACK can still have already
          * emitted `afterWrite` before the rollback happens - naively that sounds like it could let
          * [com.kevin.legion.engine.mirror.MirrorSync] export a row that never actually persisted.

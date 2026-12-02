@@ -50,12 +50,17 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # this folder's own modules, after the standard library
 from common import Paths, is_under, load_config, read_json, write_json_atomic  # noqa: E402
+from gitworld import Refused, World, check_config, check_worktree  # noqa: E402
 
 REPO_DEFAULT = Path(r"C:\Users\kevin\AndroidStudioProjects\legion")
 LOCAL_FILES = ("local.properties", "deploy/.env", "deploy/cloudrun/.env")  # ship.py's list
 HOLD_S = 6 * 3600  # a needs_confirmation task keeps the tree this long for its follow-up
 EXIT_BUSY = 3
 PREPARE_TASK = "warm"
+# The first `worktree add` checks out the whole repo and a `fetch` can be a big one: each git call
+# of a claim gets this long (r4 m1; 180 s, World.run's default, failed a legitimate slow claim).
+# 30 minutes matches the build cap; a hang still ends, the lease is released, the worker moves on.
+CLAIM_GIT_TIMEOUT_S = 1800
 
 
 class Busy(Exception):
@@ -122,21 +127,43 @@ def release(paths: Paths, task) -> bool:
     return False
 
 
-def _git(*args, cwd=None) -> str:
-    p = subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
-    if p.returncode != 0:
+# A stash is a commit, and the scrubbed World has no global identity (review r3 m1).
+_IDENT = ["-c", "user.name=legion-worker", "-c", "user.email=worker@localhost"]
+
+
+def _git(world: World, *args, cwd=None) -> str:
+    """One git call through the scrubbed World (review r3 m1): the helper writes in this worktree,
+    and its own config, filters, nested repos and hooks must not run at claim time with the
+    worker's rights, as they must not in open_pr.py. Stdout and stderr arrive merged."""
+    code, out = world.run(["git", *_IDENT, *args], cwd=cwd, timeout=CLAIM_GIT_TIMEOUT_S)
+    if code != 0:
         raise GitFailed(f"git {args[0] if args[0] != '-C' else args[2]} failed: "
-                        f"{(p.stderr or p.stdout).strip()[-300:]}")
-    return p.stdout.strip()
+                        f"{out.strip()[-300:]}")
+    return out.strip()
 
 
 def claim(paths: Paths, cfg: dict, task, *, branch: str | None = None, base: str = "origin/dev",
-          resume: bool = False, git=_git, say=print, now: float | None = None) -> Path:
+          resume: bool = False, world: World | None = None, say=print,
+          now: float | None = None) -> Path:
+    world = world or World()
+    if world.safe_dir is None:
+        world.safe_dir = paths.root  # the worker's own folder, never one a helper can write
+
+    def git(*args):
+        return _git(world, *args)
+
     take_lease(paths, task, branch=branch, now=now)
     repo = Path((cfg.get("ship") or {}).get("repo") or REPO_DEFAULT)
     wt = warm_path(paths)
     try:
+        # r4 B1: the scrub does not cover `filter.<n>.clean/smudge` (git config a helper wrote),
+        # which stash, status, checkout and clean all run. So the same checks open_pr makes come
+        # first, before ANY git call: a worktree is checked whole; before it exists the repo it
+        # will share a config with is (not its tree: that holds the helpers' `.claude/worktrees`).
+        if (wt / ".git").exists():
+            check_worktree(world, wt)
+        else:
+            check_config(world, repo)
         if not (wt / ".git").exists():
             wt.parent.mkdir(parents=True, exist_ok=True)
             git("-C", str(repo), "fetch", "origin")
@@ -144,7 +171,7 @@ def claim(paths: Paths, cfg: dict, task, *, branch: str | None = None, base: str
             say("Made the warm worktree (its first build is a cold one).")
         else:
             git("-C", str(wt), "fetch", "origin")
-            if git("-C", str(wt), "status", "--porcelain"):
+            if git("-C", str(wt), "status", "--porcelain", "--ignore-submodules=all"):
                 git("-C", str(wt), "stash", "push", "-u", "-m", f"warm worktree: left before task {task}")
                 say("Stashed what the last task left uncommitted (git stash list in the worktree).")
         if branch and resume:
@@ -154,7 +181,7 @@ def claim(paths: Paths, cfg: dict, task, *, branch: str | None = None, base: str
         else:
             git("-C", str(wt), "checkout", "-f", "--detach", base)
         git("-C", str(wt), "clean", "-fd")  # untracked only: ignored build outputs stay
-    except GitFailed:
+    except (GitFailed, Refused):
         release(paths, task)
         raise
     for rel in LOCAL_FILES:
@@ -201,7 +228,7 @@ def main(argv: list[str] | None = None, paths: Paths | None = None) -> int:
         print(f"Busy: {e}. Use a fresh worktree in your work folder instead "
               f"(git -C <repo> worktree add <work>\\wt ...); its first build is cold.")
         return EXIT_BUSY
-    except GitFailed as e:
+    except (GitFailed, Refused) as e:
         print(f"Not claimed: {e}.")
         return 2
     if a.cmd == "prepare":

@@ -34,7 +34,7 @@ object MealController {
 
     /**
      * D25: hands [spokenDescription] to [MealAgent], then writes a [MealLog] row from whatever
-     * it returns. Unlike [com.kevin.legion.pantry.PantryController.importReceipt] there is no
+     * it returns. Unlike removed PantryController.importReceipt there is no
      * gate to fail here (see [MealAgent]'s doc comment) - a meal log is written even if some
      * macro fields come back null, because the description itself is the thing being recorded,
      * not a number that must reconcile against anything. D37: [TrustTier.REPORTED] stamped here

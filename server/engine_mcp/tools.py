@@ -425,7 +425,8 @@ def _list_tables(request, args) -> ToolResult:
             if table not in DELETABLE:
                 mode += ", no delete"
         elif table in GATED_TABLES:
-            mode = f"read only: written by the reconciliation gate alone ({viewset.gate_endpoint})"
+            door = viewset.gate_endpoint or "no route writes it now"
+            mode = f"read only: written by the reconciliation gate alone ({door})"
         else:
             mode = "read only over MCP"
         lines.append(f"- {table} [{viewset.aspect}]: {mode}")
@@ -2875,8 +2876,10 @@ def _forget_memory(request, args) -> ToolResult:
     older = gone.deleted - 1
     also = f" and {older} older version{'s' if older != 1 else ''} of it" if older else ""
     return ok(
-        f"Deleted for good: {gone.text!r}{also}. It is gone from the engine, not hidden, and "
-        "will not be recalled again."
+        # The words are not repeated: a tool result is stored with the turn's trace, and a forget
+        # that echoed them would write a new copy of what it just deleted (#552).
+        f"Forgotten: that memory{also}. It is gone from the engine, not hidden, and "
+        "will not be recalled again. Past chats that mention it stay until the person deletes them."
     )
 
 

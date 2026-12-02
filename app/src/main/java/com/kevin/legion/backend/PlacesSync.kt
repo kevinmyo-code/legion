@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.backend.engine.guardingForeground
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.TaggedPlace
@@ -45,18 +43,15 @@ internal object PlacesPullCursor {
  * Found on the A25 on 2026-09-07: a place inserted directly on the engine never reached the phone,
  * across SYNC NOW, a re-entry into the screen and a cold start. Places had a write path
  * ([com.kevin.legion.location.PlaceController], pure write-through on a server ACK) and a Supabase-era
- * migration pass ([PlacesReconcile]) and nothing else - and [PlacesReconcile.maybeAutoRun] returns
- * early by design when this aspect is on [Transport.DJANGO] (see its own comment for why: it reads
- * the retired on-device engine store and would push those rows into a project the phone has stopped
- * reading). Correct, and nothing replaced it. This is the replacement, and it is a different thing
- * entirely: a merge pull, not a migration upload.
+ * migration pass (`PlacesReconcile`, deleted in #509) and nothing else. This is the replacement,
+ * and it is a different thing entirely: a merge pull, not a migration upload.
  *
- * **Django only, by construction rather than by a guard.** The pull needs
- * [PlacesIncrementalPull] - a `?since=` feed carrying tombstones - and only
- * [com.kevin.legion.backend.engine.DjangoPlacesBackend] implements it, so [maybeAutoPull]'s `as?`
- * resolves to null on Supabase and the pull cannot run there. An install that has not flipped the
- * `places` transport row behaves byte-for-byte as it did before this file existed:
- * [PlacesReconcile] still runs, this does not.
+ * **Engine only (#509).** The Supabase-direct path is deleted, so there is no transport branch
+ * left here: [maybeAutoPull] runs when [EngineBackends.placesBackend] resolves (an engine address
+ * and a sign-in on this device) and does nothing when it does not. The pull needs
+ * [PlacesIncrementalPull] - a `?since=` feed carrying tombstones - which only
+ * [com.kevin.legion.backend.engine.DjangoPlacesBackend] implements. A stored `places` transport
+ * row is not read.
  *
  * **The merge rules are [BodyMerge.merge]'s, not a second copy of them.** That function is generic
  * over its accessor lambdas and is the shape body proved on hardware; reusing it here means the
@@ -168,20 +163,19 @@ object PlacesSync {
     }
 
     /**
-     * The backend to pull with, or null when this run should not happen at all: throttled, not on
-     * the engine, or no engine reachable from this device.
+     * The backend to pull with, or null when this run should not happen at all: throttled, or no
+     * engine reachable from this device.
      *
      * **The throttle slot is spent only when a real run follows.** Resolving the backend before
      * claiming the slot is what stops a device with no token from burning it - claiming first would
      * make the first real pull after a sign-in wait five minutes for no reason.
      *
-     * The three conditions are one expression rather than three early returns purely to stay under
-     * detekt's `ReturnCount`; the reading order is unchanged.
+     * The conditions are one expression rather than early returns purely to stay under detekt's
+     * `ReturnCount`; the reading order is unchanged.
      */
     private fun dueBackend(app: Context, now: Long): PlacesIncrementalPull? {
         val throttled = now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_PLACES) == Transport.DJANGO
-        val backend = if (throttled || !onDjango) {
+        val backend = if (throttled) {
             null
         } else {
             EngineBackends(app).placesBackend() as? PlacesIncrementalPull

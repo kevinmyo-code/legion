@@ -14,8 +14,10 @@
 */30 * * * * python manage.py heartbeat
 
 # Ticket 03: pg_dump of the database to the operator household's Drive
-# (LEGION backups/<date>/), 90 daily kept. 03:00 UTC.
-0 3 * * * python manage.py backup_nightly
+# (LEGION backups/<date>/), 12 kept. Monthly, on the 1st at 03:00 UTC (Kevin,
+# 2026-11-30: a nightly dump spent most of the free egress cap). The command
+# keeps its old name because the Cloud Scheduler job's args name it.
+0 3 1 * * python manage.py backup_nightly
 
 # Ticket 04: Canvas coursework into events (kind=task), for every household
 # that has handed over a Canvas session. Every half hour.

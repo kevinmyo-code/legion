@@ -501,6 +501,19 @@ def test_origin_guid_is_the_identity_for_vehicles(auth_client, fleet):
     assert again["name"] == "M3 1"
 
 
+def test_a_phone_minted_guid_creates_a_car_once_however_often_it_is_sent(auth_client, fleet):
+    """#556. The phone names a car it made under `uuid5("fleet-vehicle:<mac>")`. A send whose
+    reply was lost is sent again by the phone's outbox, and must not make a second car."""
+    guid = "5b1c2f0e-6d0a-5c77-9a3e-2f4f1d6b7c11"
+    before = len(auth_client.get(VEHICLES).data["results"])
+    first = auth_client.put(f"{VEHICLES}{guid}/", a_vehicle(0), format="json")
+    again = auth_client.put(f"{VEHICLES}{guid}/", a_vehicle(0), format="json")
+    assert first.status_code == again.status_code == 200
+    assert first.data["origin_guid"] == guid
+    assert again.data["id"] == first.data["id"]
+    assert len(auth_client.get(VEHICLES).data["results"]) == before + 1
+
+
 def test_sync_id_is_the_identity_for_drives(auth_client, fleet):
     """Shape 2. The phone mints `sync_id` before it ever talks to a server, so
     the same drive uploaded twice is one row - which is what makes an

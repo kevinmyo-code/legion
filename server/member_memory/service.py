@@ -32,7 +32,7 @@ from django.utils import timezone
 from claude_session.tokens import FENCE_LISTED, FENCE_UNBOUND, worker_fence
 from household.models import is_recruiter
 from household.tenancy import household_of, visible
-from member_memory import embeddings, scoring
+from member_memory import embeddings, forget_copies, scoring
 from member_memory.models import (
     DECAY_CLASSES,
     DECAY_DURABLE,
@@ -285,7 +285,11 @@ def forget(request, memory_id) -> Forgotten | None:
     shared with the household is readable here and refused, so one member can never take a
     household fact away from everyone else. Only rows this caller may delete in their own right
     go with it, so neither an older version private to someone else nor a shared one someone else
-    shared is ever touched from here."""
+    shared is ever touched from here.
+
+    **Nothing that holds the words survives** (ADR 0075, #552): the row's embedding goes with it,
+    and `forget_copies.scrub` removes the legacy rows it was imported from, the audit lines
+    quoting it and the review changes naming it, in the same transaction."""
     row = find(request, memory_id)
     if row is None:
         return None
@@ -293,7 +297,11 @@ def forget(request, memory_id) -> Forgotten | None:
         raise MemoryRefused(FORGET_REFUSAL, status=403)
     ids = _chain(row)
     with transaction.atomic():
-        deleted, _ = readable(request).filter(pk__in=ids, member=request.user).delete()
+        doomed = list(readable(request).filter(pk__in=ids, member=request.user).defer("embedding"))
+        # Every other copy of their words goes in the same transaction (ADR 0075, #552).
+        forget_copies.scrub(household_of(request), doomed)
+        gone = readable(request).filter(pk__in=[r.pk for r in doomed], member=request.user)
+        deleted, _ = gone.delete()
     return Forgotten(text=row.text, deleted=deleted)
 
 
@@ -321,6 +329,7 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
     # Hybrid recall (#272): the query's meaning joins its words when it has any words to match.
     # No key or no answer within the short budget gives None, and recall stays lexical.
     query_vector = None
+    cosines = None
     # Only worth a call when some scanned row has a vector to compare with (not so right after a
     # deploy before the backfill, or after a model change).
     if (
@@ -342,15 +351,10 @@ def recall(request, query: str = "", limit: int = scoring.RECALL_LIMIT_DEFAULT):
         except Exception:  # noqa: BLE001 - recall never fails because its embedding did
             query_vector = None
     if query_vector is not None:
-        # Only now are the vectors read: a recall that goes lexical never loads them.
-        stored = dict(
-            MemberMemory.objects.filter(
-                pk__in=[r.pk for r in rows], embedding_model=embeddings.MODEL_TAG
-            ).values_list("pk", "embedding")
-        )
-        for r in rows:
-            r.embedding = stored.get(r.pk)
-    best = scoring.score_rows(rows, query or "", now, query_vector=query_vector)[:limit]
+        # The database takes the dot product, so only (pk, number) pairs come back, never a
+        # 768-float vector per row (egress, #504). A lexical recall never reaches this.
+        cosines = embeddings.cosines_in_db([r.pk for r in rows], query_vector)
+    best = scoring.score_rows(rows, query or "", now, cosines=cosines)[:limit]
     if best:
         MemberMemory.objects.filter(pk__in=[s.memory.pk for s in best]).update(
             last_recalled_at=now, recall_count=F("recall_count") + 1

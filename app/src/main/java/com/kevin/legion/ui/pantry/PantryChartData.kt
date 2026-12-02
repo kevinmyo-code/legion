@@ -52,8 +52,8 @@ fun chartCurrency(receipts: List<PantryReceiptSummary>): LedgerCurrency? {
  * path any real caller should hit).
  *
  * [zone] defaults to UTC, NOT the device zone, because [PantryReceiptSummary.purchaseDate] is
- * stamped `LocalDate.parse(...).atStartOfDay(ZoneOffset.UTC)` by [com.kevin.legion.pantry
- * .PantryReceiptAgent] - the same convention every ledger parser uses for `txnDate`, and the same
+ * stamped `LocalDate.parse(...).atStartOfDay(ZoneOffset.UTC)` by the removed PantryReceiptAgent
+ * - the same convention every ledger parser uses for `txnDate`, and the same
  * bug [com.kevin.legion.ui.ledger.categoryDailySpendBars]'s doc comment names: bucketed in a
  * device zone west of UTC, a receipt dated the 1st (UTC midnight) lands in the PREVIOUS month,
  * every time. The parameter stays overridable only for tests.

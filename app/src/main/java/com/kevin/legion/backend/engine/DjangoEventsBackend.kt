@@ -231,7 +231,7 @@ private data class DjangoEventWrite(
  * [EventsBackend] over the household Django engine (`server/api/events.py`, `server/api/urls.py`) -
  * the Django half of the two transports that coexist during the port
  * (`.scratch/django-engine/research/execution-plan.md` Phase 2). Interchangeable with
- * [com.kevin.legion.backend.SupabaseEventsBackend] by construction: same interface, same
+ * `SupabaseEventsBackend` (deleted in #508) by construction: same interface, same
  * [RemoteEvent] shape out, so [com.kevin.legion.backend.EventsSync.pull]'s merge rules and its
  * tests are untouched by which one is handed in.
  *
@@ -317,7 +317,7 @@ class DjangoEventsBackend(private val http: EngineHttp) : EventsBackend {
      * never "the row was already tombstoned"** - `EventDetailView.delete` is deliberately
      * idempotent and returns 204 for both a fresh delete and a repeat, so this transport genuinely
      * cannot tell them apart. That is a narrower `false` than
-     * [com.kevin.legion.backend.SupabaseEventsBackend.softDelete]'s (which sees the affected-row
+     * `SupabaseEventsBackend.softDelete` (deleted in #508)'s (which sees the affected-row
      * count), and it is safe in the direction that matters: `true` here always means the row is
      * tombstoned server-side now, which is the only thing any caller acts on.
      */
@@ -352,7 +352,7 @@ class DjangoEventsBackend(private val http: EngineHttp) : EventsBackend {
      * stored, a genuinely new one as a **201**. That maps onto this function's own
      * `Result<Boolean>` contract exactly - `false` for "already present, nothing written", `true`
      * for "created" - without this file needing a pre-flight SELECT the way
-     * [com.kevin.legion.backend.SupabaseEventsBackend.uploadMigratedEvent] does.
+     * `SupabaseEventsBackend.uploadMigratedEvent` (deleted in #508) does.
      *
      * **Skip dates refuse the whole call, before anything is written.** There is no
      * `event_skips` endpoint (see this class's own doc comment), so an upload carrying them could

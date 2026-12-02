@@ -151,7 +151,7 @@ const CARD = {
   summary: ['3 visitor turns.', 'Discussed: Ridgeline 40L Daypack.', 'Placed LP-1234 for $153.00.'],
   transcript: [
     { who: 'visitor', text: 'I need a daypack for weekend hikes.', typed: false, at: '11-22 10:00:00.000' },
-    { who: 'assistant', text: 'The Ridgeline 40L Daypack is $129.00, and 14 are in stock.', typed: false, at: '11-22 10:00:01.000' },
+    { who: 'assistant', text: 'The Ridgeline 40L Daypack is $129.00. Ridgeline 40L Daypack: 14 in stock.', typed: false, at: '11-22 10:00:01.000' },
     { who: 'visitor', text: 'Yes, place it.', typed: false, at: '11-22 10:00:09.000' },
   ],
   turns: [
@@ -160,6 +160,7 @@ const CARD = {
     { kind: 'turn', spoken: true, first_audio_ms: 760, answer_audio_ms: 760, stt_ms: 280, turn_ms: 1500 },
   ],
   median_first_audio_ms: 760,
+  first_audio_samples: 1,
   record: { record_type: 'call', outcome: 'order_placed', orders: [{ ref: 'LP-1234', total_cents: 15300 }] },
 }
 

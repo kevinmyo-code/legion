@@ -2744,6 +2744,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demo/call-debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The debug and audit log of this visit's latest conversation (reads only) */
+        get: operations["api_demo_call_debug_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demo/chips": {
         parameters: {
             query?: never;
@@ -4424,27 +4441,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ingest/receipt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description `public.commit_receipt(payload jsonb)`, moved into Django.
-         *
-         *     The request body IS that RPC's `payload`, unchanged, and is a free-form JSON object on purpose (see this module's source for why it is not a serializer). Keys read: `content_sha256` (required), `provenance` (defaults to `LLM_RECONCILED`), `items` (array of `{name, quantity?, unit_price_cents?, total_price_cents, estimated_calories_kcal?, estimated_protein_g?, estimated_carbs_g?, estimated_fat_g?}`), the anchors `total_cents` / `subtotal_cents?` / `tax_cents?` / `other_charges_cents?`, `store`, `purchase_date`, `currency`, `photo_object_path?`, and the file facts `source_file_id?` / `display_name?` / `size_bytes?`. Money is an integer number of cents. **The four `estimated_*` fields are estimates and are excluded from the reconciliation arithmetic** (CLAUDE.md section 4 rule 5).
-         */
-        post: operations["api_ingest_receipt_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/ingest/sessions": {
         parameters: {
             query?: never;
@@ -5183,7 +5179,7 @@ export interface paths {
         /** @description The caller's own conversation turns, newest first. */
         get: operations["api_member_memories_turns_list"];
         put?: never;
-        /** @description Saves one finished turn for the caller the moment it ends. Saving the same session and turn again rewrites it (200). A turn that read third-party text, holds a crisis phrase (every turn of that session is then deleted), or looks like it holds an identity or bank number is not kept: 200 with `kept: false`, never retry it. */
+        /** @description Saves one finished turn for the caller the moment it ends. Saving the same session and turn again rewrites it (200). A turn that read third-party text, and the one right after it, are stored as a one-line topic stub (never his words, the reply or a result). A turn that holds a crisis phrase (every turn of that session is then deleted), or looks like it holds an identity or bank number is not kept: 200 with `kept: false`, never retry it. */
         post: operations["api_member_memories_turns_save"];
         /** @description Deletes every turn of one of the caller's conversations, for good. */
         delete: operations["api_member_memories_turns_forget"];
@@ -5260,52 +5256,6 @@ export interface paths {
          *     matching `EventsBackend.softDelete`'s own contract.
          */
         delete: operations["api_memory_companion_memories_destroy"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/memory/conversation_audit/batch/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description `POST /api/memory/conversation_audit/batch/` -
-         *     `ConversationAuditBackend.uploadConversationAuditBatch` on the engine.
-         *
-         *     Idempotent on `(household_id, client_uuid)`: a re-posted batch writes
-         *     nothing and answers 200 with `inserted: 0` and `held` equal to the batch.
-         *     There is no PUT, PATCH or DELETE: an audit trail with rows edited or
-         *     removed is not an audit trail.
-         */
-        post: operations["api_memory_conversation_audit_batch_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/memory/conversation_audit/count/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description `GET /api/memory/conversation_audit/count/` -
-         *     `ConversationAuditBackend.countConversationAudit`. This household's rows,
-         *     one integer, no rows downloaded.
-         */
-        get: operations["api_memory_conversation_audit_count"];
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6712,6 +6662,8 @@ export interface components {
              * @default false
              */
             spoken: boolean;
+            /** @description With `text`: the person typed or tapped these words; they are always for the assistant (a microphone is what hears side talk). Sent by the page whether or not the answer is spoken (`spoken`). */
+            typed?: boolean;
             /** @description With `audio`: the utterance began while a reply was playing (a barge-in). Only such a turn is checked for the reply heard back (an echo): one that repeats the reply that was playing ends as no speech. A turn without it is never checked. */
             barge_in?: boolean;
             /**
@@ -7189,9 +7141,10 @@ export interface components {
          *     * `money` - money
          *     * `car` - car
          *     * `news` - news
+         *     * `engine` - engine
          * @enum {string}
          */
-        BriefSectionKeyEnum: "canvas" | "money" | "car" | "news";
+        BriefSectionKeyEnum: "canvas" | "money" | "car" | "news" | "engine";
         /**
          * @description * `ok` - ok
          *     * `empty` - empty
@@ -7309,7 +7262,10 @@ export interface components {
             summary: string[];
             transcript: components["schemas"]["CallLine"][];
             turns: components["schemas"]["CallTurn"][];
+            /** @description Over the spoken turns only; with one sample it is that sample. */
             median_first_audio_ms: number | null;
+            /** @description How many spoken turns it is over. */
+            first_audio_samples: number;
             /** @description What a CRM would receive: a plain JSON record. */
             record: {
                 [key: string]: unknown;
@@ -7323,6 +7279,29 @@ export interface components {
          * @enum {string}
          */
         CallCardOutcomeEnum: "order_placed" | "needs_human" | "quoted_not_placed" | "browsing";
+        CallDebug: {
+            /** @description `none`: no conversation on this visit yet. `unchanged`: the record has not grown since `since`; nothing else is sent. `ok`: the whole parsed log. */
+            state: string;
+            /** @description Send back as `since` to skip an unchanged log. */
+            cursor: string;
+            conversation_id?: string;
+            started_at?: string;
+            updated_at?: string | null;
+            /** @description No end has been recorded yet. */
+            open?: boolean;
+            route?: string;
+            model?: string | null;
+            end_reason?: string | null;
+            /** @description Where tool results come from: which are invented and which are Kevin's own. */
+            source_words?: string[];
+            /** @description What this path does not measure. */
+            not_measured?: string[];
+            totals?: components["schemas"]["DebugTotals"];
+            turns?: components["schemas"]["DebugTurn"][];
+            events?: components["schemas"]["DebugEvent"][];
+            in_flight?: components["schemas"]["DebugInFlight"] | null;
+            opened_at?: string | null;
+        };
         CallLine: {
             who: components["schemas"]["WhoEnum"];
             text: string;
@@ -8167,53 +8146,6 @@ export interface components {
             readonly deleted_at: string | null;
             origin_guid: string;
         };
-        ConversationAuditBatchResult: {
-            /** @description How many rows were in the request body. */
-            received: number;
-            /** @description How many rows this request wrote. */
-            inserted: number;
-            /** @description How many rows this household already held under the same `client_uuid`. Not an error: the phone mints that uuid once per turn, so it is the same row, re-posted after an interrupted upload. */
-            already_present: number;
-            /** @description Rows that repeated an earlier row's `client_uuid` in the same body; the first was kept. */
-            duplicates_in_batch: number;
-            /** @description `inserted + already_present`: rows of this batch the server now holds. What the phone advances its upload watermark by. */
-            held: number;
-        };
-        ConversationAuditCount: {
-            /** @description How many `conversation_audit` rows this household has. */
-            count: number;
-        };
-        /**
-         * @description One row in a `POST .../batch/` body - the phone's
-         *     `ConversationAuditUpload`, field for field. A plain `Serializer` because
-         *     the insert is one raw statement with a named conflict target (see
-         *     `ConversationAuditBatchView`).
-         */
-        ConversationAuditUpload: {
-            device_id: string;
-            local_id: number;
-            client_uuid: string;
-            turn_seq: number;
-            kind: components["schemas"]["ConversationAuditUploadKindEnum"];
-            /** @default  */
-            tool_name: string;
-            /** @default  */
-            args: string;
-            content: string;
-            /** @default false */
-            redacted: boolean;
-            /** @default  */
-            vehicle_id: string;
-            /** Format: date-time */
-            recorded_at: string;
-        };
-        /**
-         * @description * `user` - user
-         *     * `companion` - companion
-         *     * `tool_result` - tool_result
-         * @enum {string}
-         */
-        ConversationAuditUploadKindEnum: "user" | "companion" | "tool_result";
         ConversationUpload: {
             /**
              * Format: uuid
@@ -8297,6 +8229,104 @@ export interface components {
             protein_g: number;
             /** Format: date */
             effective_from: string;
+        };
+        DebugBrowser: {
+            reply_ms: number | null;
+            first_audio_ms: number | null;
+        };
+        DebugEvent: {
+            at: string;
+            kind: string;
+            detail: string;
+        };
+        DebugFiller: {
+            kind: string;
+            /** @description Ms into the turn. */
+            at_ms: number | null;
+            line: string | null;
+        };
+        DebugGuard: {
+            /** @description The rule that fired. Never the sentence it blocked. */
+            name: string;
+            count: number;
+        };
+        DebugInFlight: {
+            heard: string | null;
+            heard_typed: boolean;
+            tools: components["schemas"]["DebugTool"][];
+            guards: components["schemas"]["DebugGuard"][];
+        };
+        DebugRound: {
+            model?: string;
+            first_token_ms?: number;
+            total_ms?: number;
+            prompt_tokens?: number;
+            cached_tokens?: number;
+            output_tokens?: number;
+            finish_reason?: string;
+        };
+        DebugStages: {
+            /** @description Length of the audio heard. */
+            audio_ms: number | null;
+            /** @description Speech-to-text, whole utterance. */
+            stt_ms: number | null;
+            model_first_token_ms: number | null;
+            model_total_ms: number | null;
+            first_sentence_ms: number | null;
+            tts_first_audio_ms: number | null;
+            /** @description Engine side: the words reaching the engine to the first sound. */
+            first_sound_ms: number | null;
+            turn_ms: number | null;
+        };
+        DebugTokens: {
+            prompt: number | null;
+            cached: number | null;
+            output: number | null;
+        };
+        DebugTool: {
+            id: string;
+            name: string;
+            at: string;
+            ok: boolean | null;
+            /** @description `ok`, `refused`, `failed`... */
+            outcome: string | null;
+            ms: number | null;
+            refused: boolean;
+            /** @description `shop`, `profile` or `household`. */
+            source: string;
+            /** @description Where this tool's data comes from, in words. */
+            source_words: string;
+        };
+        DebugTotals: {
+            turns: number;
+            tool_calls: number;
+            refusals: number;
+            guards_fired: number;
+            median_first_sound_ms: number | null;
+        };
+        DebugTurn: {
+            n: number;
+            /** @description `greeting` or `turn`. */
+            kind: string;
+            status: string;
+            status_words: string;
+            at: string;
+            spoken: boolean;
+            /** @description The final transcript. */
+            heard: string | null;
+            heard_typed: boolean;
+            /** @description How many characters the assistant said. Its words are never stored. */
+            said_chars: number | null;
+            stages: components["schemas"]["DebugStages"];
+            browser: components["schemas"]["DebugBrowser"];
+            model: string | null;
+            rounds: components["schemas"]["DebugRound"][];
+            tokens: components["schemas"]["DebugTokens"];
+            tools: components["schemas"]["DebugTool"][];
+            guards: components["schemas"]["DebugGuard"][];
+            fillers: components["schemas"]["DebugFiller"][];
+            interrupted: boolean;
+            addressed: string | null;
         };
         Delivered: {
             answers: number;
@@ -11316,33 +11346,6 @@ export interface components {
              */
             readonly unaccounted_cents: number | null;
         };
-        ReceiptAnchors: {
-            total_cents: number;
-            subtotal_cents: number | null;
-            tax_cents: number | null;
-            other_charges_cents: number | null;
-            note: string;
-        };
-        /** @description The 201 body: line items were written. */
-        ReceiptCommitted: {
-            /** @description Always `COMMITTED` on a 201. */
-            outcome: string;
-            /** Format: uuid */
-            receipt_id: string;
-            /** @description Line items written. */
-            inserted: number;
-            anchors: components["schemas"]["ReceiptAnchors"];
-            estimates: components["schemas"]["ReceiptEstimates"];
-        };
-        /**
-         * @description Section 4 rule 5 as a response a caller cannot miss: anything the
-         *     document does not state is an estimate and is labelled one.
-         */
-        ReceiptEstimates: {
-            fields: string[];
-            items_carrying_an_estimate: number;
-            note: string;
-        };
         /**
          * @description One `public.receipt_line_items` row: what the receipt printed, plus four
          *     macro estimates it did not. See this module's doc comment on rule 5, and on
@@ -12684,16 +12687,21 @@ export interface components {
             /** @description The names of the tools the turn called, never arguments. */
             tools?: string[];
             /**
-             * @description The client saw third-party text in this turn; the turn is then not kept.
+             * @description The conversation read third-party text in or before this turn: it is not kept, and no later turn of the conversation is.
              * @default false
              */
             read_through: boolean;
+            /**
+             * @description The id of the member the turn was made under (the sign-in's user_id). A turn without it, or with another member's, is not kept.
+             * @default
+             */
+            member: string;
             /** Format: date-time */
             spoken_at?: string | null;
         };
         TurnSaved: {
             kept: boolean;
-            /** @description Why it was not kept: read_through, crisis, sensitive or empty. Null when kept. */
+            /** @description Why it was not kept as said: read_through (it is then kept as a topic-only stub and `kept` is true), crisis, sensitive, empty, unclaimed or wrong_member. Null when kept in full. */
             reason: string | null;
             /** @description The reason in words. */
             detail: string | null;
@@ -19615,6 +19623,37 @@ export interface operations {
             };
         };
     };
+    api_demo_call_debug_retrieve: {
+        parameters: {
+            query?: {
+                /** @description The `cursor` the last answer carried; an unchanged log answers `unchanged` without its body. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallDebug"];
+                };
+            };
+            /** @description Not a recruiter's visit. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoRefusal"];
+                };
+            };
+        };
+    };
     api_demo_chips_create: {
         parameters: {
             query?: never;
@@ -21905,7 +21944,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One entry per scheduled source, always all of them, for the caller's household only. Render `sentence` as it is; do not compose a phrase from `last_ok_at`. `stale` is true when no run succeeded inside the source's threshold (canvas 2h, webassign/drive_statements/backup/obd_rollup 36h, heartbeat 1h), and false for a source the household has not set up. */
+            /** @description One entry per scheduled source, always all of them, for the caller's household only. Render `sentence` as it is; do not compose a phrase from `last_ok_at`. `stale` is true when no run succeeded inside the source's threshold (canvas 2h, webassign/drive_statements/obd_rollup 36h, backup 35 days, heartbeat 1h), and false for a source the household has not set up. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -22873,56 +22912,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    api_ingest_receipt_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-                "application/x-www-form-urlencoded": {
-                    [key: string]: unknown;
-                };
-                "multipart/form-data": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Nothing was written, and that is a normal answer. Either this exact receipt was already committed, or the gate refused it and the refusal is now on record with its reason. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestOutcome"];
-                };
-            };
-            /** @description The gate passed and line items were written. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReceiptCommitted"];
-                };
-            };
-            /** @description The gate could not RUN - a missing `content_sha256`, a money field that is not an integer number of cents, a bad date, an `UNRECONCILED` provenance (there is no provisional path here), or a database constraint the payload tripped. Nothing was written, and no quarantine row was recorded either, because this is not a verdict about a document: it is a payload nothing could evaluate. Distinct from a quarantine, which is a 200. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Detail"];
-                };
             };
         };
     };
@@ -24757,69 +24746,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Detail"];
-                };
-            };
-        };
-    };
-    api_memory_conversation_audit_batch_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConversationAuditUpload"][];
-                "application/x-www-form-urlencoded": components["schemas"]["ConversationAuditUpload"][];
-                "multipart/form-data": components["schemas"]["ConversationAuditUpload"][];
-            };
-        };
-        responses: {
-            /** @description Nothing was written, and that is a normal answer: every row was already held under the same `client_uuid`, or the batch was empty. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConversationAuditBatchResult"];
-                };
-            };
-            /** @description At least one row was written. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConversationAuditBatchResult"];
-                };
-            };
-            /** @description Nothing was written. The body was not a JSON array, a row was malformed, the batch was over the size cap, or the database refused it. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Detail"];
-                };
-            };
-        };
-    };
-    api_memory_conversation_audit_count: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ConversationAuditCount"];
                 };
             };
         };

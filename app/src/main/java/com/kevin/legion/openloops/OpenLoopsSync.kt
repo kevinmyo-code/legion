@@ -19,7 +19,7 @@ object OpenLoopsSync {
         val backends = EngineBackends(app)
         when (taskKind) {
             "reminder" -> {
-                val events = checkNotNull(backends.eventsBackendAfterAuth()) { "no events backend" }
+                val events = checkNotNull(backends.eventsBackendNow()) { "no events backend" }
                 EventsSync.pull(app, events)
                 AlarmScheduler.rescheduleAll(app)
             }

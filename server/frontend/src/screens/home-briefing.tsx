@@ -10,7 +10,6 @@ import { closingLine, daySentence } from '@/lib/briefing'
 import { todayEpochDay } from '@/lib/day'
 import { greeting } from '@/lib/home-copy'
 import { buildHorizon, overdueOccurrences } from '@/lib/horizon'
-import { useIsRecruiter } from '@/lib/recruiter'
 import { occurrencesOnDay } from '@/lib/recurrence'
 import { plansOnly } from '@/lib/suggestion'
 import { itemsDueOn } from '@/lib/today'
@@ -29,15 +28,11 @@ export const TRUST_LEGEND =
  * blanks the page, and each says "not known" in its own words rather than
  * rendering as empty (CLAUDE.md section 1). Nothing on it pulls someone back:
  * no streaks, no "you haven't", no counts of absence (section 7).
- *
- * A recruiter's demo visit gets the same page less the body and the bank link,
- * and is not greeted by a member's name (ticket 13).
  */
 export function BriefingHome() {
   const changes = useChanges(true)
   const me = useMe()
   const household = useHousehold(true)
-  const recruiter = useIsRecruiter()
   const now = new Date()
   const today = todayEpochDay()
 
@@ -58,10 +53,10 @@ export function BriefingHome() {
   const overdue = readable ? overdueOccurrences(today, events, skips) : null
   const dueItems = readable ? itemsDueOn(today, checklists, items, ticks) : null
 
-  const worth = useWorthALook({ recruiter, overdue, dueTasks, dueItems })
+  const worth = useWorthALook({ overdue, dueTasks, dueItems })
 
   const myId = me.data?.signedIn ? me.data.me.user_id : undefined
-  const myName = recruiter ? undefined : household.data?.members.find((member) => member.user_id === myId)?.name.trim()
+  const myName = household.data?.members.find((member) => member.user_id === myId)?.name.trim()
   const firstTimed = plans?.find((occurrence) => !occurrence.event.all_day)
   const sentence = daySentence({
     now,
@@ -101,7 +96,7 @@ export function BriefingHome() {
       <WorthALookSection worth={worth} />
       <MoneySection />
       {!changes.isPending && <ListsSection checklists={readable ? checklists : null} items={items} ticks={ticks} />}
-      <AroundHouseSection recruiter={recruiter} />
+      <AroundHouseSection />
 
       <p className="pt-2 text-center text-[0.875rem] text-muted-foreground">{closingLine(now, nextDue, readable)}</p>
     </div>

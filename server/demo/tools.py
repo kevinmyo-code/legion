@@ -58,7 +58,9 @@ def _about_kevin(request, arguments: dict) -> ToolResult:
     profile = (row.content or {}).get("profile") if row is not None else None
     if not profile:
         return refused(NO_PROFILE)
-    sections = "\n\n".join(f"{name}:\n{text.strip()}" for name, text in profile.items())
+    sections = "\n\n".join(
+        f"{name}:\n{profile_text.strip_stage_directions(text)[0]}" for name, text in profile.items()
+    )
     return ok(
         "Kevin's profile, as he wrote it. Answer questions about Kevin only from this; for "
         f'anything about Kevin it does not say, say "{NOT_SHARED}." A general question (what a '
@@ -127,7 +129,8 @@ def _row_and_sections(user):
     row = RecruiterContent.for_user(user)
     content = (row.content or {}) if row is not None else {}
     order = content.get(profile_text.PROFILE_ORDER)
-    return row, profile_text.sections_of(content.get("profile"), order), bool(order)
+    sections = profile_text.sections_of(content.get("profile"), order, content.get("links"))
+    return row, sections, bool(order)
 
 
 def spoken_for(user) -> EngineTool:

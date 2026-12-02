@@ -46,6 +46,8 @@ class TypedChat(
         readThrough: Boolean,
         turnSeq: Long,
         userText: String,
+        /** The person's turn number on [ReadThroughLedger], for the one write guard (#558). */
+        ledgerTurn: Long,
     ) -> JSONObject,
     private val speakerName: () -> String?,
     private val onCrisis: () -> Unit,
@@ -55,6 +57,7 @@ class TypedChat(
     private val clock: () -> Long = System::currentTimeMillis,
     private val readPanel: () -> ChatTranscript = { AssistantChatStore.transcript.value },
     private val updatePanel: ((ChatTranscript) -> ChatTranscript) -> Unit = { AssistantChatStore.update(it) },
+    private val ledger: ReadThroughLedger = ReadThroughLedger.shared,
 ) {
     /** A typed turn is being answered. Main-thread confined, like the controller that owns this. */
     var inFlight: Boolean = false
@@ -82,7 +85,12 @@ class TypedChat(
 
     private fun send(typed: String) {
         // History is read BEFORE this message joins the panel, so it is not sent twice.
-        val history = TextChatEngine.capHistory(readPanel().textHistory())
+        val panelNow = readPanel()
+        val history = TextChatEngine.capHistory(panelNow.textHistory())
+        // A spoken mail or web reply in the panel is in the model's history: this turn may repeat it.
+        val heldRead = panelNow.holdsReadThrough
+        // ADR 0090: the one ledger decides whether a read in this turn or the one before refuses a write.
+        val ledgerTurn = ledger.current()
         updatePanel { it.withSpeaker(speakerName()).typedSent(typed) }
         inFlight = true
         onInFlightChanged(true)
@@ -96,7 +104,9 @@ class TypedChat(
                     history = history,
                     message = typed,
                     declarations = declarations(),
-                    executor = { name, args, readThrough -> runTool(name, args, readThrough, turnSeq, typed) },
+                    executor = { name, args, readThrough ->
+                        runTool(name, args, readThrough, turnSeq, typed, ledgerTurn)
+                    },
                     onToolResult = { name, response -> showToolLine(name, response) },
                 )
             } catch (e: CancellationException) {
@@ -114,7 +124,12 @@ class TypedChat(
                 onInFlightChanged(false)
             }
             when (result) {
-                is TextTurnResult.Reply -> updatePanel { it.withSpeaker(speakerName()).typedReplied(result.text) }
+                is TextTurnResult.Reply -> {
+                    ledger.answered(ledgerTurn)
+                    updatePanel {
+                        it.withSpeaker(speakerName()).typedReplied(result.text, result.readThroughTouched || heldRead)
+                    }
+                }
                 is TextTurnResult.Failed -> updatePanel { it.typedFailed(result.words) }
             }
             record(
@@ -122,7 +137,7 @@ class TypedChat(
                     turnSeq = turnSeq,
                     userText = typed,
                     replyText = (result as? TextTurnResult.Reply)?.text.orEmpty(),
-                    readThrough = result.readThroughTouched,
+                    readThrough = result.readThroughTouched || heldRead,
                 ),
             )
         }

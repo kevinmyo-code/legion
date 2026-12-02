@@ -27,7 +27,7 @@ interface CategoryRuleDao {
     /** Every ACTIVE rule for [substring] - [com.kevin.legion.backend.LedgerConfigWriteThrough]'s
      * own lookup before soft-deleting, so each matched row can be tombstoned and pushed
      * individually by its own [CategoryRule.guid] rather than the bare local `DELETE`
-     * [deleteBySubstring] performs. In practice at most one row, per [CategoryRule]'s own doc
+     * the old `deleteBySubstring` did. In practice at most one row, per [CategoryRule]'s own doc
      * comment on why a merchant never accumulates two rules, but this returns every match rather
      * than assuming that invariant holds. */
     @Query("SELECT * FROM category_rules WHERE substring = :substring AND deleted = 0")
@@ -37,35 +37,4 @@ interface CategoryRuleDao {
      * [com.kevin.legion.backend.LedgerConfigWriteThrough]'s local soft-delete. */
     @Update
     suspend fun update(rule: CategoryRule)
-
-    /**
-     * Removes every rule for [substring] (audit fix, 2026-08-07). **A rule was
-     * unremovable before this existed**, and that was the sharp end of a
-     * genuinely dangerous bug: `set_category` writes a rule from a free-text
-     * merchant name spoken at a half-duplex voice pipe, matches it as a bare
-     * `LIKE '%...%'` substring, and replays it against every future import
-     * forever. One garbled short utterance could permanently mis-file a growing
-     * share of the ledger with no path back through the app.
-     *
-     * Two callers, both load-bearing:
-     * - [com.kevin.legion.ledger.LedgerController.setCategory] calls it BEFORE
-     *   inserting, so correcting the same merchant twice replaces the rule
-     *   instead of stacking a second one. `@Insert` carries no conflict
-     *   strategy and there is no unique index on `substring`, so without this
-     *   every correction accumulated another row that
-     *   [getAll] would go on applying in `createdAt` order forever.
-     * - [com.kevin.legion.ledger.LedgerController.clearCategoryRules] is the
-     *   undo path itself.
-     *
-     * **ledger-config-supabase ticket: this is now the UNCONFIGURED-INSTALL fallback only.**
-     * Both callers above route through [com.kevin.legion.backend.LedgerConfigWriteThrough]
-     * instead of this DAO directly - on a configured install it soft-deletes and pushes a
-     * tombstone per matched row (via [getActiveBySubstring] + [update]) so the deletion survives
-     * a merge pull rather than being silently resurrected; this raw hard `DELETE` is what runs
-     * when there is no backend to tell, same "unconfigured install falls back to the original
-     * bare deleteAll()" shape [MemoryWriteThrough.deleteAllMemoryEntries]'s own doc comment
-     * describes.
-     */
-    @Query("DELETE FROM category_rules WHERE substring = :substring")
-    suspend fun deleteBySubstring(substring: String): Int
 }

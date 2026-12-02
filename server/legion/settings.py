@@ -350,6 +350,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # #505: labels each request by route for the egress meter, flushes after the response.
+    "ingest.egress.EgressMiddleware",
 ]
 
 ROOT_URLCONF = "legion.urls"
@@ -650,6 +652,8 @@ REST_FRAMEWORK = {
         # card per address; the callback form far tighter, on top of its own daily cap.
         "demo_shop_ip": "60/min",
         "demo_callback_ip": "3/hour",
+        # The debug panel's poll (`demo/call_debug_views.py`): one per two seconds in a call.
+        "demo_debug_ip": "90/min",
         "assistant_turn_ip": (
             os.environ.get("LEGION_ASSISTANT_TURN_IP_RATE", "").strip() or "120/hour"
         ),
@@ -725,14 +729,14 @@ LEGION_MCP = os.environ.get("LEGION_MCP", "").strip().lower() in {
     "on",
 }
 
-# Hybrid recall (#272): on by default (it does nothing without LEGION_GEMINI_KEY). "off" stops
-# every memory embedding call and leaves recall word-only, without taking the key from
-# consolidation and summaries.
-LEGION_MEMORY_EMBEDDINGS = os.environ.get("LEGION_MEMORY_EMBEDDINGS", "").strip().lower() not in {
-    "0",
-    "false",
-    "no",
-    "off",
+# Hybrid recall (#272): OFF by default (blind review 2026-12-01: the 0.65 semantic floor is not
+# calibrated). Only an explicit on turns on every memory embedding call; unset leaves recall
+# word-only, and consolidation and summaries keep the key.
+LEGION_MEMORY_EMBEDDINGS = os.environ.get("LEGION_MEMORY_EMBEDDINGS", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
 }
 
 # ADR 0057 (Kevin, 2026-10-09): the bank's own transaction feed, through the

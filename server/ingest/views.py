@@ -1,7 +1,8 @@
-"""`POST /api/ingest/statement` and `POST /api/ingest/receipt` - the two commit
-paths `public.commit_statement` and `public.commit_receipt` have owned since
+"""`POST /api/ingest/statement` - the commit path `public.commit_statement` has owned since
 2026-08-25, moved into Django per ADR 0044 decision 2 and django-engine ticket
-03.
+03. **`POST /api/ingest/receipt` was removed (ADR 0089, receipt photos retired):** the
+in-process `commit_receipt` stays for the demo-household seed and the gate corpus, with no
+HTTP route into it. The text below describes both commits as they were built.
 
 ## The contract
 
@@ -158,21 +159,6 @@ STATEMENT_DESCRIPTION = (
     "`display_name?` / `size_bytes?`. Money is an integer number of cents, never a decimal."
 )
 
-RECEIPT_DESCRIPTION = (
-    "`public.commit_receipt(payload jsonb)`, moved into Django.\n\n"
-    "The request body IS that RPC's `payload`, unchanged, and is a free-form JSON object "
-    "on purpose (see this module's source for why it is not a serializer). Keys read: "
-    "`content_sha256` (required), `provenance` (defaults to `LLM_RECONCILED`), `items` "
-    "(array of `{name, quantity?, unit_price_cents?, total_price_cents, "
-    "estimated_calories_kcal?, estimated_protein_g?, estimated_carbs_g?, "
-    "estimated_fat_g?}`), the anchors `total_cents` / `subtotal_cents?` / `tax_cents?` / "
-    "`other_charges_cents?`, `store`, `purchase_date`, `currency`, `photo_object_path?`, "
-    "and the file facts `source_file_id?` / `display_name?` / `size_bytes?`. Money is an "
-    "integer number of cents. **The four `estimated_*` fields are estimates and are "
-    "excluded from the reconciliation arithmetic** (CLAUDE.md section 4 rule 5)."
-)
-
-
 class IngestOutcomeSerializer(serializers.Serializer):
     """The 200 body, and it covers BOTH no-write outcomes because they are one
     status code and a client branches on `outcome`, not on the shape.
@@ -230,33 +216,6 @@ class StatementCommittedSerializer(serializers.Serializer):
         "same card and window."
     )
     anchors = StatementAnchorsSerializer()
-
-
-class ReceiptAnchorsSerializer(serializers.Serializer):
-    total_cents = serializers.IntegerField()
-    subtotal_cents = serializers.IntegerField(allow_null=True)
-    tax_cents = serializers.IntegerField(allow_null=True)
-    other_charges_cents = serializers.IntegerField(allow_null=True)
-    note = serializers.CharField()
-
-
-class ReceiptEstimatesSerializer(serializers.Serializer):
-    """Section 4 rule 5 as a response a caller cannot miss: anything the
-    document does not state is an estimate and is labelled one."""
-
-    fields = serializers.ListField(child=serializers.CharField())
-    items_carrying_an_estimate = serializers.IntegerField()
-    note = serializers.CharField()
-
-
-class ReceiptCommittedSerializer(serializers.Serializer):
-    """The 201 body: line items were written."""
-
-    outcome = serializers.CharField(help_text=f"Always `{gate.COMMITTED}` on a 201.")
-    receipt_id = serializers.UUIDField()
-    inserted = serializers.IntegerField(help_text="Line items written.")
-    anchors = ReceiptAnchorsSerializer()
-    estimates = ReceiptEstimatesSerializer()
 
 
 GATE_INPUT_REFUSED = OpenApiResponse(
@@ -737,184 +696,150 @@ class StatementIngestView(_IngestView):
         return [(row["win_from"], row["win_to"]) for row in rows]
 
 
-class ReceiptIngestView(_IngestView):
-    """`public.commit_receipt(payload jsonb)`."""
+def _commit_receipt_body(payload: dict[str, Any], household) -> CommitResult:
+    """The body of `commit_receipt`; call that, not this, so the commit
+    always runs inside its transaction."""
+    sha = _require_sha(payload, "commit_receipt")
 
-    @extend_schema(
-        operation_id="api_ingest_receipt_create",
-        tags=INGEST_TAGS,
-        description=RECEIPT_DESCRIPTION,
-        request=OpenApiTypes.OBJECT,
-        responses={
-            201: OpenApiResponse(
-                response=ReceiptCommittedSerializer,
-                description="The gate passed and line items were written.",
-            ),
-            200: OpenApiResponse(
-                response=IngestOutcomeSerializer,
-                description=(
-                    "Nothing was written, and that is a normal answer. Either this exact "
-                    "receipt was already committed, or the gate refused it and the refusal "
-                    "is now on record with its reason."
-                ),
-            ),
-            400: GATE_INPUT_REFUSED,
-        },
-    )
-    def post(self, request):
-        try:
-            payload = self._payload(request)
-            return commit_receipt(payload, household_of(request)).response()
-        except gate.GateInputError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        except DatabaseError as exc:
-            return Response({"detail": str(exc).strip()}, status=status.HTTP_400_BAD_REQUEST)
-
-    @classmethod
-    def commit(cls, payload: dict[str, Any], household) -> CommitResult:
-        """The body of `commit_receipt`; call that, not this, so the commit
-        always runs inside its transaction."""
-        sha = _require_sha(payload, "commit_receipt")
-
-        existing = _already_committed(sha, household)
-        if existing is not None:
-            return CommitResult(
-                {
-                    "outcome": gate.ALREADY_COMMITTED,
-                    "content_sha256": sha,
-                    "inserted": 0,
-                    "note": "This receipt was already committed. Nothing was written again.",
-                },
-                status.HTTP_200_OK,
-            )
-
-        # `coalesce((nullif(payload ->> 'provenance', ''))::public.provenance,
-        # 'LLM_RECONCILED')`. Pantry is LLM_RECONCILED by construction, never
-        # DETERMINISTIC: a receipt is photographed rather than born-digital, so
-        # there is no deterministic extraction path to prefer (section 4 rule 1).
-        # That is a necessity, not a preference.
-        provenance = payload.get("provenance") or Provenance.LLM_RECONCILED
-        if provenance not in Provenance.values:
-            raise gate.GateInputError(
-                f"provenance must be one of: {', '.join(Provenance.values)}."
-            )
-        if provenance == Provenance.UNRECONCILED:
-            raise gate.GateInputError(PROVISIONAL_REFUSAL)
-        if provenance == Provenance.BANK_API:
-            raise gate.GateInputError(BANK_API_REFUSAL)
-
-        raw_items = payload.get("items") or []
-        if not isinstance(raw_items, list):
-            raise gate.GateInputError("items must be a JSON array.")
-
-        total = gate.cents(payload.get("total_cents"), "total_cents")
-        subtotal = gate.optional_cents(payload.get("subtotal_cents"), "subtotal_cents")
-        tax = gate.optional_cents(payload.get("tax_cents"), "tax_cents")
-        other = gate.optional_cents(payload.get("other_charges_cents"), "other_charges_cents")
-
-        verdict = gate.check_receipt(
-            items=raw_items,
-            total_cents=total,
-            subtotal_cents=subtotal,
-            tax_cents=tax,
-            other_charges_cents=other,
-        )
-        if not verdict.committed:
-            return _quarantine(payload, sha, verdict.reason or "", household)
-
-        file_row = _upsert_file(payload, sha, IngestState.INGESTED, None, household)
-
-        receipt = Receipt.objects.create(
-            id=uuid.uuid4(),
-            household=household,
-            ingested_file=file_row,
-            store=payload.get("store"),
-            purchase_date=_parse_date(payload.get("purchase_date"), "purchase_date"),
-            currency=payload.get("currency"),
-            # RULE 8 again, and note what is NOT done here: an absent tax is
-            # stored NULL, not the 0 the arithmetic used to add it up. The gate
-            # coalesces to add; the storage keeps "the receipt printed none".
-            total_cents=total,
-            subtotal_cents=subtotal,
-            tax_cents=tax,
-            other_charges_cents=other,
-            photo_object_path=payload.get("photo_object_path"),
-            provenance=provenance,
-            created_at=Now(),
-        )
-
-        # No dedup pass here, and that is a real difference from the ledger
-        # rather than an omission. A receipt is one physical document
-        # photographed once; there is no equivalent of a bank restating a
-        # period, and two identical line items on one receipt (two of the same
-        # tin) are genuinely two rows. Idempotency on content_sha256 already
-        # stops the same photo committing twice, which is the only duplication
-        # that can actually occur here.
-        ReceiptLineItem.objects.bulk_create(
-            [
-                ReceiptLineItem(
-                    id=uuid.uuid4(),
-                    household=household,
-                    receipt=receipt,
-                    name=item.get("name"),
-                    quantity=item.get("quantity"),
-                    unit_price_cents=gate.optional_cents(
-                        item.get("unit_price_cents"), "unit_price_cents"
-                    ),
-                    total_price_cents=gate.cents(
-                        item.get("total_price_cents"), "total_price_cents"
-                    ),
-                    # The four estimates are carried through untouched and were
-                    # never part of the arithmetic above - section 4 rule 5.
-                    estimated_calories_kcal=item.get("estimated_calories_kcal"),
-                    estimated_protein_g=item.get("estimated_protein_g"),
-                    estimated_carbs_g=item.get("estimated_carbs_g"),
-                    estimated_fat_g=item.get("estimated_fat_g"),
-                    provenance=provenance,
-                    created_at=Now(),
-                )
-                for item in raw_items
-            ]
-        )
-
-        estimated_items = sum(
-            1 for item in raw_items if any(item.get(f) is not None for f in ESTIMATE_FIELDS)
-        )
+    existing = _already_committed(sha, household)
+    if existing is not None:
         return CommitResult(
             {
-                "outcome": gate.COMMITTED,
-                "receipt_id": str(receipt.id),
-                "inserted": len(raw_items),
-                "anchors": {
-                    "total_cents": total,
-                    "subtotal_cents": subtotal,
-                    "tax_cents": tax,
-                    "other_charges_cents": other,
-                    "note": (
-                        "These are the figures the gate checked against, stored on "
-                        "public.receipts beside the lines they gated. A null subtotal, tax or "
-                        "other charge means the receipt printed none; none of them is derived "
-                        "from the lines."
-                    ),
-                },
-                "estimates": {
-                    "fields": list(ESTIMATE_FIELDS),
-                    "items_carrying_an_estimate": estimated_items,
-                    "note": ESTIMATE_NOTE,
-                },
+                "outcome": gate.ALREADY_COMMITTED,
+                "content_sha256": sha,
+                "inserted": 0,
+                "note": "This receipt was already committed. Nothing was written again.",
             },
-            status.HTTP_201_CREATED,
+            status.HTTP_200_OK,
         )
+
+    # `coalesce((nullif(payload ->> 'provenance', ''))::public.provenance,
+    # 'LLM_RECONCILED')`. Pantry is LLM_RECONCILED by construction, never
+    # DETERMINISTIC: a receipt is photographed rather than born-digital, so
+    # there is no deterministic extraction path to prefer (section 4 rule 1).
+    # That is a necessity, not a preference.
+    provenance = payload.get("provenance") or Provenance.LLM_RECONCILED
+    if provenance not in Provenance.values:
+        raise gate.GateInputError(
+            f"provenance must be one of: {', '.join(Provenance.values)}."
+        )
+    if provenance == Provenance.UNRECONCILED:
+        raise gate.GateInputError(PROVISIONAL_REFUSAL)
+    if provenance == Provenance.BANK_API:
+        raise gate.GateInputError(BANK_API_REFUSAL)
+
+    raw_items = payload.get("items") or []
+    if not isinstance(raw_items, list):
+        raise gate.GateInputError("items must be a JSON array.")
+
+    total = gate.cents(payload.get("total_cents"), "total_cents")
+    subtotal = gate.optional_cents(payload.get("subtotal_cents"), "subtotal_cents")
+    tax = gate.optional_cents(payload.get("tax_cents"), "tax_cents")
+    other = gate.optional_cents(payload.get("other_charges_cents"), "other_charges_cents")
+
+    verdict = gate.check_receipt(
+        items=raw_items,
+        total_cents=total,
+        subtotal_cents=subtotal,
+        tax_cents=tax,
+        other_charges_cents=other,
+    )
+    if not verdict.committed:
+        return _quarantine(payload, sha, verdict.reason or "", household)
+
+    file_row = _upsert_file(payload, sha, IngestState.INGESTED, None, household)
+
+    receipt = Receipt.objects.create(
+        id=uuid.uuid4(),
+        household=household,
+        ingested_file=file_row,
+        store=payload.get("store"),
+        purchase_date=_parse_date(payload.get("purchase_date"), "purchase_date"),
+        currency=payload.get("currency"),
+        # RULE 8 again, and note what is NOT done here: an absent tax is
+        # stored NULL, not the 0 the arithmetic used to add it up. The gate
+        # coalesces to add; the storage keeps "the receipt printed none".
+        total_cents=total,
+        subtotal_cents=subtotal,
+        tax_cents=tax,
+        other_charges_cents=other,
+        photo_object_path=payload.get("photo_object_path"),
+        provenance=provenance,
+        created_at=Now(),
+    )
+
+    # No dedup pass here, and that is a real difference from the ledger
+    # rather than an omission. A receipt is one physical document
+    # photographed once; there is no equivalent of a bank restating a
+    # period, and two identical line items on one receipt (two of the same
+    # tin) are genuinely two rows. Idempotency on content_sha256 already
+    # stops the same photo committing twice, which is the only duplication
+    # that can actually occur here.
+    ReceiptLineItem.objects.bulk_create(
+        [
+            ReceiptLineItem(
+                id=uuid.uuid4(),
+                household=household,
+                receipt=receipt,
+                name=item.get("name"),
+                quantity=item.get("quantity"),
+                unit_price_cents=gate.optional_cents(
+                    item.get("unit_price_cents"), "unit_price_cents"
+                ),
+                total_price_cents=gate.cents(
+                    item.get("total_price_cents"), "total_price_cents"
+                ),
+                # The four estimates are carried through untouched and were
+                # never part of the arithmetic above - section 4 rule 5.
+                estimated_calories_kcal=item.get("estimated_calories_kcal"),
+                estimated_protein_g=item.get("estimated_protein_g"),
+                estimated_carbs_g=item.get("estimated_carbs_g"),
+                estimated_fat_g=item.get("estimated_fat_g"),
+                provenance=provenance,
+                created_at=Now(),
+            )
+            for item in raw_items
+        ]
+    )
+
+    estimated_items = sum(
+        1 for item in raw_items if any(item.get(f) is not None for f in ESTIMATE_FIELDS)
+    )
+    return CommitResult(
+        {
+            "outcome": gate.COMMITTED,
+            "receipt_id": str(receipt.id),
+            "inserted": len(raw_items),
+            "anchors": {
+                "total_cents": total,
+                "subtotal_cents": subtotal,
+                "tax_cents": tax,
+                "other_charges_cents": other,
+                "note": (
+                    "These are the figures the gate checked against, stored on "
+                    "public.receipts beside the lines they gated. A null subtotal, tax or "
+                    "other charge means the receipt printed none; none of them is derived "
+                    "from the lines."
+                ),
+            },
+            "estimates": {
+                "fields": list(ESTIMATE_FIELDS),
+                "items_carrying_an_estimate": estimated_items,
+                "note": ESTIMATE_NOTE,
+            },
+        },
+        status.HTTP_201_CREATED,
+    )
 
 
 def commit_receipt(payload: dict[str, Any], household) -> CommitResult:
     """`public.commit_receipt(payload jsonb)`: the ONE receipt commit path.
 
-    `POST /api/ingest/receipt` calls this, and so does
-    `manage.py seed_demo_household` (recruiter-demo ticket 03) for the demo
+    `manage.py seed_demo_household` (recruiter-demo ticket 03) calls this for the demo
     household's receipts, so a seeded receipt meets the same gate, the same
-    idempotency check and the same quarantine as a photographed one. The same
-    shape as `commit_statement`: one piece of code with two callers.
+    idempotency check and the same quarantine as a photographed one. **There is
+    no HTTP route into it any more (ADR 0089, receipt photos retired):
+    `POST /api/ingest/receipt` was removed; stored receipts stay readable.**
 
     Its own `transaction.atomic()` block: a verdict (COMMITTED,
     ALREADY_COMMITTED, QUARANTINED) is returned; a payload the gate cannot run
@@ -922,4 +847,4 @@ def commit_receipt(payload: dict[str, Any], household) -> CommitResult:
     `DatabaseError`, both with everything rolled back.
     """
     with transaction.atomic():
-        return ReceiptIngestView.commit(payload, household)
+        return _commit_receipt_body(payload, household)

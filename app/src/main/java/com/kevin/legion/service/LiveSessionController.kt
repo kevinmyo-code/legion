@@ -24,10 +24,6 @@ import com.kevin.legion.ai.WebReadMark
 import com.kevin.legion.ai.firstGreetingOpener
 import com.kevin.legion.car.CarProbeLog
 import com.kevin.legion.greeting.GreetingFactory
-import com.kevin.legion.data.local.CarDatabase
-import com.kevin.legion.data.local.ConversationAudit
-import com.kevin.legion.data.local.record
-import com.kevin.legion.data.local.auditContent
 import com.kevin.legion.look.LookController
 import com.kevin.legion.look.LookRules
 import com.kevin.legion.service.cascade.CallWatch
@@ -39,7 +35,6 @@ import com.kevin.legion.service.cascade.VoiceEngine
 import com.kevin.legion.service.cascade.VoiceEngineSettings
 import com.kevin.legion.ui.LegionRoute
 import com.kevin.legion.ui.MainActivity
-import com.kevin.legion.vehicle.ActiveVehicle
 import com.kevin.legion.service.testturn.TestSession
 import com.kevin.legion.service.testturn.TestTurnDriver
 import com.kevin.legion.service.testturn.TestTurnPolicy
@@ -188,14 +183,18 @@ class LiveSessionController(context: Context) {
             // runToolBounded already applies the voice path's own per-tool ceiling; the engine's is
             // a backstop a little above it so the two never race to report the same timeout.
             toolTimeoutMs = { name -> toolTimeoutFor(name) + 2_000L },
-            onReadThrough = typedAudit::readThrough,
+            onReadThrough = { source, tool ->
+                typedAudit.readThrough(source, tool)
+                // A web page behind a tool: the one ledger hears it as it does a tool's own read (#558).
+                ReadThroughWriteGuard.noteRead(source)
+            },
         ),
         hasKey = GeminiKeyProvider::hasKey,
         isOnline = ::isOnline,
         isCrisis = CrisisDetector::detect,
         systemParts = { listOf(brain.buildTextInstruction(), brain.buildLiveContext()) },
         declarations = { LiveToolbox.textDeclarations() },
-        runTool = { name, args, readThrough, turnSeq, userText ->
+        runTool = { name, args, readThrough, _, userText, ledgerTurn ->
             val auditId = typedAudit.toolCall(name, args)
             val response = if (name in LiveToolbox.VOICE_SESSION_TOOLS) {
                 // Not declared to the text model; refused in words if it is called anyway, because
@@ -204,18 +203,21 @@ class LiveSessionController(context: Context) {
             } else {
                 typedToolStarted()
                 try {
-                    runToolBounded(name, args, readThrough, userText)
+                    runToolBounded(name, args, readThrough, userText, ledgerTurn)
                 } finally {
                     typedToolFinished()
                 }
             }
-            auditToolCall(name, args, response, turnSeq)
             typedAudit.toolResult(auditId, name, response)
             response
         },
         speakerName = ::speakerName,
         // The same teardown a crisis heard in speech gets: stop performing the character.
-        onCrisis = { handleEvent(LiveEvent.CrisisDetected) },
+        // The conversation is forgotten at once: a typed crisis line never gets a turn end.
+        onCrisis = {
+            typedAudit.crisis()
+            handleEvent(LiveEvent.CrisisDetected)
+        },
         onInFlightChanged = ::typedPhase,
         record = {
             TypedTurnRecorder.record(appContext, it)
@@ -976,16 +978,18 @@ class LiveSessionController(context: Context) {
             post = { block -> scope.launch { block() } },
             setPhase = { p, status -> set(p, status) },
             showNotice = { CompanionPhase.showNotice(it) },
-            tool = { name, args, readThrough, userText, turnSeq ->
+            tool = { name, args, readThrough, userText, _, ledgerTurn ->
                 // A test conversation (adb): every tool through TestTurnPolicy first, deny by default.
                 test?.let { t -> TestTurnPolicy.refusal(name, args, t.allowWrites) }
                     ?.also { TestTurns.log("refused tool=$name id=${test?.id}") }
-                    ?: cascadeTool(name, args, readThrough, userText, turnSeq, keepRecord = test == null)
+                    ?: cascadeTool(name, args, readThrough, userText, ledgerTurn, keepRecord = test == null)
             },
-            transcript = { heard, said ->
+            transcript = { heard, said, readThrough ->
                 // The panel is typed chat's history too: a test conversation stays out of it.
                 if (test == null) {
-                    AssistantChatStore.update { it.withSpeaker(speakerName()).turnComplete(heard, said, false) }
+                    AssistantChatStore.update {
+                        it.withSpeaker(speakerName()).turnComplete(heard, said, false, readThrough)
+                    }
                 }
             },
             onCrisis = {
@@ -1030,24 +1034,21 @@ class LiveSessionController(context: Context) {
         c.open()
     }
 
-    /** One cascade tool call on the main thread: the one runner, the panel line and the audit row. */
-    @Suppress("LongParameterList")
+    /** One cascade tool call on the main thread: the one runner and the panel line. */
     private suspend fun cascadeTool(
         name: String,
         args: JSONObject,
         readThrough: Boolean,
         userText: String,
-        turnSeq: Long,
+        ledgerTurn: Long,
         keepRecord: Boolean,
     ): JSONObject = withContext(Dispatchers.Main.immediate) {
-        val response = runToolBounded(name, args, readThrough, userText)
+        val response = runToolBounded(name, args, readThrough, userText, ledgerTurn)
         if (keepRecord && response.has("success")) {
             val ok = response.optBoolean("success", false)
             val detail = if (ok) null else response.optString("message").takeIf { it.isNotBlank() }
             AssistantChatStore.update { it.tool(name, ok, detail) }
         }
-        // A test conversation keeps no record: no panel line, no audit row, nothing uploads.
-        if (keepRecord) auditToolCall(name, args, response, turnSeq)
         response
     }
 
@@ -1284,10 +1285,11 @@ class LiveSessionController(context: Context) {
      */
     private fun runLocalCommand(command: com.kevin.legion.service.local.LocalCommand) {
         scope.launch {
-            val turnSeq = session?.currentTurnSeq() ?: 0L
             val words = runCatching {
                 LocalCommandRunner.run(appContext, LocalCommandPlan.of(command)) { name, args ->
-                    runToolBounded(name, args, readThrough = false).also { auditToolCall(name, args, it, turnSeq) }
+                    runToolBounded(
+                        name, args, readThrough = false, userText = null,
+                        turn = ReadThroughLedger.shared.current())
                 }
             }.getOrElse { "That didn't work, so nothing was changed." }
             session?.stop()
@@ -1805,9 +1807,12 @@ class LiveSessionController(context: Context) {
                 val response: JSONObject = withContext(webRead) {
                     // ADR 0090: a read-through tool's own mark is not held against it (email, browser).
                     val readThrough = s.readThroughToolTouchedThisTurn() && !call.ownMarkOnly
-                    runToolBounded(call.name, call.args, readThrough, s.userTextThisTurn())
+                    runToolBounded(call.name, call.args, readThrough, s.userTextThisTurn(), s.ledgerTurnThisTurn())
                 }
-                if (webRead.touched) s.markToolResultReadThrough(call.name)
+                if (webRead.touched) {
+                    s.markToolResultReadThrough(call.name)
+                    ReadThroughWriteGuard.noteRead(GeminiLiveSession.READ_THROUGH_FLEET_WEB)
+                }
                 // The panel's tool line: only for a tool that came back with an explicit `success`
                 // (see [ChatTranscript.tool]) - a result that says nothing about success gets no
                 // line rather than a "done" nobody checked. Failure detail is the tool's own words.
@@ -1816,8 +1821,6 @@ class LiveSessionController(context: Context) {
                     val detail = if (ok) null else response.optString("message").takeIf { it.isNotBlank() }
                     AssistantChatStore.update { it.tool(call.name, ok, detail) }
                 }
-                // Ticket 23: this turn's TOOL_RESULT audit row. See [auditToolCall].
-                auditToolCall(call.name, call.args, response, s.currentTurnSeq())
                 // Sending can throw if the socket died mid-tool; the close path handles
                 // recovery, so don't let it crash this scope. A THROWN exception isn't the
                 // only failure shape though: OkHttp's WebSocket.send returns false (never
@@ -1883,10 +1886,13 @@ class LiveSessionController(context: Context) {
         name: String,
         args: JSONObject,
         readThrough: Boolean,
-        userText: String? = null,
+        userText: String?,
+        // No default: a door that forgot its own captured turn would check the one that is current NOW,
+        // which a typed answer can have moved on (#558 review).
+        turn: Long,
     ): JSONObject = try {
         val timeoutName = LiveSurface.resolve(name, args).name
-        withTimeoutOrNull(toolTimeoutFor(timeoutName)) { runTool(name, args, readThrough, userText) }
+        withTimeoutOrNull(toolTimeoutFor(timeoutName)) { runTool(name, args, readThrough, userText, turn) }
             ?: JSONObject()
                 .put("success", false)
                 .put("message", "That took too long and timed out.")
@@ -1905,13 +1911,14 @@ class LiveSessionController(context: Context) {
         wireArgs: JSONObject,
         readThrough: Boolean,
         userText: String?,
+        turn: Long,
     ): JSONObject {
         // Live cost diet (2026-11-10): an action tool's call runs as the tool it stands for, so the
         // UI-scoped branches below (show_saved_places, show_agenda_modal...) still catch it. A
         // no-op for a name the session already resolved.
         val (name, args) = LiveSurface.resolve(wireName, wireArgs)
         // ADR 0090: the one write guard, before anything runs, on every path (Live, cascade, typed).
-        ReadThroughWriteGuard.refusal(name, args, readThrough)?.let { return it }
+        ReadThroughWriteGuard.check(name, args, readThrough, userText, turn)?.let { return it }
         return LiveSurface.withRule(name, runResolvedTool(name, args, readThrough, userText))
     }
 
@@ -1935,10 +1942,6 @@ class LiveSessionController(context: Context) {
                 JSONObject()
                     .put("success", true)
                     .put("instruction", END_CONVERSATION_INSTRUCTION)
-            }
-            "import_receipt" -> {
-                openPantryImport()
-                JSONObject().put("success", true)
             }
             // ADR 0084: the same controller as the Fleet screen's Show button (ADR 0035). Success
             // only once a frame actually went out; typed chat never reaches here (VOICE_SESSION_TOOLS).
@@ -2022,47 +2025,6 @@ class LiveSessionController(context: Context) {
             }
         }
 
-    /**
-     * Ticket 23 (hands-and-senses, "an audit trail of every conversation and every tool call"):
-     * every tool call gets its own [ConversationAudit] row - name, arguments, and the result that
-     * actually came back, tagged with [turnSeq] so it regroups with that turn's USER/COMPANION rows.
-     *
-     * **Per-call redaction, not whole-turn**: a TOOL_RESULT row carries its own tool name, so a
-     * `list_vehicles` result beside an `ask_mail` one can be told apart precisely. Reuses
-     * [GeminiLiveSession.isEpisodicExcludedTool], the exact production membership test against
-     * [LiveToolbox.EPISODIC_EXCLUDED_TOOLS], so this never drifts into a second notion of
-     * read-through (ticket 23 decision 2). Shared by voice and typed chat.
-     *
-     * Best-effort and fire-and-forget: an audit write must never delay or fail a real tool response.
-     */
-    private fun auditToolCall(wireName: String, wireArgs: JSONObject, response: JSONObject, turnSeq: Long) {
-        // 2026-11-17 (ADR 0090 gap 1, CLAUDE.md §7): judged and stored as the tool it stands for. The
-        // cascade hands over the called name (`look_up`, `day`), and a folded mail or brief result
-        // was stored and uploaded in clear. A no-op for a name Live or typed already resolved.
-        val (name, args) = LiveSurface.resolve(wireName, wireArgs)
-        val toolRedacted = GeminiLiveSession.isEpisodicExcludedTool(name)
-        val vehicleId = ActiveVehicle.current(appContext)
-        scope.launch {
-            runCatching {
-                CarDatabase.getDatabase(appContext).conversationAuditDao().record(
-                    turnSeq = turnSeq,
-                    kind = ConversationAudit.Kind.TOOL_RESULT,
-                    content = auditContent(response.toString(), toolRedacted),
-                    toolName = name,
-                    args = EmailToolbox.redactArgs(name, args.toString()),
-                    redacted = toolRedacted,
-                    vehicleId = vehicleId,
-                    // Retention must not delete a row the server has not confirmed - see
-                    // ConversationAuditDao.trimUploadedOlderThan. A TOOL_RESULT row is the single
-                    // most expensive kind to lose: the only record of what a tool was asked and
-                    // what it answered (ticket 20).
-                    uploadedThroughId =
-                        com.kevin.legion.backend.conversationAuditUploadedThroughId(appContext),
-                )
-            }
-        }
-    }
-
     // These three used to startActivity a dedicated orphan Activity each
     // (SavedPlacesActivity/LedgerImportActivity/PantryImportActivity, all
     // deleted - ticket 07 resolution §5). Their content now lives inside
@@ -2080,16 +2042,9 @@ class LiveSessionController(context: Context) {
     // openLedgerImport() deleted - backend-erp ticket 25 ("statement ingestion leaves the phone
     // entirely"). The `import_statement` voice tool it backed is gone with it.
 
-    private fun openPantryImport() {
-        val intent = Intent(appContext, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_ROUTE, LegionRoute.MONEY_PANTRY_IMPORT)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        appContext.startActivity(intent)
-    }
-
     /**
      * Foregrounds [MainActivity] with NO [MainActivity.EXTRA_ROUTE] - unlike [openSavedPlaces]/
-     * [openLedgerImport]/[openPantryImport], a voice-called modal does not navigate anywhere; it
+     * [openSavedPlaces], a voice-called modal does not navigate anywhere; it
      * paints over whatever destination is already showing (see [VoiceModalHost]). The actual
      * modal state was already set by the direct [VoiceModalController.show] call at the tool-call
      * site above - this only handles the case where the app was backgrounded and needs bringing

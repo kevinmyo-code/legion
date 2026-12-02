@@ -86,7 +86,7 @@ private data class DjangoPlaceWrite(
 /**
  * [PlacesBackend] over the household Django engine (`server/api/places.py` on
  * `server/api/synced.py`'s generic shape). Interchangeable with
- * [com.kevin.legion.backend.SupabasePlacesBackend] by construction: same interface, same
+ * `SupabasePlacesBackend` (deleted in #509) by construction: same interface, same
  * [RemotePlace] out, so [com.kevin.legion.location.PlaceController] cannot tell which one it holds.
  *
  * **This aspect is the only one whose PUT revives a tombstone, and that is deliberate on both
@@ -173,7 +173,7 @@ class DjangoPlacesBackend(private val http: EngineHttp) : PlacesBackend, PlacesI
      * was already tombstoned"** - `SyncedModelViewSet.destroy` is deliberately idempotent and
      * answers 204 for a fresh delete and for a repeat alike, so this transport genuinely cannot
      * tell the two apart. That is a narrower `false` than
-     * [com.kevin.legion.backend.SupabasePlacesBackend.softDelete]'s (which sees the affected-row
+     * `SupabasePlacesBackend.softDelete` (deleted in #509)'s (which sees the affected-row
      * count), and it is narrow in the safe direction: `true` here always means the label is
      * tombstoned server-side now, which is the only thing [com.kevin.legion.location.PlaceController]
      * acts on. Identical to the narrowing [DjangoEventsBackend.softDelete]'s own doc comment

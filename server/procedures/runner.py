@@ -67,6 +67,7 @@ from dataclasses import dataclass, field
 
 from django.utils import timezone
 
+from agents.legion.redact import OUTSIDE_ARGS, OUTSIDE_STUB, reads_outside
 from devicelogs.web_conversation import CAP_TOOL
 from engine_mcp import cards
 from engine_mcp.models import Outcome
@@ -160,6 +161,10 @@ class _Walk:
     # Every step row of this run, as dicts, in order (earlier calls included on a resume).
     done: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    # Step ids whose output is outside text (a read-through tool's result, or anything built from
+    # one): none of it is stored on a step row or in the run's result (ADR 0090, #479). Persisted
+    # in `resume_state` so a question in the middle of a run does not forget it.
+    outside: set = field(default_factory=set)
 
     @property
     def name(self) -> str:
@@ -201,6 +206,27 @@ def _render(walk: _Walk, template: str) -> str:
     return _TEMPLATE_REF.sub(lambda m: _words(_lookup(walk, *m.groups())), template).strip()
 
 
+def _reads_outside(walk: _Walk, step: dict) -> bool:
+    """Whether this step's output is outside text: a tool the engine already classes as read-through
+    (`redact.reads_outside`, the one list the traces and memory consolidation use), or any step
+    that takes an earlier outside step's value (`$steps.x`) into its arguments, template or fail
+    sentence."""
+    if step["kind"] == "tool" and reads_outside(step["tool"]):
+        return True
+    if step["kind"] == "tool" or not walk.outside:
+        # A tool that is the person's own data stays its own data whatever it was asked with.
+        return False
+    return bool(_refs([json.dumps(step, default=str)]) & walk.outside)
+
+
+def _args_outside(walk: _Walk, step: dict) -> bool:
+    """Whether the step's arguments carry outside text (a search query names the topic)."""
+    return bool(
+        (step["kind"] == "tool" and reads_outside(step["tool"]))
+        or _refs([json.dumps(step, default=str)]) & walk.outside
+    )
+
+
 def _record(
     walk: _Walk,
     step: dict,
@@ -216,6 +242,12 @@ def _record(
     choice=None,
     usage=None,
 ) -> None:
+    outside = _reads_outside(walk, step)
+    if outside:
+        walk.outside.add(step["id"])
+        result = OUTSIDE_STUB
+    if _args_outside(walk, step):
+        args = OUTSIDE_ARGS
     walk.seq += 1
     ms = max(int((_clock() - t0) * 1000), 0)
     row = {
@@ -415,7 +447,11 @@ def _ask_step(walk: _Walk, step: dict, started, t0):
     run.resume_token_sha256 = _sha(token)
     run.resume_expires_at = expires
     _record(walk, step, started, t0, outcome=StepOutcome.ASKED, result=step["question"])
-    run.resume_state = {"values": walk.values, "seq": walk.seq}
+    run.resume_state = {
+        "values": walk.values,
+        "seq": walk.seq,
+        "outside": sorted(walk.outside),
+    }
     return _Stop(
         status=RunStatus.WAITING,
         text=step["question"],
@@ -533,6 +569,18 @@ def _refs(texts) -> set[str]:
     return {ref for text in texts for ref in _STEP_REF.findall(text)}
 
 
+def _stored_outside(walk: _Walk, status: str) -> bool:
+    """Whether the run's stored result would carry outside text. A finished run's words are its
+    last step's (a `say` or a failing check); a run that did not finish also repeats what each
+    step that ran said, so any outside step taints it."""
+    if not walk.outside:
+        return False
+    if status != RunStatus.OK:
+        return True
+    last = walk.done[-1]["step_id"] if walk.done else None
+    return last in walk.outside
+
+
 def _finish(walk: _Walk, stop: _Stop, extra_ms: float) -> ToolResult:
     status = stop.status
     if status == RunStatus.FAILED and any(
@@ -582,6 +630,9 @@ def _finish(walk: _Walk, stop: _Stop, extra_ms: float) -> ToolResult:
     stored = (
         text.replace(stop.question["resume_token"], "[resume token]") if stop.question else text
     )
+    if _stored_outside(walk, status):
+        # The person was told the words; the row keeps only what ran (ADR 0090, #479).
+        stored = f"{OUTSIDE_STUB} ({footer})"
     run.result = _trim(stored)
     if status != RunStatus.WAITING:
         run.waiting_step, run.resume_token_sha256 = "", ""
@@ -769,6 +820,7 @@ def _resume(request, household, args: dict, began: float) -> ToolResult:
         inputs=run.inputs or {},
         values=state.get("values", {}),
         seq=state.get("seq", 0),
+        outside=set(state.get("outside", [])),
         began=began,
         deadline_ms=_deadline(definition),
         done=[

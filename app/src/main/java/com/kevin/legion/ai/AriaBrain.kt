@@ -41,7 +41,6 @@ import java.util.Locale
  */
 class AriaBrain private constructor(context: Context) {
     private val appContext = context.applicationContext
-    private val conversationAuditDao = CarDatabase.getDatabase(context).conversationAuditDao()
     private val memories by lazy { com.kevin.legion.memory.MemoryController.forContext(appContext) }
     private val recentChats by lazy {
         com.kevin.legion.backend.engine.DjangoRecentChatsSource(
@@ -382,10 +381,11 @@ class AriaBrain private constructor(context: Context) {
      * ago is not a "continuity" moment, just the same outing continuing).
      */
     private suspend fun buildContinuityNote(): String? {
-        // When they last talked: the user's newest line in the conversation record. Memory v2 retired the
-        // episodic turns this used to read (memory-and-vault ticket 10), and a memory's own date is
-        // when it was distilled, not when anyone spoke.
-        val lastTalkedAt = conversationAuditDao.lastUserLineAt() ?: return null
+        // When they last talked: the time of the user's newest line ([LastTalked]; the conversation
+        // audit table it used to read is retired, #538). Memory v2 retired the episodic turns before
+        // that (memory-and-vault ticket 10), and a memory's own date is when it was distilled, not
+        // when anyone spoke.
+        val lastTalkedAt = com.kevin.legion.data.local.LastTalked.at(appContext) ?: return null
 
         val gapMs = System.currentTimeMillis() - lastTalkedAt
         if (gapMs < CONTINUITY_MIN_GAP_MS) return null
@@ -825,7 +825,8 @@ internal const val CLAUDE_SESSION_CLAUSE =
         "A sent task is queued, not done; its outcome comes only from check or its result. Files they ask " +
         "to have on their phone: files true. Other found files: name and size, ask first; never send one unasked. " +
         "Research to write up (an itinerary, a plan, a comparison) counts: offer the Alienware, page true. " +
-        "A ready page opens only on their yes (open_page). "
+        "A ready page opens only on their yes (open_page). " +
+        "\"Report a problem\" or \"that was wrong, fix it\" is action report with their words; say filed, never fixed. "
 
 /**
  * The holding line before a slow lookup, and what it may NOT contain (ADR 0065, async-lookups

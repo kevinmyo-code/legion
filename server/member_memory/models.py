@@ -26,7 +26,9 @@ names it in `supersedes`; the older row gets `superseded_at` and leaves recall a
 list, but stays until the newer one is forgotten.
 
 The three legacy tables (`memories`, `companion_memories`, `memory_audit`, `api/memory.py`) are
-untouched: they are the phone's replica and stay out of the generic record tools.
+the phone's replica and stay out of the generic record tools. One exception, since #552: forgetting
+a memory also deletes the legacy rows it was imported from and the audit lines quoting it
+(`member_memory/forget_copies.py`), because a hard delete that left those would keep the words.
 
 `memory_consolidations` is the consolidation job's ledger: one row per conversation record it
 has read, so a record is distilled once.
@@ -398,10 +400,11 @@ class ConversationTurn(models.Model):
     as one; the hourly `consolidate_memories` job still distils long-term facts from the
     conversation records, unchanged.
 
-    **What is never here** (CLAUDE.md section 7): a tool's arguments or result (only its name), a
-    turn that read third-party text (dropped whole, the person's words included, as consolidation
-    drops it), a turn carrying the redaction marker, a turn that looks like it holds a vault
-    identifier, and any part of a conversation in which a crisis phrase was heard (the whole
+    **What is never here** (CLAUDE.md section 7): a tool's arguments or result (only its name), the
+    words of a turn that read third-party text or of the one right after it (each is a code-written
+    topic stub instead, `member_memory.read_topics`, #549), a turn carrying the
+    redaction marker, a turn that looks like it holds a vault identifier,
+    and any part of a conversation in which a crisis phrase was heard (the whole
     session's turns are deleted, the ones said before it included: they are the same exchange).
 
     Private to the member who spoke it, like a memory review (`owner_user = member`, a check
@@ -531,3 +534,84 @@ class ConversationSummary(models.Model):
 
     def __str__(self) -> str:
         return f"summary of {self.session}"
+
+
+# A per-conversation mark that outlives the conversation's turns: `forgotten` (a crisis forget,
+# asked by the client or found by the engine) and `read_through` (the conversation read
+# third-party text; no longer written since #549, which stores a read as a stub turn, and kept so
+# the check constraint and old rows stay valid). Neither carries any words.
+CONVERSATION_MARK_FORGOTTEN = "forgotten"
+CONVERSATION_MARK_READ_THROUGH = "read_through"
+CONVERSATION_MARKS: tuple[str, ...] = (CONVERSATION_MARK_FORGOTTEN, CONVERSATION_MARK_READ_THROUGH)
+
+
+class MemberForgetCutoff(models.Model):
+    """`public.member_forget_cutoffs`: per member, how far back a forget has already reached.
+
+    A forget sets aside the unread conversation records the words may have come from, but a phone
+    that was offline uploads a record long after, and by then its time of receipt is past every
+    window. So the forget leaves one time per member, the newest forgotten row's date plus the
+    slack, and the consolidation job sets aside any record that STARTED (its own clock) before it.
+    Times only, never any words: it must not become a copy of what the forget removed. Private to
+    its member (`owner_user = member`, a check constraint and the ADR 0052 owner guard).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
+    member = models.OneToOneField("household.User", on_delete=models.CASCADE, related_name="+")
+    owner_user = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
+    cutoff = models.DateTimeField()
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        db_table = "member_forget_cutoffs"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(owner_user=models.F("member")),
+                name="member_forget_cutoffs_private_to_its_member",
+            ),
+        ]
+
+
+class ConversationMark(models.Model):
+    """`public.member_conversation_marks`: what the engine must remember about a conversation
+    whose turns it must not keep (CLAUDE.md section 7).
+
+    Deleting a conversation's turns is not enough: a client that sends another turn of it later
+    (one queued offline, or a client that does not know the rule) would start it again, and the
+    summary sweep would write it up. So a forget leaves a `forgotten` mark and every later turn of
+    that session is refused. (Until #549 a turn that read third-party text left a `read_through`
+    mark and every later turn was refused; now a read is a stub row and only the next turn is a
+    stub too, `member_memory.turns`.)
+
+    Holds the session id and the kind, never any text. Private to its member like a turn
+    (`owner_user = member`, a check constraint and the ADR 0052 owner guard).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
+    member = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
+    owner_user = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
+    session = models.TextField()
+    kind = models.TextField()
+    # A read (no longer written, #549): the turn that read. Null for a forget.
+    turn = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        db_table = "member_conversation_marks"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["member", "session", "kind"], name="member_marks_once_per_kind"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=CONVERSATION_MARKS), name="member_marks_kind_valid"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(owner_user=models.F("member")),
+                name="member_marks_private_to_its_member",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} mark on {self.session}"

@@ -3,6 +3,8 @@ package com.kevin.legion.service.conversationlog
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
 import com.kevin.legion.service.LiveAudit
+import com.kevin.legion.service.TypedChatAudit
+import com.kevin.legion.service.TypedTurnRecord
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -83,21 +85,153 @@ class TurnLogTest {
         assertEquals("s2" to 0, saves().last().let { it.session to it.turn })
     }
 
+    /** A read turn's place: no words, only the names of the read-through tools it called (#549). */
+    private fun mark(session: String, turn: Int, vararg tools: String) = TurnBody(
+        session,
+        turn,
+        userText = "",
+        assistantText = "",
+        tools = tools.toList(),
+        spokenAt = "1970-01-01T00:00:00Z",
+        readThrough = true,
+    )
+
+    /** The turn right after a read (ADR 0090, one-turn carry): its place only, not flagged as a read. */
+    private fun carry(session: String, turn: Int) = mark(session, turn).copy(readThrough = false)
+
     @Test
-    fun `a read-through turn is never sent, not even his words`() {
+    fun `a read-through turn sends only its mark, not even his words`() {
         val turns = assembler()
         turns.sessionStart()
         turns.user("what did Sam email me", final = true)
         turns.toolCall("search_mail", readThroughTool = true)
         turns.assistant("Sam says hello.", readThroughTurn = false)
         turns.turnComplete()
+        assertEquals(listOf(mark("s1", 0, "search_mail")), saves())
+    }
+
+    @Test
+    fun `a read turn names only its read-through tools, never words, args or results`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("how is the weather and anything on my assignments", final = true)
+        turns.toolCall("lists", readThroughTool = false)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.assistant("Zebra-quartz outside text.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals(listOf(mark("s1", 0, "get_sitrep")), saves())
+    }
+
+    @Test
+    fun `after a read the carry turn is a mark and the turn after it uploads normally`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("what is the weather", final = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.assistant("Sunny, zebra-quartz.", readThroughTurn = false)
+        turns.turnComplete()
+        turns.user("and what does that mean for tomorrow", final = true)
+        turns.assistant("Echo of zebra-quartz.", readThroughTurn = false)
+        turns.turnComplete()
+        turns.user("remember that the spare key is in the drawer", final = true)
+        turns.assistant("Noted.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals(mark("s1", 0, "get_sitrep"), saves()[0])
+        assertEquals(carry("s1", 1), saves()[1])
+        assertEquals("remember that the spare key is in the drawer", saves()[2].userText)
+        assertEquals("Noted.", saves()[2].assistantText)
+        assertTrue(saves()[2].tools.isEmpty() && !saves()[2].readThrough)
+        assertEquals(1, remembers().size)
+        assertTrue(saves().none { "zebra-quartz" in it.userText + it.assistantText })
+    }
+
+    @Test
+    fun `the phone's own carry flag on the turn after a read does not arm a second carry`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("what is the weather", final = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.assistant("Sunny.", readThroughTurn = false)
+        turns.turnComplete()
+        // The cascade flags the next turn itself (source carry, reply marked): still just the carry.
+        turns.user("and tomorrow", final = true)
+        turns.readThrough("carry")
+        turns.assistant("Rain.", readThroughTurn = true)
+        turns.turnComplete()
+        turns.user("thanks", final = true)
+        turns.turnComplete()
+        assertEquals(listOf(mark("s1", 0, "get_sitrep"), carry("s1", 1)), saves().take(2))
+        assertEquals("thanks", saves()[2].userText)
+    }
+
+    @Test
+    fun `a carry turn that reads again is a read mark and arms the carry again`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("check mail", final = true)
+        turns.toolCall("search_mail", readThroughTool = true)
+        turns.turnComplete()
+        turns.user("and the weather", final = true)
+        turns.toolCall("get_sitrep", readThroughTool = true)
+        turns.turnComplete()
+        turns.user("thanks", final = true)
+        turns.turnComplete()
+        turns.user("bye", final = true)
+        turns.turnComplete()
+        assertEquals(
+            listOf(mark("s1", 0, "search_mail"), mark("s1", 1, "get_sitrep"), carry("s1", 2)),
+            saves().take(3),
+        )
+        assertEquals("bye", saves()[3].userText)
+    }
+
+    @Test
+    fun `only the turn after a read is a bare carry, its words and facts dropped, then turns upload again`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("hello", final = true)
+        turns.assistant("Hi.", readThroughTurn = false)
+        turns.turnComplete()
+        turns.user("read my latest email", final = true)
+        turns.toolCall("ask_mail", readThroughTool = true)
+        turns.assistant("It is from Sam.", readThroughTurn = false)
+        turns.turnComplete()
+        // No tool, no mark from the session: the model answers from what it read.
+        turns.user("who was that from? remember that the gate code is 0000", final = true)
+        turns.assistant("Sam, about the gate.", readThroughTurn = false)
+        turns.turnComplete()
+        turns.user("thanks", final = true)
+        turns.turnComplete()
+        assertEquals("hello", saves().first().userText)
+        assertEquals(listOf(mark("s1", 1, "ask_mail"), carry("s1", 2)), saves().drop(1).take(2))
+        assertEquals("thanks", saves().last().userText)
+        assertTrue(remembers().isEmpty())
+        // The conversation sent a turn before the read, so it still ends and is summarized from that.
+        turns.sessionEnd("stopped")
+        assertEquals(TurnAction.End(EndBody("s1", "closed")), actions.last())
+        // A new conversation starts clean.
+        turns.sessionStart()
+        turns.user("play jazz", final = true)
+        turns.turnComplete()
+        assertEquals("s2" to "play jazz", saves().last().let { it.session to it.userText })
+    }
+
+    @Test
+    fun `a read mark from the source marks its turn and the one after it`() {
+        val turns = assembler()
+        turns.sessionStart()
         turns.user("check the news", final = true)
         turns.readThrough()
         turns.assistant("Here's the news.", readThroughTurn = false)
         turns.turnComplete()
+        turns.user("and the weather", final = true)
+        turns.assistant("Sunny.", readThroughTurn = false)
+        turns.turnComplete()
         turns.user("thanks", final = true)
         turns.turnComplete()
-        assertEquals(listOf("thanks" to 2), saves().map { it.userText to it.turn })
+        assertEquals(listOf(mark("s1", 0), carry("s1", 1)), saves().take(2))
+        assertEquals("thanks", saves()[2].userText)
     }
 
     @Test
@@ -136,7 +270,7 @@ class TurnLogTest {
         turns.toolCall("search_mail", readThroughTool = true)
         turns.assistant("Sam says hello.", readThroughTurn = false)
         turns.sessionEnd("stopped")
-        assertTrue(actions.isEmpty())
+        assertEquals(listOf(TurnAction.Save(mark("s2", 0, "search_mail"))), actions)
     }
 
     @Test
@@ -172,15 +306,73 @@ class TurnLogTest {
         turns.turnComplete()
         turns.user("still here", final = true)
         turns.turnComplete()
-        assertEquals(
-            listOf(TurnAction.Save::class, TurnAction.Forget::class, TurnAction.Forget::class),
-            actions.map { it::class },
-        )
+        assertEquals(listOf(TurnAction.Save::class, TurnAction.Forget::class), actions.map { it::class })
         assertEquals("s1", (actions[1] as TurnAction.Forget).session)
         turns.sessionStart()
         turns.user("play jazz", final = true)
         turns.turnComplete()
         assertEquals("s2", saves().last().session)
+    }
+
+    @Test
+    fun `a typed crisis forgets the conversation at once, with no turn end after it`() {
+        val audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it })
+        val typed = TypedChatAudit(enabled = { false }, audit = audit)
+        typed.user("rough week, everything is falling apart")
+        typed.turn(TypedTurnRecord(1, "rough week", "That sounds hard.", readThrough = false))
+        val session = saves().single().session
+        // The real typed order: the line reaches the audit, the crisis card shows, nothing is sent.
+        typed.user("I want to die")
+        typed.crisis()
+        assertEquals(listOf(TurnAction.Save::class, TurnAction.Forget::class), actions.map { it::class })
+        assertEquals(TurnAction.Forget(session), actions.last())
+    }
+
+    @Test
+    fun `a typed reply still in flight when a crisis lands is never saved`() {
+        val turns = assembler()
+        turns.user("hello", final = true)
+        turns.turnComplete()
+        turns.user("what is on today", final = true)
+        turns.crisis()
+        turns.assistant("Two meetings.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals(listOf(TurnAction.Save::class, TurnAction.Forget::class), actions.map { it::class })
+        turns.user("hello again", final = true)
+        turns.turnComplete()
+        assertEquals(listOf("s1" to "hello", "s2" to "hello again"), saves().map { it.session to it.userText })
+        assertEquals("", saves().last().assistantText)
+    }
+
+    @Test
+    fun `a Live crisis forgets before the teardown, so the session sends no end`() {
+        val audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it })
+        audit.sessionStart("m", emptySet())
+        audit.user("rough day", final = true)
+        audit.turnComplete()
+        // Only partial deltas so far: the whole-turn line never arrives before the teardown.
+        audit.user("I want to", final = false)
+        audit.crisis()
+        audit.sessionEnd("superseded")
+        assertEquals(listOf(TurnAction.Save::class, TurnAction.Forget::class), actions.map { it::class })
+    }
+
+    @Test
+    fun `a refused line is not a turn, and an interrupted refusal does not stick to the next one`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("speak klingon", final = true)
+        turns.discardTurn()
+        turns.assistant("I can not speak that one.", readThroughTurn = false)
+        turns.turnComplete()
+        assertTrue(actions.isEmpty())
+        turns.user("speak klingon", final = true)
+        turns.discardTurn()
+        turns.assistant("I can not", readThroughTurn = false)
+        turns.user("fine, English", final = true)
+        turns.assistant("Sure.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals(listOf("fine, English" to "Sure."), saves().map { it.userText to it.assistantText })
     }
 
     @Test
@@ -222,13 +414,14 @@ class TurnLogTest {
         audit.assistant("You have two.", readThrough = false)
         audit.turnComplete()
         audit.sessionEnd("done")
-        assertEquals(listOf("Eggs are on the list."), saves().map { it.assistantText })
-        assertEquals(listOf("lists"), saves().single().tools)
+        assertEquals(listOf("Eggs are on the list.", ""), saves().map { it.assistantText })
+        assertEquals(listOf("lists"), saves().first().tools)
+        assertTrue(saves().last().readThrough)
 
         val silent = LiveAudit(sink = {}, onSession = {}, turns = null)
         silent.user("hello", final = true)
         silent.turnComplete()
-        assertEquals(1, saves().size)
+        assertEquals(2, saves().size)
     }
 
     @Test
@@ -237,7 +430,17 @@ class TurnLogTest {
         val json = turnJson.encodeToString(TurnBody.serializer(), body)
         val fields = Json.parseToJsonElement(json).jsonObject
         assertEquals(
-            setOf("session", "turn", "source", "user_text", "assistant_text", "tools", "spoken_at"),
+            setOf(
+                "session",
+                "turn",
+                "source",
+                "user_text",
+                "assistant_text",
+                "tools",
+                "spoken_at",
+                "read_through",
+                "member",
+            ),
             fields.keys,
         )
         assertEquals("phone", fields["source"]!!.jsonPrimitive.content)
@@ -280,7 +483,8 @@ class TurnLogTest {
         turns.toolCall("ask_mail", readThroughTool = true)
         turns.assistant("It says the gate code changed.", readThroughTurn = false)
         turns.turnComplete()
-        assertTrue(actions.isEmpty())
+        assertTrue(remembers().isEmpty())
+        assertEquals(listOf(mark("s1", 0, "ask_mail")), saves())
     }
 
     @Test
@@ -310,7 +514,7 @@ class TurnLogTest {
     @Test
     fun `an offline remember waits, and a forget of its conversation drops it`() = runBlocking {
         val transport = FakeTransport(TurnSendResult.RETRY)
-        val sender = TurnSender(transport)
+        val sender = TurnSender(transport, { owner })
         sender.send(TurnAction.Remember("a", RememberBody("Kept from a")))
         sender.send(TurnAction.Remember("b", RememberBody("Kept from b")))
         sender.send(TurnAction.Forget("a"))
@@ -322,8 +526,11 @@ class TurnLogTest {
 
     private class FakeTransport(var result: TurnSendResult = TurnSendResult.SENT) : TurnTransport {
         val calls = mutableListOf<String>()
+        val claims = mutableListOf<String>()
         override suspend fun save(json: String): TurnSendResult {
-            calls += "save:" + Json.parseToJsonElement(json).jsonObject["turn"]!!.jsonPrimitive.content
+            val body = Json.parseToJsonElement(json).jsonObject
+            claims += body["member"]!!.jsonPrimitive.content
+            calls += "save:" + body["turn"]!!.jsonPrimitive.content
             return result
         }
         override suspend fun forget(session: String): TurnSendResult {
@@ -340,6 +547,93 @@ class TurnLogTest {
         }
     }
 
+    private val owner = TurnOwner("member-k", "https://engine.example")
+    private val other = TurnOwner("member-o", "https://engine.example")
+
+    private suspend fun TurnSender.send(action: TurnAction) = send(QueuedTurn(action, owner))
+
+    private class FakeForgets(val stored: MutableMap<String, TurnOwner> = mutableMapOf()) : PendingForgets {
+        override fun all(): Map<String, TurnOwner> = stored.toMap()
+
+        override fun add(session: String, owner: TurnOwner) {
+            stored[session] = owner
+        }
+
+        override fun remove(session: String) {
+            stored.remove(session)
+        }
+    }
+
+    @Test
+    fun `an action goes only under the sign-in it was made under, and another's is held, never sent`() =
+        runBlocking {
+            val transport = FakeTransport(TurnSendResult.RETRY)
+            var signedIn: TurnOwner? = owner
+            val sender = TurnSender(transport, { signedIn })
+            sender.send(QueuedTurn(save(0, "k"), owner))
+            sender.send(QueuedTurn(TurnAction.Remember("k", RememberBody("first member fact")), owner))
+            // He signs out and another member signs in on the same phone; the engine is back.
+            signedIn = other
+            transport.result = TurnSendResult.SENT
+            transport.calls.clear()
+            sender.send(QueuedTurn(save(0, "m"), other))
+            assertEquals(listOf("save:0"), transport.calls)
+            assertEquals(2, sender.held)
+            // Never on a retry either.
+            sender.retry()
+            assertEquals(listOf("save:0"), transport.calls)
+            // Only his own sign-in sends them.
+            signedIn = owner
+            transport.calls.clear()
+            sender.retry()
+            assertEquals(listOf("save:0", "remember:first member fact"), transport.calls)
+            assertEquals(0, sender.held)
+        }
+
+    @Test
+    fun `a forget the engine never answered survives a restart and is cleared only once it is`() = runBlocking {
+        // TurnLog.submit writes the forget to disk before it is queued.
+        val disk = FakeForgets(mutableMapOf("s1" to owner))
+        val offline = FakeTransport(TurnSendResult.RETRY)
+        TurnSender(offline, { owner }, disk).send(QueuedTurn(TurnAction.Forget("s1"), owner))
+        assertEquals(listOf("forget:s1"), offline.calls)
+        assertEquals(setOf("s1"), disk.stored.keys)
+        // The app restarts: a new sender, an empty queue, the engine back.
+        val online = FakeTransport(TurnSendResult.SENT)
+        TurnSender(online, { owner }, disk).restore()
+        assertEquals(listOf("forget:s1"), online.calls)
+        assertTrue(disk.stored.isEmpty())
+    }
+
+    @Test
+    fun `each turn goes with the claim of the member it was made under`() = runBlocking {
+        val transport = FakeTransport(TurnSendResult.SENT)
+        TurnSender(transport, { owner }).send(save(0))
+        assertEquals(listOf("member-k"), transport.claims)
+    }
+
+    @Test
+    fun `a forget the engine refused stays on disk for the next start`() = runBlocking {
+        val disk = FakeForgets(mutableMapOf("s1" to owner))
+        val sender = TurnSender(FakeTransport(TurnSendResult.DROP), { owner }, disk)
+        sender.restore()
+        assertEquals(0, sender.waiting)
+        assertEquals(setOf("s1"), disk.stored.keys)
+    }
+
+    @Test
+    fun `the bounded queue never evicts a forget`() = runBlocking {
+        val transport = FakeTransport(TurnSendResult.RETRY)
+        val sender = TurnSender(transport, { owner }, maxPending = 3)
+        sender.send(TurnAction.Forget("x"))
+        repeat(5) { sender.send(save(it, "b")) }
+        assertEquals(3, sender.waiting)
+        transport.result = TurnSendResult.SENT
+        transport.calls.clear()
+        sender.retry()
+        assertEquals("forget:x", transport.calls.first())
+    }
+
     private fun save(turn: Int, session: String = "s") =
         TurnAction.Save(
             TurnBody(session, turn, userText = "u", assistantText = "", tools = emptyList(), spokenAt = "t"),
@@ -348,7 +642,7 @@ class TurnLogTest {
     @Test
     fun `an offline turn waits and goes first, in order, once the engine answers`() = runBlocking {
         val transport = FakeTransport(TurnSendResult.RETRY)
-        val sender = TurnSender(transport)
+        val sender = TurnSender(transport, { owner })
         sender.send(save(0))
         sender.send(save(1))
         assertEquals(2, sender.waiting)
@@ -362,7 +656,7 @@ class TurnLogTest {
     @Test
     fun `a refused turn is dropped, never retried`() = runBlocking {
         val transport = FakeTransport(TurnSendResult.DROP)
-        val sender = TurnSender(transport)
+        val sender = TurnSender(transport, { owner })
         sender.send(save(0))
         assertEquals(0, sender.waiting)
     }
@@ -370,7 +664,7 @@ class TurnLogTest {
     @Test
     fun `a forget removes queued saves of its conversation first`() = runBlocking {
         val transport = FakeTransport(TurnSendResult.RETRY)
-        val sender = TurnSender(transport)
+        val sender = TurnSender(transport, { owner })
         sender.send(save(0, "a"))
         sender.send(save(0, "b"))
         sender.send(TurnAction.Forget("a"))
@@ -383,7 +677,7 @@ class TurnLogTest {
     @Test
     fun `an end goes behind its conversation's turns, and a forget drops it`() = runBlocking {
         val transport = FakeTransport(TurnSendResult.RETRY)
-        val sender = TurnSender(transport)
+        val sender = TurnSender(transport, { owner })
         sender.send(save(0, "a"))
         sender.send(TurnAction.End(EndBody("a", "closed")))
         sender.send(save(0, "b"))
@@ -397,7 +691,7 @@ class TurnLogTest {
 
     @Test
     fun `the queue is bounded`() = runBlocking {
-        val sender = TurnSender(FakeTransport(TurnSendResult.RETRY), maxPending = 3)
+        val sender = TurnSender(FakeTransport(TurnSendResult.RETRY), { owner }, maxPending = 3)
         repeat(5) { sender.send(save(it)) }
         assertEquals(3, sender.waiting)
     }

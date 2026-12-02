@@ -170,3 +170,45 @@ class TurnSeen(models.Model):
             models.UniqueConstraint(fields=["turn_id", "user"], name="turn_seen_once_per_user")
         ]
         indexes = [models.Index(fields=["at"], name="turn_seen_at")]
+
+
+class TurnContext(models.Model):
+    """The model's working context for an open web conversation (#475, `assistant.context`): his
+    words, the assistant's replies as said (and what history replays in their place), the names
+    of the tools a turn ran, and where he spoke over a reply. Transient: every row of a
+    conversation is deleted 30 minutes after its last turn, when the page ends it, and by the
+    hourly sweep; the nightly backup dumps none of it (`ingest.backup.TRANSIENT_TABLES`).
+
+    Keyed to the conversation's record row and deleted with it. Born tenanted (`household`, in
+    `household.tenancy.TENANT_TABLES`): the caller's own household, a recruiter visit's included,
+    so visit cleanup deletes it with the visit. Every read and write goes through
+    `web_conversation.owned`, and only the live turn of the same conversation reads it.
+    """
+
+    USER = "user"
+    MODEL = "model"
+    TOOL = "tool"
+    INTERRUPTED = "interrupted"
+    # The page hung up: a row with no words that stops every later write (`context.hang_up`).
+    ENDED = "ended"
+
+    household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
+    conversation = models.ForeignKey(
+        "devicelogs.DeviceLog", on_delete=models.CASCADE, related_name="+"
+    )
+    kind = models.TextField()
+    text = models.TextField(blank=True, default="")
+    # What history replays for a reply instead of its words (his profile, `TurnReport.replay`);
+    # null means the words themselves.
+    replay = models.TextField(null=True, blank=True)
+    # A tool's name and whether it went through (history notes a change that went through).
+    name = models.TextField(blank=True, default="")
+    ok = models.BooleanField(default=False)
+    at = models.DateTimeField()
+
+    class Meta:
+        db_table = "assistant_turn_context"
+        indexes = [
+            models.Index(fields=["conversation", "at"], name="turn_context_conversation"),
+            models.Index(fields=["at"], name="turn_context_at"),
+        ]

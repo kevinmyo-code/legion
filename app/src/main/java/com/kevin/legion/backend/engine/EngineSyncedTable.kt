@@ -52,7 +52,15 @@ internal data class EnginePage<ROW>(
  * treats "not in this list" as "deleted" must check it** - an incomplete read is not evidence that
  * anything is gone.
  */
-internal data class EngineFetch<ROW>(val rows: List<ROW>, val complete: Boolean)
+internal data class EngineFetch<ROW>(
+    val rows: List<ROW>,
+    val complete: Boolean,
+    /** The first page's ETag, when the engine sent one. */
+    val etag: String? = null,
+    /** True when the engine answered 304 to the caller's `If-None-Match`: nothing changed, [rows]
+     * is empty and says nothing about what the table holds. */
+    val notModified: Boolean = false,
+)
 
 /**
  * One table on the Django engine's generic synced shape (`server/api/synced.py`'s
@@ -146,8 +154,13 @@ internal class EngineSyncedTable<ROW>(
     suspend fun fetchActive(): List<ROW> = fetchPages(sinceIso = null, activeOnly = true)
 
     /** Every row (no `since`), with whether the read reached the last page - see [EngineFetch]. For
-     * a caller that mirrors the table and so has to know an absent row is really absent. */
-    suspend fun fetchEverything(): EngineFetch<ROW> = fetchPagesReporting(sinceIso = null, activeOnly = false)
+     * a caller that mirrors the table and so has to know an absent row is really absent.
+     *
+     * [etag] is sent as `If-None-Match` on the first page, for a table whose list route carries an
+     * ETag (the ledger's: `server/api/ledger_etag.py`). A 304 ends the read at once with
+     * [EngineFetch.notModified]; otherwise [EngineFetch.etag] is the tag to send next time. */
+    suspend fun fetchEverything(etag: String? = null): EngineFetch<ROW> =
+        fetchPagesReporting(sinceIso = null, activeOnly = false, ifNoneMatch = etag)
 
     private suspend fun fetchPages(
         sinceIso: String?,
@@ -175,8 +188,10 @@ internal class EngineSyncedTable<ROW>(
         sinceIso: String?,
         activeOnly: Boolean,
         extraQuery: Map<String, String> = emptyMap(),
+        ifNoneMatch: String? = null,
     ): EngineFetch<ROW> {
         val collected = LinkedHashMap<String, ROW>()
+        var firstEtag: String? = null
         var cursor = sinceIso
         var after: String? = null
         var pages = 0
@@ -188,10 +203,21 @@ internal class EngineSyncedTable<ROW>(
                 after?.let { put("after", it) }
                 if (activeOnly) put("active", "1")
             }
-            val page = engineSyncedJson.decodeFromString(
-                EnginePage.serializer(rowSerializer),
-                http.get(path, query).getOrThrow().body,
-            )
+            // The first page always goes through the conditional read, with or without a tag held:
+            // a read that sent no `If-None-Match` is how the caller learns the tag to send next time.
+            val body = if (pages == 0) {
+                when (val answer = http.getConditional(path, query, ifNoneMatch).getOrThrow()) {
+                    is ConditionalGet.NotModified ->
+                        return EngineFetch(emptyList(), complete = false, etag = ifNoneMatch, notModified = true)
+                    is ConditionalGet.Fresh -> {
+                        firstEtag = answer.etag
+                        answer.body
+                    }
+                }
+            } else {
+                http.get(path, query).getOrThrow().body
+            }
+            val page = engineSyncedJson.decodeFromString(EnginePage.serializer(rowSerializer), body)
             page.results.forEach { collected[idOf(it)] = it }
             val next = page.next
             complete = next == null
@@ -202,7 +228,7 @@ internal class EngineSyncedTable<ROW>(
             after = page.nextAfter
             pages++
         }
-        return EngineFetch(collected.values.toList(), complete)
+        return EngineFetch(collected.values.toList(), complete, etag = firstEtag)
     }
 
     /**

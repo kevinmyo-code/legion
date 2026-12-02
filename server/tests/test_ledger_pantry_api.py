@@ -33,7 +33,7 @@ from rest_framework.test import APIClient
 
 from api.sync import PAGE_SIZE
 from legacy.enums import IngestState, Provenance
-from tests.test_ingest_api import a_receipt, a_statement
+from tests.test_ingest_api import a_receipt, a_statement, post_receipt
 
 pytestmark = pytest.mark.django_db
 
@@ -51,16 +51,18 @@ BUDGET_TARGETS = "/api/ledger/budget_targets/"
 GROCERY_STAPLES = "/api/pantry/grocery_staples/"
 
 # Every route this ticket adds that must never accept a write, and the gate
-# endpoint each one's 405 has to name. `ingested_files` names both, because a
-# file row is a side effect of either commit rather than a thing you post on
-# its own.
+# endpoint each one's 405 has to name. Receipts and their lines name none: the
+# receipt-photo door was removed (ADR 0089), so there is no endpoint to point at
+# and they get DRF's plain 405. `ingested_files` names the statement door, because
+# a file row is a side effect of a commit rather than a thing you post on its own.
 GATED = [
     pytest.param(STATEMENTS, "/api/ingest/statement", id="statements"),
     pytest.param(TRANSACTIONS, "/api/ingest/statement", id="ledger_transactions"),
-    pytest.param(RECEIPTS, "/api/ingest/receipt", id="receipts"),
-    pytest.param(LINE_ITEMS, "/api/ingest/receipt", id="receipt_line_items"),
-    pytest.param(FILES, "/api/ingest/receipt", id="ingested_files"),
+    pytest.param(RECEIPTS, None, id="receipts"),
+    pytest.param(LINE_ITEMS, None, id="receipt_line_items"),
+    pytest.param(FILES, "/api/ingest/statement", id="ingested_files"),
 ]
+GATED_WITH_DOOR = [param for param in GATED if param.values[1] is not None]
 
 ALL_NEW_ROUTES = [
     STATEMENTS,
@@ -94,7 +96,7 @@ def commit_a_statement(client, **overrides):
 
 
 def commit_a_receipt(client, **overrides):
-    response = client.post("/api/ingest/receipt", a_receipt(**overrides), format="json")
+    response = post_receipt(client, a_receipt(**overrides))
     assert response.status_code == 201, response.data
     return response.data
 
@@ -127,7 +129,7 @@ def test_unauthenticated_changes_is_401():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("url", "gate"), GATED)
+@pytest.mark.parametrize(("url", "gate"), GATED_WITH_DOOR)
 @pytest.mark.parametrize("method", ["put", "delete"])
 def test_a_write_to_a_gated_detail_route_is_405_naming_the_gate(auth_client, url, gate, method):
     response = getattr(auth_client, method)(f"{url}{uuid.uuid4()}/")
@@ -143,7 +145,7 @@ def test_a_write_to_a_gated_detail_route_is_405_naming_the_gate(auth_client, url
     assert gate in detail
 
 
-@pytest.mark.parametrize(("url", "gate"), GATED)
+@pytest.mark.parametrize(("url", "gate"), GATED_WITH_DOOR)
 def test_a_post_to_a_gated_list_route_is_405_naming_the_gate(auth_client, url, gate):
     """The list route refuses too. A client that reasoned "PUT is refused, so
     the create must be a POST to the collection" gets the same answer."""
@@ -151,6 +153,15 @@ def test_a_post_to_a_gated_list_route_is_405_naming_the_gate(auth_client, url, g
 
     assert response.status_code == 405, response.data
     assert gate in response.data["detail"]
+
+
+@pytest.mark.parametrize("url", [RECEIPTS, LINE_ITEMS])
+def test_receipts_refuse_every_write_now_that_the_photo_door_is_gone(auth_client, url):
+    """ADR 0089: `POST /api/ingest/receipt` is removed, so these tables have no door to
+    name. They stay read-only, and a write is still a 405 rather than a 404."""
+    assert auth_client.post(url, {}, format="json").status_code == 405
+    assert auth_client.put(f"{url}{uuid.uuid4()}/", {}, format="json").status_code == 405
+    assert auth_client.delete(f"{url}{uuid.uuid4()}/").status_code == 405
 
 
 def test_the_gate_endpoints_themselves_still_route(auth_client):

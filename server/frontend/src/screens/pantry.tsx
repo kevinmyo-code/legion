@@ -243,7 +243,7 @@ function ReceiptsPanel() {
         query={query}
         what="receipts"
         quiet
-        empty="No receipts yet. They appear here once a receipt photo has been read."
+        empty="No receipts yet. Receipts logged earlier appear here."
         render={(rows) => {
           const sorted = [...rows].sort(
             (a, b) => b.purchase_date.localeCompare(a.purchase_date) || b.created_at.localeCompare(a.created_at),

@@ -1,6 +1,5 @@
 package com.kevin.legion.service
 
-import com.kevin.legion.data.local.UNTRANSCRIBED_USER_TURN
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -142,16 +141,5 @@ class GeminiLiveSessionTurnAccountingTest {
                 toolCalled = true,
             ),
         )
-    }
-
-    // --- what the marker itself says --------------------------------------
-
-    @Test
-    fun `the marker states the absence and does not read as speech`() {
-        // Bracketed and explicit, the same shape READ_THROUGH_REDACTED already established. A
-        // reader six weeks later must not mistake this row's content for what was actually said.
-        assertTrue(UNTRANSCRIBED_USER_TURN.startsWith("["))
-        assertTrue(UNTRANSCRIBED_USER_TURN.endsWith("]"))
-        assertTrue(UNTRANSCRIBED_USER_TURN.contains("no transcription"))
     }
 }

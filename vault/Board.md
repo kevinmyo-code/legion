@@ -27,12 +27,10 @@ Open tickets whose blockers are all resolved.
 | [[.scratch/backend-erp/map\|backend-erp]] | [[14-a-vehicle-row-is-co-owned\|14]] | decision | 14-a-vehicle-row-is-co-owned |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[22-deterministic-parsing-comes-back-on-the-pc\|22]] | decision | 22-deterministic-parsing-comes-back-on-the-pc |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[23-the-second-household-account\|23]] | build | 23-the-second-household-account |
-| [[.scratch/backend-erp/map\|backend-erp]] | [[24-do-the-conversation-logs-reach-the-server\|24]] | decision | 24-do-the-conversation-logs-reach-the-server |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[25-ledger-ingestion-leaves-the-phone\|25]] | decision | 25-ledger-ingestion-leaves-the-phone |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[26-the-fleet-cutover-for-real\|26]] | build | 26-the-fleet-cutover-for-real |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[27-the-sidecar-has-no-cross-device-channel\|27]] | decision | 27-the-sidecar-has-no-cross-device-channel |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[28-service-history-reads-still-serve-the-legacy-table\|28]] | build | 28-service-history-reads-still-serve-the-legacy-table |
-| [[.scratch/backend-erp/map\|backend-erp]] | [[29-audit-rows-age-out-before-they-are-uploaded\|29]] | decision | 29-audit-rows-age-out-before-they-are-uploaded |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[30-the-obd-cursor-cannot-get-past-a-dead-vehicle\|30]] | decision | 30-the-obd-cursor-cannot-get-past-a-dead-vehicle |
 | [[.scratch/backend-erp/map\|backend-erp]] | [[31-phase-6-deletions\|31]] | build | Phase 6 deletions: the mirror, SyncEngine, and the dead notes-era tables |
 | [[.scratch/backend-etl/map\|backend-etl]] | [[07-obd-rollup-and-retention\|07]] | build | obd_samples: roll up per drive, keep 90 days raw |
@@ -46,7 +44,6 @@ Open tickets whose blockers are all resolved.
 | [[.scratch/command-center/map\|command-center]] | [[13-information-leads-plumbing-sinks\|13]] | build | The information leads, the plumbing sinks |
 | [[.scratch/conversation-records/map\|conversation-records]] | [[04-phone-user-turn-audio-clips\|04]] | build | Build: phone keeps user-turn audio clips with end-of-turn labels, capped and pullable |
 | [[.scratch/conversation-records/map\|conversation-records]] | [[05-engine-conversation-view\|05]] | build | Build: engine page or report that renders a household's conversation batches |
-| [[.scratch/daily-loops/map\|daily-loops]] | [[01-remove-receipt-path\|01]] | build | Remove the receipt-photo path |
 | [[.scratch/daily-loops/map\|daily-loops]] | [[06-location-reminders\|06]] | build | Location reminders |
 | [[.scratch/dev-aspect/map\|dev-aspect]] | [[06-the-azure-devops-sync\|06]] | build | The Azure DevOps read-through client |
 | [[.scratch/drive-ui/map\|drive-ui]] | [[02-measure-the-bus\|02]] | task | Measure the real round trip on Kevin's car |
@@ -82,10 +79,6 @@ Open tickets whose blockers are all resolved.
 | [[.scratch/two-clients/map\|two-clients]] | [[06-google-calendar-is-a-snapshot\|06]] | decision | Google Calendar rows are a snapshot from 2026-09-01, not a feed |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[01-the-recorder-and-the-mic\|01]] | build | The recorder, and the fourth claim on the microphone |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[02-the-store\|02]] | build | Where a voice note lives, on the phone and on the server |
-| [[.scratch/wake-word/map\|wake-word]] | [[03-measure-the-battery-cost\|03]] | task | What always-on Vosk actually costs the A25 in a day |
-| [[.scratch/wake-word/map\|wake-word]] | [[06-prove-it-on-the-phone\|06]] | task | Prove hey-name fires on the A25, screen off, on battery |
-| [[.scratch/wake-word/map\|wake-word]] | [[13-weak-pickup-on-a-drive\|13]] | bug | The wake word sometimes does not hear him on a drive |
-| [[.scratch/wake-word/map\|wake-word]] | [[20-tune-to-kevins-voice\|20]] | build | Tune the wake word to Kevin's own voice |
 | [[.scratch/watches/map\|watches]] | [[04-phone-run\|04]] | test | Run watches on the phone |
 | [[.scratch/watches/map\|watches]] | [[05-web-and-mcp\|05]] | grilling | Web assistant and /mcp watch tools |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[07-email-delivery\|07]] | decision | Email delivery: invites by mail, address verification, password reset |
@@ -170,13 +163,13 @@ Code exists and the suite is green. Nothing here has been used on the phone.
 | [[.scratch/conversation-records/map\|conversation-records]] | [[02-headunit-audit-parity-and-upload\|02]] | build | Build: head unit conversation audit at phone parity, spooled and uploaded as conversation |
 | [[.scratch/conversation-records/map\|conversation-records]] | [[03-phone-conversation-spool-and-upload\|03]] | build | Build: phone spools LIVE_AUDIT and LIVE_LATENCY to disk and uploads them as conversation |
 | [[.scratch/conversation-records/map\|conversation-records]] | [[06-headunit-developer-tools\|06]] | build | Build: Developer tools on the head unit: open developer options and wireless debugging, ADB status, root enable attempt; Kevin 2026-10-28 |
+| [[.scratch/daily-loops/map\|daily-loops]] | [[01-remove-receipt-path\|01]] | build | Remove the receipt-photo path |
 | [[.scratch/daily-loops/map\|daily-loops]] | [[02-canvas-grades-engine\|02]] | build | Canvas grades and what-I-need (engine) |
 | [[.scratch/daily-loops/map\|daily-loops]] | [[03-canvas-grades-phone\|03]] | build | Canvas grades on the phone: screen and voice |
 | [[.scratch/daily-loops/map\|daily-loops]] | [[04-budget-pace-alert\|04]] | build | Budget pace alert (engine watch) |
 | [[.scratch/daily-loops/map\|daily-loops]] | [[05-leave-by\|05]] | build | Leave-by: notification and Alfred says it |
 | [[.scratch/django-engine/map\|django-engine]] | [[01-server-skeleton\|01]] | build | Server skeleton: Django, Postgres, compose, two users, one token per device |
 | [[.scratch/django-engine/map\|django-engine]] | [[03-the-gate-in-python\|03]] | build | The section 4 gate in Python: same payload, same verdicts, same corpus |
-| [[.scratch/django-engine/map\|django-engine]] | [[17-conversation-audit-uploads-are-dead\|17]] | build | Conversation-audit uploads have been failing since the tenancy migration |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[01-mode-home-leave\|01]] | build | Build: mode state, Home A, Leave flow, tile, settings row |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[02-hold-digest-people\|02]] | build | Build: notification hold, digest, people picker, DND policy |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | [[03-call-screening\|03]] | build | Build: call screening |
@@ -250,10 +243,6 @@ Code exists and the suite is green. Nothing here has been used on the phone.
 | [[.scratch/retro-games/map\|retro-games]] | [[06-build-race-phone\|06]] | build | Build: phone Tetris solo and race, background invite poll, local notification |
 | [[.scratch/voice-browser/map\|voice-browser]] | [[01-browser-screen-and-voice-tool\|01]] | build | The browser screen, its persistent profile, and the one `browser` voice tool |
 | [[.scratch/voice-browser/map\|voice-browser]] | [[02-feed-blocker-in-the-browser\|02]] | build | The feed blocker reaches the browser: feed sites bounce like feed apps |
-| [[.scratch/wake-word/map\|wake-word]] | [[12-deaf-in-the-jeep\|12]] | task | Deaf in the Jeep, fine outside it |
-| [[.scratch/wake-word/map\|wake-word]] | [[15-see-a-deaf-mic\|15]] | build | Make a deaf microphone visible |
-| [[.scratch/wake-word/map\|wake-word]] | [[17-follow-up-window\|17]] | build | An 8 second follow-up window closes a conversation nobody continues |
-| [[.scratch/wake-word/map\|wake-word]] | [[18-two-stage-detector\|18]] | build | A two-stage wake detector, the way Siri does it |
 | [[.scratch/watches/map\|watches]] | [[01-engine\|01]] | build | Engine: registry, evaluator, endpoints |
 | [[.scratch/watches/map\|watches]] | [[02-phone\|02]] | build | Phone: delivery, voice tool, Watches screen |
 | [[.scratch/watches/map\|watches]] | [[03-mail-reply\|03]] | build | Phone-evaluated mail_reply: a company you applied to emails back |
@@ -426,8 +415,6 @@ Code exists and the suite is green. Nothing here has been used on the phone.
 | [[.scratch/voice-browser/map\|voice-browser]] | [[03-on-phone-run\|03]] | test | On the phone: the voice browser end to end  waiting on [[01-browser-screen-and-voice-tool\|01]], [[02-feed-blocker-in-the-browser\|02]] |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[03-transcribe-and-summarize\|03]] | build | One upload, a transcript and a summary out  waiting on [[01-the-recorder-and-the-mic\|01]] |
 | [[.scratch/voice-notes/map\|voice-notes]] | [[04-voice-tools-and-the-hands-path\|04]] | build | Two voice tools, and the screen that does the same thing  waiting on [[01-the-recorder-and-the-mic\|01]], [[02-the-store\|02]], [[03-transcribe-and-summarize\|03]] |
-| [[.scratch/wake-word/map\|wake-word]] | [[04-what-drain-is-acceptable\|04]] | grilling | What drain is acceptable, and what happens when it is not met?  waiting on [[03-measure-the-battery-cost\|03]] |
-| [[.scratch/wake-word/map\|wake-word]] | [[07-false-triggers\|07]] | grilling | How many false triggers is too many, and how would Kevin ever know?  waiting on [[06-prove-it-on-the-phone\|06]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[02b-rls-belt\|02]] | build | Postgres RLS keyed on a session variable Django sets per request  waiting on [[02b-rls-belt\|02]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[03-accounts-signup-invites\|03]] | build | Accounts: signup, create a household, invite codes, join, members; session auth for the browser  waiting on [[02b-rls-belt\|02]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | [[11-report-endpoints\|11]] | build | Report endpoints: aggregates computed once, described in the contract, unverified carried through  waiting on [[02b-rls-belt\|02]] |
@@ -496,7 +483,7 @@ Parked on purpose. Open, but off the queue until Kevin says otherwise.
 | [[.scratch/aspect-advisors/map\|aspect-advisors]] | 21 | 0 | [[.scratch/aspect-advisors/aspect-advisors.canvas\|open]] |
 | [[.scratch/aspect-engine/map\|aspect-engine]] | 23 | 3 | [[.scratch/aspect-engine/aspect-engine.canvas\|open]] |
 | [[.scratch/async-lookups/map\|async-lookups]] | 8 | 6 | [[.scratch/async-lookups/async-lookups.canvas\|open]] |
-| [[.scratch/backend-erp/map\|backend-erp]] | 32 | 19 | [[.scratch/backend-erp/backend-erp.canvas\|open]] |
+| [[.scratch/backend-erp/map\|backend-erp]] | 32 | 17 | [[.scratch/backend-erp/backend-erp.canvas\|open]] |
 | [[.scratch/backend-etl/map\|backend-etl]] | 15 | 13 | [[.scratch/backend-etl/backend-etl.canvas\|open]] |
 | [[.scratch/body-coach-2/map\|body-coach-2]] | 13 | 11 | [[.scratch/body-coach-2/body-coach-2.canvas\|open]] |
 | [[.scratch/books/map\|books]] | 10 | 7 | [[.scratch/books/books.canvas\|open]] |
@@ -508,7 +495,7 @@ Parked on purpose. Open, but off the queue until Kevin says otherwise.
 | [[.scratch/cyberdeck-ui/map\|cyberdeck-ui]] | 21 | 0 | [[.scratch/cyberdeck-ui/cyberdeck-ui.canvas\|open]] |
 | [[.scratch/daily-loops/map\|daily-loops]] | 6 | 6 | [[.scratch/daily-loops/daily-loops.canvas\|open]] |
 | [[.scratch/dev-aspect/map\|dev-aspect]] | 8 | 2 | [[.scratch/dev-aspect/dev-aspect.canvas\|open]] |
-| [[.scratch/django-engine/map\|django-engine]] | 16 | 9 | [[.scratch/django-engine/django-engine.canvas\|open]] |
+| [[.scratch/django-engine/map\|django-engine]] | 16 | 8 | [[.scratch/django-engine/django-engine.canvas\|open]] |
 | [[.scratch/drive-test-2026-08-18/map\|drive-test-2026-08-18]] | 5 | 0 | [[.scratch/drive-test-2026-08-18/drive-test-2026-08-18.canvas\|open]] |
 | [[.scratch/drive-ui/map\|drive-ui]] | 10 | 3 | [[.scratch/drive-ui/drive-ui.canvas\|open]] |
 | [[.scratch/dumb-phone/map\|dumb-phone]] | 6 | 6 | [[.scratch/dumb-phone/dumb-phone.canvas\|open]] |
@@ -554,7 +541,7 @@ Parked on purpose. Open, but off the queue until Kevin says otherwise.
 | [[.scratch/two-clients/map\|two-clients]] | 6 | 6 | [[.scratch/two-clients/two-clients.canvas\|open]] |
 | [[.scratch/voice-browser/map\|voice-browser]] | 3 | 3 | [[.scratch/voice-browser/voice-browser.canvas\|open]] |
 | [[.scratch/voice-notes/map\|voice-notes]] | 4 | 4 | [[.scratch/voice-notes/voice-notes.canvas\|open]] |
-| [[.scratch/wake-word/map\|wake-word]] | 20 | 10 | [[.scratch/wake-word/wake-word.canvas\|open]] |
+| [[.scratch/wake-word/map\|wake-word]] | 20 | 0 | [[.scratch/wake-word/wake-word.canvas\|open]] |
 | [[.scratch/watches/map\|watches]] | 5 | 5 | [[.scratch/watches/watches.canvas\|open]] |
 | [[.scratch/web-and-households/map\|web-and-households]] | 14 | 7 | [[.scratch/web-and-households/web-and-households.canvas\|open]] |
 | [[.scratch/web-assistant/map\|web-assistant]] | 10 | 4 | [[.scratch/web-assistant/web-assistant.canvas\|open]] |

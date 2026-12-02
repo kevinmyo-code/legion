@@ -49,7 +49,7 @@ import com.kevin.legion.ui.theme.soft.SoftTheme
  *   distilled one), and whether it is private to you or shared with the household.
  * - **Delete is a hard delete and asks first** (Kevin, 2026-11-05: "forget that" deletes it for
  *   real). The old screen deleted on one tap with no confirm because a soft delete could be undone
- *   on the server; this one cannot, so it asks, and says "Deleted for good" only from the engine.
+ *   on the server; this one cannot, so it asks, and says "Forgotten" only from the engine.
  * - The shared/private switch appears only on your own memories (the engine refuses the rest).
  * - Search narrows the list on the phone, so it works on the cached copy too.
  * - Offline, the phone's copy is shown with a line saying so; a failed read is never an empty list.

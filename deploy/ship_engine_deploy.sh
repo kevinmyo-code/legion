@@ -28,6 +28,7 @@
 set -euo pipefail
 : "${FIX:?}" "${LIVE_CODE:?}" "${EXPECT_LIVE_REV:?}" "${SWITCHES:?}" "${PROJECT:?}" "${REGION:?}" "${SERVICE:?}" "${JOB:?}" "${ENGINE_URL:?}"
 MIGRATIONS=${MIGRATIONS:-}
+MIGRATION_FAIL=""
 DRY=${DRY:-true}
 ENV_FILE=deploy/cloudrun/.env
 G=(--project "$PROJECT" --region "$REGION")
@@ -76,6 +77,40 @@ echo "live code: $LIVE_PROOF"
 for n in $SWITCHES; do
   ! grep -qE "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$ENV_FILE" || stop "$ENV_FILE names $n; it must be absent"
 done
+# Carry forward (_common.py JOB_ONLY_PLAIN_ENV_VARS): a job-only value that must never change and
+# that the secret leaves unset or blank is copied from the live JOB into this run's .env, masked
+# first and never printed. Only deploy_job.py passes it on; the service plan never holds it. The
+# drop guard below still checks the resulting plan.
+JOB_JSON=$(gcloud run jobs describe "$JOB" "${G[@]}" --format=json)
+CARRY=$(JOB_JSON="$JOB_JSON" python3 - deploy/cloudrun "$ENV_FILE" <<'EOF'
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import _common as c
+values = {}
+for raw in open(sys.argv[2], encoding="utf-8").read().splitlines():
+    line = raw.strip()
+    if line and not line.startswith("#") and "=" in line:
+        k, _, v = line.partition("=")
+        values[k.strip()] = v.strip().strip("'\"")
+live_job = json.loads(os.environ["JOB_JSON"])
+clash = c.conflicting_job_only(values, live_job)
+if clash:  # names only, never values
+    sys.exit(f"{' '.join(clash)} in the env secret differs from the live job's value; nothing deployed")
+carried = c.carried_forward(values, live_job)
+for k, v in carried.items():
+    if "\n" in v or "\r" in v:
+        sys.exit(f"the live value of {k} spans lines; not carried")
+    print(f"{k}={v}")
+EOF
+) || stop "could not work out the carried-forward env (or a job-only value in the secret differs from the live job: see above)"
+unset JOB_JSON
+while IFS= read -r kv; do
+  [ -n "$kv" ] || continue
+  echo "::add-mask::${kv#*=}"
+  printf '%s\n' "$kv" >> "$ENV_FILE"
+  echo "carried ${kv%%=*} forward from the live engine (value masked, not printed)"
+done <<<"$CARRY"
+unset CARRY kv
 SVC_NAMES=$(gcloud run services describe "$SERVICE" "${G[@]}" --format='value(spec.template.spec.containers[0].env[].name)' | norm)
 JOB_NAMES=$(gcloud run jobs describe "$JOB" "${G[@]}" --format='value(spec.template.spec.template.spec.containers[0].env[].name)' | norm)
 [ -n "$SVC_NAMES" ] && [ -n "$JOB_NAMES" ] || stop "could not read the live env names"
@@ -95,12 +130,20 @@ for raw in open(sys.argv[2], encoding="utf-8").read().splitlines():
         k, _, v = line.partition("=")
         values[k.strip()] = v.strip().strip("'\"")
 conc, mx, _ = d.connection_plan(values, int(values.get("CLOUD_RUN_MAX_INSTANCES", "4")))
-names = sorted(set(c.plain_env_from(values)) | set(c.secret_names_for(values)))
+svc = set(c.plain_env_from(values))
+# The service and the job together, as the guard below has always compared them.
+names = sorted(svc | set(c.job_plain_env_from(values)) | set(c.secret_names_for(values)))
 print(f"{mx} {d.REQUEST_TIMEOUT_SECONDS} {conc}")
 print(" ".join(names))
+print(" ".join(c.JOB_ONLY_PLAIN_ENV_VARS))
+bad = sorted(svc & set(c.JOB_ONLY_PLAIN_ENV_VARS))
+if bad:
+    sys.exit(f"the service plan holds job-only env: {' '.join(bad)}")
 EOF
-)
+) || stop "could not compute the deploy plan"
 PLAN_RUNTIME=$(echo "$PLAN" | sed -n 1p); WILL=$(echo "$PLAN" | sed -n 2p | norm)
+JOB_ONLY=$(echo "$PLAN" | sed -n 3p | norm)
+for n in $JOB_ONLY; do case " $SVC_NAMES " in *" $n "*) stop "the live service carries job-only $n";; esac; done
 for n in $SWITCHES; do case " $WILL " in *" $n "*) stop "the deploy plan would set $n";; esac; done
 LOST=""; for n in $SVC_NAMES $JOB_NAMES; do case " $WILL " in *" $n "*) ;; *) LOST="$LOST $n";; esac; done
 [ -z "$LOST" ] || stop "the deploy would drop live env:$LOST"
@@ -180,6 +223,9 @@ for n in $JOB_NAMES; do case " $JOB_NOW " in *" $n "*) ;; *) echo "::error::env 
 for n in $SWITCHES; do
   case " $REV_NAMES $JOB_NOW " in *" $n "*) echo "::error::$n is set after the deploy"; echo "$REST"; exit 1;; esac
 done
+for n in $JOB_ONLY; do
+  case " $REV_NAMES " in *" $n "*) echo "::error::job-only $n is on $NEW_REV"; echo "$REST"; exit 1;; esac
+done
 NEW_RUNTIME=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json | python3 -c "import json,sys
 t = json.load(sys.stdin)['spec']['template']
 print(t['metadata'].get('annotations', {}).get('autoscaling.knative.dev/maxScale', ''), t['spec'].get('timeoutSeconds', ''), t['spec'].get('containerConcurrency', ''))")
@@ -191,22 +237,33 @@ if [ -n "$MIGRATIONS" ] && grep -qE '^server/' "$MIGRATIONS"; then
   APPS=$(grep -oE '^server/[^/]+/migrations/[0-9]{4}_[A-Za-z0-9_]+\.py' "$MIGRATIONS" | cut -d/ -f2 | sort -u | paste -sd, -)
   EXEC=$(gcloud run jobs execute "$JOB" "${G[@]}" --wait --args="manage.py,showmigrations,$APPS" --format='value(metadata.name)') \
     || { echo "::error::the showmigrations job failed"; echo "$REST"; exit 1; }
-  OUT=""
-  for _ in $(seq 1 10); do
+  # The log lands late and in pieces (2026-12-01: a partial read stopped the run on 0005 although every
+  # schema file had applied). Keep reading until every pinned name shows, up to 10 minutes.
+  OUT=""; UNCONFIRMED="every pinned file"
+  for _ in $(seq 1 20); do
     OUT=$(gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXEC\"" \
       --project "$PROJECT" --format='value(textPayload)' --freshness=1h || true)
-    [ -n "$OUT" ] && break
+    UNCONFIRMED=$(MIGRATIONS="$MIGRATIONS" OUT="$OUT" python3 -c "import os,sys
+sys.path.insert(0, 'deploy/cloudrun')
+import _common as c
+print(' '.join(c.unconfirmed_migrations(open(os.environ['MIGRATIONS']).read(), os.environ['OUT'])))")
+    [ -z "$UNCONFIRMED" ] && break
     sleep 30
   done
-  while read -r path _; do
-    case "$path" in server/*) ;; *) continue;; esac
-    name=$(basename "$path" .py)
-    grep -qE "\[X\] +$name" <<<"$OUT" || { echo "::error::$name is not confirmed applied"; echo "$REST"; exit 1; }
-    echo "[X] $name"
-  done < "$MIGRATIONS"
+  if [ -n "$UNCONFIRMED" ]; then
+    # Not a reason to skip the probes: the deploy itself succeeded. Run them, then fail loudly.
+    MIGRATION_FAIL="not confirmed applied after 10 minutes of reading the job log: $UNCONFIRMED"
+    echo "::error::$MIGRATION_FAIL (the probes still run below)"
+  else
+    echo "every pinned schema file shows [X]"
+  fi
 fi
 
 echo "== 8) probes and the error log"
 NEW_REV="$NEW_REV" bash deploy/post_deploy_probes.sh || { echo "$REST"; exit 1; }
+if [ -n "$MIGRATION_FAIL" ]; then
+  echo "::error::deployed ${FIX:0:8} as $NEW_REV and the probes passed, but the schema check failed: $MIGRATION_FAIL"
+  echo "$ROLLBACK"; exit 1
+fi
 echo "== deployed ${FIX:0:8} as $NEW_REV"
 echo "$ROLLBACK"

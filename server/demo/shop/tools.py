@@ -164,6 +164,26 @@ def objection_addition(calls, words: str, said: list[str]) -> str | None:
     return _cheaper_option(calls)
 
 
+def products_line(name: str, arguments: dict, structured: dict | None) -> str | None:
+    """The record's line naming the catalogue products a successful shop tool was about, or None.
+    The conversation record keeps no tool arguments (#475), so the after-call card reads this
+    instead: SKUs from the invented catalogue only, never the query text. A lookup with no words
+    and no SKU returns the catalogue's first rows, which nobody discussed."""
+    skus: list[str] = []
+    if name == "shop_find":
+        query, sku = str(arguments.get("query") or ""), str(arguments.get("sku") or "").strip()
+        if sku or any(len(t) > 1 for t in re.split(r"[^a-z0-9]+", query.lower())):
+            skus = [i["sku"] for i in (structured or {}).get("items") or []]
+    elif name == "shop_quote":
+        skus = [
+            str(i.get("sku", "")).strip().upper()
+            for i in arguments.get("items") or []
+            if isinstance(i, dict)
+        ]
+    skus = [s for s in dict.fromkeys(skus) if s in catalogue.BY_SKU]
+    return f"shop_products skus={','.join(skus)}" if skus else None
+
+
 def _spoken(lines: tuple[str, ...], for_model: str, ends_turn: bool = True, **data) -> ToolResult:
     return ok(
         for_model,
@@ -260,7 +280,8 @@ def _find(request, arguments: dict) -> ToolResult:
             if catalogue.available(s, placed)
         )
         lines.append(
-            f"{p.sku} {p.name}: {catalogue.money(p.price_cents)}, {catalogue.stock_words(count)}. "
+            f"{p.sku} {p.name}: {catalogue.money(p.price_cents)}. "
+            f'Stock, to say word for word: "{catalogue.stock_phrase(p, count)}". '
             f"{p.blurb}" + (f" Goes with: {goes}." if goes else "")
         )
         items.append({"sku": p.sku, "price_cents": p.price_cents, "in_stock": count})
@@ -275,9 +296,10 @@ def _find(request, arguments: dict) -> ToolResult:
     # The policy line rides in the result so its figures are this turn's too: the engine's own
     # money check backs a figure only from the turn's tool text (`speech_rules.backed_cents`).
     text = "\n".join(lines) + (
-        f"\nPolicies: {POLICY}\nSay prices exactly as written. Stock and the bundle above are the "
-        "only ones there are. Use a product's own words above to say why it suits what they told "
-        "you. With more than one product of the same kind here, name both prices and what "
+        f"\nPolicies: {POLICY}\nSay prices exactly as written. Say stock only by repeating the "
+        "quoted stock phrase exactly, never in other words. The bundle above is the only one. "
+        "Use a product's own words above to say why it suits what they told you. "
+        "With more than one product of the same kind here, name both prices and what "
         "separates them before you recommend one. What a product 'goes with' is offered only "
         "after they say they want that product."
     )
@@ -358,10 +380,10 @@ def _quote(request, arguments: dict) -> ToolResult:
     for sku, qty in items.items():
         count = catalogue.available(sku, placed)
         if qty > count:
-            name = catalogue.BY_SKU[sku].name
+            phrase = catalogue.stock_phrase(catalogue.BY_SKU[sku], count)
             return refused(
-                f"Nothing was quoted. {name} has {catalogue.stock_words(count)}, fewer than "
-                f"{qty}. Say so and offer what is in stock."
+                f"Nothing was quoted: they asked for {qty}, more than the shop has. Say why with "
+                f'the stock phrase, word for word: "{phrase}". Offer what is in stock.'
             )
     q = catalogue.quote(items)
     ref = read_through.turn_of(request)

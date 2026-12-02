@@ -105,7 +105,7 @@ def test_a_member_ask_is_answered_by_code_and_recorded(member, engine, household
     task = LateTask.objects.get()
     assert (task.origin_client, task.question) == ("web", "the invented ferry times")
     record = _record(_of(events, "turn")[0]["conversation_id"])
-    assert f'assistant text="{late.ACK}"' in record
+    assert f"assistant kept=false chars={len(late.ACK)}" in record  # never its words (#475)
 
 
 def test_a_member_hears_the_owed_line_after_his_answer_and_once(
@@ -211,14 +211,17 @@ def test_no_line_is_spent_on_a_crisis_or_on_talk_not_for_us(
     """Review item E: on the web the line is claimed only after the crisis check and after the
     model ruled the words were for the assistant."""
     from assistant import cascade
+    from tests.test_assistant_cascade import PCM
 
     _owe(household_user)
     if kind == "crisis":
         engine.model = FakeModel([say("I'm here with you.")])
         events = _events(_post(member, text="I want to die"))
     else:
+        # Side talk is something a microphone hears: typed words are always for the assistant.
+        engine.speech.heard = "pass the salt please"
         engine.model = FakeModel([call(cascade.NOT_FOR_ME_TOOL, {})])
-        events = _events(_post(member, text="pass the salt please"))
+        events = _events(_post(member, audio=PCM))
     assert "invented ferry" not in str(_of(events, "sentence"))
     assert OwedLine.objects.get().delivered_at is None
 
@@ -242,4 +245,10 @@ def test_switched_off_a_web_turn_makes_exactly_the_deployed_queries(member, engi
     # runs under the carry (`read_through.carried_turn`): one read of the read-through marks, inside
     # a savepoint (SAVEPOINT, SELECT, RELEASE), so 3 more. A recruiter's visit does not ask.
     assert sum("assistant_read_through_turns" in s for s in sql) == 1
-    assert len(sql) == 62 + 3
+    # +18 for the transient context (#475, `assistant.context`), measured in CI run 45956660491:
+    # the turn reads its history and last reply, stores his words (with the trim to KEEP_TURNS)
+    # and writes the reply at its first sentence and again at the end, each write a savepoint
+    # on his own conversation row.
+    # +3 for the end marker (#520): each context write and the history read ask whether the page
+    # hung up (`assistant.context.ended`), one query each, three in this turn.
+    assert len(sql) == 62 + 3 + 18 + 3

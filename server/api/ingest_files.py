@@ -13,7 +13,7 @@ nobody ever sent.
 ## Where this is mounted, and why it looks like it is in two places
 
 The path is `/api/ingest/files/`, which sits under the same prefix as
-`/api/ingest/statement` and `/api/ingest/receipt` - but those two come from
+`/api/ingest/statement` - but that one comes from
 `ingest/urls.py` and this one comes from `api/urls.py`, generated from
 `api/registry.py` with every other synced table. That is deliberate rather
 than a leftover. The registry is the ONE list `api/urls.py` and
@@ -27,10 +27,10 @@ to the next pattern, so `/api/ingest/statement` still reaches the gate view;
 
 ## There is no gate endpoint for THIS table, and the 405 says so
 
-`gate_endpoint` on the other four gated viewsets names one address. A file row
+`gate_endpoint` on the statement viewsets names one address. A file row
 is not committed on its own - it appears as a side effect of posting a
-document to either gate endpoint - so this one names both, and the sentence
-reads as the truth rather than as a half-answer.
+statement to the gate endpoint - so this one names it too. (It named a second,
+`POST /api/ingest/receipt`, until the receipt-photo path was retired, ADR 0089.)
 
 ## `last_attempt_at` is the cursor, and `first_seen_at` is not
 
@@ -118,7 +118,7 @@ class IngestedFileViewSet(GatedReadViewSet):
     url_segment = "files"
     serializer_class = IngestedFileSerializer
     cursor_field = "last_attempt_at"
-    gate_endpoint = "POST /api/ingest/statement or POST /api/ingest/receipt"
+    gate_endpoint = "POST /api/ingest/statement"
 
 
 INGEST_VIEWSETS = [IngestedFileViewSet]

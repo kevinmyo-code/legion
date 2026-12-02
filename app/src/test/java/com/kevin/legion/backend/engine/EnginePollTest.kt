@@ -8,28 +8,30 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 
 /**
- * [EnginePoll] - the 60 s foreground poll that stands in for Supabase Realtime on a Django aspect.
+ * [EnginePoll] - the 60 s foreground poll that is the only live-change mechanism for events and
+ * checklists since #508 deleted the Supabase Realtime subscription.
  *
- * **The property this exists to prove is a negative: the poll does not run while an aspect is on
- * Supabase.** That matters because Realtime is still subscribed for such an aspect, and two live
- * mechanisms pulling the same table would double every round trip and race each other's merges.
- * Asserted at the level that actually matters - nothing is PULLED - rather than by inspecting a
- * flag, since a poll that starts and pulls nothing and a poll that never starts are the same thing
- * to the server and to the battery.
+ * **The property this exists to prove is a negative: the poll does not run, and pulls nothing,
+ * while this device has no usable engine.** With no engine address and sign-in there is nothing to
+ * ask, and a poll that starts and pulls nothing and a poll that never starts are the same thing to
+ * the server and to the battery, so this is asserted at the level that matters - nothing is
+ * PULLED - rather than by inspecting a flag.
+ *
+ * (This class used to prove the poll stood down for an aspect on Supabase, because Realtime was
+ * still subscribed for it and two live mechanisms would double every round trip. There is no
+ * Realtime for these two aspects any more, so there is no second mechanism to stand down for.)
  */
 @RunWith(RobolectricTestRunner::class)
 class EnginePollTest {
 
-    private val context = RuntimeEnvironment.getApplication()
-
     private var eventPulls = 0
     private var checklistPulls = 0
+    private var engineUsable = false
 
     private fun poll() = EnginePoll(
-        transport = EngineTransport(context),
+        engineUsable = { engineUsable },
         pullEvents = { eventPulls++ },
         pullChecklists = { checklistPulls++ },
     )
@@ -38,12 +40,11 @@ class EnginePollTest {
     fun setUp() {
         eventPulls = 0
         checklistPulls = 0
-        val transport = EngineTransport(context)
-        EngineTransport.KNOWN_ASPECTS.forEach { transport.setTransport(it, Transport.SUPABASE) }
+        engineUsable = false
     }
 
     @Test
-    fun `the poll does not start, and pulls nothing, while every aspect is on Supabase`() = runBlocking {
+    fun `the poll does not start, and pulls nothing, while the device has no engine`() = runBlocking {
         val poll = poll()
 
         assertFalse(poll.shouldPoll())
@@ -54,26 +55,11 @@ class EnginePollTest {
     }
 
     @Test
-    fun `one aspect on Django starts the poll, and only that aspect is pulled`() = runBlocking {
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_EVENTS, Transport.DJANGO)
+    fun `with a usable engine both events and checklists are pulled`() = runBlocking {
+        engineUsable = true
         val poll = poll()
 
         assertTrue(poll.shouldPoll())
-        poll.pollOnce()
-
-        assertEquals(1, eventPulls)
-        // checklists is still on Supabase - and has no Supabase backend at all, so pulling it here
-        // would be pulling from a transport it is not on.
-        assertEquals(0, checklistPulls)
-    }
-
-    @Test
-    fun `both aspects on Django pulls both`() = runBlocking {
-        val transport = EngineTransport(context)
-        transport.setTransport(EngineBackends.ASPECT_EVENTS, Transport.DJANGO)
-        transport.setTransport(EngineBackends.ASPECT_CHECKLISTS, Transport.DJANGO)
-        val poll = poll()
-
         poll.pollOnce()
 
         assertEquals(1, eventPulls)
@@ -81,19 +67,19 @@ class EnginePollTest {
     }
 
     @Test
-    fun `flipping an aspect back to Supabase stops it being polled, with no restart`() = runBlocking {
-        val transport = EngineTransport(context)
-        transport.setTransport(EngineBackends.ASPECT_EVENTS, Transport.DJANGO)
+    fun `losing the engine stops it being polled, with no restart`() = runBlocking {
+        engineUsable = true
         val poll = poll()
         poll.pollOnce()
         assertEquals(1, eventPulls)
 
-        transport.setTransport(EngineBackends.ASPECT_EVENTS, Transport.SUPABASE)
+        engineUsable = false
         poll.pollOnce()
 
-        // Read on every tick, not cached at construction - so the debug transport row takes effect
-        // within one interval rather than needing the process restarted.
+        // Read on every tick, not cached at construction - so signing out of the engine takes
+        // effect within one interval rather than needing the process restarted.
         assertEquals(1, eventPulls)
+        assertEquals(1, checklistPulls)
         assertFalse(poll.shouldPoll())
     }
 }

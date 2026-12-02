@@ -53,13 +53,19 @@ from engine_mcp.tools import READABLE
 from household.demo_seed import seed
 from household.models import Household, HouseholdMember
 from household.permissions import RECRUITER_VISIT_OVER
-from household.recruiter_routes import RECRUITER_ALLOWED, RECRUITER_DENIED, view_key
+from household.recruiter_routes import (
+    RECRUITER_ALLOWED,
+    RECRUITER_DENIED,
+    RECRUITER_TOOL_ROUTES,
+    WEB_APP_REFUSAL,
+    view_key,
+)
 from household.tenancy import TENANT_TABLES
 from legacy.models.ingest import IngestedFile
 from tests.test_assistant import _tool
 from tests.test_fleet_api import TABLES as FLEET_TABLES
 from tests.test_fleet_api import Fleet, a_vehicle
-from tests.test_ingest_api import RECEIPT_URL, STATEMENT_URL, a_receipt, a_statement
+from tests.test_ingest_api import STATEMENT_URL, a_receipt, a_statement, post_receipt
 from tests.test_synced_contract import TABLES as SYNCED_TABLES
 from tests.test_synced_contract import ident
 
@@ -134,14 +140,12 @@ def _kevin_rows(client) -> None:
 
     # Pantry: one receipt that ties out, and one the gate quarantines.
     _ok(
-        client.post(
-            RECEIPT_URL,
-            a_receipt(store=f"{MARK.upper()} MART", content_sha256=f"sha-{MARK}-ok"),
-            format="json",
+        post_receipt(
+            client, a_receipt(store=f"{MARK.upper()} MART", content_sha256=f"sha-{MARK}-ok")
         )
     )
     bad = a_receipt(store=f"{MARK.upper()} BAD", content_sha256=f"sha-{MARK}-bad", total_cents=9999)
-    client.post(RECEIPT_URL, bad, format="json")
+    post_receipt(client, bad)
     assert IngestedFile.objects.filter(content_sha256=f"sha-{MARK}-bad").exists()
 
     # Notes and dates.
@@ -462,9 +466,11 @@ def test_the_finance_reads_never_reach_kevins_money(world, household_a):
         }],
     )
     assert MARK not in _allowed(world, "account_balances", {})
+    # #530: the page API itself is the web app's, refused to the visit by hand.
     cash = world["browser"].get("/api/finance/net-cash")
-    assert cash.status_code == 200, cash.content
-    assert MARK not in str(cash.data) and cash.data["net_cents"] is None
+    assert cash.status_code == 403, cash.content
+    assert cash.data["detail"] == WEB_APP_REFUSAL
+    assert MARK not in cash.content.decode()
 
 
 def test_about_kevin_reads_the_profile_and_nothing_of_either_household(world):
@@ -676,10 +682,9 @@ def test_the_visitors_declaration_lists_only_procedures_it_may_run(world):
     assert "member_only" not in tool.description and "kevins_own" not in tool.description
 
 
-def test_the_visitors_run_inspector_shows_its_own_runs_and_nothing_of_kevins(world):
-    """procedures ticket 14 (ruling 07): the inspector on the visit's own runs only. A run in
-    Kevin's household of the same built-in is never listed, never readable, never counted in
-    the branch report, and his own procedure is not in the picker."""
+def test_the_run_inspector_is_closed_to_a_visit(world):
+    """#530 closed the run inspector (procedures ticket 14 had opened it on the visit's own
+    runs): it is a page of the web app. Every route refuses in words and leaks nothing."""
     import json
 
     from django.utils import timezone
@@ -696,20 +701,17 @@ def test_the_visitors_run_inspector_shows_its_own_runs_and_nothing_of_kevins(wor
         started_at=timezone.now(), result=f"Kevin's answer {MARK}",
     )
     browser = world["browser"]
-    listing = browser.get("/api/procedures/runs")
-    assert listing.status_code == 200, listing.data
-    assert [r["id"] for r in listing.data["results"]] == [str(own.id)]
-    detail = browser.get(f"/api/procedures/runs/{own.id}")
-    assert detail.status_code == 200 and len(detail.data["steps"]) == 4
-    assert browser.get(f"/api/procedures/runs/{kevins.id}").status_code == 404
-    report = browser.get("/api/procedures/report?name=visit_read")
-    assert report.status_code == 200 and report.data["runs"] == 1
-    assert browser.get("/api/procedures/report?name=kevins_own").status_code == 404
-    picker = browser.get("/api/procedures/")
-    # The built-ins (procedures ticket 15) are every household's, so they list too.
-    names = [v["procedure"] for v in picker.data]
-    assert "visit_read" in names and "kevins_own" not in names
-    for response in (listing, detail, report, picker):
+    for path in (
+        "/api/procedures/runs",
+        f"/api/procedures/runs/{own.id}",
+        f"/api/procedures/runs/{kevins.id}",
+        "/api/procedures/report?name=visit_read",
+        "/api/procedures/report?name=kevins_own",
+        "/api/procedures/",
+    ):
+        response = browser.get(path)
+        assert response.status_code == 403, (path, response.data)
+        assert response.data["detail"] == WEB_APP_REFUSAL, path
         assert _leaks(world, json.dumps(response.data, default=str)) == []
 
 
@@ -1021,12 +1023,14 @@ def _writes(browser, household: Household, tag: str) -> None:
     ok("log_purchase", {"item": f"{tag} gone", "date": str(TODAY)})
     bought = Purchase.objects.get(household=household, item=f"{tag} gone")
     ok("delete_purchase", {"id": str(bought.id)})
-    # And by hand, through the app's own routes (ruling 1).
+    # Never by hand through the app's own routes (#530): the visit has no web app.
     response = browser.post("/api/events", {"title": f"{tag}-by-hand"}, format="json")
-    assert response.status_code == 201, response.data
+    assert response.status_code == 403, response.data
+    assert response.data["detail"] == WEB_APP_REFUSAL
     response = browser.post("/api/purchases/", {"item": f"{tag} by hand", "bought_on": DAY},
                             format="json")
-    assert response.status_code == 201, response.data
+    assert response.status_code == 403, response.data
+    assert not Purchase.objects.filter(household=household, item=f"{tag} by hand").exists()
 
 
 def _household_text(household: Household) -> str:
@@ -1091,11 +1095,12 @@ def test_two_visitors_never_see_each_others_rows_or_writes(two_visits):
             ("last_bought", {"item": "soap"}),
         ):
             texts.append(_tool(browser, name, args).data["text"])
+        # #530: the page APIs themselves refuse a visit by hand; the tools above are its reads.
         for path in ("/api/places/", "/api/events", "/api/purchases/", "/api/changes",
                      "/api/voice_notes/", "/api/checklists/"):
             response = browser.get(path)
-            assert response.status_code == 200, (path, response.status_code)
-            texts.append(response.content.decode())
+            assert response.status_code == 403, (path, response.status_code)
+            assert response.data["detail"] == WEB_APP_REFUSAL, path
         return "\n".join(texts).lower()
 
     alpha_sees, beta_sees = seen_by(world["browser"]), seen_by(other_browser)
@@ -1117,9 +1122,10 @@ def test_a_visitor_cannot_reach_another_visits_row_by_id(two_visits):
     _writes(other_browser, other, "betawrite")
     theirs = Event.objects.get(household=other, title="betawrite-event-renamed")
     browser = world["browser"]
+    # #530: by hand the route refuses before it looks; the tools below reach it and miss.
     patched = browser.patch(f"/api/events/{theirs.id}", {"title": "x"}, format="json")
-    assert patched.status_code == 404
-    assert browser.delete(f"/api/events/{theirs.id}").status_code == 404
+    assert patched.status_code == 403 and patched.data["detail"] == WEB_APP_REFUSAL
+    assert browser.delete(f"/api/events/{theirs.id}").status_code == 403
     response = _tool(browser, "update_event", {"id": str(theirs.id), "fields": {"title": "x"}})
     assert response.data["is_error"] is True
     response = _tool(browser, "delete_event", {"id": str(theirs.id)})
@@ -1160,7 +1166,8 @@ def test_an_expired_visit_is_refused_everywhere(world, settings):
 
     still_open = []
     for path, cls in ROUTES:
-        if view_key(cls) not in RECRUITER_ALLOWED and not getattr(cls, "allows_recruiter", False):
+        opened = RECRUITER_ALLOWED | RECRUITER_TOOL_ROUTES
+        if view_key(cls) not in opened and not getattr(cls, "allows_recruiter", False):
             continue
         response = browser.get(path)
         if response.status_code == 405:

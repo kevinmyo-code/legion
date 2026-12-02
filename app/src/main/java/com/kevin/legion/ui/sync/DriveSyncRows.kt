@@ -292,6 +292,25 @@ fun LocalRecoveryRow(row: DriveBackupResolver.LocalRecoveryRow, onRestore: () ->
     }
 }
 
+/** One kept before-update copy (ticket 480): its time and database version, and a RESTORE button. */
+@Composable
+fun PreMigrationCopyRow(label: String, onRestore: () -> Unit) {
+    val sem = LocalLegionSemantics.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text("Before-update copy", style = LegionType.stamp, color = sem.faint)
+        }
+        TextButton(onClick = onRestore) {
+            Text("RESTORE", style = LegionType.stamp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
 // ------------------------------------------------------------------------ previews
 
 @Preview(name = "Drive: unavailable (no Play Services)", widthDp = 360)

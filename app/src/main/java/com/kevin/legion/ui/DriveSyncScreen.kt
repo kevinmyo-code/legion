@@ -1,7 +1,6 @@
 package com.kevin.legion.ui
 
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,8 +31,10 @@ import com.kevin.legion.MidnightEvents
 import com.kevin.legion.ai.CompanionProfile
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.PreMigrationBackup
+import com.kevin.legion.sync.AppRestart
 import com.kevin.legion.sync.DatabaseSnapshot
 import com.kevin.legion.sync.DriveAuth
+import com.kevin.legion.sync.PreMigrationRestore
 import com.kevin.legion.sync.SyncCapability
 import com.kevin.legion.sync.SyncEngine
 import com.kevin.legion.ui.common.DeckScreenHeader
@@ -43,6 +44,7 @@ import com.kevin.legion.ui.sync.DriveBackupResolver
 import com.kevin.legion.ui.sync.GoogleGrantResolver
 import com.kevin.legion.ui.sync.DriveConnectionRow
 import com.kevin.legion.ui.sync.LocalRecoveryRow
+import com.kevin.legion.ui.sync.PreMigrationCopyRow
 import com.kevin.legion.ui.sync.RestoreConfirmDialog
 import com.kevin.legion.ui.sync.SyncNowRow
 import com.kevin.legion.ui.theme.LegionType
@@ -148,6 +150,10 @@ fun DriveSyncScreen(onBack: () -> Unit) {
     var scheduledLastSuccessAt by remember { mutableStateOf<Long?>(null) }
     var scheduledLastFailureReason by remember { mutableStateOf<String?>(null) }
     var preMigrationStatus by remember { mutableStateOf<PreMigrationBackup.Status>(PreMigrationBackup.Status.None) }
+    // The kept before-update copies and the one being confirmed for restore (ticket 480).
+    var preMigrationCopies by remember { mutableStateOf<List<PreMigrationBackup.Backup>>(emptyList()) }
+    var preMigrationTarget by remember { mutableStateOf<PreMigrationBackup.Backup?>(null) }
+    var preMigrationMessage by remember { mutableStateOf<String?>(null) }
 
     fun refreshLocalRecoveries() {
         scope.launch { localRecoveries = DatabaseSnapshot.listLocalRecoveries(context) }
@@ -166,6 +172,7 @@ fun DriveSyncScreen(onBack: () -> Unit) {
         scheduledLastSuccessAt = com.kevin.legion.sync.ScheduledBackup.lastSuccessAt(context)
         scheduledLastFailureReason = com.kevin.legion.sync.ScheduledBackup.lastFailureReason(context)
         preMigrationStatus = PreMigrationBackup.status(PreMigrationBackup.rootDir(context))
+        preMigrationCopies = PreMigrationBackup.list(PreMigrationBackup.rootDir(context))
     }
 
     fun formatBackupTime(epochMs: Long): String = "${shortDate(epochMs)} ${clockTime(epochMs)}"
@@ -223,6 +230,19 @@ fun DriveSyncScreen(onBack: () -> Unit) {
             }
             localRecoveryWorking = false
             localRecoveryTarget = null
+            refreshLocalRecoveries()
+        }
+    }
+
+    fun performPreMigrationRestore(backup: PreMigrationBackup.Backup) {
+        preMigrationMessage = null
+        scope.launch {
+            when (val result = PreMigrationRestore.restore(context, backup)) {
+                DatabaseSnapshot.RestoreResult.Ok -> restoreCompleted = true
+                is DatabaseSnapshot.RestoreResult.Refused -> preMigrationMessage = result.reason
+                is DatabaseSnapshot.RestoreResult.Failed -> preMigrationMessage = result.reason
+            }
+            preMigrationTarget = null
             refreshLocalRecoveries()
         }
     }
@@ -342,13 +362,14 @@ fun DriveSyncScreen(onBack: () -> Unit) {
                 Text("Restore complete", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Your database was replaced with the restored backup. Legion must restart to " +
-                        "finish - nothing else in the app can be trusted to reflect it until then.",
+                    "Your database was replaced with the restored backup. Legion restarts by itself " +
+                        "to finish; if it has not, tap below. Nothing else in the app can be trusted " +
+                        "to reflect it until then.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = sem.faint,
                 )
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = { restartApp(context) }) {
+                Button(onClick = { AppRestart.now(context) }) {
                     Text("RESTART NOW")
                 }
             }
@@ -509,6 +530,21 @@ fun DriveSyncScreen(onBack: () -> Unit) {
                     color = if (preMigrationStatus is PreMigrationBackup.Status.Failed) sem.estimated else sem.faint,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
+                for (copy in preMigrationCopies) {
+                    PreMigrationCopyRow(
+                        label = DriveBackupResolver.preMigrationCopyLabel(copy, ::formatBackupTime),
+                        onRestore = { preMigrationTarget = copy },
+                    )
+                }
+                preMigrationMessage?.let {
+                    // ADVISORY: a restore result in words, not a failed gate.
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = sem.estimated,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
 
                 Spacer(Modifier.height(24.dp))
             }
@@ -520,6 +556,16 @@ fun DriveSyncScreen(onBack: () -> Unit) {
             message = DriveBackupResolver.confirmRestoreMessage(target, ::formatBackupTime),
             onConfirm = { performRestore(target) },
             onDismiss = { restoreTarget = null },
+        )
+    }
+
+    preMigrationTarget?.let { target ->
+        RestoreConfirmDialog(
+            message = DriveBackupResolver.confirmPreMigrationRestoreMessage(target, ::formatBackupTime),
+            onConfirm = { performPreMigrationRestore(target) },
+            onDismiss = { preMigrationTarget = null },
+            title = "Restore the before-update copy?",
+            confirmLabel = "Restore",
         )
     }
 
@@ -548,19 +594,3 @@ fun DriveSyncScreen(onBack: () -> Unit) {
     }
 }
 
-/**
- * Fully restarts the app process - relaunches the launcher Activity fresh, then kills this
- * process. This is the ONLY way to guarantee every in-memory cache/controller in the
- * process re-reads from the just-restored database rather than serving stale state read
- * before [DatabaseSnapshot.restore] ran - see that function's doc comment, step 6.
- * [Runtime.exit] rather than [System.exit] for the same reason the rest of this codebase
- * uses `Runtime.getRuntime()` call sites elsewhere: it is the one guaranteed to actually
- * terminate the JVM without running finalizers that could touch the now-replaced database.
- */
-private fun restartApp(context: Context) {
-    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        context.startActivity(intent)
-    }
-    Runtime.getRuntime().exit(0)
-}

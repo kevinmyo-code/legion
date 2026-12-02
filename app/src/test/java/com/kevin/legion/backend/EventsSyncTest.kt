@@ -48,9 +48,10 @@ class EventsSyncTest {
         // on watermark filtering itself) and, like fetchActive above, never excludes a tombstoned
         // row. **This is deliberately NOT where the tombstone-propagation fix is proven** - a fake
         // that never filtered tombstones in the first place cannot demonstrate that the REAL
-        // backend now doesn't either. That proof lives in EventsRealtimeFetchTest, against the
-        // real SupabaseEventsBackend behind a MockEngine, per this ticket's own brief: "not only a
-        // fake that skips the filter."
+        // backend now doesn't either. That proof lived in EventsRealtimeFetchTest, against the
+        // real SupabaseEventsBackend behind a MockEngine (both deleted in #508); the engine's own
+        // backend is covered by DjangoEventsBackendTest. The brief was: "not only a fake that
+        // skips the filter."
         override suspend fun fetchChangedSince(sinceMs: Long): Result<List<RemoteEvent>> =
             Result.success(rows.values.toList())
 
@@ -247,82 +248,6 @@ class EventsSyncTest {
         val all = CarDatabase.getDatabase(context).eventDao().getAll()
         assertEquals(1, all.size)
         assertEquals("car_task", all.single().kind)
-    }
-
-    /**
-     * [EventsSync.resolveUserIdForAutoPull] - the cold-start fix traced 2026-09-02 (see
-     * [EventsSync.maybeAutoPull]'s own doc comment for what was observed on the A25). Exercised
-     * against a fake [SupabaseAuthGateway] via [SupabaseAuth]'s own test seam, same posture as
-     * [SupabaseAuthTest] - never a real [SupabaseClientProvider]-backed client.
-     */
-    private class RetryOnceGateway(private val userIdOnceReady: String) : SupabaseAuthGateway {
-        var awaitSessionReadyCalls = 0
-        override suspend fun signInWithPassword(email: String, password: String) = Unit
-        override suspend fun signOut() = Unit
-        override fun currentUserId(): String? = if (awaitSessionReadyCalls >= 2) userIdOnceReady else null
-        override suspend fun awaitSessionReady(timeoutMillis: Long): Boolean {
-            awaitSessionReadyCalls++
-            // Settles only on the SECOND call - models a restore that is still in flight on the
-            // first bounded wait and has finished by the retry, the exact shape of the A25 trace.
-            return awaitSessionReadyCalls >= 2
-        }
-        override suspend fun householdRosterSize(): Int = 0
-    }
-
-    @Test
-    fun `resolveUserIdForAutoPull retries once when the restore is still in flight, then succeeds`() = runBlocking {
-        val gateway = RetryOnceGateway(userIdOnceReady = "user-1")
-        val auth = SupabaseAuth(context, gatewayProvider = { gateway })
-
-        val userId = EventsSync.resolveUserIdForAutoPull(auth, retryDelayMs = 0L)
-
-        assertEquals("user-1", userId)
-        assertEquals(2, gateway.awaitSessionReadyCalls)
-    }
-
-    @Test
-    fun `resolveUserIdForAutoPull gives up after exactly one retry, never loops`() = runBlocking {
-        val gateway = object : SupabaseAuthGateway {
-            var awaitSessionReadyCalls = 0
-            override suspend fun signInWithPassword(email: String, password: String) = Unit
-            override suspend fun signOut() = Unit
-            override fun currentUserId(): String? = null
-            override suspend fun awaitSessionReady(timeoutMillis: Long): Boolean {
-                awaitSessionReadyCalls++
-                return false // never settles, within either bound
-            }
-            override suspend fun householdRosterSize(): Int = 0
-        }
-        val auth = SupabaseAuth(context, gatewayProvider = { gateway })
-
-        val userId = EventsSync.resolveUserIdForAutoPull(auth, retryDelayMs = 0L)
-
-        assertNull(userId)
-        // Exactly two calls (the first attempt plus the one retry), never a third - the bound
-        // that keeps this from becoming an unbounded retry loop on a permanently-stuck restore.
-        assertEquals(2, gateway.awaitSessionReadyCalls)
-    }
-
-    @Test
-    fun `resolveUserIdForAutoPull does not retry a genuine settled sign-out`() = runBlocking {
-        val gateway = object : SupabaseAuthGateway {
-            var awaitSessionReadyCalls = 0
-            override suspend fun signInWithPassword(email: String, password: String) = Unit
-            override suspend fun signOut() = Unit
-            override fun currentUserId(): String? = null
-            override suspend fun awaitSessionReady(timeoutMillis: Long): Boolean {
-                awaitSessionReadyCalls++
-                return true // settles immediately, to a genuine sign-out
-            }
-            override suspend fun householdRosterSize(): Int = 0
-        }
-        val auth = SupabaseAuth(context, gatewayProvider = { gateway })
-
-        val userId = EventsSync.resolveUserIdForAutoPull(auth, retryDelayMs = 0L)
-
-        assertNull(userId)
-        // A settled sign-out is a real answer, not "don't know yet" - only one call, no retry.
-        assertEquals(1, gateway.awaitSessionReadyCalls)
     }
 
     @Test

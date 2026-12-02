@@ -6,15 +6,18 @@ import com.kevin.legion.backend.ChecklistsOutboxDrain
 import com.kevin.legion.backend.ChecklistsSync
 import com.kevin.legion.backend.EventsOutboxDrain
 import com.kevin.legion.backend.EventsSync
-import com.kevin.legion.backend.LedgerTransactionsSync
 import com.kevin.legion.backend.PlacesBackfill
 import com.kevin.legion.backend.PlacesSync
 import com.kevin.legion.backend.VoiceNotesBackfill
 import com.kevin.legion.backend.VoiceNotesSync
+import com.kevin.legion.backend.bodySyncNowLine
+import com.kevin.legion.backend.fleetSyncNowLine
+import com.kevin.legion.backend.ledgerSyncNowLine
+import com.kevin.legion.backend.pantrySyncNowLine
 
 /**
  * The debug Setup screen's "SYNC NOW" row: runs the engine's drain-then-backfill-then-pull for
- * whichever aspects are on [Transport.DJANGO], right now, ignoring every five-minute throttle, and
+ * every aspect, right now, ignoring every five-minute throttle, and
  * hands back ONE sentence saying what actually happened.
  *
  * **The sentence is the point.** Every automatic path in this file's neighbourhood reports only to
@@ -22,8 +25,8 @@ import com.kevin.legion.backend.VoiceNotesSync
  * front of the phone trying to find out whether the laptop engine is reachable at all. This is the
  * one surface that answers that in words - and it answers it honestly: rows pulled, rows still
  * queued, or the engine's own failure sentence verbatim. **Nothing here says "synced" off anything
- * but a real result** (CLAUDE.md section 7); an aspect that is not on Django, or a device with no
- * token, is reported as exactly that rather than as a quiet success.
+ * but a real result** (CLAUDE.md section 7); a device with no engine address or
+ * token is reported as exactly that rather than as a quiet success.
  *
  * **No `object` singleton** - a class taking [Context] and its [EngineBackends] as constructor
  * parameters, which is also how a test substitutes fakes.
@@ -40,45 +43,18 @@ class EngineSyncNow(
         lines += checklistsLine()
         lines += placesLine()
         lines += voiceNotesLine()
-        lines += ledgerLine()
+        lines += com.kevin.legion.backend.memorySyncNowLine(app, backends.memoryBackend())
+        lines += bodySyncNowLine(app, backends.bodyBackend())
+        lines += ledgerSyncNowLine(app, backends.ledgerBackend())
+        lines += pantrySyncNowLine(app, backends.pantryBackend())
+        lines += fleetSyncNowLine(app, backends.fleetBackend())
         return lines.joinToString("\n")
     }
 
-    /**
-     * Ledger transactions: the engine mirror (backend-etl ticket 14). The phone has no write path
-     * into `ledger_transactions` at all; the gate is the only writer. Its one outbox is the
-     * person-set categories laid over those rows (option 2), drained first.
-     * `as? DjangoLedgerBackend` is the transport check, as in [placesLine].
-     */
-    private suspend fun ledgerLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_LEDGER)
-        val backend = backends.ledgerBackend() as? DjangoLedgerBackend
-            ?: return "Money: not on the engine (transport is Supabase, or no token on this device).$note"
-        var failed: String? = null
-        val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
-            // Drain-then-pull, like every other line here: queued category choices first.
-            val drained = com.kevin.legion.backend.LedgerTransactionCategoryOutboxDrain.drain(app, backend)
-            val r = LedgerTransactionsSync.runMirror(app, backend)
-            val refused = r.unrecognizedProvenance.size
-            val removed = when {
-                // A refusal is the reason to say, since it is the one the person can act on.
-                r.deletionsSkipped && refused > 0 -> "none removed"
-                r.deletionsSkipped -> "none removed (the engine's list could not be confirmed complete)"
-                else -> "${r.deleted} removed"
-            }
-            "Money: pulled ${r.inserted} new, ${r.categoriesFilled} categories from the engine, " +
-                "$removed; ${r.rulesApplied} categorised by your rules on this phone; " +
-                "sent ${drained.succeeded} category choices, ${drained.stillPending} still queued, " +
-                "${drained.poisoned} stuck." +
-                if (refused == 0) "" else " $refused bank rows need a newer app and were not stored. Update LEGION."
-        }
-        return (line ?: "Money: $failed") + note
-    }
-
     private suspend fun eventsLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_EVENTS)
-        val backend = backends.eventsBackendAfterAuth()
-            ?: return "Events: not on the engine (transport is Supabase, or no token on this device).$note"
+        val backend = backends.eventsBackendNow()
+            ?: return "Events: not synced. This device has no engine address or sign-in, and events " +
+                "go nowhere else."
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             // Drain first, then pull - the same load-bearing ordering EventsOutboxDrain's own
@@ -90,14 +66,13 @@ class EngineSyncNow(
                 "${pulled.tombstoned} removed; sent ${drained.succeeded}, " +
                 "${drained.stillPending} still queued, ${drained.poisoned} stuck."
         }
-        return (line ?: "Events: $failed") + note
+        return line ?: "Events: $failed"
     }
 
     private suspend fun checklistsLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_CHECKLISTS)
         val backend = backends.checklistsBackend()
-            ?: return "Checklists: not on the engine (no engine sign-in on this device, or the " +
-                "checklists transport row is set to Supabase).$note"
+            ?: return "Checklists: not synced. This device has no engine address or sign-in, and " +
+                "checklists go nowhere else."
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             val drained = ChecklistsOutboxDrain.drain(app, backend)
@@ -115,7 +90,7 @@ class EngineSyncNow(
                 "sent ${drained.succeeded}, ${drained.stillPending} still queued, " +
                 "${drained.poisoned} stuck.$stoppedNote"
         }
-        return (line ?: "Checklists: $failed") + note
+        return line ?: "Checklists: $failed"
     }
 
     /**
@@ -123,14 +98,15 @@ class EngineSyncNow(
      * an unsent local row must reach the engine before a pull weighs an engine copy that does not
      * know about it.
      *
-     * **`as? DjangoPlacesBackend` is the transport check**, not a cast for convenience: only
-     * `DjangoPlacesBackend` implements the tombstone-carrying `?since=` feed both halves need, so
-     * on Supabase this resolves to null and the line says exactly that rather than half-running.
+     * **`as? DjangoPlacesBackend` is the engine check**, not a cast for convenience: only
+     * `DjangoPlacesBackend` implements the tombstone-carrying `?since=` feed both halves need, and
+     * with no engine configured this resolves to null and the line says exactly that (#509: there
+     * is no Supabase fallback to name).
      */
     private suspend fun placesLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_PLACES)
         val backend = backends.placesBackend() as? DjangoPlacesBackend
-            ?: return "Places: not on the engine (transport is Supabase, or no token on this device).$note"
+            ?: return "Places: not synced. This device has no engine address or sign-in, and places " +
+                "go nowhere else."
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             val backfilled = PlacesBackfill.run(app, backend)
@@ -139,7 +115,7 @@ class EngineSyncNow(
                 "${pulled.tombstoned} removed; ${placesBackfillPhrase(backfilled)}." +
                 stoppedNote(backfilled.stopped)
         }
-        return (line ?: "Places: $failed") + note
+        return line ?: "Places: $failed"
     }
 
     /** Voice notes: backfill, then pull. Same ordering and the same concrete-class `as?`
@@ -149,9 +125,8 @@ class EngineSyncNow(
      * **Nothing on this path touches the `.m4a`** - see
      * [com.kevin.legion.backend.VoiceNotesBackfill]'s own class doc. */
     private suspend fun voiceNotesLine(): String {
-        val note = fallbackNote(EngineBackends.ASPECT_VOICE_NOTES)
         val backend = backends.voiceNotesBackend() as? DjangoVoiceNotesBackend
-            ?: return "Recordings: not on the engine (transport is Supabase, or no token on this device).$note"
+            ?: return VOICE_NOTES_NO_ENGINE
         var failed: String? = null
         val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
             val backfilled = VoiceNotesBackfill.run(app, backend)
@@ -160,7 +135,7 @@ class EngineSyncNow(
                 "${pulled.tombstoned} removed; ${voiceNotesBackfillPhrase(backfilled)}." +
                 stoppedNote(backfilled.stopped)
         }
-        return (line ?: "Recordings: $failed") + note
+        return line ?: "Recordings: $failed"
     }
 
     /** The one sentence a run that ended early owes, shared by both new lines. A backfill reports a
@@ -211,30 +186,6 @@ class EngineSyncNow(
     }
 
     /**
-     * The clause that says a Django default did not apply, appended to whichever sentence this
-     * aspect produced. **Empty for everything else**, so a line only grows when there is something
-     * to report.
-     *
-     * `events` and `checklists` default to [Transport.DJANGO] since 2026-09-06, but only on a
-     * device that holds an engine address and a token; without one they resolve to Supabase
-     * instead of to no backend at all (see [EngineTransport]'s class doc for why that guard exists).
-     * A fallback nobody is told about looks exactly like a setting that never took effect, which is
-     * the failure this button exists to prevent - so it is said in words, on the line for the
-     * aspect it happened to, whether that line otherwise reports a success or a failure.
-     */
-    // `internal`, not `private`, for the same reason as `backfillPhrase` below: the wording IS the
-    // deliverable, and `EngineSyncNowPhraseTest` can reach it with a real EngineBackends built over
-    // a signed-out EngineConfig, where a test that had to go through `run()` would need a live
-    // engine and would not be testing the wording at all.
-    internal fun fallbackNote(aspect: String): String =
-        if (backends.isFallingBackToSupabase(aspect)) {
-            " Django is this aspect's default now, but this device is not signed in to an engine, " +
-                "so it is on Supabase."
-        } else {
-            ""
-        }
-
-    /**
      * The backfill's own clause, in words: how many crossed, how many never will, and why.
      *
      * **This replaces a line that printed the engine's raw JSON refusal on every sync, forever.**
@@ -271,5 +222,13 @@ class EngineSyncNow(
             "backfilled ${report.pushed} (${report.unsyncableTotal} the engine will not take, " +
                 "kept on this phone and never sent)"
         else -> "backfilled ${report.pushed}"
+    }
+
+    internal companion object {
+        /** #510: with no engine address and sign-in there is no other place recordings sync to,
+         * so the line says what did NOT happen. The audio and transcripts stay on this phone. */
+        const val VOICE_NOTES_NO_ENGINE =
+            "Recordings: not synced. This phone has no engine address and sign-in, and the engine " +
+                "is the only place recordings sync to. They stay on this phone."
     }
 }

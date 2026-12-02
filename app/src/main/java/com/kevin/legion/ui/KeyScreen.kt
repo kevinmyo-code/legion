@@ -42,18 +42,11 @@ import com.kevin.legion.ai.KeyCheck
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.service.DebugSettings
 import com.kevin.legion.ai.GeminiUsageMeter
-import com.kevin.legion.backend.ConversationAuditReconcile
-import com.kevin.legion.backend.MembershipResult
-import com.kevin.legion.backend.SignInResult
-import com.kevin.legion.backend.SupabaseAuth
-import com.kevin.legion.backend.SupabaseConfig
 import com.kevin.legion.backend.engine.EngineAuth
 import com.kevin.legion.backend.engine.EngineConfig
 import com.kevin.legion.backend.engine.EngineSyncNow
-import com.kevin.legion.backend.engine.EngineTransport
 import com.kevin.legion.backend.engine.LoginResult
 import com.kevin.legion.backend.engine.MeResult
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.ui.common.DeckRow
 import com.kevin.legion.ui.common.DeckScreenHeader
 import com.kevin.legion.ui.common.DeckSectionRule
@@ -98,31 +91,11 @@ fun KeyScreen(onBack: () -> Unit) {
     var showSaveAnyway by remember { mutableStateOf(false) }
     var hasKey by remember { mutableStateOf(GeminiKeyProvider.hasKey()) }
 
-    // --- Supabase project + household sign-in (backend-erp Phase 1) ---
-    // Same paste-and-verify shape as the Gemini key above, one screen per ticket 05's Kevin
-    // call ("one BYO screen, alongside the Gemini key") rather than a second settings route.
-    var supabaseUrlText by remember { mutableStateOf(SupabaseConfig.url(context)) }
-    var supabaseAnonKeyText by remember { mutableStateOf(SupabaseConfig.anonKey(context)) }
-    var supabaseConfigStatus by remember { mutableStateOf<String?>(null) }
-    var supabaseConfigured by remember { mutableStateOf(SupabaseConfig.isConfigured(context)) }
-
-    var emailText by remember { mutableStateOf("") }
-    var passwordText by remember { mutableStateOf("") }
-    var signInChecking by remember { mutableStateOf(false) }
-    var signInStatus by remember { mutableStateOf<String?>(null) }
-    var signInStatusIsError by remember { mutableStateOf(false) }
-    // "unknown" until the first membership check returns - an unread state must never render as
-    // any of the other three (CLAUDE.md sec 1, "unreadable and empty are different sentences").
-    var householdState by remember { mutableStateOf<MembershipResult?>(null) }
-
-    val supabaseAuth = remember { SupabaseAuth(context) }
-
     // --- Django engine (ticket 09 first half: where it is, and how to sign in) ---
     // Same paste-and-verify shape as the two BYO sections above, one row under the existing
     // backend section per the brief rather than a second settings route.
     val engineConfig = remember { EngineConfig(context) }
     val engineAuth = remember { EngineAuth(engineConfig) }
-    val engineTransport = remember { EngineTransport(context) }
 
     var engineUrlText by remember { mutableStateOf(engineConfig.baseUrl()) }
     var engineUrlStatus by remember { mutableStateOf<String?>(null) }
@@ -137,20 +110,10 @@ fun KeyScreen(onBack: () -> Unit) {
     var engineSignInStatus by remember { mutableStateOf<String?>(null) }
     var engineSignInStatusIsError by remember { mutableStateOf(false) }
     // Unread until the first `me` check returns - same "unread must never render as any of the
-    // other three" posture householdState already follows (CLAUDE.md sec 1).
+    // other three" posture CLAUDE.md sec 1 sets (unreadable and empty are different sentences).
     var engineState by remember { mutableStateOf<MeResult?>(null) }
 
-    // The audit trail's upload backlog (2026-09-06). Null until the first read returns, and null
-    // again if the table cannot be read - an unread state must never render as "nothing waiting",
-    // which is the same "unreadable and empty are different sentences" rule (CLAUDE.md sec 1) the
-    // engine block below follows. Re-read on every entry to this screen rather than cached: the
-    // number's whole job is to be current when someone comes looking.
-    var auditPending by remember { mutableStateOf<ConversationAuditReconcile.Pending?>(null) }
-    LaunchedEffect(Unit) {
-        auditPending = ConversationAuditReconcile.pendingSummary(context)
-    }
-
-    // Measured Gemini spend (2026-09-06). Same null-is-not-zero discipline as auditPending above:
+    // Measured Gemini spend (2026-09-06). Null is not zero:
     // null means the tables could not be read, and geminiSpendSentence says so rather than
     // reporting a comfortable 0. Re-read on entry, because the number's job is to be current when
     // someone comes looking - which, given what prompted it, will be someone asking where the
@@ -228,57 +191,6 @@ fun KeyScreen(onBack: () -> Unit) {
             // wording, and it is the place that can see the real counts and the real failure.
             engineSyncStamp = EngineSyncNow(context).run()
             engineSyncRunning = false
-        }
-    }
-
-    suspend fun refreshHouseholdState() {
-        householdState = if (SupabaseConfig.isConfigured(context)) supabaseAuth.isHouseholdMember() else null
-    }
-
-    LaunchedEffect(supabaseConfigured) {
-        if (supabaseConfigured) refreshHouseholdState()
-    }
-
-    fun saveSupabaseConfig() {
-        val saved = SupabaseConfig.save(context, supabaseUrlText, supabaseAnonKeyText)
-        supabaseConfigStatus = if (saved) {
-            "Saved."
-        } else {
-            "That didn't look like a Supabase project URL and anon key - check both fields."
-        }
-        supabaseConfigured = SupabaseConfig.isConfigured(context)
-    }
-
-    fun signIn() {
-        signInChecking = true
-        scope.launch {
-            when (val result = supabaseAuth.signIn(emailText, passwordText)) {
-                SignInResult.Success -> {
-                    signInStatus = "Signed in."
-                    signInStatusIsError = false
-                    passwordText = ""
-                    refreshHouseholdState()
-                }
-                is SignInResult.SucceededButNotPersisted -> {
-                    signInStatus = result.message
-                    signInStatusIsError = true
-                    passwordText = ""
-                    refreshHouseholdState()
-                }
-                is SignInResult.InvalidCredentials -> {
-                    signInStatus = result.message
-                    signInStatusIsError = true
-                }
-                is SignInResult.NetworkUnreachable -> {
-                    signInStatus = result.message
-                    signInStatusIsError = true
-                }
-                SignInResult.NotConfigured -> {
-                    signInStatus = "Save the project URL and anon key above first."
-                    signInStatusIsError = true
-                }
-            }
-            signInChecking = false
         }
     }
 
@@ -446,152 +358,6 @@ fun KeyScreen(onBack: () -> Unit) {
 
                 Spacer(Modifier.height(24.dp))
 
-                // --- Household (Supabase) ---
-                Text(
-                    "Household",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-                Text(
-                    "LEGION talks to YOUR OWN Supabase project directly, on your own URL and " +
-                        "key - no server I run. The anon key is not a secret; it is public by " +
-                        "design and safe to paste here.",
-                    style = LegionType.stamp,
-                    color = sem.faint,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    OutlinedTextField(
-                        value = supabaseUrlText,
-                        onValueChange = { supabaseUrlText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Uri,
-                        ),
-                        label = { Text("Project URL (https://<ref>.supabase.co)", style = LegionType.stamp) },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = supabaseAnonKeyText,
-                        onValueChange = { supabaseAnonKeyText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Ascii,
-                        ),
-                        label = { Text("Anon key", style = LegionType.stamp) },
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = ::saveSupabaseConfig) {
-                            Text("SAVE", style = LegionType.stamp, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    supabaseConfigStatus?.let {
-                        Text(it, style = LegionType.stamp, color = sem.faint)
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    Text(
-                        when (val state = householdState) {
-                            null -> if (supabaseConfigured) "Checking..." else "Not configured yet."
-                            MembershipResult.Member -> "Signed in and on the household roster."
-                            is MembershipResult.NotAMember -> state.message
-                            MembershipResult.NotSignedIn -> "Signed out."
-                            is MembershipResult.NetworkUnreachable -> state.message
-                            is MembershipResult.Indeterminate -> state.message
-                            MembershipResult.NotConfigured -> "Not configured yet."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when (householdState) {
-                            MembershipResult.Member -> sem.faint
-                            null -> sem.faint
-                            else -> sem.estimated
-                        },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = emailText,
-                        onValueChange = { emailText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Email,
-                        ),
-                        label = { Text("Email", style = LegionType.stamp) },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = passwordText,
-                        onValueChange = { passwordText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Password,
-                        ),
-                        label = { Text("Password", style = LegionType.stamp) },
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = ::signIn,
-                            enabled = !signInChecking && emailText.isNotBlank() && passwordText.isNotBlank(),
-                        ) {
-                            Text(
-                                if (signInChecking) "SIGNING IN" else "SIGN IN",
-                                style = LegionType.stamp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    signInStatus?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (signInStatusIsError) sem.estimated else sem.faint,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(24.dp))
-
-                // --- Audit trail backlog ---
-                // NOT behind BuildConfig.DEBUG, unlike the transport rows further down. This table
-                // is the only durable record of what a tool call actually did (the "it said 142k"
-                // incident), it is deleted on a 14-day timer, and its upload silently discarded
-                // three days of rows in September 2026 while every surface reported success. A
-                // number nobody can see is how that lasted three days; CLAUDE.md sec 7 wants the
-                // failure said in words, so this says it in a release build too.
-                DeckSectionRule("Audit trail", modifier = Modifier.padding(horizontal = 12.dp))
-                Text(
-                    auditTrailBacklogSentence(auditPending),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        auditPending == null -> sem.estimated
-                        auditPending?.rows == 0 -> sem.faint
-                        else -> sem.estimated
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-
-                Spacer(Modifier.height(24.dp))
-
                 // --- Can the assistant run at all? ---
                 // FIRST, above the spend figures, because it is the answer to the question that
                 // brings someone to this screen: the wake word did nothing and they want to know
@@ -609,9 +375,9 @@ fun KeyScreen(onBack: () -> Unit) {
                 }
 
                 // --- Gemini spend ---
-                // NOT behind BuildConfig.DEBUG, for the same reason the audit block above is not:
-                // this is the answer to a question Kevin actually asked out loud ("my gemini
-                // credits burned really fast - are we wasting a lot?"), and a number nobody can see
+                // NOT behind BuildConfig.DEBUG: this is the answer to a question Kevin actually
+                // asked out loud ("my gemini credits burned really fast - are we wasting a lot?"),
+                // and a number nobody can see
                 // is how the reflection loop spent a week re-synthesizing the same memories.
                 DeckSectionRule("Gemini usage", modifier = Modifier.padding(horizontal = 12.dp))
                 Text(
@@ -648,9 +414,11 @@ fun KeyScreen(onBack: () -> Unit) {
                 // --- Engine (Django) ---
                 DeckSectionRule("Engine", modifier = Modifier.padding(horizontal = 12.dp))
                 Text(
-                    "LEGION can also talk to a Django engine you run yourself - your own server, " +
-                        "your own Postgres, nothing hosted by me. Supabase above keeps working " +
-                        "until an aspect is explicitly flipped below.",
+                    "LEGION talks to a Django engine you run yourself - your own server, " +
+                        "your own Postgres, nothing hosted by me. This phone talks only to the engine: " +
+                        "with no engine address and sign-in here, " +
+                        "nothing syncs. Everything stays on this phone, and Sync now says so " +
+                        "in words.",
                     style = LegionType.stamp,
                     color = sem.faint,
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -763,50 +531,12 @@ fun KeyScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // Debug-only per-aspect transport toggles (ticket 09's build item 4). Deliberately
-                // absent from a release build rather than merely hidden - a driver on a release
-                // build has no way to reach this row at all.
-                //
-                // The comment here used to read "Supabase is the truth for every aspect until
-                // explicitly flipped"; that stopped being true on 2026-09-06, when events and
-                // checklists took Django as their default after the A25 end-to-end run
-                // (EngineTransport.DJANGO_BY_DEFAULT). A row shows the transport that will
-                // ACTUALLY be used, so an aspect on its Django default reads SUPABASE until this
-                // device is signed in to an engine.
+                // Debug-only rows. The per-aspect transport toggles that used to sit here went with the
+                // Supabase client (#516): every aspect syncs through the engine or not at all, so there
+                // is no transport left to flip. Deliberately absent from a release build.
                 if (BuildConfig.DEBUG) {
                     Spacer(Modifier.height(12.dp))
-                    DeckSectionRule("Transport (debug)", modifier = Modifier.padding(horizontal = 12.dp))
-                    Text(
-                        "events and checklists are on the engine by default once this device is " +
-                            "signed in to one; every other aspect stays on Supabase until it is " +
-                            "flipped here. A row shows what will actually be used. Tap to toggle " +
-                            "it, which pins that aspect for good. This section never ships to a " +
-                            "release build.",
-                        style = LegionType.stamp,
-                        color = sem.estimated,
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        EngineTransport.KNOWN_ASPECTS.forEach { aspect ->
-                            var transport by remember(aspect) {
-                                mutableStateOf(engineTransport.transportFor(aspect))
-                            }
-                            DeckRow(
-                                label = aspect,
-                                value = transport.name,
-                                valueColor = if (transport == Transport.DJANGO) sem.estimated else null,
-                                modifier = Modifier.clickable {
-                                    val next = if (transport == Transport.SUPABASE) {
-                                        Transport.DJANGO
-                                    } else {
-                                        Transport.SUPABASE
-                                    }
-                                    engineTransport.setTransport(aspect, next)
-                                    transport = next
-                                },
-                            )
-                        }
-                    }
+                    DeckSectionRule("Debug", modifier = Modifier.padding(horizontal = 12.dp))
 
                     // Which model serves ask_engine (2026-10-27 latency comparison). Tap to switch;
                     // each call's model and time land in the LIVE_LATENCY log.
@@ -845,45 +575,6 @@ fun KeyScreen(onBack: () -> Unit) {
 
                 Spacer(Modifier.height(24.dp))
             }
-        }
-    }
-}
-
-/**
- * The one sentence the Setup screen says about the audit trail's upload backlog.
- *
- * **Pulled out as a pure function purely so it can be unit-tested**, the same reasoning
- * [com.kevin.legion.data.local.auditContent]'s own doc gives: an inline `when` inside the
- * Composable would be correct today and untestable forever, and this particular sentence is the
- * one that has to be right - it is the whole visible defence against the failure it describes
- * (`conversation_audit` uploaded nothing for three days while every surface said success, see
- * [com.kevin.legion.data.local.ConversationAudit.clientUuid]).
- *
- * Three states, deliberately worded so none can be mistaken for another:
- * - `null` - the table could not be read. Says so. **Never rendered as "nothing waiting"**: an
- *   unreadable count and an empty one are different sentences (CLAUDE.md section 1), and reading
- *   the first as the second is exactly how a person is told everything is fine when the app cannot
- *   see.
- * - 0 rows - everything is on the server, said plainly.
- * - n rows - the count AND the oldest row's age, because a count alone does not distinguish "a
- *   turn from four minutes ago that has not synced yet" from "a fortnight of evidence about to be
- *   deleted". The age is the half that makes the number actionable.
- *
- * The age is rendered coarsely (days / hours / minutes) on purpose - the decision this informs is
- * "is anything wrong", not "exactly how wrong", and a precise duration invites reading a backlog
- * that is fine as a problem.
- */
-internal fun auditTrailBacklogSentence(pending: ConversationAuditReconcile.Pending?): String = when {
-    pending == null -> "Couldn't read the audit trail on this device."
-    pending.rows == 0 -> "Every conversation and tool call on this device is on the server."
-    // Retention keeps an un-uploaded row rather than deleting it
-    // (ConversationAuditDao.trimUploadedOlderThan), so this backlog is safe - saying so stops the
-    // sentence reading as an alarm about data already lost, which it is not.
-    else -> {
-        val rows = if (pending.rows == 1) "1 row" else "${pending.rows} rows"
-        when (val age = pending.oldestAgeMs?.let(::coarseAge)) {
-            null -> "$rows waiting to reach the server. Nothing is deleted while it waits."
-            else -> "$rows waiting to reach the server, oldest $age old. Nothing is deleted while it waits."
         }
     }
 }
@@ -950,8 +641,8 @@ internal fun assistantAvailabilitySentence(problem: String?, detail: String): St
  * - a window with calls but no reported totals - says the API did not report, and how many calls.
  * - a total with SOME unreported calls behind it - gives the number AND says it is a floor.
  *
- * Pulled out as a pure function for the same reason [auditTrailBacklogSentence] was: an inline
- * `when` inside the Composable would be correct today and untestable forever.
+ * Pulled out as a pure function so it can be unit-tested: an inline `when` inside the Composable
+ * would be correct today and untestable forever.
  */
 internal fun geminiSpendSentence(spend: GeminiUsageMeter.Spend?): String = when {
     spend == null -> "Couldn't read this device's Gemini usage."
@@ -1023,22 +714,4 @@ internal fun backgroundPassSetAsideSentence(spend: GeminiUsageMeter.Spend?): Str
     val head = if (rows.size == 1) "One background task has stopped retrying" else
         "${rows.size} background tasks have stopped retrying"
     return "$head. ${rows.first().setAsideReason}"
-}
-
-private const val MS_PER_MINUTE = 60_000L
-private const val MINUTES_PER_HOUR = 60L
-private const val HOURS_PER_DAY = 24L
-
-/** A duration in the coarsest unit that is at least 1 - see [auditTrailBacklogSentence] for why
- *  precision here would be false comfort rather than information. */
-private fun coarseAge(ms: Long): String {
-    val minutes = ms / MS_PER_MINUTE
-    val hours = minutes / MINUTES_PER_HOUR
-    val days = hours / HOURS_PER_DAY
-    return when {
-        days >= 1L -> if (days == 1L) "1 day" else "$days days"
-        hours >= 1L -> if (hours == 1L) "1 hour" else "$hours hours"
-        minutes >= 1L -> if (minutes == 1L) "1 minute" else "$minutes minutes"
-        else -> "under a minute"
-    }
 }

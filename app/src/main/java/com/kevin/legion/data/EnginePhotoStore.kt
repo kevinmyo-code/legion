@@ -8,7 +8,7 @@ import java.io.FileOutputStream
 /**
  * Filesystem-backed store for [com.kevin.legion.data.local.FieldType.PHOTO] field values on any
  * generated aspect-engine record (`ui/generated/GeneratedFormScreen.kt`'s photo picker) - the engine
- * twin of [PantryPhotoStore], same shape, different directory, kept SEPARATE rather than shared
+ * twin of the removed `PantryPhotoStore` (ADR 0089), same shape, different directory, kept SEPARATE rather than shared
  * because pantry's store is ingestion-only (a photo is deleted once extraction succeeds) while an
  * engine record's photo is the record's own permanent data, kept for the record's whole lifetime.
  */

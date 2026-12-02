@@ -425,7 +425,7 @@ def test_claude_on_mcp_reads_and_writes_memory(household_user, mcp_on):
     is_error, text, _ = call(claude, "list_memories", {})
     assert not is_error and memory_id in text
     is_error, text, _ = call(claude, "forget_memory", {"id": memory_id})
-    assert not is_error and "Deleted for good" in text
+    assert not is_error and "Forgotten: that memory" in text
     assert not MemberMemory.objects.filter(pk=memory_id).exists()
     is_error, text, _ = call(claude, "forget_memory", {"id": memory_id})
     assert is_error and text.startswith("Nothing was changed")

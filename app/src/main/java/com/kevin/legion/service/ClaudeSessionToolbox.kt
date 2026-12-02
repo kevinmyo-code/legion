@@ -53,7 +53,7 @@ object ClaudeSessionToolbox {
             "task (yes=true only for his yes to its question); assign picks the machine it asked for; " +
             "send_file only on his yes to a found file; open_page opens a task's page on his yes; " +
             "quiet/unquiet stop/restart result announcements; where reads the board; needs, what waits on him; " +
-            "idea adds a backlog idea. " +
+            "idea adds a backlog idea; report files the problem he just said. " +
             "A sent task is not done."
 
     fun declarations(): JSONArray = JSONArray().put(
@@ -68,7 +68,7 @@ object ClaudeSessionToolbox {
                         null,
                         listOf(
                             "send", "workflow", "check", "answer", "assign", "send_file", "open_page", "quiet",
-                            "unquiet", "where", "needs", "idea",
+                            "unquiet", "where", "needs", "idea", "report",
                         ),
                     ),
                 )
@@ -171,6 +171,7 @@ object ClaudeSessionToolbox {
                 watchFactory(context).setAnnouncements(true)
                 result(true, "Result announcements are on again.")
             }
+            "report" -> ProblemReportVoice.file(c, userText)
             "where", "needs", "idea" -> BoardActions.dispatch(context, action, args, userText)
             else -> result(
                 false,

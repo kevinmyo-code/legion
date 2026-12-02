@@ -32,7 +32,7 @@ import androidx.room.PrimaryKey
  * clock here rather than a second column carrying the identical value. [guid] is this row's own
  * sync identity, distinct from the composite `(exercise, effectiveFromWeekEpoch)` natural key
  * above - the composite key identifies WHICH plan line this is, [guid] is what
- * [com.kevin.legion.backend.SupabaseBodyBackend] upserts on server-side and is minted once per
+ * [com.kevin.legion.backend.engine.DjangoBodyBackend] upserts on server-side and is minted once per
  * row exactly like every other body table's, never derived from the composite key.
  */
 @Entity(

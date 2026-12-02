@@ -51,4 +51,4 @@ now"*.
   hand to a laptop is not recognised (same limit as ADR 0075's work-laptop fence).
 - A value the person speaks aloud lands in the conversation record like any speech; the phone
   screen takes values typed, never dictated.
-- The nightly backup holds ciphertext; losing `LEGION_VAULT_KEY` loses the vault.
+- The monthly backup holds ciphertext; losing `LEGION_VAULT_KEY` loses the vault.

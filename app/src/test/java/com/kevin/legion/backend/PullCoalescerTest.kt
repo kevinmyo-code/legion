@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * [PullCoalescer] - the mechanism that keeps [EventsRealtime] from turning a burst of
+ * [PullCoalescer] - the mechanism that keeps the (deleted) events Realtime binder from turning a burst of
  * `postgres_changes` events into a storm of concurrent pulls. Pure coroutine logic, no
  * Robolectric, no Realtime types, no network - see [PullCoalescer]'s own class doc for why it is
  * built this way.

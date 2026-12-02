@@ -19,11 +19,8 @@ import com.kevin.legion.backend.SleepTargetFields
 import com.kevin.legion.backend.WorkoutPlanFields
 import com.kevin.legion.backend.WorkoutPlanItemFields
 import com.kevin.legion.backend.WorkoutSetLogFields
-import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.testutil.RoomTestReset
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -114,15 +111,11 @@ class LiveToolboxWriteFlagTest {
     fun setUp() {
         RoomTestReset.resetCarDatabaseSingleton()
         BodyWriteThrough.backendOverride = RefusingBackend()
-        // The override supplies the backend; the transport supplies the ORDER. Only on Django does
-        // a refusal stop the local write, which is what makes success = false the honest answer.
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)
     }
 
     @After
     fun tearDown() {
         BodyWriteThrough.backendOverride = null
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.SUPABASE)
         RoomTestReset.drainArchDiskIoPool()
     }
 

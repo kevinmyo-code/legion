@@ -7,11 +7,13 @@ Never calls the real Claude CLI and never sends mail. Run from the repo root:
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -145,6 +147,69 @@ class WorkerCase(unittest.TestCase):
 
     def msgs(self):
         return [x["msg"] for x in self.fake_lines() if "msg" in x]
+
+
+class TestPollInterval(WorkerCase):
+    """#544: the worker beats every 60 s (egress). The engine's offline mark must survive a missed
+    beat, or a slow request flaps the machine offline and Kevin's task is routed away."""
+
+    def engine_offline_mark(self) -> int:
+        models = HERE.parents[1] / "server" / "claude_session" / "models.py"
+        m = re.search(r"^OFFLINE_AFTER_SECONDS = (\d+)", models.read_text(encoding="utf-8"), re.M)
+        return int(m.group(1))
+
+    def test_the_default_poll_is_60_seconds(self):
+        self.assertEqual(W.DEFAULTS["heartbeat_s"], 60.0)
+
+    def test_one_missed_beat_does_not_read_as_offline(self):
+        # A failed contact retries after a full interval, so the gap between two good beats is two
+        # intervals, plus the request timeout that ate the failed one and the loop tick.
+        gap = 2 * W.DEFAULTS["heartbeat_s"] + EngineClient("http://x", "t").timeout + W.DEFAULTS["tick_s"]
+        self.assertGreater(self.engine_offline_mark(), gap)
+
+    def test_two_failed_contacts_in_a_row_read_as_offline(self):
+        # Drives contact_engine on a simulated clock at the shipped 60 s interval. A good beat at
+        # t=0, then the engine refuses twice: tries at 60 s and 120 s fail (backoff 60 then 120), so
+        # the next good beat is at 240 s. That gap is past the engine's mark, so the machine
+        # reads offline until it lands; a single failure (next good beat at 120 s) does not.
+        class Down:
+            def __init__(self):
+                self.up = True
+
+            def heartbeat(self, body):
+                if not self.up:
+                    raise W.EngineDown("down")
+                return {}
+
+            def claim(self, name):
+                return []
+
+        cfg = {**self.cfg, "heartbeat_s": W.DEFAULTS["heartbeat_s"],
+               "backoff_max_s": W.DEFAULTS["backoff_max_s"]}
+        engine = Down()
+        w = W.Worker(self.paths, cfg, power=NoPower(), today=lambda: self.day,
+                     drives=lambda: ["C:\\", "D:\\"], base_env=self.env, engine=engine)
+        beats: list[float] = []
+
+        def contact(now: float, up: bool) -> None:
+            engine.up = up
+            before = w.next_contact
+            w.contact_engine(now)
+            if up and w.next_contact != before:
+                beats.append(now)
+
+        contact(0.0, True)
+        self.assertEqual(w.next_contact, 60.0)
+        contact(60.0, False)
+        self.assertEqual(w.next_contact, 120.0)
+        # One failed contact: the retry at 120 s lands, a gap under the mark.
+        one_gap = 120.0 - 0.0
+        self.assertLess(one_gap, self.engine_offline_mark())
+        contact(120.0, False)
+        self.assertEqual(w.next_contact, 240.0)
+        contact(240.0, True)
+        self.assertEqual(beats, [0.0, 240.0])
+        self.assertGreater(beats[1] - beats[0], self.engine_offline_mark())
 
 
 class TestTasks(WorkerCase):
@@ -641,6 +706,34 @@ class TestRestart(WorkerCase):
                 if p.poll() is None:
                     p.kill()
                     p.wait()
+
+    def test_changed_prompt_or_tree_forces_a_new_session(self):
+        # #557: a resumed session keeps its old system prompt (and the old report.py path in it)
+        self.engine.queue(id=92, request=fake(sleep=0.1))
+        w = self.start()
+        self.wait(lambda: self.engine.finished(92), what="task 92")
+        old = w.state["session_id"]
+        self.stop_last()
+        with mock.patch.object(W.Worker, "system_prompt", lambda self: "another tree"):
+            self.start()
+            self.wait(lambda: len(self.starts()) == 2, what="second start")
+        argv = self.starts()[1]["argv"]
+        self.assertNotIn("--resume", argv)
+        self.assertNotEqual(argv[argv.index("--session-id") + 1], old)
+        log = (self.paths.logs / "worker.log").read_text(encoding="utf-8")
+        self.assertIn("(new: prompt changed)", log)
+
+    def test_old_state_without_a_prompt_hash_starts_new_once(self):
+        self.engine.queue(id=93, request=fake(sleep=0.1))
+        w = self.start()
+        self.wait(lambda: self.engine.finished(93), what="task 93")
+        self.stop_last()
+        st = json.loads(self.paths.state.read_text(encoding="utf-8"))
+        st.pop("prompt_hash", None)
+        write_json_atomic(self.paths.state, st)
+        self.start()
+        self.wait(lambda: len(self.starts()) == 2, what="second start")
+        self.assertNotIn("--resume", self.starts()[1]["argv"])
 
     def test_daily_rotation_starts_a_new_session_when_idle(self):
         self.engine.queue(id=95, request=fake(sleep=0.1))

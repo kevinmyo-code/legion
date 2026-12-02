@@ -25,21 +25,18 @@ export const SEED_FAILED =
 export const VISIT_OVER =
   'Nothing was read or written. This demo visit has ended or was closed. Enter the invite code again to start a new one.'
 
-/** A few of the engine's deny-list prefixes, enough for the screens under test. */
-const DENIED_PREFIXES = [
-  '/api/body/',
-  '/api/memory/',
-  '/api/ingest/',
-  '/api/games/',
-  '/api/books/',
-  '/api/push/',
-  '/api/brief/',
-  '/api/auth/devices',
-  '/api/households/me/',
+/**
+ * What a visit may ask the engine by hand since #530 (`household/recruiter_routes.py`): the
+ * doors /try and its assistant use, sign-out, and who-am-I. Everything else is the web app.
+ */
+const VISIT_DOORS = [
+  /^\/api\/auth\/(me|csrf|logout|session\/logout)$/,
+  /^\/api\/demo\//,
+  /^\/api\/assistant\/(?!pack$)/,
 ]
 
 export const RECRUITER_DENIED_REFUSAL =
-  "Nothing was read or written. This is a recruiter's demo visit, and it reaches a device or an account outside the household's own rows."
+  "Nothing was read or written. This is a recruiter's demo visit, and the LEGION web app is not part of it; the visit is the /try page and its assistant."
 
 export interface DemoState {
   /** The one live invite code. */
@@ -66,13 +63,13 @@ export function isRecruiter(host: { demo: DemoState; signedIn: boolean }): boole
   return !host.signedIn && host.demo.session?.role === 'recruiter'
 }
 
-/** A deny-list route asked for by a live visit: 403 in words, as the engine does. */
+/** Any engine route but a visit's own doors, asked for by a live visit: 403 in words, as the engine does. */
 export function recruiterDenied(
   host: { demo: DemoState; signedIn: boolean },
   pathname: string,
 ): Reply | undefined {
   if (!isRecruiter(host)) return undefined
-  if (DENIED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+  if (pathname.startsWith('/api/') && !VISIT_DOORS.some((door) => door.test(pathname))) {
     return { status: 403, body: { detail: RECRUITER_DENIED_REFUSAL } }
   }
   return undefined

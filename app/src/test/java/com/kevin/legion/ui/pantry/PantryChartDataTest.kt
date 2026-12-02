@@ -111,7 +111,7 @@ class PantryChartDataTest {
 
     // ------------------------------------------------------------------ default zone is UTC
     // Regression for the 2026-08-13 review's BLOCKING finding: purchaseDate is stamped
-    // atStartOfDay(ZoneOffset.UTC) by PantryReceiptAgent, so bucketing by the DEVICE zone puts a
+    // atStartOfDay(ZoneOffset.UTC) by the removed PantryReceiptAgent, so bucketing by the DEVICE zone puts a
     // receipt dated the 1st into the PREVIOUS month on any device west of UTC. The default zone
     // parameter must therefore be UTC - this test calls WITHOUT a zone argument, so it fails if
     // the default ever regresses to ZoneId.systemDefault() (whenever the build machine's zone is

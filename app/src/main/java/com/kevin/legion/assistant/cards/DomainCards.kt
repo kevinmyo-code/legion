@@ -225,7 +225,8 @@ object DomainCards {
         val note = listOfNotNull(
             "Nothing is kept yet.".takeIf { total == 0 },
             "From the phone's copy; the engine could not be reached.".takeIf { fromCache },
-            "Forget deletes a memory for good.".takeIf { shown.isNotEmpty() && !fromCache },
+            "Forget deletes a memory. ${com.kevin.legion.memory.MemoryWording.CHATS_STAY}"
+                .takeIf { shown.isNotEmpty() && !fromCache },
         ).joinToString(" ").ifBlank { null }
         return ConversationCard.Readings(
             title = "Memories",

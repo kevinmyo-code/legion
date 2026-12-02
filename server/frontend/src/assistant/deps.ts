@@ -197,6 +197,7 @@ export function turnForm(request: TurnRequest): FormData {
   }
   if (request.text) form.append('text', request.text)
   if (request.spoken && request.text) form.append('spoken', 'true')
+  if (request.typed && request.text) form.append('typed', 'true')
   if (request.greet) {
     form.append('greet', 'true')
     if (request.greetingHistory) form.append('greeting_history', JSON.stringify(request.greetingHistory))
@@ -219,6 +220,7 @@ async function startTurn(request: TurnRequest, signal: AbortSignal): Promise<Tur
       ...(request.text ? { text: request.text } : {}),
       greet: Boolean(request.greet),
       spoken: Boolean(request.spoken),
+      ...(request.typed ? { typed: true } : {}),
       conversation_id: request.conversationId,
       utc_offset_minutes: request.utcOffsetMinutes,
       ...(request.preface ? { preface: request.preface } : {}),
@@ -286,13 +288,16 @@ async function loadTurnModels(): Promise<TurnDetector | null> {
 export const EARLY_TRANSCRIPT = false
 
 /**
- * Barge-in by voice: OFF for the demo's first ship (2026-11-17). Three rounds of pause-then-decide
+ * Barge-in by voice, household page: OFF (the demo's own switch is below, #523). Off for the demo's first ship (2026-11-17). Three rounds of pause-then-decide
  * passed the unit tests and failed the real headless-Chrome echo runs (the reply heard back cut the
  * answer and was posted as a turn; `turn/barge-in-gate.ts` has what the code says about why). Off,
  * the conversation is half-duplex from the start and a tap (the orb, the dialog's Interrupt) is
  * the way to interrupt. The code and its tests stay, behind this.
  */
 export const VOICE_BARGE_IN = false
+
+/** The demo's own switch (#523): the /try voice rep may be talked over. Under test, see `e2e/bargein.spec.ts`. */
+export const DEMO_VOICE_BARGE_IN = true
 
 /** What has been said so far, transcribed early; null when it could not be had. */
 async function transcribe(audio: Int16Array, signal: AbortSignal): Promise<string | null> {
@@ -341,7 +346,7 @@ async function chips(offer: string): Promise<SuggestChip[]> {
   }
 }
 
-export function createCascadeDeps(options: { funnelRef?: string } = {}): CascadeDeps {
+export function createCascadeDeps(options: { funnelRef?: string; bargeIn?: boolean } = {}): CascadeDeps {
   return {
     startTurn,
     cancelTurn,
@@ -349,7 +354,7 @@ export function createCascadeDeps(options: { funnelRef?: string } = {}): Cascade
     chips,
     turnDetector: loadTurnModels,
     ...(EARLY_TRANSCRIPT ? { transcribe } : {}),
-    bargeIn: VOICE_BARGE_IN,
+    bargeIn: options.bargeIn ?? VOICE_BARGE_IN,
     ...(options.funnelRef !== undefined ? { funnel: (event) => postFunnel(event, options.funnelRef) } : {}),
     audio: (): AudioIO => {
       if (audioFactory) return audioFactory()

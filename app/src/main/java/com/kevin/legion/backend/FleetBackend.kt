@@ -131,6 +131,15 @@ data class VehicleUpload(
     val odometerBaselineAtMs: Long?,
     val archived: Boolean,
     val lastObdMac: String?,
+    /**
+     * #556: the engine `origin_guid` a car with NO [serverId] yet is created under
+     * (`FleetRecordBridge.vehicleGuid(obdMac)`, the guid its local record already carries). The
+     * engine's `PUT fleet/vehicles/<origin_guid>/` creates on an unknown guid and updates on a known
+     * one, so a retry after an unacknowledged create is one row. Ignored when [serverId] is set: an
+     * existing car is always addressed by the guid the engine handed back, never a derived one.
+     * Null with a null [serverId] is still refused (nothing to name the row by).
+     */
+    val originGuid: String? = null,
 )
 
 /**
@@ -745,7 +754,7 @@ data class MaintenanceScheduleUpload(
  * **The identity split that makes this interface interesting.** `vehicles` and `service_history`
  * are engine records (`FleetAspectSeeder` defines Vehicle, ServiceHistory, MaintenanceSchedule), so
  * they upload keyed on `origin_guid` from `records.guid`, exactly like [EventsBackend.uploadMigratedEvent]/
- * [PantryBackend.uploadMigratedReceipt]. `drives`, `code_events`, `code_clear_events`,
+ * the removed pantry `uploadMigratedReceipt`. `drives`, `code_events`, `code_clear_events`,
  * `oil_analyses`, `build_entries` and `drive_reassignments` are NOT engine records - each already
  * carried its own portable `syncId` before any of this existed (confirmed against
  * `sync/SyncEngine.kt`'s registry and each `@Entity`), so all six upsert by that natural key instead,
@@ -1002,7 +1011,7 @@ interface FleetBackend {
         Result.failure(FleetBackendException("This backend cannot list OBD samples by arrival."))
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseFleetBackend] for every failure branch - owned
- * by this package, never a raw supabase-kt/Ktor exception, same posture as [PlacesBackendException]/
- * [EventsBackendException]. */
+/** Thrown (wrapped in [Result.failure]) by the fleet backends for every failure branch (the
+ * Supabase one was deleted in #515) - owned by this package, never a raw Ktor exception, same
+ * posture as [PlacesBackendException]/[EventsBackendException]. */
 class FleetBackendException(message: String) : Exception(message)

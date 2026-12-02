@@ -165,7 +165,7 @@ STRIP_KEYS = {"ms", "cost_usd", "tools_ms", "first_sound_ms", "filler_ms", "tts_
 
 def _slow_lookup_turn(client, engine, monkeypatch, user):
     """A later spoken turn (the first question's acknowledgement behind it) whose lookup returns
-    at once and whose answer round is silent for about a second: the delayed line falls due."""
+    at once and whose answer round is silent for about two seconds: the delayed line falls due."""
     from household.demo_seed import seed_household
     from household.models import HouseholdMember
     from tests.test_addressed import _warm
@@ -180,7 +180,7 @@ def _slow_lookup_turn(client, engine, monkeypatch, user):
     first = _events(_post(client, audio=PCM))
     conversation = _of(first, "turn")[0]["conversation_id"]
     engine.speech.heard = "When is the car due?"
-    engine.model = SlowModel([call("next_service", {}), say("Due in May.")], [0.0, 1.0])
+    engine.model = SlowModel([call("next_service", {}), say("Due in May.")], [0.0, 2.0])
     return _events(_post(client, audio=PCM, conversation_id=conversation))
 
 

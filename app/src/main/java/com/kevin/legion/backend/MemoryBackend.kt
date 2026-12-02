@@ -1,7 +1,7 @@
 package com.kevin.legion.backend
 
 /**
- * The memory aspect's Supabase seam - three tables
+ * The memory aspect's engine seam - three tables
  * (`supabase/migrations/20260902000300_aspect_memory.sql`), one interface, following
  * [BodyBackend]'s own "many entities, one interface" shape exactly - **this is the SECOND aspect
  * built off that template**, copied from the current file rather than an older description of it
@@ -21,8 +21,9 @@ package com.kevin.legion.backend
  *   an individual audit row; see [com.kevin.legion.data.local.MemoryAudit.deleted]'s own doc
  *   comment and `MemoryBackfill.kt`'s class doc for why that table is pushed by backfill alone.
  *
- * Every function returns [Result], no [io.github.jan.supabase.SupabaseClient] in any signature,
- * matching [BodyBackend]'s own seam discipline.
+ * Every function returns [Result], no HTTP or SDK client type in any signature, matching
+ * [BodyBackend]'s own seam discipline. The engine (`DjangoMemoryBackend`) is the only
+ * implementation since #512.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -118,6 +119,7 @@ interface MemoryBackend {
     // No softDeleteMemoryAudit - see this file's own class doc.
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseMemoryBackend] for every failure branch - same
+/** A failure this package owns (wrapped in [Result.failure]), never a raw HTTP-client exception:
+ * [MemoryWriteThrough] uses it for a delete made with no engine, and test fakes use it. Same
  * posture as [BodyBackendException]. */
 class MemoryBackendException(message: String) : Exception(message)

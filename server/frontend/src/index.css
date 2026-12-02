@@ -764,6 +764,7 @@
             transform: none !important;
         }
         .recruiter .rc-flyer,
+        .recruiter .rc-swarm,
         .recruiter .rc-side-words,
         .recruiter .rc-ambient {
             display: none !important;
@@ -803,6 +804,17 @@
         z-index: 50;
         pointer-events: auto;
         transform-origin: 50% 50%;
+        will-change: transform;
+    }
+    /* The orb's drawing (ticket #532): the orb's square at rest, the whole screen while its points
+       fly (`flight-orb.tsx` sets the size and the transform), over the foot bar they land in; it
+       never takes a click (the button above is the target). */
+    .recruiter .rc-swarm {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 50;
+        pointer-events: none;
         will-change: transform;
     }
 
@@ -1102,6 +1114,173 @@
     .recruiter .rc-store-card {
         padding-top: calc(0.6 * var(--u));
         border-top: 3px solid var(--rc-accent);
+    }
+
+    /* The call debug and audit panel (`components/demo/call-debug/`): dense, tabular, in the
+       section's own colours. Open beside the call on a wide screen; collapsed on a phone, where the
+       tables scroll sideways inside their own box instead of widening the page. */
+    .recruiter .rc-debug {
+        border: 1px solid var(--rc-rule);
+        border-top: 3px solid var(--rc-accent);
+        padding: 0 calc(0.8 * var(--u));
+        font-size: calc(0.86 * var(--u));
+        min-width: 0;
+    }
+    .recruiter .rc-debug > summary {
+        min-height: 44px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: calc(0.4 * var(--u));
+        cursor: pointer;
+        font-weight: 600;
+    }
+    .recruiter .rc-debug-state,
+    .recruiter .rc-debug-meta,
+    .recruiter .rc-debug-at {
+        font-weight: 400;
+        color: var(--rc-meta);
+    }
+    .recruiter .rc-debug-body {
+        display: flex;
+        flex-direction: column;
+        gap: calc(0.7 * var(--u));
+        padding-bottom: calc(0.8 * var(--u));
+        min-width: 0;
+    }
+    .recruiter .rc-debug-log,
+    .recruiter .rc-debug-turns {
+        display: flex;
+        flex-direction: column;
+        gap: calc(0.6 * var(--u));
+        min-width: 0;
+    }
+    .recruiter .rc-debug-turns,
+    .recruiter .rc-debug-tools,
+    .recruiter .rc-debug-guards,
+    .recruiter .rc-debug-events,
+    .recruiter .rc-debug-notes {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+    .recruiter .rc-debug-notes li,
+    .recruiter .rc-debug-guards li,
+    .recruiter .rc-debug-events li {
+        padding: calc(0.15 * var(--u)) 0;
+        color: var(--rc-meta);
+    }
+    .recruiter .rc-debug-tiles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+        gap: calc(0.4 * var(--u));
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+    }
+    .recruiter .rc-debug-tile {
+        padding: calc(0.4 * var(--u)) calc(0.5 * var(--u));
+        background: color-mix(in srgb, var(--rc-paper) 82%, #ffffff);
+        border-top: 2px solid var(--rc-accent);
+    }
+    .recruiter .rc-debug-tile dt {
+        font-size: calc(0.74 * var(--u));
+        color: var(--rc-meta);
+    }
+    .recruiter .rc-debug-tile dd {
+        margin: 0;
+        font-weight: 650;
+        overflow-wrap: anywhere;
+    }
+    .recruiter .rc-debug-turn {
+        border-bottom: 1px solid var(--rc-rule);
+    }
+    .recruiter .rc-debug-turn > details > summary {
+        min-height: 44px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: calc(0.2 * var(--u)) calc(0.6 * var(--u));
+        cursor: pointer;
+    }
+    .recruiter .rc-debug-n {
+        font-weight: 650;
+    }
+    .recruiter .rc-debug-h {
+        margin: calc(0.5 * var(--u)) 0 calc(0.15 * var(--u));
+        font-size: calc(0.78 * var(--u));
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--rc-meta);
+    }
+    .recruiter .rc-debug-line {
+        margin: calc(0.15 * var(--u)) 0;
+        overflow-wrap: anywhere;
+    }
+    .recruiter .rc-debug-line code,
+    .recruiter .rc-debug-tool code,
+    .recruiter .rc-debug-guards code {
+        font-size: 0.92em;
+        overflow-wrap: anywhere;
+    }
+    .recruiter .rc-debug-table {
+        display: block;
+        overflow-x: auto;
+        max-width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+    }
+    .recruiter .rc-debug-table caption {
+        text-align: left;
+        color: var(--rc-meta);
+        padding-bottom: calc(0.2 * var(--u));
+    }
+    .recruiter .rc-debug-table th,
+    .recruiter .rc-debug-table td {
+        padding: calc(0.18 * var(--u)) calc(0.4 * var(--u));
+        border-bottom: 1px solid var(--rc-rule);
+        text-align: left;
+        font-weight: 400;
+        white-space: nowrap;
+    }
+    .recruiter .rc-debug-table thead th {
+        font-weight: 600;
+    }
+    .recruiter .rc-debug-num {
+        text-align: right !important;
+    }
+    .recruiter .rc-debug-bar-cell {
+        min-width: 6rem;
+        width: 30%;
+    }
+    .recruiter .rc-debug-bar {
+        display: block;
+        height: 0.5rem;
+        background: var(--rc-accent);
+    }
+    .recruiter .rc-debug-tool {
+        padding: calc(0.3 * var(--u)) 0;
+        border-bottom: 1px solid var(--rc-rule);
+    }
+    .recruiter .rc-debug-tool-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: calc(0.2 * var(--u)) calc(0.6 * var(--u));
+    }
+    .recruiter .rc-debug-outcome {
+        font-weight: 650;
+    }
+    .recruiter .rc-debug-tool[data-outcome="refused"] .rc-debug-outcome {
+        text-decoration: underline;
+    }
+    .recruiter .rc-debug-flight {
+        padding: calc(0.4 * var(--u));
+        border: 1px dashed var(--rc-accent);
+    }
+    .recruiter .rc-debug-warn {
+        margin: 0;
+        font-weight: 600;
     }
 
     /* Quality for voice agents: tiles of figures, the accent on each figure. */
@@ -1441,24 +1620,59 @@
         }
     }
 
-    /* The phone section (`try-phone.tsx`): each row's Play puts its clip in the one player. */
-    .recruiter .rc-step-play {
-        align-self: flex-start;
+    /* The phone section (`try-phone.tsx`): one row of clip tabs right under the player. */
+    .recruiter .rc-clip-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: calc(0.5 * var(--u));
+        margin: 0 0 calc(1 * var(--u));
+    }
+    .recruiter .rc-clip-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: calc(0.5 * var(--u));
         min-height: 44px;
-        margin-top: calc(0.5 * var(--u));
         padding: 0 calc(0.9 * var(--u));
         font: inherit;
-        font-size: calc(0.82 * var(--u));
+        font-size: calc(0.86 * var(--u));
         font-weight: 600;
+        text-align: left;
         color: var(--rc-ink);
         background: none;
         border: 1px solid var(--rc-ink);
         cursor: pointer;
     }
-    .recruiter .rc-step-play:hover,
-    .recruiter .rc-step-play[aria-current] {
+    /* At phone width the row stays ONE row: three equal columns, the number over the title. */
+    @media (max-width: 640px) {
+        .recruiter .rc-clip-tabs {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+            gap: calc(0.4 * var(--u));
+        }
+        .recruiter .rc-clip-tab {
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            gap: 0;
+            padding: calc(0.4 * var(--u)) calc(0.6 * var(--u));
+            font-size: calc(0.76 * var(--u));
+            line-height: 1.25;
+        }
+    }
+    .recruiter .rc-clip-tab-n {
+        opacity: 0.7;
+    }
+    .recruiter .rc-clip-tab:hover,
+    .recruiter .rc-clip-tab[aria-selected="true"] {
         color: var(--rc-paper);
         background: var(--rc-ink);
+    }
+    .recruiter .rc-clip-tab:focus-visible {
+        outline: 3px solid var(--rc-ink);
+        outline-offset: 2px;
+    }
+    .recruiter .rc-clip-tab[aria-selected="true"]:focus-visible {
+        outline-color: var(--rc-ink);
     }
 
     /* Live captions: a box of fixed height (the page under it never moves). Words that fit sit at
@@ -1680,7 +1894,7 @@
         margin-top: calc(1.2 * var(--u));
     }
     .rc-player-wrap {
-        margin: 0 0 calc(1.4 * var(--u));
+        margin: 0 0 calc(0.8 * var(--u));
     }
     .rc-player {
         position: relative;
@@ -1727,11 +1941,6 @@
     }
     .rc-clip-meta {
         font-size: calc(0.82 * var(--u));
-    }
-    .rc-prose .rc-stage-caption {
-        margin: calc(0.6 * var(--u)) 0 0;
-        font-size: calc(0.86 * var(--u));
-        color: var(--rc-meta);
     }
 
     /* Swipe hints: only where the row or frame actually scrolls, on a phone (below). */

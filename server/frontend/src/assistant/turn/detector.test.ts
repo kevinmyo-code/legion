@@ -266,7 +266,8 @@ describe('barge-in while the reply plays', () => {
       // A burst over the echo floor (window peaks ~4.1k to 7.5k against a threshold of ~5k), but
       // under twice it, so not "clearly the user": it fires, then nothing more is said.
       await play(detector!, over(400, 11_000), false, true)
-      await play(detector!, silence(1400), false, true)
+      // Silence for the whole verdict window (VERDICT_MS 1632, from the fire), then some.
+      await play(detector!, silence(1800), false, true)
       detector!.replyEnded()
       detector!.reset()
     }

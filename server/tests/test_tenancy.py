@@ -71,7 +71,7 @@ from household.tenancy import (
 from household.tenancy_sql import household_unique_name
 from tests.test_fleet_api import TABLES as FLEET_TABLES
 from tests.test_fleet_api import a_vehicle
-from tests.test_ingest_api import a_receipt, a_statement
+from tests.test_ingest_api import a_receipt, a_statement, post_receipt
 from tests.test_synced_contract import TABLES as SYNCED_TABLES
 from tests.test_synced_contract import ident
 
@@ -232,6 +232,20 @@ def test_fleet_list_never_shows_another_households_rows(token_a, token_b, table)
         a_ids = {row["id"] for row in a_rows}
         b_ids = {row["id"] for row in b_rows}
         assert not (a_ids & b_ids), (table.name, a_ids, b_ids)
+
+
+def test_a_phone_minted_vehicle_guid_is_per_household_and_idempotent(token_a, token_b):
+    """#556. Two households whose phones derive the same car guid get one car each, and a
+    resend from A is still one row in A."""
+    guid = "5b1c2f0e-6d0a-5c77-9a3e-2f4f1d6b7c11"
+    for client in (token_a, token_a, token_b):
+        put = client.put(f"/api/fleet/vehicles/{guid}/", a_vehicle(0), format="json")
+        assert put.status_code == 200
+    url = f"/api/fleet/vehicles/?since={EPOCH}"
+    a_rows = [r for r in token_a.get(url).data["results"] if r["origin_guid"] == guid]
+    b_rows = [r for r in token_b.get(url).data["results"] if r["origin_guid"] == guid]
+    assert len(a_rows) == 1 and len(b_rows) == 1
+    assert a_rows[0]["id"] != b_rows[0]["id"]
 
 
 def test_a_vehicle_from_another_household_cannot_be_named_in_a_write(token_a, token_b):
@@ -399,13 +413,13 @@ def test_the_gate_writes_its_five_tables_into_the_calling_household(token_a, tok
     assert token_a.post(
         "/api/ingest/statement", a_statement(), format="json"
     ).status_code == 201
-    assert token_a.post("/api/ingest/receipt", a_receipt(), format="json").status_code == 201
+    assert post_receipt(token_a, a_receipt()).status_code == 201
 
     # B ingesting the SAME bytes must commit its own rows, not be told
     # "already committed" about a document it has never seen.
     b_statement = token_b.post("/api/ingest/statement", a_statement(), format="json")
     assert b_statement.status_code == 201, b_statement.data
-    b_receipt = token_b.post("/api/ingest/receipt", a_receipt(), format="json")
+    b_receipt = post_receipt(token_b, a_receipt())
     assert b_receipt.status_code == 201, b_receipt.data
 
     for client in (token_a, token_b):
@@ -584,6 +598,32 @@ def test_device_logs_are_scoped_by_household(token_a, token_b, household_a, hous
     call_command("device_logs", "--last", "5", "--household", str(household_b.id))
     out = capsys.readouterr().out
     assert "bravo-line" in out and "alpha-line" not in out
+
+
+def test_turn_context_is_scoped_by_household(household_a, household_b, household_user, user_b):
+    """#475: an open web conversation's transient context. Its rows carry the writer's household;
+    another household's member naming the same conversation writes nothing and reads nothing."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from assistant import context as turn_context
+    from assistant.models import TurnContext
+    from devicelogs import web_conversation
+
+    a = SimpleNamespace(user=household_user)
+    row = web_conversation.start(a, model="cascade/x", client_now_ms=None)
+    turn_context.add_user(a, row.batch_id, datetime.now(UTC), "alpha-words")
+    reply = turn_context.Reply(a, row.batch_id)
+    reply.said("alpha-reply")
+    assert set(TurnContext.objects.values_list("household_id", flat=True)) == {household_a.id}
+
+    b = SimpleNamespace(user=user_b)
+    turn_context.add_user(b, row.batch_id, datetime.now(UTC), "bravo-words")
+    turn_context.Reply(b, row.batch_id).said("bravo-reply")
+    assert not TurnContext.objects.filter(household=household_b).exists()
+    assert not TurnContext.objects.filter(text__startswith="bravo").exists()
+    # B cannot reach A's row, so B's turn never reads A's context.
+    assert web_conversation.owned(b, row.batch_id) is None
 
 
 def test_game_matches_are_scoped_by_household(
@@ -1536,10 +1576,8 @@ def _mcp_seed(client, tag: str) -> dict:
     item = client.post(
         f"/api/checklists/{checklist['id']}/items", {"text": f"{tag}-item"}, format="json"
     ).data
-    receipt = client.post(
-        "/api/ingest/receipt",
-        a_receipt(store=f"{tag.upper()}-STORE", content_sha256=f"sha-{tag}"),
-        format="json",
+    receipt = post_receipt(
+        client, a_receipt(store=f"{tag.upper()}-STORE", content_sha256=f"sha-{tag}")
     )
     assert receipt.status_code == 201, receipt.data
     purchase = client.post(
@@ -1798,7 +1836,12 @@ def test_every_mcp_tool_is_scoped_by_household(
     # Issue #489: A's past chat, searched or opened by its session, is invisible to B.
     assert token_a.post(
         "/api/member-memories/turns",
-        {"session": "alpha-chat", "turn": 0, "user_text": "alpha-chat gym"},
+        {
+            "session": "alpha-chat",
+            "turn": 0,
+            "user_text": "alpha-chat gym",
+            "member": str(household_user.id),
+        },
         format="json",
     ).status_code in (200, 201)
     from member_memory.models import ConversationSummary

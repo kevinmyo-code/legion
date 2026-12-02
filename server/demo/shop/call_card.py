@@ -2,11 +2,12 @@
 
 Built by code, with no model call, from what the engine already keeps for the visit:
 
-- the conversation's own record (`devicelogs.web_conversation`): the visitor's words and the
-  assistant's as the engine wrote them (typed turns marked typed), each tool call, and each
-  turn's `cascade_turn` timing line, whose `first_sound_ms` is the engine-side time from the
-  utterance reaching the engine to the first audio it sent back (a filler line counts; upload and
-  playback on the visitor's side are not in it);
+- the conversation's own record (`devicelogs.web_conversation`): the visitor's words (typed turns
+  marked typed; the assistant's words, a tool's arguments and its reply are never on the record,
+  #475), each tool call by name, and each turn's `cascade_turn` timing line, whose
+  `first_sound_ms` is the engine-side time from the utterance reaching the engine to the first
+  audio it sent back (a filler line counts; upload and playback on the visitor's side are not in
+  it);
 - the visit's orders and callback request (`demo.models`).
 
 No cost figure: the demo's cost strip is the tester visit's only (Kevin, 2026-11-19).
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import statistics
 
 from demo.models import CallbackRequest, ShopOrder
 from demo.shop import catalogue
@@ -38,7 +40,11 @@ _TURN = re.compile(
     r"^(?:(?P<user>user final=true(?P<typed> typed=true)?)|(?P<ai>assistant)) "
     r"text=(?P<text>\".*\")$"
 )
-_TOOL = re.compile(r"^tool_call id=\S+ name=(?P<name>\S+) async=\S+ args=(?P<args>.*)$")
+# The record keeps a tool's name and how it ended, never its arguments (#475). The products a
+# call was about are one line of the shop's own (`demo.shop.tools.products_line`): catalogue SKUs
+# only, which are invented, never the visitor's words.
+_TOOL = re.compile(r"^tool_call id=\S+ name=(?P<name>\S+) async=\S+")
+_PRODUCTS = re.compile(r"^shop_products skus=(?P<skus>\S+)$")
 _RESULT = re.compile(r"^tool_result id=\S+ name=(?P<name>\S+) success=(?P<ok>true|false) ")
 _TIMING = re.compile(r"^cascade_turn status=(?P<status>\S+) spoken=(?P<spoken>\S+) (?P<kv>.*)$")
 
@@ -64,6 +70,21 @@ def _text(raw: str) -> str:
     return value if isinstance(value, str) else ""
 
 
+def first_audio(turns: list[dict]) -> tuple[int | None, int]:
+    """(median first-audio ms, how many turns it is over). Only a spoken reply is a sample: a
+    typed turn's row reads "not spoken" and its acknowledgement was never heard as the answer
+    (#528: a 414 ms median beside one 485 ms row), and the greeting answers no one (its row is
+    still in the table). With one sample the value is that sample."""
+    samples = sorted(
+        t["first_audio_ms"]
+        for t in turns
+        if t["spoken"] and t["kind"] == "turn" and t["first_audio_ms"] is not None
+    )
+    if not samples:
+        return None, 0
+    return round(statistics.median(samples)), len(samples)
+
+
 def parse(body: str) -> dict:
     """The record's lines as transcript, tool calls and per-turn timings."""
     transcript, tools, turns = [], [], []
@@ -82,15 +103,8 @@ def parse(body: str) -> dict:
                 )
         elif (c := _TOOL.match(msg)) is not None:
             tools.append({"name": c.group("name"), "ok": None})
-            try:
-                args = json.loads(c.group("args"))
-            except ValueError:
-                args = {}
-            for item in (args.get("items") or []) if isinstance(args, dict) else []:
-                if isinstance(item, dict) and item.get("sku") in catalogue.BY_SKU:
-                    skus.append(item["sku"])
-            if isinstance(args, dict) and args.get("sku") in catalogue.BY_SKU:
-                skus.append(args["sku"])
+        elif (p := _PRODUCTS.match(msg)) is not None:
+            skus.extend(s for s in p.group("skus").split(",") if s in catalogue.BY_SKU)
         elif (r := _RESULT.match(msg)) is not None:
             for call in reversed(tools):
                 if call["name"] == r.group("name") and call["ok"] is None:
@@ -189,6 +203,11 @@ def build(user) -> dict | None:
         if visit
         else None
     )
+    if not parsed["skus"]:
+        # The record holds no tool arguments (#475): what was discussed is what was quoted.
+        parsed["skus"] = [
+            line["sku"] for o in orders for line in o.lines if line.get("sku") in catalogue.BY_SKU
+        ]
     if any(o.status == ShopOrder.PLACED for o in orders):
         outcome = ORDER_PLACED
     elif callback is not None or any(t["name"] == "shop_handoff" for t in parsed["tools"]):
@@ -197,7 +216,7 @@ def build(user) -> dict | None:
         outcome = QUOTED
     else:
         outcome = BROWSING
-    measured = [t["first_audio_ms"] for t in parsed["turns"] if t["first_audio_ms"] is not None]
+    first_audio_ms, first_audio_samples = first_audio(parsed["turns"])
     record = {
         "record_type": "call",
         "channel": "web_voice_demo",
@@ -223,6 +242,7 @@ def build(user) -> dict | None:
         "summary": _summary(outcome, parsed, orders, callback),
         "transcript": parsed["transcript"],
         "turns": parsed["turns"],
-        "median_first_audio_ms": sorted(measured)[len(measured) // 2] if measured else None,
+        "median_first_audio_ms": first_audio_ms,
+        "first_audio_samples": first_audio_samples,
         "record": record,
     }

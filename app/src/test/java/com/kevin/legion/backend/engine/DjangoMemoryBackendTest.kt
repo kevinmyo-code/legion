@@ -26,9 +26,7 @@ import org.robolectric.RuntimeEnvironment
  * `DELETE /api/memory/memory_audit/06ab059e-.../` answered
  * `405 {"detail":"Nothing was deleted. memory_audit is append-only: ..."}`.
  *
- * `conversation_audit` is a different interface entirely
- * ([com.kevin.legion.backend.ConversationAuditBackend], with its own reconcile). It rides on the
- * `memory` aspect's transport since #162 and is tested in `DjangoConversationAuditBackendTest`.
+ * `conversation_audit` is not part of this class; its upload is retired (#538).
  */
 @RunWith(RobolectricTestRunner::class)
 class DjangoMemoryBackendTest {
@@ -193,7 +191,7 @@ class DjangoMemoryBackendTest {
     @Test
     fun `an audit row whose nullable columns are absent still decodes`() = runBlocking {
         // ref_id and vehicle_id are nullable server-side while RemoteMemoryAudit declares them
-        // non-null; the fallback lives in the row DTO and mirrors SupabaseMemoryBackend's own.
+        // non-null; the fallback lives in the row DTO.
         val engine = EngineTestSupport.RecordingEngine {
             json(
                 """{"results": [{"id": "x", "event": "written", "store": "memories",

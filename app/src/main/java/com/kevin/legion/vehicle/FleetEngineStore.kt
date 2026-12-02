@@ -9,6 +9,8 @@ import com.kevin.legion.backend.BuildEntryUpload
 import com.kevin.legion.backend.DriveReassignmentUpload
 import com.kevin.legion.backend.DriveUpload
 import com.kevin.legion.backend.FleetBackend
+import com.kevin.legion.backend.FleetNoEngineException
+import com.kevin.legion.backend.FleetOutbox
 import com.kevin.legion.backend.ServiceHistoryUpload
 import com.kevin.legion.backend.VehicleSpecUpload
 import com.kevin.legion.backend.VehicleUpload
@@ -112,8 +114,8 @@ import com.kevin.legion.engine.migration.EngineFleetServiceHistoryRetirementCopy
  * still reads the legacy mirror exactly as before - see [composeVehicle]'s own doc comment. Every
  * identity write below (`createVehicle`/`setIdentity`/`setEngine`/`applyDecodedIdentity`/
  * `setOdometerBaseline`) still performs the engine+legacy dual write UNCHANGED, then calls
- * [syncVehicleToServer] as a best-effort THIRD write when Supabase is configured - the legacy
- * mirror stays the backbone every other fleet table's `obdMac` foreign key depends on (untouched by
+ * [syncVehicleToServer] as a best-effort THIRD write when an engine is configured (Supabase until
+ * #515) - the legacy mirror stays the backbone every other fleet table's `obdMac` foreign key depends on (untouched by
  * this ticket on purpose: drives/service history/codes/specs are explicitly NOT in scope), so a
  * failed server push is logged and swallowed rather than rolled back, the same "the local write
  * already happened, do not lie about where else it landed" posture [createVehicle]'s own
@@ -254,10 +256,11 @@ import com.kevin.legion.engine.migration.EngineFleetServiceHistoryRetirementCopy
  * matching [MIGRATION_53_54]'s own `oil_analyses` precedent.
  *
  * **This is the LAST step of ticket 26.** Every fleet table that ever had a live local producer now
- * writes through this facade and pushes to Supabase best-effort. What remains, named rather than
- * silently dropped: ticket 28 (`service_records` reads still serve the legacy table unconditionally,
- * by design - see step 2's own section above) and the `obd_samples`/`conversation_audit` upload
- * paths, whose migration `20260829000100` exists on the server side but is UNAPPLIED.
+ * writes through this facade and pushes to the engine best-effort (Supabase until #515). What
+ * remains, named rather than silently dropped: ticket 28 (`service_records` reads still serve the
+ * legacy table unconditionally, by design - see step 2's own section above) and the
+ * `obd_samples`/`conversation_audit` upload paths, whose migration `20260829000100` exists on the
+ * server side but is UNAPPLIED.
  */
 object FleetEngineStore {
 
@@ -311,29 +314,27 @@ object FleetEngineStore {
         }
     }
 
-    /** Test seam: settable so a [FleetBackend] fake can be injected without touching
-     * [SupabaseClientProvider] - same shape as
+    /** Test seam: settable so a [FleetBackend] fake can be injected without an engine - same shape as
      * [com.kevin.legion.location.PlaceController.backendOverride]. */
     internal var backendOverride: FleetBackend? = null
 
-    /** Resolves the live [FleetBackend], or null when neither transport is configured - the
+    /** Resolves the live [FleetBackend], or null when this device has no usable engine - the
      * caller words the null case itself (here: "stay on the legacy mirror"), matching
      * [com.kevin.legion.location.PlaceController]'s own `backend(Context)` contract.
      *
-     * **This used to read `SupabaseClientProvider.get(context) ?: return null` followed by
-     * `SupabaseFleetBackend(client)`, i.e. Supabase or nothing.** It now asks [EngineBackends]
-     * which transport `fleet` is on and gets that same Supabase backend, a `DjangoFleetBackend`,
-     * or null when neither is configured (django-engine Phase 5). `fleet` still DEFAULTS to
-     * Supabase, so an untouched install behaves exactly as it did.
+     * **The engine is the only path (#515).** This used to resolve Supabase or the engine by the
+     * `fleet` transport row; the Supabase backend is deleted and the row is ignored.
      *
      * **[syncVehicleToServer]/[syncServiceHistoryToServer] call [FleetBackend.upsertVehicle]/
-     * [FleetBackend.upsertServiceHistory], the two functions [DjangoFleetBackend] refuses in
-     * words (its own class doc, "THE ONE GAP").** On the Django branch that refusal comes back as
-     * an ordinary [Result.failure] - the SAME shape a Supabase network failure already takes -
-     * and both callers already catch it with `.getOrElse { Log.w(...); return }` rather than
-     * claiming success, because this is documented as a best-effort THIRD write that must never
-     * fail loudly over a local write that already committed. No new dishonesty: the refusal was
-     * already survivable, it just could not previously happen on this transport. */
+     * [FleetBackend.upsertServiceHistory], the two functions [DjangoFleetBackend] refuses an INSERT
+     * on, in words (its own class doc, "THE ONE GAP").** That refusal comes back as an ordinary
+     * [Result.failure], and both callers catch it with `.getOrElse { Log.w(...); return }` rather
+     * than claiming success, because this is a best-effort THIRD write that must never fail loudly
+     * over a local write that already committed. **#556: a vehicle write that fails for a reason a
+     * later try can fix (no engine, unreachable, a dead token, a 5xx) is queued in
+     * [FleetOutbox] and re-sent by [com.kevin.legion.backend.FleetOutboxDrain]; this comment used to
+     * say "this facade has no outbox". Only vehicles queue: the other fleet writes below still stay
+     * in Room with nothing re-sending them.** That is stated, not hidden. */
     private fun backend(context: Context): FleetBackend? {
         backendOverride?.let { return it }
         return EngineBackends(context).fleetBackend()
@@ -414,7 +415,7 @@ object FleetEngineStore {
      * Best-effort THIRD write, after the engine+legacy dual write every caller below already
      * performs unchanged. Reads the just-written legacy [Vehicle] row fresh (so it always uploads
      * the caller's actual post-write state, never a stale in-memory copy) and pushes it to
-     * Supabase via [FleetBackend.upsertVehicle] - insert (mints a `serverId`) the first time a car
+     * the engine via [FleetBackend.upsertVehicle] - insert (mints a `serverId`) the first time a car
      * syncs, update by that `serverId` every time after ([VehicleSidecar.getByMac] is the local
      * obdMac -> serverId map, ticket 26's own "read by serverId first" rule applied here: an
      * existing mapping is always looked up before deciding insert vs. update, so a re-sync can
@@ -425,7 +426,8 @@ object FleetEngineStore {
      * this function loudly would be reporting a LOCAL success as a total failure, the mirror image
      * of the false-success problem CLAUDE.md section 7 forbids. Logged instead, same posture
      * [createVehicle]'s own `EngineWriteFailedException` catch block already uses for the engine
-     * half of this same tri-write.
+     * half of this same tri-write. **#556: a failure also leaves a [FleetOutbox] marker** (waiting,
+     * sign in, retrying, refused or gave up) that the Cars screen says in words.
      *
      * [odometerBaseline]/[odometerBaselineAtMs] are sent null-paired when the driver has never
      * actually stated a reading (`odometerBaselineAt == 0L`, the legacy "never set" sentinel) -
@@ -433,9 +435,34 @@ object FleetEngineStore {
      * rule 5.
      */
     private suspend fun syncVehicleToServer(context: Context, mac: String) {
-        val backend = backend(context) ?: return
+        val failure = pushVehicle(context, mac).exceptionOrNull() ?: return
+        Log.w("FleetEngineStore", "Engine vehicle sync failed for $mac: ${failure.message}")
+        // #556: every failure leaves a marker saying where the car stands (waiting, sign in, retrying,
+        // refused, gave up), so the Cars line can say it in words and a later edit replaces a stuck one.
+        FleetOutbox.recordFailure(CarDatabase.getDatabase(context), mac, failure)
+    }
+
+    /**
+     * One send of the car's CURRENT Room row to the engine: [syncVehicleToServer]'s body, split out
+     * (#556) so [com.kevin.legion.backend.FleetOutboxDrain] can re-send a queued marker. A car with
+     * no sidecar yet is created under its own `origin_guid` ([FleetRecordBridge.vehicleGuid]), which
+     * the engine accepts idempotently; one with a sidecar goes by the guid the engine handed back.
+     * No row (the car was deleted meanwhile) is a success with nothing to send.
+     */
+    internal suspend fun pushVehicle(context: Context, mac: String): Result<Unit> {
+        val backend = backend(context) ?: return Result.failure(FleetNoEngineException())
         val db = CarDatabase.getDatabase(context)
-        val vehicle = db.vehicleDao().getByMac(mac) ?: return
+        val vehicle = db.vehicleDao().getByMac(mac)
+        return if (vehicle == null) Result.success(Unit) else sendVehicle(db, backend, vehicle, mac)
+    }
+
+    /** The send half of [pushVehicle], split only to keep each function's return count in bounds. */
+    private suspend fun sendVehicle(
+        db: CarDatabase,
+        backend: FleetBackend,
+        vehicle: Vehicle,
+        mac: String,
+    ): Result<Unit> {
         val existingSidecar = db.vehicleSidecarDao().getByMac(mac)
         val odometerAtMs = vehicle.odometerBaselineAt.takeIf { it != 0L }
 
@@ -457,11 +484,9 @@ object FleetEngineStore {
                 // every sync so it always reflects the car's CURRENT dongle, never the one that
                 // happened to be plugged in the first time this car synced.
                 lastObdMac = mac,
+                originGuid = if (existingSidecar == null) FleetRecordBridge.vehicleGuid(mac) else null,
             ),
-        ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase vehicle sync failed for $mac: ${it.message}")
-            return
-        }
+        ).getOrElse { return Result.failure(it) }
 
         db.vehicleReplicaDao().upsert(
             VehicleReplica(
@@ -479,7 +504,7 @@ object FleetEngineStore {
                 deleted = remote.deleted,
                 originGuid = remote.originGuid,
                 archived = remote.archived,
-                // memory-and-vault ticket 13: the Supabase transport never carries a plate, so a
+                // memory-and-vault ticket 13: the (now deleted, #515) Supabase transport never carried a plate; a
                 // null here keeps the one the replica already holds rather than wiping it.
                 plate = remote.plate ?: db.vehicleReplicaDao().getByServerId(remote.serverId)?.plate,
             ),
@@ -493,6 +518,8 @@ object FleetEngineStore {
                 tripMilesSinceBaseline = vehicle.tripMilesSinceBaseline,
             ),
         )
+        FleetOutbox.clearVehicle(db, mac)
+        return Result.success(Unit)
     }
 
     /**
@@ -786,7 +813,7 @@ object FleetEngineStore {
                 originGuid = originGuid,
             ),
         ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase service-history sync failed for record $localId: ${it.message}")
+            Log.w("FleetEngineStore", "Engine service-history sync failed for record $localId: ${it.message}")
             return
         }
 
@@ -1196,7 +1223,7 @@ object FleetEngineStore {
                 endReason = drive.endReason,
             ),
         ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase drive sync failed for drive $localId: ${it.message}")
+            Log.w("FleetEngineStore", "Engine drive sync failed for drive $localId: ${it.message}")
             return
         }
 
@@ -1379,7 +1406,7 @@ object FleetEngineStore {
                 provenance = "USER",
             ),
         ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase drive-reassignment sync failed for row $localId: ${it.message}")
+            Log.w("FleetEngineStore", "Engine drive-reassignment sync failed for row $localId: ${it.message}")
             return
         }
 
@@ -1457,7 +1484,7 @@ object FleetEngineStore {
                 provenance = "DETERMINISTIC",
             ),
         ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase code-event sync failed for event $localId: ${it.message}")
+            Log.w("FleetEngineStore", "Engine code-event sync failed for event $localId: ${it.message}")
             return
         }
 
@@ -1531,7 +1558,7 @@ object FleetEngineStore {
                 provenance = "DETERMINISTIC",
             ),
         ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase code-clear-event sync failed for event $localId: ${it.message}")
+            Log.w("FleetEngineStore", "Engine code-clear-event sync failed for event $localId: ${it.message}")
             return
         }
 
@@ -1612,7 +1639,7 @@ object FleetEngineStore {
                 provenance = "DETERMINISTIC",
             ),
         ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase vehicle-spec sync failed for $mac: ${it.message}")
+            Log.w("FleetEngineStore", "Engine vehicle-spec sync failed for $mac: ${it.message}")
         }
         // No local write-back: unlike every syncId-keyed table above, there is no bookkeeping
         // serverId column here to set - see this section's own class doc.
@@ -1708,7 +1735,7 @@ object FleetEngineStore {
                 provenance = "USER",
             ),
         ).getOrElse {
-            Log.w("FleetEngineStore", "Supabase build-entry sync failed for entry $localId: ${it.message}")
+            Log.w("FleetEngineStore", "Engine build-entry sync failed for entry $localId: ${it.message}")
             return
         }
 

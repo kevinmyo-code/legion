@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/c32ebf9b-8f26-41fd-9167-d63e413733b6
 
 <!-- VOICE-SURFACE:START -->
 
-**142 voice tools across 22 domains**, dispatched from one Gemini Live
+**141 voice tools across 22 domains**, dispatched from one Gemini Live
 socket. Every one is declared with a schema and a description written to constrain the
 model rather than to sell the feature.
 
@@ -49,7 +49,7 @@ model rather than to sell the feature.
 | The cars | 29 | &ldquo;Any trouble codes?&rdquo; |
 | Driving | 6 | &ldquo;Take me to the hardware store&rdquo; |
 | Money | 11 | &ldquo;What's my balance?&rdquo; |
-| Food and shopping | 9 | &ldquo;When did we last buy shampoo?&rdquo; |
+| Food and shopping | 8 | &ldquo;When did we last buy shampoo?&rdquo; |
 | Training and sleep | 16 | &ldquo;Log bench 135 for 8&rdquo; |
 | Goals and advice | 9 | &ldquo;I want to save five grand by December&rdquo; |
 | Music | 4 | &ldquo;Play the Roadtrip playlist&rdquo; |
@@ -124,11 +124,11 @@ Counted from build output, not memory. Live ticket board: <https://kevinmyo-code
 
 | Area | Status |
 |---|---|
-| Android unit tests | 5,379 tests, 0 failures (2026-10-27) |
-| Server tests | 718 passed, 42 skipped, against real Postgres (2026-09-16, not recounted) |
+| Android unit tests | 9,151 tests, 0 failures, 58 skipped (2026-11-29, CI run 46292773671) |
+| Server tests | 6,425 passed, 86 skipped, 0 failures, against real Postgres (2026-11-30, CI run 46329184162) |
 | Verified on real hardware | OBD read, maintenance and drive logging on a 1998 Jeep XJ; Spotify on a real drive; wake word; HOME; smart turn-taking and barge-in (2026-10-27) |
 | Built, not yet run on hardware | Code clearing on a real fault, a real Mapbox drive, Books, some engine sync paths |
-| Known gaps | No Postgres row-level security yet (tenancy is one Python choke point); Supabase not fully retired; onboarding screen not built; no crash reporting, by design |
+| Known gaps | No Postgres row-level security yet (tenancy is one Python choke point); Supabase is the engine's database only (the phone's own Supabase client is gone, #516); onboarding screen not built; no crash reporting, by design |
 
 ## Build
 
@@ -146,6 +146,10 @@ public Mapbox token out, so paste that in Setup too before the first such releas
 
 `local.properties` needs `sdk.dir`. The API key is optional at build time; the app asks for the
 user's own on first launch.
+
+The phone talks only to the engine: the Supabase client library is not in the build. A phone with no
+engine address and sign-in syncs nothing and says so in words (Setup, Engine); it no longer falls back
+to a Supabase project of its own.
 
 Engine and web: see `server/` and `deploy/docker-compose.yml`, which brings up Django and Postgres
 together. The head unit is its own Gradle project: see `headunit/README.md`.

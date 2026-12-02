@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterable
 from django.utils import timezone
 
 from brief.compose import Viewer, canvas_section, car_section, money_section
+from brief.engine_section import engine_section
 from brief.models import KEEP_DAYS, Brief, Trigger
 from brief.news import NewsResult, build_news
 from household.timezones import zone_named
@@ -69,12 +70,15 @@ def members_of(household) -> list:
 
 def compose(member, now: dt.datetime, zone, today: dt.date, news: NewsResult) -> list[dict]:
     viewer = Viewer(member)
-    return [
+    sections = [
         canvas_section(viewer, now, zone),
         money_section(viewer, today),
         car_section(viewer, zone, today),
         news.section,
     ]
+    # #505: only when the engine is near a free-tier cap, and only for the operator household.
+    engine = engine_section(member, today)
+    return sections + [engine] if engine else sections
 
 
 def build_for_household(

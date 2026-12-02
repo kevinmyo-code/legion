@@ -175,7 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--backup",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="Switch the nightly whole-database backup to this Drive on (--backup) or "
+        help="Switch the monthly whole-database backup to this Drive on (--backup) or "
         "off (--no-backup). Only the household that runs the engine can hold it "
         "(backend-etl ticket 03). Left out, the current setting is kept.",
     )

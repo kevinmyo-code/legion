@@ -341,6 +341,33 @@ def problems(content) -> list[str]:
         found.append(f"{where}: {message}")
     if not found and isinstance(content, dict):
         found.extend(_anchor_problems(content))
+        found.extend(_text_problems(content))
+    return found
+
+
+def _strings(value, where=""):
+    """(path, text) of every string in `value`, for the checks the schema cannot make."""
+    if isinstance(value, str):
+        yield where or "(top level)", value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _strings(item, f"{where}/{key}" if where else str(key))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _strings(item, f"{where}/{index}" if where else str(index))
+
+
+def _text_problems(content: dict) -> list[str]:
+    """What the words may not say (QA sweep 2026-12-01, #527): an ADR number that names no ADR or
+    the wrong one. The diagram SVGs are skipped: their text is markup. (A stage direction in the
+    profile is not refused here: `demo.profile.sections_of` drops it when the profile is spoken.)"""
+    from assistant import docs_search
+
+    found = []
+    for where, text in _strings(content):
+        if "diagram_svg" in where:
+            continue
+        found.extend(f"{where}: {p}" for p in docs_search.cite_problems(text))
     return found
 
 

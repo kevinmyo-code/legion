@@ -29,7 +29,8 @@ import com.kevin.legion.plan.TrustTier
  * **[guid]/[serverId]/[updatedAtMs]/[deleted] joined v59 -> v60 (body-supabase ticket)** - see
  * [BodyweightLog]'s own doc comment for the shared reasoning across all eight body tables. The
  * macro estimates above travel to `public.meal_logs` unchanged by this trip - CLAUDE.md §4 rule 5
- * forbids laundering a model guess into fact by moving it, so [SupabaseBodyBackend][com.kevin.legion.backend.SupabaseBodyBackend]
+ * forbids laundering a model guess into fact by moving it, so
+ * [com.kevin.legion.backend.engine.DjangoBodyBackend]
  * writes them into columns the schema itself documents as estimates, never gate-checked.
  */
 @Entity(tableName = "meal_logs", indices = [Index(value = ["guid"], unique = true)])

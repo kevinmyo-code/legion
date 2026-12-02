@@ -251,6 +251,10 @@ class MidnightApplication : Application() {
         // intent now, so a phone that saved CALL must not send plain orb taps to the earpiece. Dropping
         // the file is idempotent and costs one check per start.
         VoiceOutput.forgetSavedChoice(this)
+        // The deleted Supabase client's stored URL, key and session (a refresh token) must not outlive
+        // the client on an upgraded phone (#516 review). Idempotent, three file deletes.
+        runCatching { com.kevin.legion.backend.engine.LegacySupabasePrefs.purge(this) }
+            .onFailure { MidnightEvents.appStartWorkFailed("purge_supabase_prefs", it) }
         // The phone's own logs on the engine (2026-11-09, Kevin: "Send everything from the phone to
         // the engine so we can audit without adb"). First after the key it redacts, so its crash
         // handler and its logcat reader are live before anything else here can fail. Gated off
@@ -383,6 +387,12 @@ class MidnightApplication : Application() {
             // asks), the daily check, and installing a yes held until the conversation ends.
             runCatching { com.kevin.legion.update.UpdateGraph.start(this) }
                 .onFailure { MidnightEvents.appStartWorkFailed("update_start", it) }
+            // #538: the conversation audit trail is retired; its rows go on every start (a restored
+            // backup brings them back). See ConversationAuditPurge.
+            appScope.launch {
+                runCatching { com.kevin.legion.data.local.ConversationAuditPurge.run(this@MidnightApplication) }
+                    .onFailure { MidnightEvents.appStartWorkFailed("conversation_audit_purge", it) }
+            }
             appScope.launch {
                 runCatching {
                     CompanionProfileStore.ensureSeeded(this@MidnightApplication)
@@ -619,49 +629,22 @@ class MidnightApplication : Application() {
             runCatching { MirrorLifecycleBinder.bind(this@MidnightApplication, appScope) }
                 .onFailure { MidnightEvents.appStartWorkFailed("bind_mirror_lifecycle", it) }
 
-            // Events Realtime (events sync final slice) - same ProcessLifecycleOwner-driven
-            // foreground/background shape as MirrorLifecycleBinder just above, and the same
-            // "synchronous and idempotent, no appScope.launch needed here" reasoning: bind() only
-            // registers a lifecycle observer, no Room/network I/O happens until onStart actually
-            // fires later. See EventsRealtime's own class doc for the full lifecycle contract.
-            runCatching { com.kevin.legion.backend.EventsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_events_realtime", it) }
+            // Events Realtime was bound here until #508 deleted it: events and checklists now ride
+            // the engine's own 60 s poll (EnginePoll), bound elsewhere in this method.
 
-            // Body Realtime (body-supabase ticket) - same shape and reasoning as EventsRealtime
-            // just above; see BodyRealtime's own class doc for the full lifecycle contract.
-            runCatching { com.kevin.legion.backend.BodyRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_body_realtime", it) }
+            // Body Realtime is no longer bound (#511): it was Supabase's postgres_changes socket and
+            // the Supabase body path is deleted. Body refreshes through BodySync.maybeAutoPull.
 
             // Memory Realtime is no longer bound (memory-and-vault ticket 10, ADR 0075): it only
             // ever triggered MemorySync.pull of the legacy tables, which memory v2 retired.
 
-            // Ledger config Realtime (ledger-config-supabase ticket) - same shape and reasoning as
-            // MemoryRealtime just above; see LedgerConfigRealtime's own class doc for the full
-            // lifecycle contract.
-            runCatching { com.kevin.legion.backend.LedgerConfigRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_ledger_config_realtime", it) }
+            // Ledger Realtime (config and transactions) is no longer bound (#513): it was
+            // Supabase's postgres_changes socket and the Supabase ledger path is deleted. Ledger
+            // refreshes through LedgerConfigSync/LedgerTransactionsSync on resume only; EnginePoll does not
+            // cover ledger.
 
-            // Last-aspects Realtime (live-sync's last aspect slice) - same shape and reasoning as
-            // LedgerConfigRealtime just above; see LastAspectsRealtime's own class doc for the
-            // full lifecycle contract.
-            runCatching { com.kevin.legion.backend.LastAspectsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_last_aspects_realtime", it) }
-
-            // Fleet Realtime (live-sync ticket "the missing half of fleet sync") - same shape and
-            // reasoning as LedgerConfigRealtime above; see FleetRealtime's own class doc for the
-            // full lifecycle contract and why obd_samples/chassis_quirks are deliberately excluded.
-            runCatching { com.kevin.legion.backend.FleetRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_fleet_realtime", it) }
-
-            // Ledger transactions + pantry receipts Realtime (live-sync ticket "give LEGION's
-            // pantry and ledger transactions a pull") - same shape and reasoning as
-            // LedgerConfigRealtime/FleetRealtime above; see each object's own class doc for the
-            // full lifecycle contract and the append-only, insert-if-absent posture that makes
-            // both of these narrower than every sibling Realtime bound above.
-            runCatching { com.kevin.legion.backend.LedgerTransactionsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_ledger_transactions_realtime", it) }
-            runCatching { com.kevin.legion.backend.PantryReceiptsRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_pantry_receipts_realtime", it) }
+            // Fleet Realtime is no longer bound (#515): it was Supabase's postgres_changes socket and
+            // the Supabase fleet path is deleted. Fleet refreshes through FleetSync on resume.
 
             // The Django engine's 60 s foreground poll (django-engine ticket 09) - the same
             // ProcessLifecycleOwner-driven shape as every Realtime binder above, and deliberately

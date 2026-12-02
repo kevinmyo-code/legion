@@ -22,6 +22,6 @@ Music: keep Spotify App Remote for voice playback, retire the mixtape stack. Gar
 
 ## Consequences
 
-- Photo storage is now pantry-ingestion-only. `data/PantryPhotoStore.kt` replaced the browsable album store, and `BuildEntry` lost `photoPath` as a real schema change.
+- Photo storage is now pantry-ingestion-only. `PantryPhotoStore` (removed, ADR 0089) replaced the browsable album store, and `BuildEntry` lost `photoPath` as a real schema change.
 - Whether `media/MusicController.kt` is still wanted alongside the Spotify path was left open and is still open.
 - Retiring the spend gate here is unrelated to the LLM spend gate in [[0016-llm-spend-gate-after-deterministic]], which is a different thing that reuses the phrase.

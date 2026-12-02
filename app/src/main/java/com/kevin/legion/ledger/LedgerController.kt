@@ -2,6 +2,7 @@ package com.kevin.legion.ledger
 
 import android.content.Context
 import android.util.Log
+import com.kevin.legion.backend.LedgerTransactionsPullCursor
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.IngestedFile
 import com.kevin.legion.data.local.IngestMethod
@@ -1032,6 +1033,9 @@ object LedgerController {
             transactions = database.ledgerTransactionDao().deleteAll()
             files = database.ingestedFileDao().deleteAll()
         }
+        // The engine's list tag describes a table this phone no longer holds: a 304 against it
+        // would leave the ledger empty.
+        LedgerTransactionsPullCursor.setMirrorEtag(context, null)
         Log.d(TAG, "purgeAll: dropped $transactions transactions and $files file records")
         return PurgeResult(transactionsDeleted = transactions, filesDeleted = files)
     }

@@ -20,12 +20,12 @@ import com.kevin.legion.engine.pantry.PantryAspectSeeder
  *
  * The exact field mapping, and the finding that there is NO quarantine state anywhere in the
  * legacy pantry schema to exclude (the reconciliation gate runs entirely upstream of Room -
- * `pantry/PantryReceiptAgent.kt`/`pantry/PantryController.kt` traced end to end), is
+ * `pantry/PantryReceiptAgent.kt` (removed)/`pantry/PantryController.kt` traced end to end), is
  * `docs/architecture/wave2-carve-2026-08-23.md`.
  *
  * **Provenance is unconditionally [RecordProvenance.LLM_RECONCILED]** for both record types - never
  * [RecordProvenance.USER] the way Wave 1's notes/places copy is, because every row this migration
- * will ever find already passed [com.kevin.legion.pantry.PantryReceiptAgent]'s reconciliation gate
+ * will ever find already passed removed PantryReceiptAgent's reconciliation gate
  * before it ever reached Room (CLAUDE.md §5's v3 note: "every row is LLM-extracted by
  * construction").
  *
@@ -169,7 +169,7 @@ object EngineDataMigrationWave2 {
 
     /**
      * **Cutover 2** (`docs/architecture/cutover2-2026-08-24.md`, ticket 22 point 3): the Pantry
-     * aspect is now the live read/write path (`pantry/PantryController.importReceipt` writes
+     * aspect is now the live read/write path (`pantry/PantryController.importReceipt` (removed) writes
      * straight through [com.kevin.legion.engine.RecordStore]), so this one-time catch-up re-runs
      * [copyPantryIfNeeded] to pick up any legacy `pantry_receipts`/`pantry_line_items` row written
      * between wave 2 landing and this cutover install - the exact same window
@@ -185,7 +185,7 @@ object EngineDataMigrationWave2 {
      * **No rekey pass, unlike [EngineDataMigrationWave1.catchUpOnce]'s `ListItemSkip` rekey.**
      * Traced end to end: nothing in this codebase keys off a legacy [com.kevin.legion.data.local.PantryReceipt.id]/
      * [com.kevin.legion.data.local.PantryLineItem.id] the way [com.kevin.legion.data.local.ListItemSkip.itemId]
-     * keyed off a legacy `list_items.id`. [com.kevin.legion.data.PantryPhotoStore] - the one other
+     * keyed off a legacy `list_items.id`. removed PantryPhotoStore - the one other
      * pantry-adjacent piece of state - is keyed by a save-time millisecond filename, never by a
      * receipt row id, so there is nothing there to rekey either. Stated in words rather than
      * silently assumed, per instruction 4's own requirement to say what was found.

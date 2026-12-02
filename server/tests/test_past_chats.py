@@ -58,6 +58,7 @@ def _turn(client, session, turn, user_text, assistant_text="", tools=()):
         {
             "session": session,
             "turn": turn,
+            "member": str(client.get("/api/auth/me").data["user_id"]),
             "user_text": user_text,
             "assistant_text": assistant_text,
             "tools": list(tools),

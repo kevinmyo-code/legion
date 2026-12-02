@@ -8,7 +8,8 @@ import type { Line } from '@/assistant/live-client'
 import { orbMode } from '@/components/assistant/orb'
 import { VoiceOrb } from '@/components/assistant/voice-orb'
 import { ChipRow } from '@/components/demo/chip-row'
-import { useOrbFlight } from '@/components/demo/orb-flight'
+import { FlightOrb } from '@/components/demo/flight-orb'
+import { flyingPoints, useOrbFlight } from '@/components/demo/orb-flight'
 import { useOrbPlace, useStoryGlide, useStoryMotion } from '@/components/demo/scroll-story'
 import { useShopVoice } from '@/components/demo/store-rep/use-shop-voice'
 import { fetchShopState, SHOP_STATE_KEY } from '@/lib/store-rep'
@@ -80,12 +81,14 @@ export function VoiceStage({ content, error }: { content?: DemoContent | null; e
   // beside whichever is in view instead of docking at the foot. Same control, same tap path.
   const glide = useStoryGlide()
   const place = useOrbPlace()
-  // With motion allowed, one orb flies from the stage to its rest place and back (`orb-flight.ts`):
-  // beside the sections where there is room, into the foot bar on a phone. Reduced motion keeps
-  // the stage's own orb and the plain foot dock.
+  // With motion allowed, one orb flies from the stage to its rest place and back as a swarm
+  // (`orb-flight.ts`, ticket #532): beside the sections where there is room, into the foot bar on
+  // a phone. Reduced motion keeps the stage's own orb and the plain foot dock, crossfading.
   const flight = useStoryMotion()
   const dockSlotRef = useRef<HTMLSpanElement>(null)
-  const landed = useOrbFlight({ on: flight, rest: glide ? 'side' : 'dock', side: place.side, stage: orbRef, flyer: dockOrbRef, slot: dockSlotRef })
+  const { landed, read } = useOrbFlight({ on: flight, rest: glide ? 'side' : 'dock', side: place.side, stage: orbRef, flyer: dockOrbRef, slot: dockSlotRef })
+  // Fixed for the orb's life, from the width it opened at.
+  const [flyers] = useState(() => flyingPoints(window.innerWidth))
   // In flight, the orb's words, chips and foot bar show once it has landed at its rest place;
   // without flight (reduced motion), the dock shows once the stage's orb has gone.
   const shown = flight ? landed : docked
@@ -232,7 +235,8 @@ export function VoiceStage({ content, error }: { content?: DemoContent | null; e
         className="aspect-square w-[min(64vw,15rem)] rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
       >
         {/* In flight the drawn orb is the flying one, laid exactly over this button at the top. */}
-        {!flight && <VoiceOrb mode={mode} levels={() => client.levels()} mark={place.mark} className="block size-full" />}
+        {/* Under reduced motion it fades out as the foot dock's orb fades in: nothing travels. */}
+        {!flight && <VoiceOrb mode={mode} levels={() => client.levels()} mark={place.mark} present={!docked} className="block size-full" />}
       </button>
       {/* The chips sit right under the orb (Kevin, 2026-11-19: "make them float at the bottom of the
           orb"); the row's height is kept while there are none, so chips arriving never push the page. */}
@@ -275,9 +279,10 @@ export function VoiceStage({ content, error }: { content?: DemoContent | null; e
             data-stage="dock-orb"
             data-mode={mode}
             className="rc-flyer rc-side-orb rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            <VoiceOrb mode={mode} levels={() => client.levels()} mark={place.mark} className="block size-full" />
-          </button>
+          />
+          {/* The drawn orb: a canvas as large as the screen, so its points can fly between places.
+              It takes no pointer; the button above is the tap target wherever the orb is. */}
+          <FlightOrb mode={mode} levels={() => client.levels()} mark={place.mark} read={read} colourFrom={dockOrbRef} flyers={flyers} />
           {glide ? (
             // Beside a pinned scene the words fade out; out of the tab order with them.
             <div className="rc-side-words" inert={!shown || place.pinned}>
@@ -319,7 +324,7 @@ export function VoiceStage({ content, error }: { content?: DemoContent | null; e
             data-mode={mode}
             className="size-12 flex-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <VoiceOrb mode={mode} levels={() => client.levels()} points={260} dot={0.7} mark={place.mark} className="block size-full" />
+            <VoiceOrb mode={mode} levels={() => client.levels()} points={260} dot={0.7} mark={place.mark} fadeIn className="block size-full" />
           </button>
           <p className="min-w-0 flex-1 truncate text-left text-sm font-medium">{status}</p>
         </div>

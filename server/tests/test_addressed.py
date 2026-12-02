@@ -164,3 +164,13 @@ def test_room_noise_gets_no_acknowledgement_and_the_next_question_still_does(
     engine.model = FakeModel([say("About four hundred.")])
     events = _events(_post(member, audio=PCM, conversation_id=conversation))
     assert [f["tool"] for f in _of(events, "filler")] == [""]
+
+
+def test_an_early_transcribed_mic_turn_can_still_be_side_talk(member, engine):
+    """A mic utterance transcribed early arrives as `text` with `spoken: true`: it is not
+    typed, so the model's "not for me" still stands (#529 rules only typed words are always for
+    the assistant)."""
+    engine.model = FakeModel([call(cascade.NOT_FOR_ME_TOOL, {})])
+    events = _events(_post(member, text="Wow, the lights are weird in here.", spoken="true"))
+    assert _of(events, "sentence") == []
+    assert _of(events, "done")[0]["ignored"] == "not_addressed"

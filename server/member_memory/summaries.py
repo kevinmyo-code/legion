@@ -47,8 +47,10 @@ from ingest import statements
 from llm.client import retrying
 from member_memory import consolidate
 from member_memory.models import (
+    CONVERSATION_MARK_FORGOTTEN,
     SUMMARY_ENDED_IDLE,
     SUMMARY_TEXT_MAX_CHARS,
+    ConversationMark,
     ConversationSummary,
     ConversationTurn,
 )
@@ -84,8 +86,10 @@ household assistant, so a later conversation can pick up where this one left off
 In two to four plain sentences, in the third person, say what was talked about, what was decided,
 and anything the person or the assistant promised to do. Use only what is in the conversation
 below; never guess, never add advice. Leave out small talk, greetings and opinions about the
-assistant. Never write an identity or bank number (passport, NRIC, SSN, A-number, account or card
-number). If nothing of substance was said, say so in one short sentence.
+assistant. Name every separate topic, even one raised only briefly or by a one-line note such as
+"Asked about the weather." (a lookup whose answer is not kept). Never write an identity or bank
+number (passport, NRIC, SSN, A-number, account or card number). If nothing of
+substance was said, say so in one short sentence.
 
 Conversation:
 {transcript}
@@ -223,7 +227,10 @@ def summarize(
         # A crisis phrase or a forget may have deleted the turns while the model was asked:
         # then nothing of the conversation is kept, its summary included.
         still = ConversationTurn.objects.filter(member_id=member_id, session=session).count()
-        if still < len(turns):
+        forgotten = ConversationMark.objects.filter(
+            member_id=member_id, session=session, kind=CONVERSATION_MARK_FORGOTTEN
+        ).exists()
+        if still < len(turns) or forgotten:
             ConversationSummary.objects.filter(member_id=member_id, session=session).delete()
             return Outcome(written=False, reason=NOT_WRITTEN_FORGOTTEN)
         row, _created = ConversationSummary.objects.update_or_create(

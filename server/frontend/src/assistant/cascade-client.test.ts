@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { DEMO_FULL, STILL_BUSY, closingTone } from './cascade-words'
+import { DEMO_FULL, NO_ANSWER, STILL_BUSY, closingTone } from './cascade-words'
 import { CONVERSATION_CLOSED, CascadeClient, ECHO_TAIL_MS, type CascadeDeps, type TurnRequest, type TurnStart } from './cascade-client'
 import type { AssistantClient } from './client'
 import type { RecordEvent, RecordTransport } from './conversation-record'
@@ -143,6 +143,17 @@ describe('CascadeClient', () => {
     feed(audio, LOUD, 2000)
     feed(audio, QUIET, SILENCE_MS + 100)
     expect(requests).toHaveLength(1)
+  })
+
+  it('without barge-in (the household page) a quick answer right after the tail is heard, whatever the output latency (#523)', async () => {
+    const { client, audio, requests } = build([greeting(), { ok: true, events: stream([{ type: 'done', data: { status: 'done' } }]) }])
+    ;(audio as unknown as { outputLatencyMs: () => number }).outputLatencyMs = () => 400
+    await open(client, audio)
+    feed(audio, LOUD, 400)
+    feed(audio, QUIET, SILENCE_MS + 100)
+    await settle()
+    expect(requests).toHaveLength(2)
+    expect(requests[1].audio).toBeDefined()
   })
 
   it('sends an utterance after the silence window and listens again after the answer', async () => {
@@ -321,6 +332,62 @@ describe('CascadeClient', () => {
     expect(lines[1]).toMatchObject({ text: 'Nothing is on. Anything else?', via: 'typed', open: false })
     expect(audio.played).toEqual([])
     expect(client.getState().mic).toBe('off')
+  })
+
+  it.each([
+    ['the engine rules it was not for it', [{ type: 'done', data: { status: 'not_addressed', ignored: 'not_addressed' } }]],
+    ['the stream closes with no answer', []],
+    ['the answer has no words', [{ type: 'done', data: { status: 'done', final_text: '' } }]],
+  ])('a typed turn is never met with silence when %s (#529)', async (_why, tail) => {
+    const events: SseEvent[] = [{ type: 'turn', data: { conversation_id: 'c-1', turn: 2 } }, ...(tail as SseEvent[])]
+    const { client } = build([{ ok: true, events: stream(events) }])
+    client.send('Yes, confirm it.')
+    await settle()
+    expect(client.getState().lines.at(-1)).toMatchObject({ kind: 'sys', text: NO_ANSWER })
+  })
+
+  it.each([
+    ['without speakTyped', {}],
+    ['with speakTyped (the /try page)', { speakTyped: true }],
+  ])('a typed turn says it was typed, %s, so it can never be ruled side talk (#529)', async (_why, options) => {
+    const { client, requests } = build([{ ok: true, events: stream(reply('Fine.')) }], options)
+    client.send('Yes, confirm it.')
+    await settle()
+    expect(requests[0]).toMatchObject({ text: 'Yes, confirm it.', typed: true })
+  })
+
+  it('a turn heard by the microphone is not marked typed', async () => {
+    const { client, audio, requests } = build([greeting(), { ok: true, events: stream(reply('Fine.')) }])
+    await open(client, audio)
+    feed(audio, LOUD, 300)
+    feed(audio, QUIET, SILENCE_MS + 20)
+    await settle()
+    expect(requests[1].typed).toBeUndefined()
+  })
+
+  it('a typed turn that is answered gets no failure line', async () => {
+    const { client } = build([{ ok: true, events: stream(reply('Done.')) }])
+    client.send('Hi.')
+    await settle()
+    expect(client.getState().lines.map((l) => l.kind)).toEqual(['me', 'ai'])
+  })
+
+  it('room noise heard on a spoken turn stays silent', async () => {
+    const { client, audio } = build([
+      greeting(),
+      {
+        ok: true,
+        events: stream([
+          { type: 'turn', data: { conversation_id: 'c-1', turn: 1 } },
+          { type: 'done', data: { status: 'nothing_heard', ignored: 'no_speech' } },
+        ]),
+      },
+    ])
+    await open(client, audio)
+    feed(audio, LOUD, 300)
+    feed(audio, QUIET, SILENCE_MS + 20)
+    await settle()
+    expect(client.getState().lines.some((l) => l.kind === 'sys' && l.text === NO_ANSWER)).toBe(false)
   })
 
   it('a turn typed into an open voice conversation is answered aloud, and listening carries on', async () => {

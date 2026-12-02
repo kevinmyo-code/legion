@@ -8261,3 +8261,27 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Built that way:** `deliver: files` for a result asked for as a file on a `full` machine; `email_self` to a machine reporting `can_mail: false` goes to the phone (a `listed` machine: summary only); `to_pdf.py` in the worker.
 - **Orchestrator's call, not Kevin's:** a machine whose worker has not reported `can_mail` (null) keeps the mail as asked, so an un-updated work laptop keeps its text mail.
 - ADR 0080 (amended 2026-11-22).
+
+## 2026-12-01 - A recruiter visit sees /try only, never the web app (Kevin)
+
+- **Ruling (Kevin):** *"we dont give visitor access to try legion webapp. only see the video."* A visit gets `/try` only: the videos, the resume and the assistant.
+- **What stays:** the per-visit household copy, only as the demo assistant's sandbox, reached through the assistant's tool dispatch (`RECRUITER_TOOL_ROUTES`, narrowed in #537), never by the visitor's own requests (#530, `456a70277`; #537, `8824b38ed`).
+- ADR 0069 amended 2026-12-01.
+
+## 2026-12-01 - The conversation audit upload is retired; phone rows deleted (Kevin, #538)
+
+- **Ruling (Kevin):** *"538 retire. delete old rows."* Retire the conversation audit upload (#162) for good rather than rebuild it on the #450 turn log, and delete the audit rows already stored on phones.
+- **Why:** a RED review of #162 found it a second, weaker door beside the #450 turn log: web, brief and GitHub text in tool rows reached the engine in clear, the phone backlog held clear outside text no gate could pair, and the route had no crisis check and no session id. The #450 turn log already carries conversations to the engine with read-through marks and crisis forgets.
+- **Engine:** the batch upload and count routes are removed; nothing writes `public.conversation_audit`. The model and table stay (additive schema only). Dropping the table, and any rows an earlier Supabase-era upload left in it, is a separate call.
+- **Phone:** the uploader, its reconcile, cursor and count, and the Setup backlog line are removed. Nothing writes Room `conversation_audit`; every row is deleted on each app start (`ConversationAuditPurge`), so a restored backup cannot bring them back. The table's schema is unchanged.
+- **Greeting gap:** it read `MAX(at)` over the audit table's user rows. It now reads one timestamp (`LastTalked`), seeded from that table before the first delete. Not the #450 turn log, which keeps no local history; not a bounded trim, which would have kept outside text in clear in Room. The export had no caller and was deleted.
+- **Not reached by the delete:** Drive backups and pre-migration database copies made before this build may still hold the rows.
+
+## 2026-12-01 - A read-through turn is kept as a topic stub; the mark stops wiping the call (Kevin, #549)
+
+- **Ruling (Kevin):** options 2 and 4 of the #549 diagnosis. A turn that called a read-through tool is stored as a fixed stub naming only its topic, and the session mark stops refusing every later turn, keeping ADR 0090's one-turn carry.
+- **Why:** a call with assignments, then the weather (`get_sitrep`, read-through), was recalled without the weather, and anything after the weather turn was lost too. The turn was dropped whole and the session marked.
+- **Built:** `turns.save_turn` writes the stub (`member_memory/read_topics.py`, a fixed tool-name to phrase map; never his words, a reply, an argument or a result). The turn after a read is a carry stub, then turns are kept normally. A stub's `tools` is the marker (`read_through`, `read_through_carry`). The `read_through` conversation mark is no longer written.
+- **Not changed:** consolidation (reads the conversation record, still drops a read-through turn whole), the crisis forget, the vault filter.
+- **Phone half built (same branch):** `TurnAssembler` uploads a read turn's tool names only, never its text; the turn after a read is a wordless carry; later turns upload normally. Nothing is owed on the phone.
+- ADR 0075 amended 2026-12-01.

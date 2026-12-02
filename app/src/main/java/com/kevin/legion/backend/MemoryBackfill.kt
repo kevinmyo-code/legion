@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.CompanionMemory
 import com.kevin.legion.data.local.MemoryAudit
@@ -35,10 +33,9 @@ internal object MemoryBackfillCursor {
 }
 
 /**
- * The one-time backfill for memory: every local row that predates write-through
- * (`MemoryWriteThrough`/`MemoryOutbox.kt`) has no path to the server at all for `memories`/
- * `companion_memories`, because write-through only ever pushes NEW writes going forward - same
- * gap [BodyBackfill]'s own class doc describes for body, same five numbered rules apply
+ * The backfill for memory: the `memories`/`companion_memories` rows this phone holds reach the
+ * engine only here (nothing creates them on the phone any more; memory v2 lives on the engine) -
+ * same gap [BodyBackfill]'s own class doc describes for body, same five numbered rules apply
  * (idempotent via `origin_guid`, resumable via [MemoryBackfillCursor], `serverId` trusted only in
  * the "already present" direction, a locally-deleted-and-never-synced row is skipped rather than
  * resurrected, per-table failures do not abort the whole run) - see [BodyBackfill]'s own class doc
@@ -47,7 +44,7 @@ internal object MemoryBackfillCursor {
  * **`memory_audit` is the one place this file diverges from the body template, and it is the
  * table's ONLY path to the server, not a catch-up for a separate write-through.** `MemoryOutbox.kt`
  * deliberately has no live write-through for `memory_audit` (see that file's own class doc) -
- * every audit row, old and new, reaches Supabase through this backfill sweep alone. That is sound
+ * every audit row, old and new, reaches the engine through this backfill sweep alone. That is sound
  * because [backfillTable] does not distinguish "predates write-through" from "write-through was
  * never wired here": it just sweeps every row with `id > cursor`, in order, forever - cheap once
  * steady state is reached (the cursor advances past every row this run decides, so a routine
@@ -158,44 +155,26 @@ object MemoryBackfill {
 
     @Volatile private var lastAutoRunAt = 0L
 
-    /** Same floor as [MemorySync]'s own auto-pull interval - see [BodyBackfill.AUTO_RUN_MIN_INTERVAL_MS]'s
-     * own doc comment for why. Also the effective push latency for `memory_audit` rows - see this
-     * file's own class doc. */
+    /** Five minutes, the floor [BodyBackfill.AUTO_RUN_MIN_INTERVAL_MS]'s own doc comment explains.
+     * Also the effective push latency for `memory_audit` rows - see this file's own class doc. */
     private const val AUTO_RUN_MIN_INTERVAL_MS = 5 * 60 * 1000L
 
-    /** `MainActivity.onResume`'s hook - runs BEFORE [MemorySync.maybeAutoPull], same reasoning as
-     * [BodyBackfill.maybeAutoRun]'s own class doc gives for body: an unsent local row must reach
-     * the server before the pull weighs last-write-wins against a server copy that does not know
-     * about it yet. `suspend`, run INLINE for the identical reason [BodyBackfill.maybeAutoRun]'s
-     * own doc comment explains. No-ops silently when Supabase is not configured or nobody is
-     * signed in. */
+    /** `MainActivity.onResume`'s hook, run after [MemoryOutboxDrain.maybeDrain]. Nothing pulls these
+     * tables back (memory v2 reads its own engine list). `suspend`, run INLINE for the identical
+     * reason [BodyBackfill.maybeAutoRun]'s own doc comment explains. No-ops when this device has no
+     * usable engine (address plus token): the rows wait on this phone and go once there is one
+     * (#512, the engine is the only path). The throttle slot is reserved before the run. */
     suspend fun maybeAutoRun(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5) - identical shape to
-        // [BodyBackfill.maybeAutoRun], see there for the reasoning behind bypassing the Supabase
-        // session gate on the Django branch rather than failing it.
-        val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_MEMORY)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_MEMORY) == Transport.DJANGO
+        val backend = EngineBackends(app).memoryBackend() ?: return
         lastAutoRunAt = now
         try {
-            val backend = backends.memoryBackend() ?: return
-            val report = when {
-                onDjango -> run(app, backend)
-                else -> runIfSignedIn(app, SupabaseAuth(app), backend)
-            } ?: return
+            val report = run(app, backend)
             MidnightEvents.memoryBackfillSucceeded(report.pushed, report.alreadyPresent, report.skippedLocalOnlyDeleted, report.failed)
         } catch (e: Exception) {
             MidnightEvents.memoryBackfillFailed(e)
         }
-    }
-
-    /** [maybeAutoRun]'s guard-then-[run], factored out so a test can drive the "still restoring,
-     * then succeeds" retry directly - same shape as [BodyBackfill.runIfSignedIn]. */
-    internal suspend fun runIfSignedIn(context: Context, auth: SupabaseAuth, backend: MemoryBackend): Report? {
-        if (auth.resolveSignedInUserId() == null) return null
-        return run(context, backend)
     }
 }

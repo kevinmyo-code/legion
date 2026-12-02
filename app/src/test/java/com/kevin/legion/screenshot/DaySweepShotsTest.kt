@@ -216,7 +216,7 @@ class DaySweepShotsTest {
     @Test fun money() = shot("money") {
         LedgerScreen(onOpenGroceries = {}, onBack = {})
     }
-    @Test fun pantry() = shot("pantry") { PantryScreen(onOpenImport = {}, onBack = {}) }
+    @Test fun pantry() = shot("pantry") { PantryScreen(onBack = {}) }
     @Test fun body() = shot("body") { BodyScreen(onBack = {}) }
     @Test fun news() = shot("news") { com.kevin.legion.ui.news.NewsScreen(onBack = {}) }
     @Test fun ask() = shot("ask") { com.kevin.legion.ui.ask.AskScreen(onBack = {}) }

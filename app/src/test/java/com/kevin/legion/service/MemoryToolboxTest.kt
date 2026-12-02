@@ -161,7 +161,7 @@ class MemoryToolboxTest {
         install(backend)
         val done = call("""{"action":"forget","id":"m1"}""")
         assertTrue(done.getBoolean("success"))
-        assertEquals("Deleted for good.", done.getString("message"))
+        assertEquals(MemoryWording.DELETED, done.getString("message"))
 
         val missing = call("""{"action":"forget","id":"m1"}""")
         assertFalse(missing.getBoolean("success"))

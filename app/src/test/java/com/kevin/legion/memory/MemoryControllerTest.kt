@@ -121,15 +121,198 @@ class MemoryControllerTest {
         assertTrue(MemoryWording.writeFailed(missing, "deleted").contains("nothing was deleted"))
     }
 
+    private class RecordingCopies : LocalMemoryCopies {
+        val removed = mutableListOf<String>()
+        override suspend fun remove(text: String) {
+            removed += text
+        }
+    }
+
+    private fun copiesController(
+        backend: FakeMemberMemoryBackend,
+        cache: MemoryCache,
+        pending: PendingForgets,
+        copies: LocalMemoryCopies,
+    ) = MemoryController(backend, cache, now = { NOW }, pending = pending, local = copies)
+
     @Test
-    fun `forget offline deletes nothing, even from the cache`() = runBlocking {
-        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+    fun `forget confirmed by the engine clears the local copies and says deleted`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "Locker code is blue")))
         val cache = InMemoryMemoryCache()
-        val c = controller(backend, cache)
+        val copies = RecordingCopies()
+        val pending = InMemoryPendingForgets()
+        val c = copiesController(backend, cache, pending, copies)
+        c.refresh()
+        val outcome = c.forget("a") as MemoryOutcome.Ok
+        assertEquals(MemoryController.Forgot.DELETED, outcome.value)
+        assertEquals(
+            "Forgotten. Past chats that mention it stay until you delete them.",
+            MemoryWording.forgot(outcome.value),
+        )
+        assertFalse(MemoryWording.forgot(outcome.value).contains("for good"))
+        assertEquals(listOf("Locker code is blue"), copies.removed)
+        assertTrue(pending.ids().isEmpty())
+    }
+
+    @Test
+    fun `forget offline removes it from this phone, queues it, and says the engine has not heard`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "Locker code is blue")))
+        val cache = InMemoryMemoryCache()
+        val copies = RecordingCopies()
+        val pending = InMemoryPendingForgets()
+        val c = copiesController(backend, cache, pending, copies)
         c.refresh()
         backend.failWith = offline
-        assertTrue(c.forget("a") is MemoryOutcome.Unreachable)
+        val outcome = c.forget("a") as MemoryOutcome.Ok
+        assertEquals(MemoryController.Forgot.QUEUED, outcome.value)
+        assertTrue(MemoryWording.forgot(outcome.value).contains("engine has not heard it yet"))
+        assertEquals(emptyList<String>(), cache.read()!!.memories.map { it.id })
+        assertEquals(listOf("Locker code is blue"), copies.removed)
+        assertEquals(setOf("a"), pending.ids())
+        // Still offline: nothing reads it back, from the cache or from a recall.
+        val read = (c.recall("locker") as MemoryOutcome.Ok).value
+        assertTrue(read.memories.isEmpty())
+    }
+
+    @Test
+    fun `a queued forget is sent on the next refresh and a list that still has it does not bring it back`() =
+        runBlocking {
+            val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "one"), memory("b", "two")))
+            val cache = InMemoryMemoryCache()
+            val pending = InMemoryPendingForgets()
+            val c = copiesController(backend, cache, pending, NoLocalCopies)
+            c.refresh()
+            backend.failWith = offline
+            c.forget("a")
+            backend.failWith = null
+            c.refresh()
+            assertEquals(listOf("b"), backend.store.map { it.id })
+            assertEquals(listOf("b"), cache.read()!!.memories.map { it.id })
+            assertTrue(pending.ids().isEmpty())
+        }
+
+    @Test
+    fun `a pending forget the engine cannot take yet is held back from a list that still has it`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+        val cache = InMemoryMemoryCache()
+        val pending = InMemoryPendingForgets()
+        pending.add("a")
+        backend.failWritesWith = MemoryOutcome.Unconfirmed("HTTP 200, not the 204 a delete gives.")
+        val c = copiesController(backend, cache, pending, NoLocalCopies)
+        val listed = (c.refresh() as MemoryOutcome.Ok).value
+        assertTrue(listed.isEmpty())
+        assertEquals(setOf("a"), pending.ids())
+    }
+
+    private suspend fun queuedAfterAnswer(answer: MemoryOutcome<Nothing>?, rows: List<String>): Set<String> {
+        val backend = FakeMemberMemoryBackend(rows.map { memory(it, "x") }.toMutableList())
+        val pending = InMemoryPendingForgets()
+        pending.add("a")
+        backend.failWritesWith = answer
+        copiesController(backend, InMemoryMemoryCache(), pending, NoLocalCopies).refresh()
+        return pending.ids()
+    }
+
+    @Test
+    fun `a queued forget survives a 503, a 401 and a 403 and is sent again later`() = runBlocking {
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("cold start", 503), listOf("a")))
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("sign in again", 401), listOf("a")))
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("not yours", 403), listOf("a")))
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("no status", 0), listOf("a")))
+    }
+
+    @Test
+    fun `a queued forget leaves the queue on the engine's 204 and on a 404`() = runBlocking {
+        assertEquals(emptySet<String>(), queuedAfterAnswer(null, listOf("a")))
+        assertEquals(emptySet<String>(), queuedAfterAnswer(null, emptyList()))
+    }
+
+    @Test
+    fun `a queued forget the engine refused with 401 is sent after the next sign-in`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "x")))
+        val pending = InMemoryPendingForgets()
+        pending.add("a")
+        backend.failWritesWith = MemoryOutcome.Refused("sign in again", 401)
+        val c = copiesController(backend, InMemoryMemoryCache(), pending, NoLocalCopies)
+        c.refresh()
+        assertEquals(setOf("a"), pending.ids())
+        backend.failWritesWith = null
+        c.refresh()
+        assertTrue(pending.ids().isEmpty())
+        assertTrue(backend.store.isEmpty())
+    }
+
+    @Test
+    fun `forget of a memory the cache has not seen fetches the list first, so its words are cleared`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "Locker code is blue")))
+        val copies = RecordingCopies()
+        val c = copiesController(backend, InMemoryMemoryCache(), InMemoryPendingForgets(), copies)
+        val result = (c.forget("a") as MemoryOutcome.Ok).value
+        assertEquals(MemoryController.Forgot.DELETED, result)
+        assertEquals(listOf("Locker code is blue"), copies.removed)
+    }
+
+    @Test
+    fun `forget with no copy of its words in the phone's list says so`() = runBlocking {
+        val fake = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+        // An older version the engine's default list leaves out: deletable, but not in the list.
+        val hidden = object : MemberMemoryBackend by fake {
+            override suspend fun list(limit: Int): MemoryOutcome<List<MemberMemory>> = MemoryOutcome.Ok(emptyList())
+        }
+        val pending = InMemoryPendingForgets()
+        val c = MemoryController(hidden, InMemoryMemoryCache(), now = { NOW }, pending = pending)
+        fake.failWritesWith = offline
+        val offlineUnseen = (c.forget("a") as MemoryOutcome.Ok).value
+        assertEquals(MemoryController.Forgot.QUEUED_UNSEEN, offlineUnseen)
+        assertTrue(MemoryWording.forgot(offlineUnseen).contains("could not clear any words"))
+        fake.failWritesWith = null
+        fake.store += memory("b", "two")
+        val onlineUnseen = (c.forget("b") as MemoryOutcome.Ok).value
+        assertEquals(MemoryController.Forgot.DELETED_UNSEEN, onlineUnseen)
+    }
+
+    @Test
+    fun `forget the engine answers oddly is queued and says it cannot tell`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+        val cache = InMemoryMemoryCache()
+        val pending = InMemoryPendingForgets()
+        val c = copiesController(backend, cache, pending, NoLocalCopies)
+        c.refresh()
+        backend.failWritesWith = MemoryOutcome.Unconfirmed("HTTP 200, not the 204 a delete gives.")
+        val result = (c.forget("a") as MemoryOutcome.Ok).value
+        assertEquals(MemoryController.Forgot.QUEUED_UNCONFIRMED, result)
+        assertTrue(MemoryWording.forgot(result).contains("can't say"))
+        assertEquals(setOf("a"), pending.ids())
+    }
+
+    @Test
+    fun `forget refused by the engine changes nothing`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+        val cache = InMemoryMemoryCache()
+        val copies = RecordingCopies()
+        val pending = InMemoryPendingForgets()
+        val c = copiesController(backend, cache, pending, copies)
+        c.refresh()
+        backend.failWritesWith = MemoryOutcome.Refused("Only the person it is about may delete it.", 403)
+        assertTrue(c.forget("a") is MemoryOutcome.Refused)
         assertEquals(listOf("a"), cache.read()!!.memories.map { it.id })
+        assertTrue(copies.removed.isEmpty())
+        assertTrue(pending.ids().isEmpty())
+    }
+
+    @Test
+    fun `forget whose queue cannot be saved says the engine may still hold it`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "one")))
+        val cache = InMemoryMemoryCache()
+        val broken = object : PendingForgets by InMemoryPendingForgets() {
+            override suspend fun add(id: String) = false
+        }
+        val c = copiesController(backend, cache, broken, NoLocalCopies)
+        c.refresh()
+        backend.failWith = offline
+        val result = (c.forget("a") as MemoryOutcome.Ok).value
+        assertEquals(MemoryController.Forgot.NOT_QUEUED, result)
+        assertTrue(MemoryWording.forgot(result).contains("may still hold it"))
     }
 
     @Test

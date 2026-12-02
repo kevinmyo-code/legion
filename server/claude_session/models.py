@@ -23,9 +23,10 @@ includes Django admin's `LogEntry.object_repr`, which stores `str(obj)` on
 every admin save, so every `__str__` below names ids and states only.
 
 **The stored status is not the whole truth.** A running task past 30 minutes,
-or on a machine silent for 10, is failed; a machine silent for 90 s is
-offline. Both are computed at read time from the clock (`claude_session.state`),
-never written, so nothing has to run on a schedule for them to be true.
+or on a machine silent for 10, is failed; a machine silent for 180 s is
+offline (three 60 s beats, so one missed beat never flaps it). Both are computed at read time
+from the clock (`claude_session.state`), never written, so nothing
+has to run on a schedule for them to be true.
 """
 
 from __future__ import annotations
@@ -129,7 +130,7 @@ TITLE_MAX_CHARS = 200
 FILES_MAX_COUNT = 20
 FILES_MAX_TOTAL_BYTES = 100 * 1024 * 1024
 FILES_KEEP_HOURS = 24
-OFFLINE_AFTER_SECONDS = 90
+OFFLINE_AFTER_SECONDS = 180
 TASK_CAP_MINUTES = 30
 SILENT_FAIL_MINUTES = 10
 # The Claude hub's thread (claude-hub-1123 slice S1). A session id as the hooks report it

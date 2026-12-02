@@ -110,15 +110,18 @@ def test_each_entry_is_its_own_visitor(code):
     assert DemoVisit.objects.values("user").distinct().count() == 2
 
 
-def test_the_token_reads_and_the_browser_session_reaches_the_assistant(code):
+def test_the_token_is_kept_off_the_app_and_the_browser_session_reaches_the_assistant(code):
+    from household.recruiter_routes import WEB_APP_REFUSAL
+
     client = _browser()
     response = _enter(client, code=code)
     token_client = APIClient()
     token_client.credentials(HTTP_AUTHORIZATION=f"Token {response.data['token']}")
-    # Ticket 13: the token reads the visit's own household on the app's routes.
+    # #530: a visit gets /try, not the web app, so the token reads none of the app's routes.
+    assert token_client.get("/api/auth/me").status_code == 200
     places = token_client.get("/api/places/")
-    assert places.status_code == 200, places.data
-    assert places.data["results"], "the visit household is seeded"
+    assert places.status_code == 403, places.data
+    assert places.data["detail"] == WEB_APP_REFUSAL
 
     client.credentials(HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value)
     result = _tool(client, "list_events", {})

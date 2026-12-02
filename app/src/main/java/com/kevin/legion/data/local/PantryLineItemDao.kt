@@ -22,14 +22,6 @@ interface PantryLineItemDao {
     @Query("SELECT * FROM pantry_line_items ORDER BY id ASC")
     suspend fun getAll(): List<PantryLineItem>
 
-    /** Wipes the replica clean before [com.kevin.legion.backend.PantryReconcile] refills it from the
-     * server's own active set - there is no natural key to upsert against (unlike
-     * [com.kevin.legion.data.local.PlaceDao.upsert]'s label), so a full clear-and-refill is what
-     * makes a re-run idempotent rather than duplicating every row. Never called from the regular
-     * read/write path - only the one-time reconcile job. */
-    @Query("DELETE FROM pantry_line_items")
-    suspend fun deleteAllForReplicaRefresh()
-
     /** Every [PantryLineItem.syncId] this table has ever seen - the existence check
      * [com.kevin.legion.engine.migration.EnginePantryRetirementCopy] needs so a line item already
      * landed here is never duplicated by copying its engine record back in. Same "no natural key

@@ -253,8 +253,8 @@ Counted from the repository on 2026-11-03.
 | Skills | 44 | Directories in `.claude/skills/` |
 | Commits | 1,550 | `git rev-list --count` on `dev`, first commit 2026-07-31 |
 | Commits co-authored by a Claude model | 1,319 | Commits with a `Co-Authored-By: Claude` trailer: Opus 1,173, Sonnet 72, Fable 74 |
-| Android unit tests | 5,379, 0 failures | README status table, 2026-10-27 |
-| Server tests | 718 passed, 42 skipped, against real Postgres | README status table, 2026-09-16, not recounted |
+| Android unit tests | 9,151, 0 failures | README status table, 2026-11-29 |
+| Server tests | 6,425 passed, 86 skipped, against real Postgres | README status table, 2026-11-30 |
 
 ## Same approach at work
 

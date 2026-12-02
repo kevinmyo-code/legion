@@ -3,8 +3,8 @@ map: daily-loops
 ticket: "01"
 title: "Remove the receipt-photo path"
 type: build
-status: open
-status-detail: ""
+status: built
+status-detail: "Removed on chore/receipt-139: phone capture, tool, route, backend commit; engine POST /api/ingest/receipt. Owes a CI run and the phone check (Pantry opens, no receipt button, old receipts listed). commit_receipt stays in-process for the demo seed and gate corpus."
 blocked-by: []
 tags: [ticket]
 ---

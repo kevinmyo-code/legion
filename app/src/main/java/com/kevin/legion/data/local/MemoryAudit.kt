@@ -140,6 +140,16 @@ interface MemoryAuditDao {
     @Query("DELETE FROM memory_audit WHERE id NOT IN (SELECT id FROM memory_audit ORDER BY at DESC LIMIT :keep)")
     suspend fun trim(keep: Int)
 
+    /** Forget's sweep (#552, ADR 0075): every trail row about one local memory row, whatever its
+     * event, so [MemoryAudit.detail] keeps no copy of the forgotten words. A physical DELETE.
+     * [refId] 0 means "no row", so it is never matched. */
+    @Query("DELETE FROM memory_audit WHERE store = :store AND refId = :refId AND :refId != 0")
+    suspend fun deleteForMemory(store: String, refId: Long)
+
+    /** Physical DELETE of rows by local id: the quote sweep of `memory/RoomMemoryCopies`. */
+    @Query("DELETE FROM memory_audit WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
     /** Part of the "forget everything" reset - the trail of deleted memories goes with them.
      * Local-only; unlike [MemoryDao.deleteAll]/[CompanionMemoryDao.deleteAll] this has no
      * write-through counterpart because nothing currently calls it (traced, not wired into

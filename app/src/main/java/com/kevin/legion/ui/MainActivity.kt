@@ -297,19 +297,13 @@ class MainActivity : ComponentActivity() {
             // First live-sync slice (backend-erp, "the missing half of events sync"): a real,
             // automatic PULL of public.events, MERGE semantics only - never entangled with the
             // SyncEngine call just above, which is a wholly separate Drive-JSON mechanism that has
-            // never once executed on a real device. Guarded internally (no-ops when Supabase isn't
-            // configured or nobody is signed in) and fire-and-forget on its own scope - see
+            // never once executed on a real device. Guarded internally (no-ops when this device has no
+            // engine address or sign-in) and fire-and-forget on its own scope - see
             // EventsSync.maybeAutoPull's own doc comment.
             com.kevin.legion.backend.EventsSync.maybeAutoPull(applicationContext)
-            // The repair pass for every task ticked on this phone while tickAppointment had no
-            // push side at all (found on the A25 2026-09-06). Placed after the pull for reading
-            // order only - unlike every backfill in this file, its correctness does NOT depend on
-            // that ordering, and could not: maybeAutoPull above is fire-and-forget on its own
-            // scope and five-minute throttled, so this line cannot promise to follow it. See
-            // EventsDoneDivergenceSweep's own class doc for why the strict local-newer test makes
-            // the ordering unnecessary. One-shot: latched in SharedPreferences after the first
-            // clean pass, so this is a no-op prefs read on every foreground after that.
-            com.kevin.legion.backend.EventsDoneDivergenceSweep.maybeAutoRun(applicationContext)
+            // EventsDoneDivergenceSweep (a one-shot repair for tasks ticked while tickAppointment
+            // had no push side, found on the A25 2026-09-06) was deleted in #508. Its gap closed
+            // that same day; the sweep was a pass over a Supabase-era divergence.
         }
         // Body-supabase ticket, same drain-then-pull ordering as the events pair above and for
         // the identical reason (BodyOutboxDrain's own class doc) - a separate lifecycleScope block
@@ -342,8 +336,8 @@ class MainActivity : ComponentActivity() {
             // reads. Memory v2's own cache refreshes here instead (the engine's whole list, at most every 5 min).
             com.kevin.legion.memory.MemoryController.forContext(applicationContext).refreshIfStale()
         }
-        // Ledger-config-supabase ticket ("give LEGION's ledger CONFIG a Supabase home, end to
-        // end"): categories/category_rules/budget_targets only, never ledger_transactions (its own
+        // Ledger config sync (originally the ledger-config-supabase ticket, engine only since
+        // #513): categories/category_rules/budget_targets only, never ledger_transactions (its own
         // scope boundary - see LedgerConfigBackend's own class doc). Same drain-then-backfill-then-
         // pull ordering as the body/memory blocks above, for the identical reason.
         lifecycleScope.launch {
@@ -352,63 +346,44 @@ class MainActivity : ComponentActivity() {
             com.kevin.legion.backend.LedgerConfigSync.maybeAutoPull(applicationContext)
             // Ledger TRANSACTIONS (backend-etl ticket 14). Had a Django branch and no caller at all,
             // so the rows the engine ingests never reached Room and the Money tile read $0. On the
-            // engine it mirrors the whole list (inserts, category fills, rule-7 deletions); on
-            // Supabase it is the old insert-if-absent pull. Fire-and-forget with its own five-minute
+            // engine it mirrors the whole list (inserts, category fills, rule-7 deletions); the
+            // Supabase insert-if-absent pull is gone (#513). Fire-and-forget with its own five-minute
             // throttle. Placed after the config pull only as a courtesy - that pull is itself
             // fire-and-forget, so the rules it brings may land after this pass's categoriser runs,
             // and the next pass picks them up.
             com.kevin.legion.backend.LedgerTransactionsSync.maybeAutoPull(applicationContext)
         }
-        // live-sync's last aspect slice, now `goals` alone (the lists redesign slice 1a retired
-        // grocery_staples/item_lists/list_items). Same drain-then-backfill-then-pull ordering as
-        // the blocks above, for the identical reason.
         // Engine-brain ticket 03: the engine homes for goals, advice, voice-logged pending
         // transactions and raises. The one-time backfill of what this phone holds (counts logged as
         // `homes_backfill`), then a throttled reconcile and the pull of what the engine wrote.
         lifecycleScope.launch { com.kevin.legion.backend.HomesSync.maybeAutoRun(applicationContext) }
-        lifecycleScope.launch {
-            com.kevin.legion.backend.LastAspectsOutboxDrain.maybeDrain(applicationContext)
-            com.kevin.legion.backend.LastAspectsBackfill.maybeAutoRun(applicationContext)
-            com.kevin.legion.backend.LastAspectsSync.maybeAutoPull(applicationContext)
-        }
         // Checklists, over the Django engine (django-engine ticket 09) - the first sync path those
         // three tables have ever had. Same drain-then-backfill-then-pull ordering as every block
         // above, for the identical reason, and its own lifecycleScope block since it has no
-        // ordering dependency on any of them. **Silent no-op on every install that has not
-        // explicitly flipped the `checklists` transport row to the engine and signed in**, which is
-        // every install by default - see EngineBackends.checklistsBackend's own doc comment.
+        // ordering dependency on any of them. **No-op on an install with no engine address and
+        // sign-in** (#508: there is no other server; SYNC NOW says so in words) - see
+        // EngineBackends.checklistsBackend's own doc comment.
         lifecycleScope.launch {
             com.kevin.legion.backend.ChecklistsOutboxDrain.maybeDrain(applicationContext)
             com.kevin.legion.backend.ChecklistsBackfill.maybeAutoRun(applicationContext)
             com.kevin.legion.backend.ChecklistsSync.maybeAutoPull(applicationContext)
         }
-        // The two Supabase tables that had a schema and RLS but never a single row uploaded
-        // (measured against the real phone and the real project, one-today ticket): ledger's
-        // UNRECONCILED-only reconcile and fleet's maintenance-schedule upload, neither of which
-        // had ANY caller before this. Both are self-contained fire-and-forget calls with their own
-        // throttle and their own "not configured / not signed in" guard - see each object's own
-        // maybeAutoRun doc comment - so, unlike the events pair above, there is no ordering
-        // dependency between them or with the events launch, and each gets its own top-level call
-        // rather than sharing that lifecycleScope block.
-        com.kevin.legion.backend.LedgerReconcile.maybeAutoRun(applicationContext)
+        // A Supabase table that had a schema and RLS but never a single row uploaded (measured
+        // against the real phone and the real project, one-today ticket): fleet's
+        // maintenance-schedule upload, which had no caller before this. (Ledger's UNRECONCILED-only
+        // reconcile, its twin, was deleted with the Supabase ledger path, #513.) It is a
+        // self-contained fire-and-forget call with its own throttle and its own "not configured /
+        // not signed in" guard - see its maybeAutoRun doc comment - so, unlike the events pair
+        // above, there is no ordering dependency with the events launch, and it gets its own
+        // top-level call rather than sharing that lifecycleScope block.
         com.kevin.legion.backend.MaintenanceScheduleReconcile.maybeAutoRun(applicationContext)
-        // The three reconciles that were STILL manual-only after every other aspect got wired
-        // above (live-sync ticket 05's own "the other six aspects" gap, closed here): places,
-        // pantry and fleet each had exactly one caller before this, a BackendMigrationScreen row
-        // nobody had wired up to run automatically - and for all three this reconcile is the ONLY
-        // backfill mechanism there is, the sole route a pre-write-through row (or, for fleet,
-        // EVERY row - fleet has no configured write path at all) ever reaches the server by. Same
-        // self-contained fire-and-forget shape as the two calls immediately above: each has its
-        // own throttle and its own "not configured / not signed in" guard, see each object's own
-        // maybeAutoRun doc comment. The BackendMigrationScreen these three were last reachable
-        // from is retired in the same change that added these three calls.
-        com.kevin.legion.backend.PlacesReconcile.maybeAutoRun(applicationContext)
-        com.kevin.legion.backend.PantryReconcile.maybeAutoRun(applicationContext)
+        // Places' and pantry's Supabase reconciles were deleted (#509, #514); places' backfill is
+        // PlacesBackfill, below in syncPlacesAndRecordings.
         // The two server-to-phone paths that did not exist until 2026-09-07, both found missing on
         // the A25: a place inserted server-side never arrived across SYNC NOW, a re-entry and a cold
         // start, and voice notes had no pull of any kind (DjangoVoiceNotesBackend.fetchChangedSince
-        // had no caller at all). PlacesReconcile immediately above is NOT the missing half - it
-        // stands down entirely on the Django transport, by design, and is an upload in any case.
+        // had no caller at all). PlacesReconcile (deleted in #509) was never the missing half - it
+        // stood down entirely on the Django transport, by design, and was an upload in any case.
         //
         // **This used to read "placed here rather than inside a lifecycleScope block because
         // neither has an outbox to drain first"** - true then, and still true about the OUTBOX:
@@ -428,13 +403,9 @@ class MainActivity : ComponentActivity() {
         // PlaceController has no outbox and VoiceNoteController.syncToBackend only ever fires on a
         // fresh transcription or a rename. Both no-op silently off Django.
         lifecycleScope.launch { syncPlacesAndRecordings() }
-        // FleetReconcile uploads nothing any more (2026-11-09): on Django it stands down as it has
-        // since 09-08, and its Supabase upload failed on every pass (`household_id` NOT NULL, ADR
-        // 0045), so it now only logs a rate-limited breadcrumb when `fleet` still resolves to
-        // Supabase. It no longer wipes `vehicles_replica`, so the 2026-09-03 A25 race with
-        // FleetSync's insert (UNIQUE constraint failed: vehicles_replica.serverId) that made these
-        // two share one coroutine cannot happen; FleetSync's pull is the bare call just below.
-        com.kevin.legion.backend.FleetReconcile.maybeAutoRun(applicationContext)
+        // FleetReconcile's foreground hook is deleted (#515): it had uploaded nothing since
+        // 2026-11-09 and only logged a stand-down line when `fleet` still resolved to Supabase,
+        // which can no longer happen. FleetSync's pull is the bare call just below.
         // Fleet's live pull (live-sync ticket "the missing half of fleet sync"): vehicles first
         // (reconstructing a wiped phone's legacy row + sidecar from the last_obd_mac hint where
         // possible), then the nine tables that gap blocked, then the windowed obd_samples pull. No
@@ -443,20 +414,17 @@ class MainActivity : ComponentActivity() {
         // already server-side by the time this pull reads it back - not load-bearing (the pull
         // would simply see it next run otherwise), just the natural order.
         com.kevin.legion.backend.FleetSync.maybeAutoPull(applicationContext)
-        // The two remaining batch uploads that were reachable only from a BackendMigrationScreen
-        // row nobody had wired up to run automatically: 5,263 obd_samples rows and 78
-        // conversation_audit rows measured never-uploaded against the real phone and the real
-        // project. Same self-contained fire-and-forget shape as the pair above - each has its own
-        // throttle and its own "not configured / not signed in" guard, see each object's own
-        // maybeAutoRun doc comment.
+        // The obd_samples batch upload, reachable only from a BackendMigrationScreen row nobody had
+        // wired up to run automatically (5,263 rows measured never-uploaded). Same self-contained
+        // fire-and-forget shape as the pair above, with its own throttle and "not configured / not
+        // signed in" guard. (The conversation_audit upload beside it is retired, #538.)
         com.kevin.legion.backend.ObdSampleReconcile.maybeAutoRun(applicationContext)
-        com.kevin.legion.backend.ConversationAuditReconcile.maybeAutoRun(applicationContext)
         // ADR 0090 cleanup: counts only, once after the update; blanking is Kevin's button.
         com.kevin.legion.service.ReadThroughCleanup.maybeDryRunOnce(applicationContext)
         // live-sync ticket "give LEGION's pantry and ledger transactions a pull": both tables
         // measured at zero rows restored on a wiped phone despite the server holding 7 and 3
         // respectively. Neither has a live write path this pull needs to wait on - ledger has none
-        // at all (CLAUDE.md §4 keeps it that way) and pantry's own commitReceipt is synchronous,
+        // at all (CLAUDE.md §4 keeps it that way) and the removed pantry commitReceipt was synchronous,
         // never queued - so, like the two batch uploads just above, each is a self-contained
         // fire-and-forget call with its own throttle and its own "not configured / not signed in"
         // guard, no ordering dependency on anything else in this method.
@@ -510,8 +478,9 @@ class MainActivity : ComponentActivity() {
          * Intent extra a caller with no Compose nav graph of its own can set to
          * land the shell directly on a sub-route, e.g. [LegionRoute.FLEET_PLACES].
          * The only caller today is [com.kevin.legion.service.LiveSessionController]'s
-         * `show_saved_places` / `import_receipt` voice tools (`import_statement` was a third such
-         * tool, deleted along with phone-side statement ingestion - backend-erp ticket 25) - they
+         * `show_saved_places` voice tool (`import_statement` and `import_receipt` were two more,
+         * deleted with phone-side statement ingestion, backend-erp ticket 25, and the receipt-photo
+         * path, ADR 0089) - they
          * used to `startActivity` orphan Activities a prior ticket deleted; now they start this
          * Activity with a route instead.
          */
@@ -1150,13 +1119,7 @@ private fun LegionShell(
             // now; the phone only ever shows `ledger_transactions`, never writes to it from a file.
 
             composable(LegionRoute.MONEY_PANTRY) {
-                PantryScreen(
-                    onOpenImport = { navController.navigate(LegionRoute.MONEY_PANTRY_IMPORT) },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable(LegionRoute.MONEY_PANTRY_IMPORT) {
-                PantryImportScreen(onBack = { navController.popBackStack() })
+                PantryScreen(onBack = { navController.popBackStack() })
             }
 
             composable(LegionRoute.SETTINGS) {

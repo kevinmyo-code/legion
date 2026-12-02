@@ -20,16 +20,17 @@ Each call is an `llm_usage` row (`feature` `memory_embed`) with that estimate, s
 screen shows the real figure.
 
 **Storage.** `member_memories.embedding` holds the vector as `real[]` (the ticket's column, 3 KB
-at 768 dimensions) and `embedding_model` the tag `gemini-embedding-2:768`. A vector is only ever
-compared with a query embedded under the same tag; a model or size change leaves every row
+on disk at 768 dimensions) and `embedding_model` the tag `gemini-embedding-2:768`. A vector is
+only ever compared with a query embedded under the same tag; a model or size change leaves every row
 "not embedded" until the sweep re-embeds it. No pgvector: the ticket adds it only where the
 database offers the `vector` extension, and neither the deploy's stock `postgres:16` nor the CI
-cluster does (ADR 0075); one member's store, `scoring.SCAN_MAX` rows at most, is a few
-milliseconds of Python.
+cluster does (ADR 0075). The dot product is plain SQL over `real[]` instead (`cosines_in_db`), so
+a recall moves one number per scanned row off the database, not 768 floats (egress, #504).
 
-**The off switch.** `LEGION_MEMORY_EMBEDDINGS=off` stops every embedding call (recall, saves, the
-sweep) and leaves recall lexical, without taking the Gemini key from consolidation and summaries.
-On by default: with no key it does nothing anyway.
+**The switch.** Embeddings are OFF unless `LEGION_MEMORY_EMBEDDINGS` is set on (blind review
+2026-12-01: the 0.65 floor in `scoring.py` is uncalibrated). Off, no embedding call is made
+(recall, saves, the sweep), no vector column is read, and recall is word matching only, without
+taking the Gemini key from consolidation and summaries.
 
 **When a row is embedded.** A save through `service.create`, or a text change through
 `service.update`, is embedded once its transaction has committed (`embed_on_commit`), never inside
@@ -61,7 +62,6 @@ import functools
 import json
 import logging
 import math
-import operator
 import threading
 import time
 import urllib.error
@@ -141,10 +141,10 @@ def budget(timeout: float) -> float | None:
 
 
 def enabled() -> bool:
-    """False when the operator switched embeddings off (`LEGION_MEMORY_EMBEDDINGS`)."""
+    """True only when the operator switched embeddings on (`LEGION_MEMORY_EMBEDDINGS`)."""
     from django.conf import settings
 
-    return getattr(settings, "LEGION_MEMORY_EMBEDDINGS", True)
+    return getattr(settings, "LEGION_MEMORY_EMBEDDINGS", False)
 
 
 _cooldown_until = 0.0
@@ -204,19 +204,31 @@ def unpack(raw) -> array | None:
         return None
 
 
-def cosine(a: array, b: array) -> float:
-    """Both are unit vectors, so the dot product is the cosine. 0.0 when the sizes differ."""
-    if len(a) != len(b):
-        return 0.0
-    return sum(map(operator.mul, a, b))
-
-
 def row_vector(row) -> array | None:
     """The row's vector, only when it was made under the current model tag."""
     if getattr(row, "embedding_model", None) != MODEL_TAG:
         return None
     vector = unpack(getattr(row, "embedding", None))
     return vector if vector is not None and len(vector) == DIMENSIONS else None
+
+
+def cosines_in_db(pks, query_vector) -> dict:
+    """pk -> cosine with `query_vector`, computed by Postgres, for the rows embedded under the
+    current model tag at the current size. Both sides are unit vectors, so the dot product is the
+    cosine. A row with no vector, another model's or another size's is absent (no meaning share)."""
+    from django.db import connection
+
+    from member_memory.models import MemberMemory
+
+    table = MemberMemory._meta.db_table
+    sql = (
+        f"SELECT id, (SELECT sum(a::float8 * b::float8) FROM unnest(embedding, %s::real[])"
+        f" AS t(a, b)) FROM {table}"
+        f" WHERE id = ANY(%s) AND embedding_model = %s AND cardinality(embedding) = %s"
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(sql, [list(query_vector), list(pks), MODEL_TAG, DIMENSIONS])
+        return {pk: value for pk, value in cursor.fetchall()}
 
 
 # --- calls ------------------------------------------------------------------------------------

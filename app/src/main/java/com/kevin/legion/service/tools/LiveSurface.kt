@@ -304,7 +304,6 @@ internal object LiveSurface {
                     "a one-off spend chart from the given options; never state a figure yourself",
                 ),
                 Action("show_vault_item", "show_vault_item", "open the ID vault; you never see or say a value"),
-                Action("import_receipt", "import_receipt", "the grocery receipt camera"),
                 Action("look", "look", "'look at this': the camera into this conversation"),
                 Action(
                     "book_status", "books", "what he is reading and where; opens nothing",

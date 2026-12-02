@@ -4,9 +4,10 @@
   row is written; the trace says only that the tool ran. No mail tool exists until stage 4
   (`agents/legion/mail/`); `is_mail_tool` already catches the names that stage will use, and
   `tests/test_agents_runtime_legion.py` pins that a mail-shaped call stores nothing.
-- **Arguments**: kept as the web conversation record keeps them (`devicelogs/web_conversation.py`),
-  minus anything shaped like a secret or an ID number (ADR 0076: a vault value never lands in a
-  log): long digit runs are masked.
+- **Arguments**: kept in the trace (this docstring used to say "as the web conversation record
+  keeps them"; since #475 that record, `devicelogs/web_conversation.py`, keeps no arguments at
+  all), minus anything shaped like a secret or an ID number (ADR 0076: a vault value never lands
+  in a log): long digit runs are masked. After an outside read none are kept (`OUTSIDE_ARGS`).
 - **Results**: trimmed to `RESULT_CHARS`.
 - **History** (the next turn's context, kept on the turn row): a mail tool's response is replaced
   by a one-line stub, so mail text never reaches turn state, checkpoints or the next turn.
@@ -23,6 +24,27 @@ from __future__ import annotations
 
 import json
 import re
+
+from assistant.read_through import THIRD_PARTY_TOOLS
+
+# The phone's `LiveToolbox.EPISODIC_EXCLUDED_TOOLS` (`service/LiveToolbox.kt`, read 2026-11-05): a
+# copy, since the engine image holds no Kotlin (`tests/test_procedures_definition.py` and
+# `tests/test_member_memory_consolidate.py` fail when it drifts).
+PHONE_READ_THROUGH_TOOLS: frozenset[str] = frozenset(
+    {
+        "search_mail",
+        "read_mail",
+        "ask_mail",
+        "get_sitrep",
+        "track_package",
+        "flight_status",
+        "browser",
+        "email",
+    }
+)
+# Every tool whose result is outside text by its name: the phone's and the engine's third-party
+# tools. The one list the conversation record, memory consolidation and the procedure count read.
+READ_THROUGH_TOOLS: frozenset[str] = PHONE_READ_THROUGH_TOOLS | THIRD_PARTY_TOOLS
 
 RESULT_CHARS = 400
 ARG_CHARS = 200
@@ -47,6 +69,12 @@ _SECRET_KEYS = re.compile(r"(token|secret|password|key|passport|ssn|account_numb
 
 def is_mail_tool(name: str) -> bool:
     return bool(_MAIL.search(name or ""))
+
+
+def reads_outside(name: str) -> bool:
+    """Whether a tool's result is outside text by its name alone (a relayed tool or a procedure
+    step can be outside text by class too: callers pass that as `outside`)."""
+    return name in READ_THROUGH_TOOLS or is_mail_tool(name)
 
 
 def _mask(value: str) -> str:

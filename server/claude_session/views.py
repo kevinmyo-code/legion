@@ -951,7 +951,7 @@ def _touch_machine(request, data: dict, now) -> ClaudeMachine:
     if isinstance(getattr(request, "auth", None), DeviceToken):
         machine.token = request.auth
     # Laptop health: an existing row saves only these, so the 7-day history is not rewritten on
-    # every 20 s heartbeat (it is written by `health.on_heartbeat`, once a minute at most).
+    # every 60 s heartbeat (it is written by `health.on_heartbeat`, once a minute at most).
     if machine._state.adding:
         machine.save()
     else:

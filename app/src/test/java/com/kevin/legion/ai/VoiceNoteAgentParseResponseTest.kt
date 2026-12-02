@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Network-free coverage of [VoiceNoteAgent.parseResponse] - the raw model text (plus the
  * [AgentResult.Success.truncated] flag) in, a [VoiceNoteAgent.Result] out. Same pattern as
- * [com.kevin.legion.pantry.PantryReceiptAgentTest] exercising `parseAndReconcile` directly.
+ * removed PantryReceiptAgentTest exercising `parseAndReconcile` directly.
  *
  * Covers the ticket's own verification list: a failed/unreadable response never produces a
  * [VoiceNoteAgent.Result.Success] (so nothing downstream can ever write a summary against a null

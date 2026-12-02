@@ -455,6 +455,6 @@ internal class VoiceEvalHarness(
          * Tools whose whole effect is a screen (LiveSessionController owns them). `navigate` opens the
          * map and asks the route service, neither of which exists on the laptop.
          */
-        val SCREEN_TOOLS = setOf("show_saved_places", "import_receipt", "show_generated_view", "navigate")
+        val SCREEN_TOOLS = setOf("show_saved_places", "show_generated_view", "navigate")
     }
 }

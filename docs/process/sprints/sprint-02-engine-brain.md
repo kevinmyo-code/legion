@@ -14,7 +14,7 @@ tags: [docs, process, sprint]
 
 Kevin chose this focus on 2026-11-29 (*"can we focus on engine brain switch instead"*). The switch
 is too big for one sprint, so it is split: this sprint gets Alfred answering from the engine for
-Kevin alone, and Sprint 3 moves the rest over and retires the phone brain.
+Kevin alone, and Sprint 4 moves the rest over and retires the phone brain.
 
 ## Overlap with Sprint 1
 
@@ -42,7 +42,9 @@ Kevin's phone, with the flag on for him, answers a turn from the engine, and he 
 from Settings. That needs an engine deploy and a phone publish, and both wait for Kevin as always
 (see [[blast-radius]]). Merged is not shipped.
 
-## Next: Sprint 3 (not labelled yet)
+## Next: Sprint 3b
+
+Sprint 3 is [[sprint-03-engine-only]]: part 3a fits the Supabase free tier, and part 3b (priority one, Kevin 2026-11-30) carries these:
 
 - #182 engine-brain 06: specialists, the code router and router-run reads.
 - #206 engine-brain 05: mail on the engine, with the safeguards.

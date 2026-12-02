@@ -3,6 +3,7 @@ import { PhoneCall, ReceiptText } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { useAssistant } from '@/assistant/assistant-context'
+import type { Line } from '@/assistant/live-client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -18,6 +19,7 @@ import {
   type ShopState,
 } from '@/lib/store-rep'
 
+import { CallDebugPanel } from '../call-debug/call-debug-panel'
 import { CallCardView } from './call-card'
 import { ShopMark } from './shop-mark'
 import { useShopVoice } from './use-shop-voice'
@@ -40,6 +42,14 @@ export function StoreRepSection() {
   const shop = useQuery({ queryKey: SHOP_STATE_KEY, queryFn: fetchShopState, staleTime: 5_000 })
   const [card, setCard] = useState<CallCard | null>(null)
   const [cardAsked, setCardAsked] = useState(false)
+  // This page's own lines for the call, in memory only (#541): the engine keeps no rep text. Kept
+  // from the last render that had any, because ending or restarting a call clears `state.lines`.
+  // Collected only while the shop scenario is on, so the guide's replies after "Back to the LEGION
+  // guide" never show as the rep's; emptied once a call's card has taken them, so the next call
+  // never shows this one's lines.
+  const seenLines = useRef<readonly Line[]>([])
+  if (shop.data?.active && state.phase === 'live' && state.lines.length > 0) seenLines.current = state.lines
+  const [cardLines, setCardLines] = useState<readonly Line[]>([])
   const [leaving, setLeaving] = useState(false)
   const [leaveError, setLeaveError] = useState<string | null>(null)
 
@@ -64,10 +74,14 @@ export function StoreRepSection() {
       usedShop.current = false
       void showCard()
     }
+    // After the card has read them (it does so before its first await): a cleared call leaves none.
+    if (was === 'live' && state.phase !== 'live') seenLines.current = []
   }, [state.phase])
 
   async function showCard() {
+    const lines = seenLines.current
     setCard(await fetchCallCard())
+    setCardLines(lines)
     setCardAsked(true)
   }
 
@@ -130,6 +144,8 @@ export function StoreRepSection() {
             : `The orb becomes the rep of ${data.shop_name}, a made-up outdoor shop. Nothing is charged or shipped.`}
         </p>
       </div>
+      {/* The live debug and audit panel (ticket 522): this visit's own call, collapsed on a phone. */}
+      <CallDebugPanel />
       <Catalogue state={data} />
       {data.orders.length > 0 && <Orders state={data} />}
       {data.active && <Callback state={data} />}
@@ -141,7 +157,7 @@ export function StoreRepSection() {
               <p className="rc-store-hint">
                 What a business system would receive from this call, built by code from the engine&apos;s own log.
               </p>
-              <CallCardView card={card} />
+              <CallCardView card={card} live={cardLines} />
             </>
           ) : (
             <p className="rc-store-hint">No store-rep call on this visit yet.</p>
