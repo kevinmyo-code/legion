@@ -88,10 +88,13 @@ class TypedChatTest {
             isCrisis = { it.contains("end it all") },
             systemParts = { listOf("BASE") },
             declarations = { JSONArray() },
-            runTool = { name, _, readThrough, _, _ ->
-                toolRuns.add(name)
+            runTool = { name, args, readThrough, _, _, carried ->
+                // The controller's one runner asks the real guard first, then runs the tool.
                 toolMarks.add(readThrough)
-                toolResult(name)
+                ReadThroughWriteGuard.refusal(name, args, readThrough, carried) ?: run {
+                    toolRuns.add(name)
+                    toolResult(name)
+                }
             },
             speakerName = { "Alfred" },
             onCrisis = { crises++ },
@@ -321,5 +324,41 @@ class TypedChatTest {
         c.onTyped("log it as lunch")
         advanceUntilIdle()
         assertEquals(listOf(false), toolMarks)
+    }
+
+    // --- #543: the real guard, through the typed route ---------------------------------------------
+
+    @Test
+    fun `a typed write right after a spoken read is refused in carry words and shows in the panel`() = runTest {
+        panel = panel.turnComplete("read my latest email", "It is from Sam.", typed = false, readThrough = true)
+        val c = chat(replies = arrayOf(toolCall("log_meal"), textReply("Not now.")))
+        c.onTyped("log it as lunch")
+        advanceUntilIdle()
+        assertTrue("the write did not run", toolRuns.isEmpty())
+        val line = panel.entries.last { it.kind == Kind.TOOL }
+        assertTrue(line.note!!.startsWith("Did not run: Nothing was done"))
+        assertTrue(line.note!!.contains("The turn before this one read outside text"))
+        assertFalse(line.note!!.contains("This turn read"))
+    }
+
+    @Test
+    fun `a typed write after a read in the same typed turn is refused in same-turn words`() = runTest {
+        val c = chat(replies = arrayOf(toolCall("ask_mail"), toolCall("log_meal"), textReply("Not now.")))
+        c.onTyped("any mail, then log lunch")
+        advanceUntilIdle()
+        assertEquals(listOf("ask_mail"), toolRuns)
+        val line = panel.entries.last { it.kind == Kind.TOOL && it.note != null }
+        assertTrue(line.note!!.contains("This turn read outside text"))
+    }
+
+    @Test
+    fun `a typed write sent while a spoken read is still mid-turn is the carried turn`() = runTest {
+        // The spoken turn has called its mail tool but not finished: no spoken line is in the panel yet.
+        panel = panel.voiceReadStarted()
+        val c = chat(replies = arrayOf(toolCall("log_meal"), textReply("Not now.")))
+        c.onTyped("log it as lunch")
+        advanceUntilIdle()
+        assertTrue("the write did not run", toolRuns.isEmpty())
+        assertTrue(panel.entries.last { it.kind == Kind.TOOL }.note!!.contains("The turn before this one"))
     }
 }

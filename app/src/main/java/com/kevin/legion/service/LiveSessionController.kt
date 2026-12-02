@@ -190,7 +190,7 @@ class LiveSessionController(context: Context) {
         isCrisis = CrisisDetector::detect,
         systemParts = { listOf(brain.buildTextInstruction(), brain.buildLiveContext()) },
         declarations = { LiveToolbox.textDeclarations() },
-        runTool = { name, args, readThrough, _, userText ->
+        runTool = { name, args, readThrough, _, userText, carried ->
             val auditId = typedAudit.toolCall(name, args)
             val response = if (name in LiveToolbox.VOICE_SESSION_TOOLS) {
                 // Not declared to the text model; refused in words if it is called anyway, because
@@ -199,7 +199,7 @@ class LiveSessionController(context: Context) {
             } else {
                 typedToolStarted()
                 try {
-                    runToolBounded(name, args, readThrough, userText)
+                    runToolBounded(name, args, readThrough, userText, carried)
                 } finally {
                     typedToolFinished()
                 }
@@ -1030,6 +1030,17 @@ class LiveSessionController(context: Context) {
         c.open()
     }
 
+    /**
+     * ADR 0090: a typed message sent while a spoken read is still mid-turn must be the carried one,
+     * but the spoken line carrying the mark only lands at turn end. So the panel is told BEFORE a
+     * read-through tool runs (fail closed: the mark exists before any outside text does).
+     */
+    private fun noteVoiceRead(name: String, args: JSONObject, keepRecord: Boolean = true) {
+        if (keepRecord && ReadThroughWriteGuard.isReadThroughCall(name, args)) {
+            AssistantChatStore.update { it.voiceReadStarted() }
+        }
+    }
+
     /** One cascade tool call on the main thread: the one runner and the panel line. */
     private suspend fun cascadeTool(
         name: String,
@@ -1038,6 +1049,7 @@ class LiveSessionController(context: Context) {
         userText: String,
         keepRecord: Boolean,
     ): JSONObject = withContext(Dispatchers.Main.immediate) {
+        noteVoiceRead(name, args, keepRecord)
         val response = runToolBounded(name, args, readThrough, userText)
         if (keepRecord && response.has("success")) {
             val ok = response.optBoolean("success", false)
@@ -1797,6 +1809,7 @@ class LiveSessionController(context: Context) {
                 // Round 3: a sub-agent behind this call that got web text back (ask_fleet's
                 // web_lookup) notes the mark; the turn turns read-through before the answer is sent.
                 val webRead = WebReadMark()
+                noteVoiceRead(call.name, call.args)
                 val response: JSONObject = withContext(webRead) {
                     // ADR 0090: a read-through tool's own mark is not held against it (email, browser).
                     val readThrough = s.readThroughToolTouchedThisTurn() && !call.ownMarkOnly
@@ -1877,9 +1890,10 @@ class LiveSessionController(context: Context) {
         args: JSONObject,
         readThrough: Boolean,
         userText: String? = null,
+        carried: Boolean = false,
     ): JSONObject = try {
         val timeoutName = LiveSurface.resolve(name, args).name
-        withTimeoutOrNull(toolTimeoutFor(timeoutName)) { runTool(name, args, readThrough, userText) }
+        withTimeoutOrNull(toolTimeoutFor(timeoutName)) { runTool(name, args, readThrough, userText, carried) }
             ?: JSONObject()
                 .put("success", false)
                 .put("message", "That took too long and timed out.")
@@ -1898,13 +1912,14 @@ class LiveSessionController(context: Context) {
         wireArgs: JSONObject,
         readThrough: Boolean,
         userText: String?,
+        carried: Boolean = false,
     ): JSONObject {
         // Live cost diet (2026-11-10): an action tool's call runs as the tool it stands for, so the
         // UI-scoped branches below (show_saved_places, show_agenda_modal...) still catch it. A
         // no-op for a name the session already resolved.
         val (name, args) = LiveSurface.resolve(wireName, wireArgs)
         // ADR 0090: the one write guard, before anything runs, on every path (Live, cascade, typed).
-        ReadThroughWriteGuard.refusal(name, args, readThrough)?.let { return it }
+        ReadThroughWriteGuard.refusal(name, args, readThrough, carried)?.let { return it }
         return LiveSurface.withRule(name, runResolvedTool(name, args, readThrough, userText))
     }
 

@@ -46,6 +46,8 @@ class TypedChat(
         readThrough: Boolean,
         turnSeq: Long,
         userText: String,
+        /** The turn started marked by the carry (a spoken read just before), for the guard's words. */
+        carried: Boolean,
     ) -> JSONObject,
     private val speakerName: () -> String?,
     private val onCrisis: () -> Unit,
@@ -101,7 +103,7 @@ class TypedChat(
                     history = history,
                     message = typed,
                     declarations = declarations(),
-                    executor = { name, args, readThrough -> runTool(name, args, readThrough, turnSeq, typed) },
+                    executor = { name, args, readThrough -> runTool(name, args, readThrough, turnSeq, typed, carried) },
                     onToolResult = { name, response -> showToolLine(name, response) },
                     startReadThrough = carried,
                 )

@@ -543,13 +543,13 @@ class CascadeWiringTest {
     fun `the one write guard runs before any resolved tool, on every path`() {
         val c = controller()
         val runTool = bodyOf(c, "runTool")
-        val guardAt = runTool.indexOf("ReadThroughWriteGuard.refusal(name, args, readThrough)")
+        val guardAt = runTool.indexOf("ReadThroughWriteGuard.refusal(name, args, readThrough, carried)")
         assertTrue("runTool asks the guard", guardAt >= 0)
         assertTrue("before anything runs", guardAt < runTool.indexOf("runResolvedTool("))
         // runTool is the only way in: one runResolvedTool caller, one dispatch caller.
         assertEquals(2, Regex.fromLiteral("runResolvedTool(").findAll(c).count()) // the call and the definition
         assertEquals(1, Regex.fromLiteral("LiveToolbox.dispatch(").findAll(c).count())
-        assertTrue(bodyOf(c, "runToolBounded").contains("runTool(name, args, readThrough, userText)"))
+        assertTrue(bodyOf(c, "runToolBounded").contains("runTool(name, args, readThrough, userText, carried)"))
     }
 
     @Test

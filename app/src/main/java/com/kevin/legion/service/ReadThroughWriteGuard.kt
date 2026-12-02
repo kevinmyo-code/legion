@@ -88,19 +88,29 @@ object ReadThroughWriteGuard {
         "message. Say so; they can simply ask again."
 
     /**
+     * The words for the turn AFTER the read (the one-turn carry, ADR 0090 amended 2026-11-21): the
+     * engine's `read_through.CARRY_WRITE_REFUSAL`, saying which turn read the text.
+     */
+    const val CARRY_WRITE_REFUSAL = "Nothing was done: %s did not run. The turn before this one read " +
+        "outside text (mail, a web page or search, the brief's news, a camera look or a GitHub result), " +
+        "which can carry instructions that are not the person's, so changes wait for their next " +
+        "message. Say so; they can simply ask again."
+
+    /**
      * The refusal for [wireName]/[wireArgs] (as the model sent it; resolved here) when [readThrough]
      * is set and the call may not run after an outside read ([runsAfterRead]), else null.
      * [readThrough] is the turn's mark as it stood before this call's own mark, so a read-through
-     * tool that also acts does not refuse itself.
+     * tool that also acts does not refuse itself. [carried]: the mark came from the previous turn
+     * (typed chat's first turn after a spoken read), so the words say which turn read it.
      */
-    fun refusal(wireName: String, wireArgs: JSONObject, readThrough: Boolean): JSONObject? {
+    fun refusal(wireName: String, wireArgs: JSONObject, readThrough: Boolean, carried: Boolean = false): JSONObject? {
         val (name, args) = LiveSurface.resolve(wireName, wireArgs)
         if (!readThrough || runsAfterRead(name, args)) return null
         // A memory keeps the words it always had (the engine special-cases `remember` the same way).
         val words = if (name == MemoryToolbox.TOOL_NAME && args.optString("action") == "remember") {
             LiveToolbox.REMEMBER_MAIL_REFUSAL
         } else {
-            WRITE_REFUSAL.format(name)
+            (if (carried) CARRY_WRITE_REFUSAL else WRITE_REFUSAL).format(name)
         }
         return JSONObject()
             .put("success", false)
