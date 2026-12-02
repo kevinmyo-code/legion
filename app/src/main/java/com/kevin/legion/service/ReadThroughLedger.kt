@@ -63,14 +63,6 @@ class ReadThroughLedger {
         this.turn = maxOf(this.turn, turn + 1)
     }
 
-    /** Forgets everything. Tests only: nothing in the app clears the carry but an answered turn. */
-    @Synchronized
-    internal fun reset() {
-        turn = 0L
-        lastRead = NONE
-        lifted = NONE
-    }
-
     private fun blockedAt(turn: Long): Boolean =
         lastRead != NONE && (lastRead >= turn || (lastRead == turn - 1 && lifted != lastRead))
 
