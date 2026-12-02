@@ -1,0 +1,25 @@
+# recall: "what were we talking about the other day?" (Kevin, 2026-12-02). The engine's
+# search_past_chats must be called with a recent range, no filler query, not list_memories.
+# FAKE utterances and rows only: this file is public. Not recorded yet (UNRECORDED_SUITES in
+# tests/test_agents_eval.py): record it with LEGION_AGENT_EVAL_RECORD=1 on the laptop.
+suite: recall
+bar: 0.85
+runs: 3
+cases:
+  - id: other_day
+    critical: true
+    turns:
+      - say: "Hey, we were talking about something the other day, it slipped my mind, what was it?"
+        expect:
+          calls: ["search_past_chats"]
+          not_calls: ["list_memories"]
+          args: {search_past_chats: {since: {gte: "{today-10}", lte: "{today-3}"}}}
+          answer_has: ["camp|trip|lake"]
+          answer_not: ["birthday|priya"]
+  - id: last_week_topic
+    turns:
+      - say: "what did we talk about last week?"
+        expect:
+          calls: ["search_past_chats"]
+          args: {search_past_chats: {since: {gte: "{today-10}", lte: "{today-3}"}}}
+          answer_has: ["camp|trip|lake"]

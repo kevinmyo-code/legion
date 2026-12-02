@@ -266,3 +266,23 @@ def test_topic_words_drop_stopwords_and_repeats():
     assert past_chats.words("What did we say about the RV last week, the RV?") == ["rv"]
     assert past_chats.words("Quanex AP report") == ["quanex", "ap", "report"]
     assert past_chats.words("") == []
+
+
+def test_filler_of_the_other_day_question_is_not_a_topic(auth_client, household_user):
+    now = timezone.now()
+    _summary(
+        household_user, "trip", "They compared campsites for a spring trip.", now - timedelta(days=3)
+    )
+    q = "we were talking about something the other day, it slipped my mind, what was it?"
+    assert past_chats.words(q) == []
+    since = (timezone.localdate() - timedelta(days=7)).isoformat()
+    assert [h["session"] for h in _search(auth_client, q=q, since=since)] == ["trip"]
+
+
+def test_the_prompt_and_the_tool_steer_the_other_day_question_to_a_recent_range():
+    from assistant.prompt import MEMORY_CLAUSE
+    from engine_mcp.tools import TOOLS_BY_NAME
+
+    assert "the other day" in MEMORY_CLAUSE and "no query" in MEMORY_CLAUSE
+    description = TOOLS_BY_NAME["search_past_chats"].description
+    assert "the other day" in description and "7 days" in description

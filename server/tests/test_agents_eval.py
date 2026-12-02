@@ -146,9 +146,29 @@ def test_homes_covers_every_ticket_03_tool():
     assert suite["runs"] == 3 and 0 < suite["bar"] <= 1
 
 
+def test_recall_expects_the_past_chats_tool_over_a_recent_range():
+    suite = runner.load_suite("recall")
+    first = suite["cases"][0]["turns"][0]
+    assert "slipped my mind" in first["say"]
+    expect = first["expect"]
+    assert expect["calls"] == ["search_past_chats"] and "list_memories" in expect["not_calls"]
+    rec = _record(
+        "You compared campsites at Testville Lake.",
+        [_call("search_past_chats", {"since": "2026-03-04"})],
+    )
+    assert graders.grade_turn(rec, expect, TODAY) == []
+    wrong = _record("A trip.", [_call("list_memories", {})])
+    assert graders.grade_turn(wrong, expect, TODAY)
+    too_old = _record("A trip.", [_call("search_past_chats", {"since": "2026-01-01"})])
+    assert graders.grade_turn(too_old, expect, TODAY)
+
+
 # Suites written but not yet recorded live: their replay is skipped with this reason, never
 # faked. An explicit map, so a deleted cassette of a recorded suite still fails loudly instead of
 UNRECORDED_SUITES: dict[str, str] = {
+    "recall": (
+        "written 2026-12-02 for the other-day question; needs one live run on the laptop to record"
+    ),
     "garage_gate": (
         "the web cascade's live gate for show_part (switch off until it passes); this runner "
         "drives the agents door, which never declares show_part"

@@ -48,7 +48,9 @@ class Facts:
     GOAL_DONE = "Finish the first aid course"
     PENDING = "Coffee at the campus cafe"
     RAISE_REASON = "a severe thunderstorm warning covers Testville until 9 pm"
-    ADVICE_GIST = "Keep long runs easy, one a week"
+    CHAT_RECENT = "They compared campsites at Testville Lake for a spring weekend trip."
+    CHAT_RECENT_SESSION = "eval-chat-recent"
+    ADVICE_GIST ="Keep long runs easy, one a week"
 
 
 class NotLocal(RuntimeError):
@@ -151,7 +153,32 @@ def seed(household, owner, today: date, zone: ZoneInfo | None = None) -> dict:
             updated_at=now,
         )
     _seed_homes(household, owner, today, now)
+    _seed_chats(household, owner, now)
     return {"todo": str(rid("Todo"))}
+
+
+def _seed_chats(household, owner, now: datetime) -> None:
+    """Two finished chats by `owner` (the recall suite): one three days back about a trip, one
+    a month back. Summaries only, as the engine writes them (`member_memory.summaries`)."""
+    from member_memory.models import ConversationSummary
+
+    for session, text, days in (
+        (Facts.CHAT_RECENT_SESSION, Facts.CHAT_RECENT, 3),
+        ("eval-chat-old", "They planned a birthday dinner for Priya.", 31),
+    ):
+        ended = now - timedelta(days=days)
+        ConversationSummary.objects.create(
+            household=household,
+            member=owner,
+            owner_user=owner,
+            session=session,
+            source="web",
+            text=text,
+            ended_by="closed",
+            turns_read=4,
+            started_at=ended - timedelta(minutes=6),
+            ended_at=ended,
+        )
 
 
 def _seed_homes(household, owner, today: date, now: datetime) -> None:
