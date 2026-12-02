@@ -2878,8 +2878,8 @@ def _forget_memory(request, args) -> ToolResult:
     return ok(
         # The words are not repeated: a tool result is stored with the turn's trace, and a forget
         # that echoed them would write a new copy of what it just deleted (#552).
-        f"Deleted for good: that memory{also}. It is gone from the engine, not hidden, and "
-        "will not be recalled again."
+        f"Forgotten: that memory{also}. It is gone from the engine, not hidden, and "
+        "will not be recalled again. Past chats that mention it stay until the person deletes them."
     )
 
 

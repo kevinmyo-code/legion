@@ -23,7 +23,7 @@ val LocalCardForget = staticCompositionLocalOf<CardForget?> { null }
 
 /**
  * `MemoryController.forget`, the hard delete the Memory screen's Forget calls (ADR 0075). Said
- * "Deleted for good." only on the engine's 204; with no answer it says the memory is forgotten on
+ * "Forgotten." only on the engine's 204; with no answer it says the memory is forgotten on
  * this phone and the engine is still to be told; a refusal says what did not happen.
  */
 fun memoryForget(context: Context): CardForget = CardForget { id ->

@@ -17,14 +17,20 @@ object MemoryWording {
         "That looks like an identity or bank number, so it was not saved: that belongs in the ID vault, " +
             "on the phone behind the fingerprint."
 
-    const val DELETED = "Deleted for good."
+    /** The one clause every confirmed forget carries: ADR 0075's hard delete covers the memory and
+     * the versions it superseded, not the past chats it was heard in, which are a record of their own. */
+    const val CHATS_STAY = "Past chats that mention it stay until you delete them."
 
-    /** What a forget says, one true sentence per case (#552). Only [MemoryController.Forgot.DELETED]
-     * claims the engine has it gone; every queued case says the engine has not confirmed. */
+    const val DELETED = "Forgotten. $CHATS_STAY"
+
+    /** What a forget says, one true sentence per case (#552). Only the two confirmed cases claim the
+     * engine has it gone, and both say the past chats stay; every queued case says the engine has
+     * not confirmed. */
     fun forgot(result: MemoryController.Forgot): String = when (result) {
         MemoryController.Forgot.DELETED -> DELETED
         MemoryController.Forgot.DELETED_UNSEEN ->
-            "Deleted from the engine. It was not in this phone's list, so there were no words of it here to clear."
+            "Forgotten on the engine. It was not in this phone's list, so I could not check this phone " +
+                "for words of it. $CHATS_STAY"
         MemoryController.Forgot.QUEUED ->
             "Forgotten on this phone. The engine has not heard it yet, so it will be removed from the " +
                 "engine once the phone connects."

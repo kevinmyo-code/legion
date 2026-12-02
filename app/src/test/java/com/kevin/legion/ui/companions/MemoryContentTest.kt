@@ -14,6 +14,7 @@ import com.kevin.legion.memory.FakeMemberMemoryBackend.Companion.NOW
 import com.kevin.legion.memory.FakeMemberMemoryBackend.Companion.memory
 import com.kevin.legion.memory.InMemoryMemoryCache
 import com.kevin.legion.memory.MemoryController
+import com.kevin.legion.memory.MemoryWording
 import com.kevin.legion.ui.theme.soft.SoftTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,7 +74,7 @@ class MemoryContentTest {
         assertEquals(2, backend.store.size) // nothing deleted by the first tap
         compose.onNodeWithTag("confirm-forget").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Deleted for good.").assertExists()
+        compose.onNodeWithText(MemoryWording.DELETED).assertExists()
         assertEquals(listOf("theirs"), backend.store.map { it.id })
         assertTrue(backend.calls.contains("delete:mine"))
     }

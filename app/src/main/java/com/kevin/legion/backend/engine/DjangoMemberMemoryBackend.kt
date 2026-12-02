@@ -142,7 +142,7 @@ class DjangoMemberMemoryBackend(private val http: EngineHttp) : MemberMemoryBack
 
     override suspend fun delete(id: String): MemoryOutcome<Unit> {
         val result = http.delete(MEMORIES_PATH + id)
-        // "Deleted for good" is said only on the 204 the engine answers a hard delete with
+        // "Forgotten" is said only on the 204 the engine answers a hard delete with
         // (`MemoryDetailView.delete`). Any other 2xx is a reply this class does not recognise.
         val status = result.getOrNull()?.status
         if (result.isSuccess && status != HTTP_NO_CONTENT) {
