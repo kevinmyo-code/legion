@@ -337,7 +337,7 @@ def test_a_record_uploaded_two_hours_late_cannot_bring_a_forgotten_memory_back(
     assert not MemberMemory.objects.filter(member=household_user).exists()
 
 
-def test_a_later_record_after_the_forget_is_read_as_before(
+def test_a_record_that_started_after_the_forget_cutoff_is_still_read(
     auth_client, household_a, household_user
 ):
     from datetime import timedelta
@@ -351,7 +351,9 @@ def test_a_later_record_after_the_forget_is_read_as_before(
         household_a,
         household_user,
         age=timedelta(minutes=30),
-        window_start=timezone.now() - timedelta(minutes=20),
+        # Past the forget's cut-off (the memory's own date plus the 15-minute slack): the device
+        # clock runs ahead here only to put the start after it, the engine's clock being the test's.
+        window_start=timezone.now() + timedelta(hours=1),
     )
     model = FakeModel([])
     consolidate.run(key="k", transport=model, household=household_a)
