@@ -195,7 +195,7 @@ class GeminiTextLoop(
         val saidNames = mutableListOf<String>()
         var saidDropped = 0
 
-        /** Write kinds that failed and have not since succeeded this turn ([UndoneClaimFilter]), and sentences dropped. */
+        /** Write kinds that failed and not since succeeded this turn, and sentences dropped ([UndoneClaimFilter]). */
         val undoneWrites = mutableSetOf<String>()
         var undoneDropped = 0
 

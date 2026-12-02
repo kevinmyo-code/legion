@@ -31,7 +31,9 @@ class UndoneClaimFilterTest {
 
     private fun parts(vararg p: JSONObject) = JSONObject().put(
         "candidates",
-        JSONArray().put(JSONObject().put("content", JSONObject().put("role", "model").put("parts", JSONArray(p.toList())))),
+        JSONArray().put(
+            JSONObject().put("content", JSONObject().put("role", "model").put("parts", JSONArray(p.toList()))),
+        ),
     )
     private fun text(t: String) = parts(JSONObject().put("text", t))
     private fun add(item: String?) = parts(
@@ -91,7 +93,9 @@ class UndoneClaimFilterTest {
     fun `2 other outcome words are dropped too, a question and a refusal are kept`() {
         val (r, model) = run(
             listOf(add(null)),
-            listOf(text("I've added it to your calendar. Nothing was added, sorry. What should I put on it? All booked.")),
+            listOf(
+                text("I've added it to your calendar. Nothing was added, sorry. What should I put on it? All booked."),
+            ),
         )
         assertEquals("Nothing was added, sorry. What should I put on it?", model)
         assertEquals(2, r.undoneDropped)
@@ -123,13 +127,20 @@ class UndoneClaimFilterTest {
     fun `6 the failed result tells the model in words that nothing was done`() = runBlocking<Unit> {
         var seen: JSONObject? = null
         val loop = GeminiTextLoop(
-            transport = Scripted(listOf(add(null)), listOf(text("Sorry."))), cache = null, classify = { AgentResult.Failed },
+            transport = Scripted(listOf(add(null)), listOf(text("Sorry."))), cache = null,
+            classify = { AgentResult.Failed },
             isMutating = { _, _ -> true }, isReadThrough = { _, _ -> false },
         )
         loop.answer(
             prefix, contents, tools,
             object : GeminiTextLoop.Listener {
-                override fun onToolResult(name: String, args: JSONObject, response: JSONObject, ms: Long, writeDone: Boolean) {
+                override fun onToolResult(
+                    name: String,
+                    args: JSONObject,
+                    response: JSONObject,
+                    ms: Long,
+                    writeDone: Boolean,
+                ) {
                     seen = response
                 }
             },
