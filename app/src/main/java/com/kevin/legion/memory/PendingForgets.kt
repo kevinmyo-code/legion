@@ -51,9 +51,9 @@ class FilePendingForgets(private val file: File) : PendingForgets {
             try {
                 file.parentFile?.mkdirs()
                 file.writeText(edit(readNow()).joinToString("\n"))
-            } catch (e: IOException) {
-                // Not writable: the id stays only in memory of this run. The phone has already
-                // removed its own copies; the next forget of the same memory queues it again.
+                true
+            } catch (ignored: IOException) {
+                false
             }
         }
     }
@@ -61,7 +61,7 @@ class FilePendingForgets(private val file: File) : PendingForgets {
     private fun readNow(): Set<String> =
         try {
             if (file.exists()) file.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toSet() else emptySet()
-        } catch (e: IOException) {
+        } catch (ignored: IOException) {
             emptySet()
         }
 
