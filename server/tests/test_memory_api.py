@@ -7,6 +7,7 @@ three tables.
 """
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 import pytest
@@ -260,14 +261,15 @@ WHEN = datetime(2026, 9, 1, tzinfo=UTC)
 
 def _audit(household, guid, store, event, detail):
     return MemoryAudit.objects.create(
-        household=household, origin_guid=guid, store=store, event=event, detail=detail,
+        id=uuid.uuid4(), household=household, origin_guid=guid, store=store, event=event,
+        detail=detail,
         logged_at=WHEN, created_at=WHEN, updated_at=WHEN, provenance="USER",
     )
 
 
 def _memory(household, guid, text=WORDS):
     return Memory.objects.create(
-        household=household, origin_guid=guid, text=text,
+        id=uuid.uuid4(), household=household, origin_guid=guid, text=text,
         logged_at=WHEN, created_at=WHEN, updated_at=WHEN, provenance="USER",
     )
 
