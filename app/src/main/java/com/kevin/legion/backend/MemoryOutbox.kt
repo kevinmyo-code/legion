@@ -5,6 +5,7 @@ import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.CompanionMemory
+import com.kevin.legion.data.local.MemoryAudit
 import com.kevin.legion.data.local.MemoryEntry
 import com.kevin.legion.data.local.OutboxEntry
 import com.kevin.legion.data.local.OutboxOperation
@@ -92,12 +93,15 @@ object MemoryWriteThrough {
         val db = CarDatabase.getDatabase(context)
         if (cancelPendingCreateIfPending(db, OutboxTarget.MEMORY_MEMORIES, entry.id)) {
             db.memoryDao().deleteById(entry.id)
+            db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.FLAT, entry.id)
             return
         }
         // Blank the words in the SAME write that tombstones: forgetting is a hard delete (ADR 0075),
         // so the text must be gone from this phone (and its Drive backup) whether or not the engine
         // can be reached. The tombstone keeps only what the queued delete needs (ids).
         db.memoryDao().update(entry.copy(text = "", deleted = true, updatedAtMs = System.currentTimeMillis()))
+        // Old audit rows hold the same words in `detail`; they go in the same step (#552).
+        db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.FLAT, entry.id)
         val result = backend(context)?.softDeleteMemoryEntry(entry.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
         if (result.isSuccess) {
@@ -150,6 +154,7 @@ object MemoryWriteThrough {
         val db = CarDatabase.getDatabase(context)
         if (cancelPendingCreateIfPending(db, OutboxTarget.MEMORY_COMPANION_MEMORIES, memory.id)) {
             db.companionMemoryDao().deleteById(memory.id)
+            db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.COMPANION, memory.id)
             return
         }
         // Same blanking as [deleteMemoryEntry], plus the embedding (a pure function of the text).
@@ -159,6 +164,7 @@ object MemoryWriteThrough {
                 deleted = true, updatedAtMs = System.currentTimeMillis(),
             ),
         )
+        db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.COMPANION, memory.id)
         val result = backend(context)?.softDeleteCompanionMemory(memory.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
         if (result.isSuccess) {

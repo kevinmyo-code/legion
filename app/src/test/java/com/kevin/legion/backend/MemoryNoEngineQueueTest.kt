@@ -3,9 +3,11 @@ package com.kevin.legion.backend
 import com.kevin.legion.ai.CompanionReset
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.CompanionMemory
+import com.kevin.legion.data.local.MemoryAudit
 import com.kevin.legion.data.local.MemoryEntry
 import com.kevin.legion.data.local.OutboxOperation
 import com.kevin.legion.data.local.OutboxTarget
+import com.kevin.legion.data.local.record
 import com.kevin.legion.testutil.RoomTestReset
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -200,5 +202,27 @@ class MemoryNoEngineQueueTest {
         val entry = queued(OutboxTarget.MEMORY_COMPANION_MEMORIES).single()
         assertEquals(OutboxOperation.SOFT_DELETE, entry.operation)
         assertTrue(entry.payload, entry.payload.contains("c-9"))
+    }
+
+    @Test
+    fun `forgetting a memory deletes its audit rows and no other memory's`() = runBlocking {
+        val memId = db.memoryDao().insert(MemoryEntry(text = "audit words", timestamp = 1L, syncId = "m-a"))
+        val compId = db.companionMemoryDao().insert(companion("c-a").copy(text = "audit words"))
+        val other = db.memoryDao().insert(MemoryEntry(text = "keep me", timestamp = 2L, syncId = "m-b"))
+        val audit = db.memoryAuditDao()
+        for (event in listOf(MemoryAudit.Event.WRITTEN, MemoryAudit.Event.RECALLED, MemoryAudit.Event.DELETED)) {
+            audit.record(event, MemoryAudit.Store.FLAT, "audit words", memId)
+            audit.record(event, MemoryAudit.Store.COMPANION, "audit words", compId)
+        }
+        audit.record(MemoryAudit.Event.WRITTEN, MemoryAudit.Store.FLAT, "keep me", other)
+        // Same numeric id in the other store must survive: the link is store plus refId.
+        audit.record(MemoryAudit.Event.WRITTEN, MemoryAudit.Store.COMPANION, "unrelated", memId + 100)
+
+        MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single { it.id == memId })
+        MemoryWriteThrough.deleteCompanionMemory(context, db.companionMemoryDao().getAll().single())
+
+        val left = audit.getAll()
+        assertTrue(left.toString(), left.none { it.detail.contains("audit words") })
+        assertEquals(setOf("keep me", "unrelated"), left.map { it.detail }.toSet())
     }
 }
