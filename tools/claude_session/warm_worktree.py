@@ -59,7 +59,7 @@ EXIT_BUSY = 3
 PREPARE_TASK = "warm"
 # The first `worktree add` checks out the whole repo and a `fetch` can be a big one: each git call
 # of a claim gets this long (r4 m1; 180 s, World.run's default, failed a legitimate slow claim).
-# 30 minutes matches the build cap; a hang still ends, the lease is released and the worker moves on.
+# 30 minutes matches the build cap; a hang still ends, the lease is released, the worker moves on.
 CLAIM_GIT_TIMEOUT_S = 1800
 
 
