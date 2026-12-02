@@ -758,7 +758,8 @@ def test_the_guard_does_not_swallow_the_specialists_own_words():
 def test_a_lone_leading_full_stop_is_not_spoken(seeded):
     """The money recordings of 2026-12-02 opened 5 of 44 replies with a model text part ".", glued
     to the real sentence by the splitter (`.Based on ...`). It was said, and counted as sentence 0.
-    The prompt line fixed the cause; this is the net under it."""
+    The prompt line suppressed it in the re-recording (0 of 44 rounds); no cause was isolated,
+    so this is the net under it."""
     model = m.FakeModel([m.say(".You have a quiz today. Then the fair.")])
     events, _, _ = _turn(seeded, "what do I have today", model)
     said = [e.data["text"] for e in events if e.type == "sentence"]

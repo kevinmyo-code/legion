@@ -11,9 +11,10 @@ round, never a wrong answer.
 
 `FAMILIES` is every tool the generalist holds that no specialist does, grouped by what the person
 asks for, plus the families of tools that live on the phone (time, mail, music, phone actions),
-which the generalist reaches through the relay. `tests/test_agents_router.py` fails when a
-generalist-only tool is in no family (so a new tool must say which words belong to it), when a
-family has no terms, and when a family's own example sentence is not caught.
+which no engine spec lists (the phone answers them), so they have no tool name to pin.
+`tests/test_agents_router.py` fails when a generalist-only tool is in no family (so a new tool
+must say which words belong to it), when a family has no terms, and when a family's own example
+sentence is not caught.
 
 Terms are plain phrases matched on word boundaries over the lower-cased words. Deliberately
 absent: `lunch`, `dinner`, `food` (spending words: "can I afford lunch" is the money specialist's

@@ -44,6 +44,7 @@ router:
     - spending
     - budget
     - budgets
+    - bank
     - balance
     - balances
     - net worth
