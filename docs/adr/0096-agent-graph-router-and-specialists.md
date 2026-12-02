@@ -47,3 +47,11 @@ Routing with a model costs about a second per turn. The phone's `look_up` and `a
 - A specialist refuses a tool outside its allowlist in words, and the refusal is counted as a misroute.
 - The eval suites cover each specialist ([[0100-agent-runtime-traces-and-eval-gates]]). Today's 21 standing cases cover only day and fleet, so each specialist's suite lands with it.
 - Amends [[0070-procedures-run-by-the-engine]] by adding the `device` step kind.
+
+## Built so far (sprint 3b T2, 2026-12-02)
+
+- The router is `server/agents/legion/router.py`; the specialists built are `day`, `money` and `fleet` (`server/agents/specs/`), with the lexicon in each spec's `router.terms`. Everything else stays with the generalist until a later ticket moves it. A question naming two of the three gets the two specs merged (`day+money`); three, or none, goes to the generalist. A short follow-up keeps the last turn's specialist.
+- The misroute count is made at read time (`manage.py agent_routes`): a specialist's `not_allowed` refusal of a tool the generalist holds. It is not a new stored guard value, because the guard column is a database check and a new value would be a migration.
+- The router-run reads of [[0097-router-run-reads]] ship with it (`router_reads.py`): `read_calendar`, `safe_to_spend`, `next_service`, each picked only by a plain ask.
+- Rollback needs no flag: deploy the previous revision, or send the member's brain row to the phone.
+
