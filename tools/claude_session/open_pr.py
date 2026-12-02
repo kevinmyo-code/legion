@@ -201,11 +201,28 @@ def check_config(world: World, wt: Path) -> None:
         raise Refused("the repo holds info/grafts, which can hide a commit from every check")
 
 
+def check_no_nested_git(wt: Path) -> None:
+    """Refuse a worktree holding a `.git` (file or folder, any case, any depth) other than its own
+    (review r3 B1). `git status` descends into a gitlink that has a repo of its own and reads THAT
+    repo's config, which `check_config` never sees: a `filter.x.clean` there runs a program with
+    the worker's rights before Kevin's yes. Files only; no git runs, so this goes first. Cost: one
+    walk of the tree, build outputs included (a nested repo can hide in one)."""
+    for dirpath, dirs, files in os.walk(wt):
+        for name in (*dirs, *files):
+            if name.lower().rstrip(". ") in (".git", "git~1") and Path(dirpath) != Path(wt):
+                raise Refused(f"{Path(dirpath, name).relative_to(wt).as_posix()} is a repository "
+                              "inside the worktree, whose own config git would read; Kevin "
+                              "clears it by hand")
+        if Path(dirpath) == Path(wt) and ".git" in dirs:
+            dirs.remove(".git")  # the worktree's own repo folder (a linked worktree has a file)
+
+
 def check_checkout(world: World, wt: Path, branch: str) -> None:
+    check_no_nested_git(wt)
     check_config(world, wt)
     if _ok(world, wt, "symbolic-ref", "--short", "HEAD") != branch:
         raise Refused(f"the warm worktree is not on {branch}")
-    if _ok(world, wt, "status", "--porcelain"):
+    if _ok(world, wt, "status", "--porcelain", "--ignore-submodules=all"):
         raise Refused("the worktree has uncommitted changes; commit them first so the PR "
                       "holds them")
     for push in (False, True):
@@ -223,6 +240,22 @@ def _github_dir(f: str) -> bool:
     """A path under .github however it is spelled: case, a backslash, NTFS trailing dots, `~1`."""
     first = f.replace("\\", "/").split("/", 1)[0].lower().rstrip(". ")
     return first == ".github" or re.fullmatch(r"github~\d+", first) is not None
+
+
+def check_no_gitlinks(world: World, wt: Path, base: str, sha: str) -> None:
+    """Refuse a gitlink (mode 160000) or a `.gitmodules` in the net diff (review r3 B1): a
+    submodule pointer publishes a commit nobody read and, checked out, is a repo with its own
+    config. Read with plumbing `diff-tree`, which (unlike `diff --ignore-submodules=all`, used
+    everywhere else) still reports them."""
+    toks = _raw(world, wt, "diff-tree", "-r", "-z", "--raw", "--no-renames", base, sha).split("\0")
+    for i, tok in enumerate(toks):
+        if tok.startswith(":"):
+            modes = tok[1:].split()[:2]
+            path = toks[i + 1] if i + 1 < len(toks) else ""
+            leaf = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+            if "160000" in modes or leaf == ".gitmodules":
+                raise Refused(f"the branch adds or changes a submodule ({path}); a pull request "
+                              "from here carries plain files only")
 
 
 def check_content(world: World, wt: Path, sha: str) -> tuple[list[str], list[str]]:
@@ -246,8 +279,9 @@ def check_content(world: World, wt: Path, sha: str) -> tuple[list[str], list[str
                                rng).splitlines() if s]
     if not subjects:
         raise Refused(f"the branch has no commits on top of {BASE}, so there is nothing to open")
+    check_no_gitlinks(world, wt, base, sha)
     net = _names(_raw(world, wt, "diff", "-z", "--name-only", "--no-ext-diff", "--no-renames",
-                      base, sha))
+                      "--ignore-submodules=all", base, sha))
     every = net | _names(_raw(world, wt, "log", "--no-show-signature", "-z", "--name-only",
                               "--format=", "--no-renames", rng))
     files = sorted(net)
@@ -261,9 +295,9 @@ def check_content(world: World, wt: Path, sha: str) -> tuple[list[str], list[str
     if ignored:
         raise Refused(f"{ignored[0]} is a file git ignores (force-added); it must not go to a "
                       "public repo")
-    for argv in (["diff", "--no-ext-diff", "--no-textconv", base, sha],
+    for argv in (["diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", base, sha],
                  ["log", "--no-show-signature", "-p", "--no-ext-diff", "--no-textconv",
-                  "--format=", rng]):
+                  "--ignore-submodules=all", "--format=", rng]):
         code, patch = world.run(["git", "-C", wt, *argv], timeout=300)
         if code != 0 or len(patch) > DIFF_CAP:
             raise Refused("the branch's diff could not be read or is too large to check")
@@ -327,6 +361,10 @@ def push(world: World, wt: Path, branch: str, sha: str) -> str:
     """Push the commit `sha` that was checked and bound, never whatever HEAD is by now (review
     M3), to up/<branch>, never forced; returns the remote ref name."""
     ref = f"refs/heads/up/{branch}"
+    # review r3 m3: the gate ran earlier; a process the helper left running could have written
+    # config or a nested repo since. Look again right before anything is pushed.
+    check_no_nested_git(wt)
+    check_config(world, wt)
     code, out = world.run(["git", "-C", wt, "ls-remote", "origin", ref])
     if code != 0:
         raise Refused("GitHub could not be reached, so nothing was pushed")

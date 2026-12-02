@@ -50,6 +50,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))  # this folder's own modules, after the standard library
 from common import Paths, is_under, load_config, read_json, write_json_atomic  # noqa: E402
+from gitworld import World  # noqa: E402
 
 REPO_DEFAULT = Path(r"C:\Users\kevin\AndroidStudioProjects\legion")
 LOCAL_FILES = ("local.properties", "deploy/.env", "deploy/cloudrun/.env")  # ship.py's list
@@ -122,17 +123,31 @@ def release(paths: Paths, task) -> bool:
     return False
 
 
-def _git(*args, cwd=None) -> str:
-    p = subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, capture_output=True,
-                       text=True, encoding="utf-8", errors="replace")
-    if p.returncode != 0:
+# A stash is a commit, and the scrubbed World has no global identity (review r3 m1).
+_IDENT = ["-c", "user.name=legion-worker", "-c", "user.email=worker@localhost"]
+
+
+def _git(world: World, *args, cwd=None) -> str:
+    """One git call through the scrubbed World (review r3 m1): the helper writes in this worktree,
+    and its own config, filters, nested repos and hooks must not run at claim time with the
+    worker's rights, as they must not in open_pr.py. Stdout and stderr arrive merged."""
+    code, out = world.run(["git", *_IDENT, *args], cwd=cwd)
+    if code != 0:
         raise GitFailed(f"git {args[0] if args[0] != '-C' else args[2]} failed: "
-                        f"{(p.stderr or p.stdout).strip()[-300:]}")
-    return p.stdout.strip()
+                        f"{out.strip()[-300:]}")
+    return out.strip()
 
 
 def claim(paths: Paths, cfg: dict, task, *, branch: str | None = None, base: str = "origin/dev",
-          resume: bool = False, git=_git, say=print, now: float | None = None) -> Path:
+          resume: bool = False, world: World | None = None, say=print,
+          now: float | None = None) -> Path:
+    world = world or World()
+    if world.safe_dir is None:
+        world.safe_dir = paths.root  # the worker's own folder, never one a helper can write
+
+    def git(*args):
+        return _git(world, *args)
+
     take_lease(paths, task, branch=branch, now=now)
     repo = Path((cfg.get("ship") or {}).get("repo") or REPO_DEFAULT)
     wt = warm_path(paths)
@@ -144,7 +159,7 @@ def claim(paths: Paths, cfg: dict, task, *, branch: str | None = None, base: str
             say("Made the warm worktree (its first build is a cold one).")
         else:
             git("-C", str(wt), "fetch", "origin")
-            if git("-C", str(wt), "status", "--porcelain"):
+            if git("-C", str(wt), "status", "--porcelain", "--ignore-submodules=all"):
                 git("-C", str(wt), "stash", "push", "-u", "-m", f"warm worktree: left before task {task}")
                 say("Stashed what the last task left uncommitted (git stash list in the worktree).")
         if branch and resume:

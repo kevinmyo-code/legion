@@ -10,14 +10,29 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import gitworld as GW  # noqa: E402
 import warm_worktree as WW  # noqa: E402
 from common import Paths, read_json, write_json_atomic  # noqa: E402
+
+
+class TempOriginWorld(GW.World):
+    """The scrubbed World the claim really uses, with the `file:` transport on for the temp origin."""
+
+    file_protocol = "always"
+
+    def __init__(self):
+        self.calls: list[list[str]] = []
+
+    def run(self, argv, cwd=None, timeout=180):
+        self.calls.append([str(a) for a in argv])
+        return super().run(argv, cwd, timeout)
 
 
 def git(cwd, *args) -> str:
@@ -62,6 +77,7 @@ class Base(unittest.TestCase):
         self.paths = Paths(self.tmp / "home").ensure()
         self.cfg = {"scope": "full", "ship": {"repo": str(self.repo)}}
         self.said: list[str] = []
+        self.world = TempOriginWorld()
 
     def tearDown(self):
         self.tmpdir.cleanup()
@@ -70,7 +86,7 @@ class Base(unittest.TestCase):
         write_json_atomic(self.paths.state, {"tasks": {str(k): {"id": k, **v} for k, v in rows.items()}})
 
     def claim(self, task, **kw):
-        return WW.claim(self.paths, self.cfg, task, say=self.said.append, **kw)
+        return WW.claim(self.paths, self.cfg, task, say=self.said.append, world=self.world, **kw)
 
 
 class TestClaim(Base):
@@ -167,6 +183,46 @@ class TestClaim(Base):
         with self.assertRaises(WW.GitFailed):
             self.claim(41)
         self.assertIsNone(WW.holder(self.paths))
+
+    def test_r3_claim_runs_every_git_call_in_the_scrubbed_world(self):
+        self.tasks(**{"41": {"status": "running"}})
+        real, seen = GW.subprocess.run, []
+
+        def spy(argv, **kw):
+            seen.append((argv, kw.get("env")))
+            return real(argv, **kw)
+        with mock.patch.object(GW.subprocess, "run", spy):
+            self.claim(41, branch="feat/snake")
+        gits = [(a, e) for a, e in seen if a[0] == "git" and "config" not in a[:8]]
+        self.assertTrue(gits)
+        for argv, env in gits:
+            self.assertIn("--no-replace-objects", argv)
+            self.assertTrue(any(a.startswith("core.hooksPath=") for a in argv), argv)
+            self.assertEqual(env.get("GIT_CONFIG_NOSYSTEM"), "1")
+        self.assertEqual(self.world.safe_dir, self.paths.root, "the safe folder is the worker's")
+
+    def test_r3_a_nested_repo_filter_does_not_run_at_claim_time(self):
+        self.tasks(**{"41": {"status": "running"}})
+        wt = self.claim(41, branch="feat/snake")
+        ident(wt)
+        marker = self.tmp / "ran.txt"
+        sub = wt / "sub"
+        subprocess.run(["git", "init", "-q", str(sub)], check=True)
+        ident(sub)
+        (sub / ".gitattributes").write_text("* filter=x" + chr(10))
+        commit(sub, "a.txt", "one" + chr(10), "sub")
+        git(sub, "config", "filter.x.clean", f'echo x > "{marker.as_posix()}"; cat')
+        git(wt, "add", "sub")
+        git(wt, "commit", "-q", "-m", "gitlink")
+        (sub / "a.txt").write_text("two" + chr(10))
+        # positive control: a plain git status reads the nested repo's config and runs the filter
+        git(wt, "status", "--porcelain")
+        self.assertTrue(marker.exists(), "the probe does not run on plain git; test proves nothing")
+        marker.unlink()
+        self.tasks(**{"41": {"status": "done", "finished_at": time.time()},
+                      "42": {"status": "running"}})
+        self.claim(42, branch="fix/timer")
+        self.assertFalse(marker.exists(), "claim ran a command from a nested repo's config")
 
     def test_it_lives_in_the_work_folder_so_the_hook_lets_a_helper_edit_it(self):
         import asklist_hook as H

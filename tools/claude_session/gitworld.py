@@ -22,6 +22,9 @@ CREDENTIAL_HELPER = "manager"
 # carry. UNVERIFIED against the live warm worktree (not read): an extra key there refuses until
 # Kevin clears it or it is added here.
 # Nothing here can run a program, redirect a transport or change what a ref means.
+# An EXTRA REMOTE (remote.backup.url, ...) is refused on purpose (r3 m2): nothing in
+# warm_worktree.py uses a remote but origin. The warm worktree shares the config of the repo it
+# was `worktree add`ed from, so the live repo must carry none; the worker-update step checks it.
 SAFE_CONFIG_RE = re.compile(
     r"^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|symlinks|ignorecase"
     r"|precomposeunicode|autocrlf|safecrlf|longpaths|fscache|untrackedcache)"
@@ -113,7 +116,10 @@ class World:
                  "gpg.program=gpg", "gpg.ssh.program=ssh-keygen", "log.showSignature=false",
                  "push.gpgSign=false", "commit.gpgSign=false", "core.pager=cat",
                  "pager.log=false", "pager.diff=false", "pager.status=false",
-                 "ssh.variant=ssh", "protocol.ext.allow=never"]
+                 "ssh.variant=ssh", "protocol.ext.allow=never",
+                 # defence in depth (r3): no command here recurses into a submodule
+                 "fetch.recurseSubmodules=false", "push.recurseSubmodules=no",
+                 "submodule.recurse=false"]
         return [x for pair in pairs for x in ("-c", pair)]
 
     def run(self, argv: list[str], cwd=None, timeout: int = 180) -> tuple[int, str]:

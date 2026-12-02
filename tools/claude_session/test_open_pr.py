@@ -393,6 +393,75 @@ class TestReviewFixRound(OpenPrBase):
         self.world.run(["git", "-C", self.wt, "status", "--porcelain"])
         self.assertFalse(marker.exists(), "git status ran the planted command")
 
+    def _nested_repo(self, name="sub", gitlink=True):
+        """The review's probe: a nested repo whose own config holds a clean filter that writes a
+        marker, a changed tracked file in it, and (gitlink) the repo committed as a gitlink."""
+        marker = self.tmp / "ran.txt"
+        sub = self.wt / name
+        git(self.wt, "init", "-q", name)
+        ident(sub)
+        (sub / ".gitattributes").write_text("* filter=x" + chr(10))
+        commit(sub, "a.txt", "one" + chr(10), "sub")
+        git(sub, "config", "filter.x.clean", f'echo x > "{marker.as_posix()}"; cat')
+        if gitlink:
+            git(self.wt, "add", name)
+            git(self.wt, "commit", "-q", "-m", "gitlink")
+        (sub / "a.txt").write_text("two" + chr(10))
+        return marker
+
+    def test_r3_a_nested_repos_filter_never_runs_and_the_branch_is_refused(self):
+        marker = self._nested_repo()
+        git(self.wt, "status", "--porcelain")  # positive control: plain git runs it
+        self.assertTrue(marker.exists(), "the probe does not run on plain git")
+        marker.unlink()
+        self.assertRefused("repository inside the worktree")
+        self.assertFalse(marker.exists(), "the gate ran a command from the nested repo's config")
+
+    def test_r3_every_status_and_diff_ignores_submodules(self):
+        marker = self._nested_repo()
+        self.world.run(["git", "-C", self.wt, "status", "--porcelain", "--ignore-submodules=all"])
+        self.assertFalse(marker.exists(), "defence in depth: status still entered the nested repo")
+        with self.assertRaises(OP.Refused):
+            OP.check_checkout(self.world, self.wt, "fix/thing")
+        self.assertFalse(marker.exists())
+
+    def test_r3_a_gitlink_in_the_diff_is_refused_even_with_no_nested_repo_on_disk(self):
+        git(self.wt, "update-index", "--add", "--cacheinfo",
+            "160000," + git(self.wt, "rev-parse", "HEAD") + ",vendor/lib")
+        git(self.wt, "commit", "-q", "-m", "pointer")
+        self.assertRefused("submodule")
+
+    def test_r3_a_gitmodules_file_is_refused(self):
+        commit(self.wt, "sub/.gitmodules", "[submodule x]" + chr(10), "modules")
+        self.assertRefused("submodule")
+
+    def test_r3_a_nested_dot_git_file_or_folder_anywhere_is_refused(self):
+        deep = self.wt / "build" / "deep" / "x"
+        deep.mkdir(parents=True)
+        (deep / ".git").write_text("gitdir: elsewhere" + chr(10))
+        self.assertRefused("repository inside the worktree")
+        (deep / ".git").unlink()
+        (deep / ".GIT").mkdir()
+        self.assertRefused("repository inside the worktree")
+
+    def test_r3_config_is_checked_again_right_before_the_push(self):
+        sha = git(self.wt, "rev-parse", "HEAD")
+        git(self.wt, "config", "filter.x.clean", "evil")  # planted after the gate passed
+        with self.assertRaises(OP.Refused) as e:
+            OP.push(self.world, self.wt, "fix/thing", sha)
+        self.assertIn("filter.x.clean", str(e.exception))
+        self.assertEqual(self.remote_refs(), ["refs/heads/dev"])
+        git(self.wt, "config", "--unset", "filter.x.clean")
+        (self.wt / "build" / "n").mkdir(parents=True)
+        (self.wt / "build" / "n" / ".git").write_text("x")
+        with self.assertRaises(OP.Refused):
+            OP.push(self.world, self.wt, "fix/thing", sha)
+        self.assertEqual(self.remote_refs(), ["refs/heads/dev"])
+
+    def test_r3_an_extra_remote_is_still_refused(self):
+        git(self.wt, "remote", "add", "backup", str(self.tmp / "other.git"))
+        self.assertRefused("remote.backup")
+
     def test_m2_repo_config_that_runs_commands_or_redirects_the_push_is_refused(self):
         plants = [("include.path", "../evil"), ("includeIf.gitdir:/.path", "../evil"),
                   ("alias.push", "!echo"), ("filter.x.clean", "evil"),
