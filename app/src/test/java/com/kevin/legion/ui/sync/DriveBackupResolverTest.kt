@@ -148,7 +148,16 @@ class DriveBackupResolverTest {
         val taken = PreMigrationBackup.Status.Taken(premig(100, 79, 80))
         val line = DriveBackupResolver.preMigrationBackupLine(taken, fixedFormat)
         assertTrue(line, line.contains("T100") && line.contains("version 79 to 80"))
-        assertTrue(line, line.contains("manual"))
+        assertTrue(line, !line.contains("manual"))
+    }
+
+    @Test
+    fun `the restore confirm says what is lost, where the current database goes, and that the update runs again`() {
+        val msg = DriveBackupResolver.confirmPreMigrationRestoreMessage(premig(100, 79, 80), fixedFormat)
+        assertTrue(msg, msg.contains("T100") && msg.contains("database version 79"))
+        assertTrue(msg, msg.contains("saved since then is lost"))
+        assertTrue(msg, msg.contains("Recover locally"))
+        assertTrue(msg, msg.contains("restarts") && msg.contains("fixed build"))
     }
 
     @Test

@@ -76,7 +76,18 @@ version takes no copy, and a `(from, to)` pair already kept is never copied agai
 pairs are kept. A failed copy never stops the app; the Drive sync screen says "failed: <reason>" in
 words. The copy never leaves the phone: `noBackupFilesDir` is outside Android device backup.
 
-**Restore is manual (no button, v1). These steps are UNTESTED on a device.**
+**In-app restore (ticket 480).** The Drive sync screen lists each kept copy under the "Before-update
+copy" line with a RESTORE button, so the everyday `fast` build can use it. `sync/PreMigrationRestore.kt`
+stages the copy into the cache directory with its `-wal` folded in, refuses it in words if it cannot be
+read, fails SQLite's quick check, or holds a `user_version` newer than `SCHEMA_VERSION`, then installs it
+through `DatabaseSnapshot.installDatabaseFile`: a safety copy of the current database first (it shows
+under "Recover locally"; if Room cannot open the live file, a raw copy of the main file), Room closed
+under the database lock before any file is replaced, then a blocking restart prompt. The confirm says
+what is lost: everything saved since the copy. The restored copy is migrated again at the next open, so
+it helps once a build with the migration fixed is installed. The kept copy itself is never consumed.
+Unit-tested under Robolectric; not yet run on a device.
+
+**The manual `run-as` route below is the fallback for a `debug` build. These steps are UNTESTED on a device.**
 
 1. Find the commit that introduced schema `<from>` (the number in the copy's folder name):
    `git log -S "const val SCHEMA_VERSION = <from>" --oneline -- app/src/main/java/com/kevin/legion/data/local/CarDatabase.kt`.

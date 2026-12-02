@@ -34,6 +34,7 @@ import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.PreMigrationBackup
 import com.kevin.legion.sync.DatabaseSnapshot
 import com.kevin.legion.sync.DriveAuth
+import com.kevin.legion.sync.PreMigrationRestore
 import com.kevin.legion.sync.SyncCapability
 import com.kevin.legion.sync.SyncEngine
 import com.kevin.legion.ui.common.DeckScreenHeader
@@ -43,6 +44,7 @@ import com.kevin.legion.ui.sync.DriveBackupResolver
 import com.kevin.legion.ui.sync.GoogleGrantResolver
 import com.kevin.legion.ui.sync.DriveConnectionRow
 import com.kevin.legion.ui.sync.LocalRecoveryRow
+import com.kevin.legion.ui.sync.PreMigrationCopyRow
 import com.kevin.legion.ui.sync.RestoreConfirmDialog
 import com.kevin.legion.ui.sync.SyncNowRow
 import com.kevin.legion.ui.theme.LegionType
@@ -148,6 +150,10 @@ fun DriveSyncScreen(onBack: () -> Unit) {
     var scheduledLastSuccessAt by remember { mutableStateOf<Long?>(null) }
     var scheduledLastFailureReason by remember { mutableStateOf<String?>(null) }
     var preMigrationStatus by remember { mutableStateOf<PreMigrationBackup.Status>(PreMigrationBackup.Status.None) }
+    // The kept before-update copies and the one being confirmed for restore (ticket 480).
+    var preMigrationCopies by remember { mutableStateOf<List<PreMigrationBackup.Backup>>(emptyList()) }
+    var preMigrationTarget by remember { mutableStateOf<PreMigrationBackup.Backup?>(null) }
+    var preMigrationMessage by remember { mutableStateOf<String?>(null) }
 
     fun refreshLocalRecoveries() {
         scope.launch { localRecoveries = DatabaseSnapshot.listLocalRecoveries(context) }
@@ -166,6 +172,7 @@ fun DriveSyncScreen(onBack: () -> Unit) {
         scheduledLastSuccessAt = com.kevin.legion.sync.ScheduledBackup.lastSuccessAt(context)
         scheduledLastFailureReason = com.kevin.legion.sync.ScheduledBackup.lastFailureReason(context)
         preMigrationStatus = PreMigrationBackup.status(PreMigrationBackup.rootDir(context))
+        preMigrationCopies = PreMigrationBackup.list(PreMigrationBackup.rootDir(context))
     }
 
     fun formatBackupTime(epochMs: Long): String = "${shortDate(epochMs)} ${clockTime(epochMs)}"
@@ -223,6 +230,19 @@ fun DriveSyncScreen(onBack: () -> Unit) {
             }
             localRecoveryWorking = false
             localRecoveryTarget = null
+            refreshLocalRecoveries()
+        }
+    }
+
+    fun performPreMigrationRestore(backup: PreMigrationBackup.Backup) {
+        preMigrationMessage = null
+        scope.launch {
+            when (val result = PreMigrationRestore.restore(context, backup)) {
+                DatabaseSnapshot.RestoreResult.Ok -> restoreCompleted = true
+                is DatabaseSnapshot.RestoreResult.Refused -> preMigrationMessage = result.reason
+                is DatabaseSnapshot.RestoreResult.Failed -> preMigrationMessage = result.reason
+            }
+            preMigrationTarget = null
             refreshLocalRecoveries()
         }
     }
@@ -509,6 +529,21 @@ fun DriveSyncScreen(onBack: () -> Unit) {
                     color = if (preMigrationStatus is PreMigrationBackup.Status.Failed) sem.estimated else sem.faint,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
+                for (copy in preMigrationCopies) {
+                    PreMigrationCopyRow(
+                        label = DriveBackupResolver.preMigrationCopyLabel(copy, ::formatBackupTime),
+                        onRestore = { preMigrationTarget = copy },
+                    )
+                }
+                preMigrationMessage?.let {
+                    // ADVISORY: a restore result in words, not a failed gate.
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = sem.estimated,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
 
                 Spacer(Modifier.height(24.dp))
             }
@@ -520,6 +555,16 @@ fun DriveSyncScreen(onBack: () -> Unit) {
             message = DriveBackupResolver.confirmRestoreMessage(target, ::formatBackupTime),
             onConfirm = { performRestore(target) },
             onDismiss = { restoreTarget = null },
+        )
+    }
+
+    preMigrationTarget?.let { target ->
+        RestoreConfirmDialog(
+            message = DriveBackupResolver.confirmPreMigrationRestoreMessage(target, ::formatBackupTime),
+            onConfirm = { performPreMigrationRestore(target) },
+            onDismiss = { preMigrationTarget = null },
+            title = "Restore the before-update copy?",
+            confirmLabel = "Restore",
         )
     }
 

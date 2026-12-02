@@ -97,13 +97,26 @@ object DriveBackupResolver {
             PreMigrationBackup.Status.None ->
                 "$intro none yet. Legion copies the database here before an update changes it."
             is PreMigrationBackup.Status.Taken ->
-                "$intro ${describe(status.latest)}. The newest ${PreMigrationBackup.KEEP} are kept. " +
-                    "Restoring one is a manual step, not a button."
+                "$intro ${describe(status.latest)}. The newest ${PreMigrationBackup.KEEP} are kept."
             is PreMigrationBackup.Status.Failed ->
                 "$intro the last attempt, ${formatTime(status.atMs)}, failed: ${status.reason}. " +
                     (status.latest?.let { "The newest one kept was ${describe(it)}." } ?: "No earlier copy is kept.")
         }
     }
+
+    /** What a before-update copy row says about itself. */
+    fun preMigrationCopyLabel(b: PreMigrationBackup.Backup, formatTime: (Long) -> String): String {
+        val from = b.fromVersion?.let { "database version $it" } ?: "a database whose version could not be read"
+        return "${formatTime(b.takenAtMs)}, $from"
+    }
+
+    /** Confirm body for restoring a before-update copy: says what is lost and what happens next. */
+    fun confirmPreMigrationRestoreMessage(b: PreMigrationBackup.Backup, formatTime: (Long) -> String): String =
+        "This replaces everything on this device with the copy taken ${preMigrationCopyLabel(b, formatTime)}. " +
+            "Anything saved since then is lost from the live database. Your current database is kept " +
+            "first under \"Recover locally\", so this can be undone. The app restarts to finish, and " +
+            "then updates the copy to the current version, the same step that failed before. Use this " +
+            "once a fixed build is installed. Nothing does this automatically."
 
     /** The worded confirm-dialog body naming exactly what a restore overwrites (CLAUDE.md
      * §7: worded, never colour-only - there is no colour-only signal anywhere in this

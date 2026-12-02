@@ -170,6 +170,30 @@ class PreMigrationBackupTest {
     }
 
     @Test
+    fun `the outer catch records a failure that happens outside the copy loop`() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val rootForContext = PreMigrationBackup.rootDir(context)
+        rootForContext.deleteRecursively()
+
+        PreMigrationBackup.runBeforeOpen(context, dbFile, 80) { _, _, _, _ -> error("path unavailable") }
+
+        val status = PreMigrationBackup.status(rootForContext) as PreMigrationBackup.Status.Failed
+        assertEquals("path unavailable", status.reason)
+        rootForContext.deleteRecursively()
+    }
+
+    @Test
+    fun `an unwritable backup folder reads failed, not none yet`() {
+        root.writeText("a file where the folder should be")
+
+        PreMigrationBackup.recordFailure(root, 2_000, "disk is read-only")
+
+        val status = PreMigrationBackup.status(root) as PreMigrationBackup.Status.Failed
+        assertEquals("disk is read-only", status.reason)
+        assertEquals(2_000L, status.atMs)
+    }
+
+    @Test
     fun `a half-written copy left by a killed process is never listed and is cleaned up`() {
         makeDb(version = 79)
         val stale = File(root, ".partial-500").apply { mkdirs() }

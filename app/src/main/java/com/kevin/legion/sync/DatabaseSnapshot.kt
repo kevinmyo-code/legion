@@ -518,7 +518,7 @@ object DatabaseSnapshot {
      * [sourceFile] came from differs. See this object's class doc comment for the full
      * numbered sequence this implements.
      */
-    private fun installDatabaseFile(context: Context, sourceFile: File): RestoreResult {
+    internal fun installDatabaseFile(context: Context, sourceFile: File): RestoreResult {
         val liveDb = context.getDatabasePath(CarDatabase.DATABASE_FILE_NAME)
         val liveWal = File(liveDb.path + "-wal")
         val liveShm = File(liveDb.path + "-shm")
@@ -536,20 +536,13 @@ object DatabaseSnapshot {
             )
         }
 
-        // ALSO-FIX 4 (belt and braces): explicitly checkpoint the live WAL back into the main
-        // file on the connection that is about to close, rather than assuming close() does
-        // this thoroughly enough on its own.
-        val liveHelper = CarDatabase.getDatabase(context).openHelper.writableDatabase
-        runCatching { liveHelper.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() } }
-            .onFailure { Log.w(TAG, "pre-restore checkpoint failed (non-fatal, exportLocalCopy has its own fallback)", it) }
-
         // Step 4/verified rollback source: taken while Room is STILL OPEN (exportLocalCopy
         // needs a live connection). ALSO-FIX 4: THIS file, not the raw moved-aside .db below,
         // is what a failed install rolls back from - it is a verified-consistent VACUUM
         // INTO/checkpoint+copy output, not an assumption about what close() leaves behind.
         val preRestoreDir = File(context.filesDir, "pre_restore_backups").apply { mkdirs() }
         val preRestoreFile = File(preRestoreDir, "pre_restore_${System.currentTimeMillis()}.db")
-        exportLocalCopy(context, preRestoreFile)
+        takeSafetyCopy(context, liveDb, preRestoreFile)
         prunePreRestoreBackups(preRestoreDir)
 
         // Ravi's review, BLOCKING finding 2: held across the ENTIRE close-then-replace-file
@@ -589,6 +582,28 @@ object DatabaseSnapshot {
 
             movedAside.delete()
             RestoreResult.Ok
+        }
+    }
+
+    /**
+     * The safety copy of the CURRENT database, taken before anything is replaced. Normally through
+     * Room (WAL checkpoint, then [exportLocalCopy], ALSO-FIX 4). When Room cannot open the live file,
+     * which is the case a pre-migration restore exists for (a migration that fails), a raw copy of the
+     * main file stands in; its -wal is not in it. Throws when no copy could be made, so the restore
+     * stops with the live file untouched.
+     */
+    private fun takeSafetyCopy(context: Context, liveDb: File, preRestoreFile: File) {
+        try {
+            // ALSO-FIX 4 (belt and braces): explicitly checkpoint the live WAL back into the main
+            // file on the connection that is about to close, rather than assuming close() does
+            // this thoroughly enough on its own.
+            val liveHelper = CarDatabase.getDatabase(context).openHelper.writableDatabase
+            runCatching { liveHelper.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() } }
+                .onFailure { Log.w(TAG, "pre-restore checkpoint failed (non-fatal, exportLocalCopy has its own fallback)", it) }
+            exportLocalCopy(context, preRestoreFile)
+        } catch (e: Exception) {
+            Log.w(TAG, "Room cannot open the live database; keeping a raw copy of its file instead", e)
+            if (liveDb.exists()) liveDb.copyTo(preRestoreFile, overwrite = true)
         }
     }
 
