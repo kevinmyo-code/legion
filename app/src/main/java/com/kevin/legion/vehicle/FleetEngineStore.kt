@@ -257,7 +257,8 @@ import com.kevin.legion.engine.migration.EngineFleetServiceHistoryRetirementCopy
  * writes through this facade and pushes to the engine best-effort (Supabase until #515). What
  * remains, named rather than silently dropped: ticket 28 (`service_records` reads still serve the
  * legacy table unconditionally, by design - see step 2's own section above) and the
- * `obd_samples`/`conversation_audit` upload paths, whose migration `20260829000100` exists on the server side but is UNAPPLIED.
+ * `obd_samples`/`conversation_audit` upload paths, whose migration `20260829000100` exists on the
+ * server side but is UNAPPLIED.
  */
 object FleetEngineStore {
 
