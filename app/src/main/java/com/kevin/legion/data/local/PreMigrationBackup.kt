@@ -107,12 +107,20 @@ object PreMigrationBackup {
         }
     }
 
-    /** Writes the failure the Drive screen shows. Best effort: an unwritable root cannot record it. */
+    /**
+     * A failure that could not be written to disk (an unwritable root), kept for this process so the
+     * Drive screen still says "failed" instead of "none yet" (review 221 r2, finding 5). Keyed by root
+     * path; cleared by the next successful copy or by a failure that did reach the disk.
+     */
+    private val unsavedFailures = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+
+    /** Writes the failure the Drive screen shows. An unwritable root keeps it in memory instead. */
     internal fun recordFailure(root: File, nowMs: Long, reason: String) {
-        runCatching {
-            root.mkdirs()
+        val saved = runCatching {
+            check(root.isDirectory || root.mkdirs()) { "cannot create ${root.name}" }
             File(root, FAILURE_FILE).writeText("$nowMs\n$reason")
-        }
+        }.isSuccess
+        if (saved) unsavedFailures.remove(root.path) else unsavedFailures[root.path] = nowMs to reason
     }
 
     internal fun backUpIfSchemaChanges(
