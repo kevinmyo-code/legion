@@ -1,5 +1,6 @@
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.service.ReadThroughWriteGuard
 import com.kevin.legion.service.TextToolExecutor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -201,7 +202,10 @@ internal class EngineBrain(
             r.follow(start(), EngineBrainRules.FIRST_EVENT_MS)
         } catch (e: CancellationException) {
             context.lastEngineTurn = r.turnId ?: utt?.turnId
-            if (turn.touchedOutside) listener.onReadThrough(READ_THROUGH_SOURCE)
+            if (turn.touchedOutside) {
+                listener.onReadThrough(READ_THROUGH_SOURCE)
+                ReadThroughWriteGuard.noteRead(READ_THROUGH_SOURCE)
+            }
             lastCancel = tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { r.cancel() } }
             log(EngineTimings.line(utt, turn, "cancelled", r.turnId != null))
             throw e
@@ -210,7 +214,10 @@ internal class EngineBrain(
         context.lastEngineTurn = end.turnId ?: utt?.turnId
         crisis = turn.crisis
         if (end.words == null) failures.set(0) else failures.incrementAndGet()
-        if (end.tainted) listener.onReadThrough(READ_THROUGH_SOURCE)
+        if (end.tainted) {
+            listener.onReadThrough(READ_THROUGH_SOURCE)
+            ReadThroughWriteGuard.noteRead(READ_THROUGH_SOURCE)
+        }
         // The engine closed the conversation (`done.end`): armed as the model's own end is.
         if (end.end) executor.run(END_CONVERSATION, JSONObject(), false)
         deviceActions = end.deviceActions
@@ -257,7 +264,10 @@ internal class EngineBrain(
                 val go = decision as EngineCallGate.Decision.Run
                 // Outside text is on its way: the turn is marked now, before any cut-off (review B-13).
                 if (go.outside) listener?.onReadThrough(READ_THROUGH_SOURCE)
-                EngineBrainRules.outcomeOf(run.run(go.name, go.args, go.readThrough), now() - started)
+                val ran = run.run(go.name, go.args, go.readThrough)
+                // After the run, not before: a relayed tool that reads and acts must not refuse itself.
+                if (go.outside) ReadThroughWriteGuard.noteRead(READ_THROUGH_SOURCE)
+                EngineBrainRules.outcomeOf(ran, now() - started)
             }
         }
         val name = EngineCallGate.safeName(call.name)

@@ -177,16 +177,4 @@ class ChatTranscriptTest {
         repeat(ChatTranscript.MAX_ENTRIES + 25) { t = t.tool("get_current_time", ok = true) }
         assertEquals(ChatTranscript.MAX_ENTRIES, t.entries.size)
     }
-
-    @Test
-    fun `a spoken read still in flight carries to the next turn, until a turn lands`() {
-        val mid = ChatTranscript().copy(voiceReadInFlight = true)
-        assertTrue(mid.carriesReadThroughToNextTurn)
-        // The spoken turn landing replaces the flag with its own marked line.
-        val landed = mid.turnComplete("read my mail", "From Sam.", typed = false, readThrough = true)
-        assertFalse(landed.voiceReadInFlight)
-        assertTrue(landed.carriesReadThroughToNextTurn)
-        // A typed turn answered mid-read spends the flag.
-        assertFalse(mid.typedReplied("Fine.").carriesReadThroughToNextTurn)
-    }
 }

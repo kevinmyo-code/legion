@@ -59,13 +59,6 @@ data class ChatTranscript(
     val voiceSinceEnd: Boolean = false,
     /** [ended] came from a voice socket closing, which a typed turn continues past rather than wipes. */
     val endedByVoiceClose: Boolean = false,
-    /**
-     * A spoken turn has called a read-through tool and has not finished: its panel line (which carries
-     * the mark) only lands at [turnComplete], so a typed message sent meanwhile would find nothing to
-     * carry. Set BEFORE the tool runs (by `copy`, not a function: detekt TooManyFunctions); cleared
-     * when that turn lands or a typed turn is answered.
-     */
-    val voiceReadInFlight: Boolean = false,
     /** The active companion's name, stamped onto each ASSISTANT line as it is added. Null until known. */
     val speaker: String? = null,
     private val nextId: Long = 1,
@@ -74,16 +67,6 @@ data class ChatTranscript(
 
     /** A line in the panel may repeat third-party text: typed chat's model would read it as history. */
     val holdsReadThrough: Boolean get() = entries.any { it.readThrough }
-
-    /**
-     * The person's next turn is still under the ADR 0090 carry: the last answer in the panel was a
-     * spoken one from a conversation that read outside text, so it is in the model's history and a
-     * write in the next turn must refuse. One turn only: a typed reply (answered turn) becomes the
-     * last answer and ends it, while a turn that failed adds no answer and leaves it standing.
-     */
-    val carriesReadThroughToNextTurn: Boolean
-        get() = voiceReadInFlight || entries.lastOrNull { it.kind == ChatEntry.Kind.ASSISTANT }
-            ?.let { it.readThrough && it.via == ChatEntry.Via.SPOKEN } == true
 
     /**
      * The person typed [text] and it was sent to the text model. Opens the pending reply. A panel a
@@ -98,7 +81,7 @@ data class ChatTranscript(
 
     /** The text model's reply to the pending typed message: shown, not spoken. */
     fun typedReplied(said: String, readThrough: Boolean = false): ChatTranscript =
-        copy(pendingTypedReply = null, voiceReadInFlight = false)
+        copy(pendingTypedReply = null)
             .add(ChatEntry.Kind.ASSISTANT, said, ChatEntry.Via.TYPED, readThrough = readThrough)
 
     /**
@@ -129,8 +112,6 @@ data class ChatTranscript(
      */
     fun turnComplete(heard: String, said: String, typed: Boolean, readThrough: Boolean = false): ChatTranscript {
         var t = beginIfEnded()
-        // A spoken turn landing carries its own mark on its line; a typed one never held the flag.
-        if (!typed) t = t.copy(voiceReadInFlight = false)
         if (typed) {
             t = t.copy(pendingTypedReply = null)
             return if (said.isBlank()) {

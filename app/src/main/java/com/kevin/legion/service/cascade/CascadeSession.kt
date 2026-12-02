@@ -44,6 +44,8 @@ import com.kevin.legion.service.LiveToolbox
 import com.kevin.legion.service.MicArbiter
 import com.kevin.legion.service.Phase
 import com.kevin.legion.service.ProactiveBus
+import com.kevin.legion.service.ReadThroughLedger
+import com.kevin.legion.service.ReadThroughWriteGuard
 import com.kevin.legion.service.TelephonyController
 import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.WakePhrases
@@ -538,6 +540,9 @@ internal class CascadeSession(
         val voicedMs: Long? = null,
     ) {
         val reply = StringBuffer()
+
+        /** The person's turn number on the shared [ReadThroughLedger], taken as the turn starts (#558). */
+        val ledgerTurn = ReadThroughLedger.shared.current()
 
         /** When the turn started, and its date-taking tool calls so far ([RelativeDay.TurnDates]). */
         val startedAt: LocalTime = LocalTime.now()
@@ -1932,6 +1937,10 @@ internal class CascadeSession(
             record.readThrough = true
             audit.readThrough(GeminiLiveSession.READ_THROUGH_CARRY)
         }
+        // #558: an opener that read outside text marks the turn it opens, whichever door answers next.
+        if (!record.fromUser && record.startMarked) {
+            ReadThroughWriteGuard.noteRead(GeminiLiveSession.READ_THROUGH_PROACTIVE)
+        }
         // A read-through opener's own prompt is outside text, and it goes into history in clear:
         // this conversation leaves nothing behind (ADR 0090, [RewakeCarry]).
         if (record.startMarked) outsideTextRead = true
@@ -2838,6 +2847,8 @@ internal class CascadeSession(
         override fun onReadThrough(source: String) {
             record.readThrough = true
             audit.readThrough(source)
+            // The engine's own source is noted by EngineBrain, after its relayed call has run (#558).
+            if (source != EngineBrain.READ_THROUGH_SOURCE) ReadThroughWriteGuard.noteRead(source)
         }
 
         override fun onWriteFact(fact: ScriptedLines.WriteFact) {
@@ -3365,7 +3376,10 @@ internal class CascadeSession(
         // for the rule that this conversation leaves nothing behind ([RewakeCarry]).
         if (readThrough) outsideTextRead = true
         if (heard.isNotBlank()) history.add(ChatTurn(fromUser = true, text = heard))
-        if (fromUser && said.isNotBlank()) readThroughCarry.answered()
+        if (fromUser && said.isNotBlank()) {
+            readThroughCarry.answered()
+            ReadThroughLedger.shared.answered(turn?.ledgerTurn ?: ReadThroughLedger.shared.current())
+        }
         // A read-through reply (mail, web) is never kept as history or in the record in clear.
         val kept = CascadePrompt.keptReply(said, readThrough)
         if (said.isNotBlank()) history.add(ChatTurn(fromUser = false, text = kept))

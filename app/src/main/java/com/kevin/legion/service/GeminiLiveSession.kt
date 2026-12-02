@@ -622,6 +622,11 @@ class GeminiLiveSession(
     // turn is still open. Moved into the flag, then cleared, on the next turnComplete.
     @Volatile private var readThroughCarry = false
 
+    // #558: the person's turn number on the shared ReadThroughLedger, taken when a turn starts and
+    // handed back when it is answered, so this door and the typed and cascade doors share one carry.
+    // Never ahead of the ledger: a stale number answers nothing (fails closed).
+    @Volatile private var ledgerTurn = ReadThroughLedger.shared.current()
+
     // 2026-09-07: whether ANY tool was called this turn, mail-shaped or not. Set from
     // [handleToolCall] beside [mailToolCalledThisTurn] and cleared on the same turnComplete.
     //
@@ -1075,6 +1080,7 @@ class GeminiLiveSession(
         userTurnText.setLength(0)
         userTurnText.append(text)
         companionTurnText.setLength(0)
+        ledgerTurn = ReadThroughLedger.shared.current()
         if (micClosed) {
             suppressMicNextTurn = true
             ConversationState.setBusy(true)
@@ -1214,6 +1220,7 @@ class GeminiLiveSession(
      */
     fun markTurnReadThrough() {
         markReadThrough(READ_THROUGH_PROACTIVE)
+        ReadThroughLedger.shared.readOutside()
         readThroughCarry = true
     }
 
@@ -1268,6 +1275,7 @@ class GeminiLiveSession(
      */
     fun markLookSeen() {
         markReadThrough(READ_THROUGH_LOOK)
+        ReadThroughLedger.shared.readOutside()
         readThroughCarry = true
     }
 
@@ -1903,6 +1911,8 @@ class GeminiLiveSession(
             modelTurnStartedAtMs = 0L
             audit.turnComplete()
             startNextTurnReadThrough()
+            ReadThroughLedger.shared.answered(ledgerTurn)
+            ledgerTurn = ReadThroughLedger.shared.current()
             toolCalledThisTurn = false
             userTurnText.setLength(0)
             companionTurnText.setLength(0)
@@ -2467,6 +2477,7 @@ class GeminiLiveSession(
         }
 
         override fun onUserTurnStart(bargeIn: Boolean) {
+            ledgerTurn = ReadThroughLedger.shared.current()
             typedTurnInFlight = false
             stillChecking.onUserActivity()
             idleJob?.cancel()
