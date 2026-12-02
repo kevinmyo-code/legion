@@ -69,8 +69,8 @@ class UndoneClaimFilterTest {
     private val tools = TextToolExecutor { _, args, _ ->
         val item = args.optString("item")
         when {
-            item.isBlank() ->
-                JSONObject().put("success", false).put("message", "Nothing was added: add what?").put("needs_answer", true)
+            item.isBlank() -> JSONObject().put("success", false).put("needs_answer", true)
+                .put("message", "Nothing was added: add what?")
             item.contains("bad", ignoreCase = true) && badCalls++ == 0 ->
                 JSONObject().put("success", false).put("message", "Nothing was added: it did not save.")
             else -> JSONObject().put("success", true).put("item", item).put("list", "Groceries")
