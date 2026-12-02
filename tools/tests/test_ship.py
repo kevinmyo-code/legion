@@ -270,6 +270,57 @@ def test_unconfirmed_migrations_waits_for_every_pinned_name():
     assert _common.unconfirmed_migrations("web/x.js g\n", "") == []
 
 
+def test_the_engine_brain_switch_reaches_cloud_run_and_is_never_a_flags_yaml_or_secret_value():
+    """T0: LEGION_AGENTS_TURN is passed to the service and the job only when set, and its `on` comes
+    from ship_checks.SWITCHED_ON, committed, not from flags.yaml or the CLOUDRUN_ENV secret."""
+    checks = _load_ship_checks()
+    assert "LEGION_AGENTS_TURN" in _common.OPTIONAL_PLAIN_ENV_VARS
+    assert "LEGION_AGENTS_TURN" in SERVER_READS
+    assert "LEGION_AGENTS_TURN" not in FLAGS
+    assert _common.plain_env_from({"LEGION_AGENTS_TURN": "on"})["LEGION_AGENTS_TURN"] == "on"
+    assert "LEGION_AGENTS_TURN" not in _common.plain_env_from({})
+    assert "LEGION_AGENTS_TURN" in _common.job_plain_env_from({"LEGION_AGENTS_TURN": "on"})
+    for name in checks.SWITCHED_ON:
+        assert name in _common.OPTIONAL_PLAIN_ENV_VARS, f"{name} is switched on but never passed on"
+
+
+def _load_ship_checks():
+    spec_ = importlib.util.spec_from_file_location(
+        "ship_checks_under_test", REPO / "deploy" / "ship_checks.py"
+    )
+    module = importlib.util.module_from_spec(spec_)
+    spec_.loader.exec_module(module)
+    return module
+
+
+def test_ship_workflow_hands_the_switched_on_names_to_the_deploy_script():
+    wf = (REPO / ".github" / "workflows" / "ship.yml").read_text(encoding="utf-8")
+    assert "switch_on: ${{ steps.scope.outputs.switch_on }}" in wf
+    assert "SWITCH_ON: ${{ needs.checks.outputs.switch_on }}" in wf
+
+
+def test_ship_script_writes_checks_and_rolls_back_the_switched_on_names():
+    src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
+    assert '"${SWITCH_ON:?}"' in src  # a workflow that forgets it fails, not silently ships TURN off
+    # the secret may name a switched-on name only with the committed value
+    assert "sets $n to a value other than the committed $v" in src
+    # the only env name the "would add" guard lets through is a SWITCH_ON one
+    assert 'case " $ON_NAMES " in *" $n "*) continue;;' in src
+    assert "the deploy would add env$ADDS" in src
+    # step 6 reads the value back on the new revision AND the job; the rollback text says what it does
+    confirm = src.index("on $NEW_REV and on the job")
+    assert src.index("== 6) confirm") < confirm < src.index("== 8) probes")
+    assert "brain OFF" in src
+
+
+def test_probes_check_the_engine_answers_when_the_ship_switched_it_on():
+    src = (REPO / "deploy" / "post_deploy_probes.sh").read_text(encoding="utf-8")
+    assert "has_switch_on LEGION_AGENTS_TURN" in src
+    assert '/api/agents/brain' in src and 'engine_answering' in src
+    assert "after the ship switched it on" in src
+    assert "has_switch LEGION_AGENTS_TURN" not in src  # the dark check is gone with the dark switch
+
+
 def test_ship_script_runs_probes_even_when_the_schema_check_times_out():
     src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
     assert "exit 1; }\n  OUT=" not in src  # no stop between the job and the read loop

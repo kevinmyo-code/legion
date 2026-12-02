@@ -143,6 +143,9 @@ OPTIONAL_PLAIN_ENV_VARS = (
     "LEGION_DEMO_COST_PER_SPEECH_REQUEST_USD",
     "LEGION_BOARD", "LEGION_BOARD_ACTIONS", "LEGION_DEMO_MEDIA_BUCKET",
     "LEGION_MEMORY_EMBEDDINGS",
+    # Engine brain (sprint 3b T0): the engine answers turns for a member who chose it. A ship carries
+    # it as `on` from `deploy/ship_checks.py` SWITCHED_ON, never from the CLOUDRUN_ENV secret.
+    "LEGION_AGENTS_TURN",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because

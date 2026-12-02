@@ -416,6 +416,33 @@ def test_switches_can_only_grow():
         sc.switch_names("not-a-name")
 
 
+def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
+    """Sprint 3b T0: LEGION_AGENTS_TURN left SWITCHES (a ship must find those absent) for
+    SWITCHED_ON (a ship carries them). It is in exactly one of the two, and the other switches that
+    stay dark for the streaming and hedge work (T1) are untouched."""
+    assert "LEGION_AGENTS_TURN" not in sc.SWITCHES
+    assert sc.SWITCHED_ON == {"LEGION_AGENTS_TURN": "on"}
+    for still_dark in ("LEGION_AGENTS_STREAM_STT", "LEGION_AGENTS_STT_HEDGE", "LEGION_LATE_ANSWERS"):
+        assert still_dark in sc.SWITCHES
+    assert not set(sc.SWITCHES) & set(sc.SWITCHED_ON)
+
+
+def test_a_ship_cannot_name_a_switched_on_name_as_dark():
+    """`unset:LEGION_AGENTS_TURN` in add_checks would make one ship demand the name absent while the
+    ship script writes it: refused at plan time, in words."""
+    with pytest.raises(ValueError, match="SWITCHED_ON"):
+        sc.switch_names("LEGION_AGENTS_TURN")
+
+
+def test_the_plan_prints_what_is_switched_on_and_what_stays_dark(capsys):
+    assert sc.main(["plan"]) == 0
+    lines = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
+    assert lines["switch_on"] == "LEGION_AGENTS_TURN=on"
+    assert "LEGION_AGENTS_TURN" not in lines["switches"].split()
+    assert "LEGION_AGENTS_STREAM_STT" in lines["switches"].split()
+    assert sc.main(["plan", "--add-checks", "unset:LEGION_AGENTS_TURN"]) == 1
+
+
 def test_add_checks_parse_and_only_add():
     add = sc.parse_add_checks(
         "unset:LEGION_NEW frozen:server/board/ probe:POST:/api/board/x:401,403,404"

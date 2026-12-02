@@ -4,6 +4,7 @@
 # call, two signed-in reads that must find the dark routes switched off, and one log read.
 #
 #   ENGINE_URL=... SERVICE=legion REGION=us-south1 PROJECT=... NEW_REV=<revision> SWITCHES="<names>" \
+#     SWITCH_ON="<NAME=value ...>" \
 #     [LEGION_ENGINE_TOKEN=<owner device token>] post_deploy_probes.sh
 #
 # Not carried from the laptop scripts (ship-specific, one-off): a pinned file served byte for byte (the
@@ -11,6 +12,7 @@
 set -euo pipefail
 : "${ENGINE_URL:?}" "${SERVICE:?}" "${REGION:?}" "${PROJECT:?}" "${NEW_REV:?}"
 SWITCHES=${SWITCHES:-}
+SWITCH_ON=${SWITCH_ON:-}
 U=${ENGINE_URL%/}
 fail() { echo "::error::$1"; exit 1; }
 code() { curl -sS -o /dev/null -w '%{http_code}' "$@" || echo 000; }
@@ -18,6 +20,7 @@ want() {  # want <label> <got> <allowed codes, space separated>
   case " $3 " in *" $2 "*) echo "ok $1: $2";; *) fail "$1 answered $2, not one of: $3";; esac
 }
 has_switch() { case " $SWITCHES " in *" $1 "*) return 0;; *) return 1;; esac; }
+has_switch_on() { case " $SWITCH_ON " in *" $1="*) return 0;; *) return 1;; esac; }
 
 echo "== health, /try and its bundle, the service worker"
 curl -fsS "$U/health" >/dev/null || fail "health check failed"
@@ -77,16 +80,26 @@ if [ -n "${LEGION_ENGINE_TOKEN:-}" ]; then
       *) fail "GET /api/board signed in answered $bc, not 404: the board is not dark";;
     esac
   fi
-  if has_switch LEGION_AGENTS_TURN; then
+  # The agents door's dark check lived here while LEGION_AGENTS_TURN was a dark switch; it is switched
+  # ON by the ship now (ship_checks.py SWITCHED_ON) and `add_checks` cannot name it as dark again.
+  # LEGION_AGENTS_TURN is switched ON by the ship (ship_checks.py SWITCHED_ON), so with the owner token
+  # the engine must say it answers turns, and the turn read of a made-up id must not say it is off.
+  # Reads only: no turn runs, nothing is spent.
+  if has_switch_on LEGION_AGENTS_TURN; then
     B=$(mktemp)
+    c=$(curl -sS -o "$B" -w '%{http_code}' -H "$A" "$U/api/agents/brain" || echo 000)
+    case "$c" in
+      200) grep -qE '"engine_answering": *true' "$B" || fail "GET /api/agents/brain as the owner: engine_answering is not true although the ship switched LEGION_AGENTS_TURN on"
+           echo "ok GET /api/agents/brain as the owner: engine_answering true";;
+      401|403) echo "NOTE: /api/agents/brain refused the release token ($c); the on-switch rests on the revision's env check";;
+      *) fail "GET /api/agents/brain as the owner answered $c, not 200";;
+    esac
     c=$(curl -sS -o "$B" -w '%{http_code}' -H "$A" "$U/api/agents/turn/$Z" || echo 000)
-    if [ "$c" = 404 ] && grep -qF 'LEGION_AGENTS_TURN is not on' "$B"; then
-      echo "ok GET /api/agents/turn/<id> as the owner: 404 switched off"
-    elif [ "$c" = 401 ] || [ "$c" = 403 ]; then
-      echo "NOTE: the agents door refused the release token ($c); dark rests on the anonymous probes and the names-only switch check"
-    else
-      fail "GET /api/agents/turn/<id> as the owner answered $c without the switched-off words: not dark"
-    fi
+    if grep -qF 'LEGION_AGENTS_TURN is not on' "$B"; then fail "GET /api/agents/turn/<id> as the owner says LEGION_AGENTS_TURN is not on, after the ship switched it on"; fi
+    case "$c" in
+      404|401|403) echo "ok GET /api/agents/turn/<id> as the owner: $c, not the switched-off words";;
+      *) fail "GET /api/agents/turn/<id> as the owner answered $c, not 404 for a made-up id";;
+    esac
     rm -f "$B"
   fi
 else
