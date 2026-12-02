@@ -704,8 +704,10 @@ class AssistantConversationView(_AssistantView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
             if any(e["kind"] == "session_end" for e in events.validated_data):
-                # The page ended the conversation: its transient context goes now (#475).
-                turn_context.end(row)
+                # The page ended the conversation: its transient context goes now and stays
+                # ended (#475), before the upload is stored, so a record at its cap (413) or
+                # a `session_end` with an undatable time cannot leave the context open.
+                turn_context.hang_up(request, row)
             try:
                 stored = web_conversation.append(
                     row, web_conversation.browser_lines(row, events.validated_data)

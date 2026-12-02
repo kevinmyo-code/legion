@@ -18,7 +18,9 @@ for the conversation that is still going on and for nothing else:
 
 - only the live turn of the same conversation reads them (`history`, `last_reply`);
 - a conversation's rows are deleted `TTL` after its last turn (enforced at every read, so a late
-  sweep never hands over an old line), when the page ends the conversation (`end`), and by the
+  sweep never hands over an old line), when the page hangs up (`hang_up`, which also leaves an
+  end marker row with no words, so nothing is written afterwards even if the record's
+  `session_end` line failed to land), and by the
   hourly sweep (`expire`, in `prune_demo_visitors`), so nothing outlives an idle conversation by
   much more than an hour;
 - they are never part of a durable record, the nightly backup (`ingest.backup.TRANSIENT_TABLES`
@@ -72,9 +74,14 @@ _ENDED = re.compile(r"^\S+ \S+\s+\d+\s+\d+ I LIVE_AUDIT: session_end ", re.MULTI
 
 
 def ended(row) -> bool:
-    """Whether the page has ended this conversation (its record holds the `session_end`)."""
+    """Whether the page has ended this conversation: its own end marker (`hang_up`), or the
+    `session_end` on its record. The marker is what always holds: the record's line can fail to
+    land (a record at its cap, an upload time that is not a date)."""
     from devicelogs.views import inflate_capped
 
+    TurnContext = _model()
+    if TurnContext.objects.filter(conversation=row, kind=TurnContext.ENDED).exists():
+        return True
     return bool(_ENDED.search(inflate_capped(bytes(row.body_gz)).decode("utf-8", errors="replace")))
 
 
@@ -177,9 +184,13 @@ def _live(row, now: datetime.datetime | None = None) -> list:
     """The conversation's rows in order, or none at all when its last turn is older than TTL
     (they are deleted then and there: a late sweep never hands over an old line)."""
     TurnContext = _model()
-    rows = list(TurnContext.objects.filter(conversation=row).order_by("at", "id"))
+    rows = list(
+        TurnContext.objects.filter(conversation=row)
+        .exclude(kind=TurnContext.ENDED)
+        .order_by("at", "id")
+    )
     if rows and ((now or timezone.now()) - rows[-1].at >= TTL or ended(row)):
-        TurnContext.objects.filter(conversation=row).delete()
+        end(row)
         return []
     return rows
 
@@ -248,9 +259,21 @@ def last_reply(row) -> str:
 
 
 def end(row) -> int:
-    """The page ended the conversation: its context goes now. A write still in flight then finds
-    the conversation ended and deletes what it left (`_write`)."""
-    return _model().objects.filter(conversation=row).delete()[0]
+    """Delete the conversation's context (the end marker stays, if it has one). A write still in
+    flight then finds the conversation ended and deletes what it left (`_write`)."""
+    TurnContext = _model()
+    return TurnContext.objects.filter(conversation=row).exclude(kind=TurnContext.ENDED).delete()[0]
+
+
+def hang_up(request, row) -> None:
+    """The page hung up (it posted `session_end`): the context goes now and nothing is written to
+    it again. The marker is a row of its own with no words, so it holds whether or not the
+    record's `session_end` line was stored. Call inside the transaction that holds the row lock
+    (`owned`), before storing the upload: a refused or undatable upload still ends the context."""
+    TurnContext = _model()
+    end(row)
+    if not TurnContext.objects.filter(conversation=row, kind=TurnContext.ENDED).exists():
+        _create(request, row, kind=TurnContext.ENDED, at=timezone.now())
 
 
 def expire(now: datetime.datetime | None = None) -> int:

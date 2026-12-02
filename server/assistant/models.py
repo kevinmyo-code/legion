@@ -189,6 +189,8 @@ class TurnContext(models.Model):
     MODEL = "model"
     TOOL = "tool"
     INTERRUPTED = "interrupted"
+    # The page hung up: a row with no words that stops every later write (`context.hang_up`).
+    ENDED = "ended"
 
     household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
     conversation = models.ForeignKey(

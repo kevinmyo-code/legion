@@ -4,9 +4,10 @@
   row is written; the trace says only that the tool ran. No mail tool exists until stage 4
   (`agents/legion/mail/`); `is_mail_tool` already catches the names that stage will use, and
   `tests/test_agents_runtime_legion.py` pins that a mail-shaped call stores nothing.
-- **Arguments**: kept as the web conversation record keeps them (`devicelogs/web_conversation.py`),
-  minus anything shaped like a secret or an ID number (ADR 0076: a vault value never lands in a
-  log): long digit runs are masked.
+- **Arguments**: kept in the trace (this docstring used to say "as the web conversation record
+  keeps them"; since #475 that record, `devicelogs/web_conversation.py`, keeps no arguments at
+  all), minus anything shaped like a secret or an ID number (ADR 0076: a vault value never lands
+  in a log): long digit runs are masked. After an outside read none are kept (`OUTSIDE_ARGS`).
 - **Results**: trimmed to `RESULT_CHARS`.
 - **History** (the next turn's context, kept on the turn row): a mail tool's response is replaced
   by a one-line stub, so mail text never reaches turn state, checkpoints or the next turn.
