@@ -339,6 +339,8 @@ class DomainCardsTest {
         assertEquals(listOf("Prefers window seats."), words(card))
         assertEquals(listOf("m-1"), card.forgetIds)
         assertEquals(24, card.more)
+        // #559: no "for good" overclaim; past chats stay, as the forget sentence itself says.
+        assertEquals("Forget deletes a memory. Past chats that mention it stay until you delete them.", card.note)
         assertEquals(CardDestination.MEMORY, card.open)
         val offline = DomainCards.memories(listOf(m), total = 1, fromCache = true)
         assertNull(offline.forgetIds)
