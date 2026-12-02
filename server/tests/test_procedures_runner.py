@@ -748,3 +748,61 @@ def test_an_own_data_step_next_to_an_outside_one_keeps_its_result(member_web, mo
     assert rows["web"].result == runner.OUTSIDE_STUB
     assert rows["lists"].result == "OWNDATA groceries"
     assert "WEBWORDS" not in _stored_text(trace)
+
+
+def _waiting_after_a_web_read(member_web, monkeypatch) -> str:
+    _reading(monkeypatch, "brief_latest", WEB_TEXT)
+    install(
+        {
+            "name": "web_then_ask",
+            "description": "Reads the brief, then asks.",
+            "steps": [
+                {"id": "web", "kind": "tool", "tool": "brief_latest", "next": "confirm"},
+                {
+                    "id": "confirm",
+                    "kind": "ask",
+                    "question": "Go on?",
+                    "answers": {"yes": "done", "no": "done"},
+                },
+                {"id": "done", "kind": "say", "template": "Done."},
+            ],
+        }
+    )
+    token = _token_of(run(member_web, "web_then_ask").data["text"])
+    waiting = last_run()
+    assert waiting.status == RunStatus.WAITING
+    assert "WEBWORDS" in json.dumps(waiting.resume_state)  # held only while it waits
+    assert "WEBWORDS" not in _stored_text(waiting)
+    return token
+
+
+def _resume_state_is_gone(trace) -> None:
+    trace.refresh_from_db()
+    assert trace.resume_state is None and "WEBWORDS" not in _stored_text(trace)
+
+
+def test_the_waiting_state_is_dropped_when_the_run_finishes(member_web, monkeypatch):
+    token = _waiting_after_a_web_read(member_web, monkeypatch)
+    run(member_web, "web_then_ask", resume_token=token, answer="yes")
+    _resume_state_is_gone(last_run())
+
+
+def test_the_waiting_state_is_dropped_when_another_request_cancels_it(member_web, monkeypatch):
+    _waiting_after_a_web_read(member_web, monkeypatch)
+    install(with_check())
+    run(member_web, "checked", inputs={"n": 1})
+    _resume_state_is_gone(ProcedureRun.objects.get(version__procedure__name="web_then_ask"))
+
+
+def test_the_waiting_state_is_dropped_when_the_answer_comes_late(member_web, monkeypatch):
+    token = _waiting_after_a_web_read(member_web, monkeypatch)
+    ProcedureRun.objects.update(resume_expires_at=timezone.now() - timedelta(seconds=1))
+    run(member_web, "web_then_ask", resume_token=token, answer="yes")
+    _resume_state_is_gone(last_run())
+
+
+def test_the_waiting_state_is_dropped_when_the_sweep_times_it_out(member_web, monkeypatch):
+    _waiting_after_a_web_read(member_web, monkeypatch)
+    ProcedureRun.objects.update(resume_expires_at=timezone.now() - timedelta(seconds=1))
+    assert retention.cancel_expired() == 1
+    _resume_state_is_gone(last_run())

@@ -112,7 +112,9 @@ SPENT = "Background work has used today's allowance, so I didn't start that one.
 NOT_FROM_UNIT = "I can't start background work from the car yet. Ask me on the phone or the web."
 CANCELLED = "Cancelled. I won't look into that any further."
 STILL_WORKING = "Still working on {topics}."
-LAST_ONE = "Nothing new. The last one was: {text}"
+# Said once and then dropped (CLAUDE.md section 7, ADR 0090, #479): a delivered line is not kept to
+# read back, so this says it was said and does not repeat it.
+LAST_ONE = "Nothing new. The last answer was already read out, and I don't keep it."
 CAPPED_WAITING = "More answers are ready, but that's all I'll read out today. Ask me tomorrow."
 MORE = "{n} more {are} ready; ask what's pending."
 FAILED_LINE = "I couldn't finish looking into {topic}."
@@ -260,6 +262,7 @@ def expire_stale(now: datetime | None = None, **mine) -> int:
     """Gives up tasks queued longer than `QUEUE_TTL` (all, or one member's with `household` and
     `owner_user`): failed, their slot free, one line owed each. Returns how many."""
     now = now or dj_timezone.now()
+    blank_expired(now)
     stale = list(
         LateTask.objects.filter(status=LATE_QUEUED, created_at__lt=now - QUEUE_TTL, **mine)
     )
@@ -333,7 +336,7 @@ def _pending(request, client: str) -> Reply | None:
         .first()
     )
     if last is not None:
-        return Reply(LAST_ONE.format(text=last.text), owed=last)
+        return Reply(LAST_ONE)
     return None
 
 
@@ -378,15 +381,47 @@ def claim(request, client: str) -> tuple[OwedLine | None, str]:
     waiting = mine.filter(delivered_at__isnull=True, expires_at__gt=now).order_by("ready_at")
     for line in waiting[:3]:
         # One atomic update: a second door asking at the same moment updates nothing.
-        if OwedLine.objects.filter(pk=line.pk, delivered_at__isnull=True).update(
-            delivered_at=now, delivered_client=client
-        ):
+        # The text is blanked in the same update that claims it, and the task's own copy with it:
+        # it lives only until it is said (the in-memory `line` still holds it for this reply).
+        with transaction.atomic():
+            claimed = OwedLine.objects.filter(pk=line.pk, delivered_at__isnull=True).update(
+                delivered_at=now, delivered_client=client, text=""
+            )
+            if claimed:
+                _blank_answers([line.source_id])
+        if claimed:
             line.delivered_at = now
             others = waiting.exclude(pk=line.pk).count()
             log.warning("late_owed delivered=1 waiting=%d", others)
             more = MORE.format(n=others, are="is" if others == 1 else "are") if others else ""
             return line, more
     return None, ""
+
+
+def _blank_answers(source_ids) -> None:
+    """Blanks the task answers behind these owed lines (`source_id` is the task's pk)."""
+    ids = []
+    for source_id in source_ids:
+        try:
+            ids.append(uuid.UUID(source_id))
+        except ValueError:
+            continue
+    if ids:
+        LateTask.objects.filter(pk__in=ids).exclude(answer="").update(answer="")
+
+
+def blank_expired(now: datetime | None = None) -> int:
+    """Blanks every owed line that ran out before it was said, and its task's answer: the text
+    lives only until it is said or expires. Returns how many lines were blanked."""
+    now = now or dj_timezone.now()
+    with transaction.atomic():
+        stale = OwedLine.objects.filter(delivered_at__isnull=True, expires_at__lte=now).exclude(
+            text=""
+        )
+        source_ids = list(stale.values_list("source_id", flat=True))
+        count = stale.update(text="")
+        _blank_answers(source_ids)
+    return count
 
 
 def read_third_party(line: OwedLine) -> bool:
@@ -566,6 +601,12 @@ def _run_one(task: LateTask, model) -> str:
     ).update(status=status, finished_at=dj_timezone.now(), lease_until=None)
     if finished:
         _owe(task, text)
+    else:
+        # Cancelled while it ran, or a later attempt took over: nothing is owed, so the answer
+        # this run wrote is dropped at once, never left on the task row.
+        LateTask.objects.filter(pk=task.pk, attempts=task.attempts).exclude(answer="").update(
+            answer=""
+        )
     log.warning(
         "late_task status=%s owed=%d ms=%d",
         status if finished else LATE_CANCELLED,

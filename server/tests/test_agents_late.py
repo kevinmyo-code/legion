@@ -490,10 +490,8 @@ def test_anything_pending_names_what_runs_then_says_what_is_ready(
     assert _sentences(_turn(auth_client, "what's ready")) == [
         "About the made-up museum: it opens at nine."
     ]
-    # Said once; asked again, it is read back as the last one.
-    assert _sentences(_turn(auth_client, "anything pending")) == [
-        "Nothing new. The last one was: About the made-up museum: it opens at nine."
-    ]
+    # Said once and dropped (#479): asked again, it says so and does not repeat the text.
+    assert _sentences(_turn(auth_client, "anything pending")) == [late.LAST_ONE]
     assert fake_model["model"].requests == []
 
 
@@ -1126,3 +1124,61 @@ def test_a_failed_run_logs_no_words_of_the_question(household_user, late_on, cap
     for record in caplog.records:
         assert "secret" not in record.getMessage()
         assert record.exc_info is None
+
+
+# -- outside text lives only until it is said or expires (#479, ADR 0090) -------------------------
+
+
+def _done_task_with_line(user, **line):
+    task = _task(user, status="done", tainted=True, answer="WEBWORDS it opens at nine.")
+    return task, _owe(
+        user, text="About it: WEBWORDS it opens at nine.", source_id=str(task.pk), **line
+    )
+
+
+def test_saying_a_line_blanks_its_text_and_the_tasks_answer(household_user, late_on):
+    from agents.evals.runner import member_request
+
+    task, line = _done_task_with_line(household_user)
+    said, _ = late.claim(member_request(household_user), "phone")
+    assert said.text.endswith("WEBWORDS it opens at nine.")  # this reply still has it
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.delivered_at is not None and line.text == "" and task.answer == ""
+
+
+def test_an_expired_line_and_its_answer_are_blanked(household_user, late_on):
+    task, line = _done_task_with_line(
+        household_user, expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    assert late.blank_expired() == 1
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.text == "" and line.delivered_at is None and task.answer == ""
+
+
+def test_the_prune_blanks_an_expired_line(household_user, late_on):
+    from agents.legion import retention
+
+    task, line = _done_task_with_line(
+        household_user, expires_at=timezone.now() - timedelta(minutes=1)
+    )
+    retention.prune()
+    line.refresh_from_db()
+    task.refresh_from_db()
+    assert line.text == "" and task.answer == ""
+
+
+def test_a_cancel_that_lands_while_it_runs_leaves_no_answer_on_the_task(household_user, late_on):
+    task = _task(household_user)
+
+    class CancelMidway:
+        requests = []
+
+        def stream(self, req):
+            LateTask.objects.filter(pk=task.pk).update(status="cancelled")
+            yield from m.say("WEBWORDS It opens at nine.")
+
+    late.run_due(lambda: CancelMidway())
+    task.refresh_from_db()
+    assert task.status == "cancelled" and task.answer == ""
