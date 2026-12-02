@@ -13,13 +13,22 @@ from pathlib import Path
 # What the worker's git is told, whatever the helper wrote into the repo's own config (review M2).
 # Git for Windows' own helper: gh's token never goes through git, only the push does.
 CREDENTIAL_HELPER = "manager"
-# Repo-config keys that run a command or redirect where the credential goes: such a worktree is
-# refused outright (the -c overrides below are a second wall, not the first).
-DANGEROUS_CONFIG_RE = re.compile(
-    r"^(include\.|includeif\.|alias\.|filter\.|credential\.|http\.|url\.|uploadpack\.|receive\."
-    r"|diff\.external|diff\..*\.(command|textconv)|merge\..*\.driver"
-    r"|core\.(fsmonitor|hookspath|sshcommand|pager|askpass|editor|gitproxy)"
-    r"|remote\..*\.(pushurl|push|mirror|proxy|receivepack|uploadpack|vcs)$)")
+# Repo and worktree config is an ALLOWLIST (worker-open-pr review r2: a denylist missed
+# gpg.program + log.showSignature, which ran a helper-chosen program inside `git log`). A key
+# outside this set refuses the worktree; matched on the lower-cased key. The core, remote, branch
+# and extensions keys are what `git clone` / `worktree add` write; user.* and commit.gpgsign are
+# what commits need (open_pr never commits, and -c forces gpgSign off); autocrlf, safecrlf,
+# longpaths, fscache and untrackedcache are harmless checkout-shape keys a Windows checkout may
+# carry. UNVERIFIED against the live warm worktree (not read): an extra key there refuses until
+# Kevin clears it or it is added here.
+# Nothing here can run a program, redirect a transport or change what a ref means.
+SAFE_CONFIG_RE = re.compile(
+    r"^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|symlinks|ignorecase"
+    r"|precomposeunicode|autocrlf|safecrlf|longpaths|fscache|untrackedcache)"
+    r"|remote\.origin\.(url|fetch)"
+    r"|branch\..+\.(remote|merge)"
+    r"|extensions\.worktreeconfig"
+    r"|commit\.gpgsign|user\.(name|email))$")
 
 
 _FALLBACK_SAFE: list[Path] = []
@@ -31,10 +40,29 @@ SYSTEM_KEYS_KEPT = ("core.autocrlf", "core.symlinks", "core.longpaths", "http.ss
 _SYSTEM_PAIRS: list[str] = []
 
 
+def _gh_config_dir(env: dict) -> str:
+    """Where gh keeps its login: the worker's own value if set, else gh's default location."""
+    if env.get("GH_CONFIG_DIR"):
+        return env["GH_CONFIG_DIR"]
+    if sys.platform == "win32" and env.get("APPDATA"):
+        return str(Path(env["APPDATA"]) / "GitHub CLI")
+    return str(Path(env.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gh")
+
+
 def _scrubbed_env() -> dict:
-    """This process's environment without anything the helper's shell could use to steer git or
-    an askpass program (`GIT_DIR`, `GIT_CONFIG_*`, `GIT_SSH_COMMAND`, ...)."""
-    return {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SSH_ASKPASS"))}
+    """This process's environment (the WORKER's, not a helper's shell: a helper runs as its own
+    process and cannot set variables here, only write files) with every GIT_* and GH_* and
+    SSH_ASKPASS dropped, then PATH, HOME and GH_CONFIG_DIR set explicitly and replace objects
+    switched off. So what can still reach git or gh from outside is: the files in the repo (the
+    allowlisted config, hooks are off), the system PATH, and gh's login folder. A helper cannot
+    set an environment variable for the worker's process."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(("GIT_", "GH_", "SSH_ASKPASS"))}
+    env["PATH"] = os.environ.get("PATH", os.defpath)
+    env["HOME"] = os.environ.get("HOME") or os.environ.get("USERPROFILE") or str(Path.home())
+    env["GH_CONFIG_DIR"] = _gh_config_dir(os.environ)
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"  # review r2 B1: `git replace` hid a commit from every check
+    return env
 
 
 class World:
@@ -80,14 +108,19 @@ class World:
         pairs = [*_SYSTEM_PAIRS, "core.fsmonitor=false", f"core.hooksPath={hooks}",
                  "credential.helper=", f"credential.helper={CREDENTIAL_HELPER}",
                  "push.followTags=false", f"protocol.file.allow={self.file_protocol}",
-                 "core.sshCommand=ssh", "http.proxy=", "core.quotepath=off"]
+                 "core.sshCommand=ssh", "http.proxy=", "core.quotepath=off",
+                 # a signed commit must not run a helper-chosen program inside `git log` (r2 B2)
+                 "gpg.program=gpg", "gpg.ssh.program=ssh-keygen", "log.showSignature=false",
+                 "push.gpgSign=false", "commit.gpgSign=false", "core.pager=cat",
+                 "pager.log=false", "pager.diff=false", "pager.status=false",
+                 "ssh.variant=ssh", "protocol.ext.allow=never"]
         return [x for pair in pairs for x in ("-c", pair)]
 
     def run(self, argv: list[str], cwd=None, timeout: int = 180) -> tuple[int, str]:
         argv = [str(a) for a in argv]
         env = None
         if argv[0] == "git":
-            argv = ["git", *self.git_config(), *argv[1:]]
+            argv = ["git", "--no-replace-objects", *self.git_config(), *argv[1:]]
         if argv[0] in ("git", "gh"):
             # gh shells out to git itself (status, remote, config) in its own folder, so it gets
             # the same scrubbed environment and never runs in a folder the helper can write.

@@ -464,6 +464,94 @@ class TestReviewFixRound(OpenPrBase):
         self.assertIn("not Kevin's approved", said)
 
 
+class TestReviewRound2(OpenPrBase):
+    def evil_merge_replaced(self):
+        """The reviewer's probe: a merge carrying a workflow, then `git replace` of it with its
+        own first parent so every check reads an innocent commit."""
+        git(self.wt, "checkout", "-q", "-b", "side", "origin/dev")
+        commit(self.wt, "app/Side.kt", "class Side\n", "Side")
+        git(self.wt, "checkout", "-q", "fix/thing")
+        git(self.wt, "merge", "-q", "--no-ff", "-m", "merge", "side")
+        wf = self.wt / ".github" / "workflows" / "e.yml"
+        wf.parent.mkdir(parents=True)
+        wf.write_text("on: push\n", encoding="utf-8")
+        git(self.wt, "add", "-f", ".github/workflows/e.yml")
+        git(self.wt, "commit", "-q", "--amend", "--no-edit")
+        evil = git(self.wt, "rev-parse", "HEAD").strip()
+        git(self.wt, "replace", evil, git(self.wt, "rev-parse", "HEAD^1").strip())
+        return evil
+
+    def test_r2b1_a_replaced_merge_carrying_a_workflow_is_refused_and_nothing_is_pushed(self):
+        self.evil_merge_replaced()
+        self.assertRefused("replace")
+
+    def test_r2b1_every_git_call_ignores_replace_objects(self):
+        evil = self.evil_merge_replaced()
+        code, out = self.world.run(["git", "-C", self.wt, "rev-list", "--parents", "-n1", evil])
+        self.assertEqual(len(out.split()), 3, "the real merge (two parents) is what git reads")
+        self.assertEqual(GW._scrubbed_env()["GIT_NO_REPLACE_OBJECTS"], "1")
+
+    def test_r2b2_gpg_program_and_show_signature_in_repo_config_are_refused_before_any_log(self):
+        marker = self.tmp / "gpg-ran.txt"
+        script = self.tmp / "fakegpg.sh"
+        script.write_text(f'#!/bin/sh\necho x > "{marker.as_posix()}"\n', encoding="utf-8")
+        git(self.wt, "config", "gpg.program", script.as_posix())
+        git(self.wt, "config", "log.showSignature", "true")
+        before = len(self.world.git_calls)
+        with self.assertRaises(OP.Refused):
+            self.ask()
+        self.assertFalse(marker.exists())
+        ran = {c[c.index("-C") + 2] for c in self.world.git_calls[before:] if "-C" in c}
+        self.assertFalse(any(x in ("log", "diff") for x in ran), "no log or diff ran")
+
+    def test_r2b2_a_key_outside_the_allowlist_is_refused_and_the_normal_ones_pass(self):
+        for key in ("log.showSignature", "gpg.program", "push.gpgSign", "core.pager",
+                    "pager.log", "ssh.variant", "core.sshCommand", "some.unknownkey"):
+            with self.subTest(key=key):
+                git(self.wt, "config", key, "x")
+                with self.assertRaises(OP.Refused) as e:
+                    self.ask()
+                self.assertIn(key.lower(), str(e.exception))
+                git(self.wt, "config", "--unset-all", key)
+        self.ask()
+        flags = self.world.git_config()
+        for w in ("gpg.program=gpg", "log.showSignature=false", "push.gpgSign=false",
+                  "core.pager=cat", "pager.log=false", "ssh.variant=ssh"):
+            self.assertIn(w, flags)
+
+    def test_r2m1_check_ignore_failing_is_refused_not_skipped(self):
+        class Stub:
+            def run(self, argv, cwd=None, timeout=180):
+                return 128, "fatal: pathspec is beyond a symbolic link"
+        with self.assertRaises(OP.Refused):
+            OP._ignored(Stub(), self.wt, ["a.txt"])
+
+        class Clean(Stub):
+            def run(self, argv, cwd=None, timeout=180):
+                return 1, ""
+        self.assertEqual(OP._ignored(Clean(), self.wt, ["a.txt"]), [])
+
+    def test_r2_env_sets_path_home_gh_dir_and_drops_git_and_gh_variables(self):
+        planted = {"GIT_DIR": "e", "GH_TOKEN": "e", "GH_HOST": "e", "gh_enterprise_token": "e",
+                   "GIT_EXTERNAL_DIFF": "e", "SSH_ASKPASS": "e"}
+        with mock.patch.dict(os.environ, planted):
+            env = GW._scrubbed_env()
+        for name in planted:
+            self.assertNotIn(name, {k for k in env if k not in ("GIT_NO_REPLACE_OBJECTS",)})
+        self.assertTrue(env["PATH"] and env["HOME"] and env["GH_CONFIG_DIR"])
+        self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
+
+    def test_r2_git_is_started_with_no_replace_objects(self):
+        self.world.run(["git", "-C", self.wt, "status", "--porcelain"])
+        self.assertEqual(self.world.git_calls[-1][:2], ["git", "-C"])  # the caller's argv
+        seen = []
+        with mock.patch.object(GW.subprocess, "run", lambda argv, **kw: (
+                seen.append(argv), mock.Mock(returncode=0, stdout="", stderr=""))[1]):
+            OP.World().run(["git", "-C", self.wt, "status"])
+        self.assertEqual(seen[-1][:2], ["git", "--no-replace-objects"])
+
+
+
 class TestYesPerPr(OpenPrBase):
     """Kevin's yes per PR (ruled 2026-12-01): `ask` reads it back and pins a plan, `run` needs the
     worker's token for his yes to THAT plan."""

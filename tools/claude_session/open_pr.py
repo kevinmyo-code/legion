@@ -75,7 +75,7 @@ sys.path.append(str(Path(__file__).resolve().parent))  # own modules after the s
 import containment as C  # noqa: E402
 import sessions as S  # noqa: E402
 import warm_worktree as WW  # noqa: E402
-from gitworld import CREDENTIAL_HELPER, DANGEROUS_CONFIG_RE, World  # noqa: E402,F401
+from gitworld import CREDENTIAL_HELPER, SAFE_CONFIG_RE, World  # noqa: E402,F401
 from common import (TEXT_FILE_CAP_BYTES, Paths, TokenRefused, add_task_arg,  # noqa: E402
                     find_token, load_config, read_json, task_file, write_json_atomic)
 
@@ -187,9 +187,18 @@ def check_config(world: World, wt: Path) -> None:
             continue
         for entry in out.split("\0"):
             key = entry.split("\n", 1)[0].strip().lower()
-            if key and DANGEROUS_CONFIG_RE.match(key):
-                raise Refused(f"the worktree's git config sets {key}, which can run a command or "
-                              "redirect the push; Kevin clears it by hand")
+            if key and not SAFE_CONFIG_RE.match(key):
+                raise Refused(f"the worktree's git config sets {key}, which is not on the short "
+                              "list of keys that cannot run a command or redirect the push; "
+                              "Kevin clears it by hand")
+    # review r2 B1: `git replace` swaps a commit's content for every check while the real object
+    # is still what gets pushed, so any replace ref (or a grafts file) refuses the worktree.
+    if _ok(world, wt, "for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"):
+        raise Refused("the repo holds a replace ref (refs/replace/), which can hide a commit from "
+                      "every check; Kevin clears it by hand")
+    grafts = _ok(world, wt, "rev-parse", "--path-format=absolute", "--git-path", "info/grafts")
+    if grafts and Path(grafts).exists():
+        raise Refused("the repo holds info/grafts, which can hide a commit from every check")
 
 
 def check_checkout(world: World, wt: Path, branch: str) -> None:
@@ -233,13 +242,14 @@ def check_content(world: World, wt: Path, sha: str) -> tuple[list[str], list[str
     if _ok(world, wt, "rev-list", "--merges", "--count", rng) != "0":
         raise Refused("the branch holds a merge commit, whose changes the checks cannot see; "
                       "rebase it onto dev so it is plain commits")
-    subjects = [s for s in _ok(world, wt, "log", "--format=%s", rng).splitlines() if s]
+    subjects = [s for s in _ok(world, wt, "log", "--no-show-signature", "--format=%s",
+                               rng).splitlines() if s]
     if not subjects:
         raise Refused(f"the branch has no commits on top of {BASE}, so there is nothing to open")
     net = _names(_raw(world, wt, "diff", "-z", "--name-only", "--no-ext-diff", "--no-renames",
                       base, sha))
-    every = net | _names(_raw(world, wt, "log", "-z", "--name-only", "--format=", "--no-renames",
-                              rng))
+    every = net | _names(_raw(world, wt, "log", "--no-show-signature", "-z", "--name-only",
+                              "--format=", "--no-renames", rng))
     files = sorted(net)
     for f in sorted(every):
         if _github_dir(f):
@@ -252,7 +262,8 @@ def check_content(world: World, wt: Path, sha: str) -> tuple[list[str], list[str
         raise Refused(f"{ignored[0]} is a file git ignores (force-added); it must not go to a "
                       "public repo")
     for argv in (["diff", "--no-ext-diff", "--no-textconv", base, sha],
-                 ["log", "-p", "--no-ext-diff", "--no-textconv", "--format=", rng]):
+                 ["log", "--no-show-signature", "-p", "--no-ext-diff", "--no-textconv",
+                  "--format=", rng]):
         code, patch = world.run(["git", "-C", wt, *argv], timeout=300)
         if code != 0 or len(patch) > DIFF_CAP:
             raise Refused("the branch's diff could not be read or is too large to check")
@@ -270,6 +281,9 @@ def _ignored(world: World, wt: Path, files: list[str]) -> list[str]:
                                 *files[i:i + 100]])
         if code == 0:
             out += [t for t in text.splitlines() if t.strip()]
+        elif code != 1:  # 1 is "none of these is ignored"; anything else is an unread chunk (r2)
+            raise Refused(f"git check-ignore failed (exit {code}), so the ignore check could not "
+                          "run; nothing was pushed")
     return out
 
 
