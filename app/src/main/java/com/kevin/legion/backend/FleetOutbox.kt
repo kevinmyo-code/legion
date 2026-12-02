@@ -145,7 +145,11 @@ object FleetOutboxDrain {
         try {
             val report = drain(context)
             if (report.succeeded + report.stillWaiting + report.stuck > 0) {
-                Log.d(TAG, "fleet_outbox_drain succeeded=${report.succeeded} waiting=${report.stillWaiting} stuck=${report.stuck}")
+                Log.d(
+                    TAG,
+                    "fleet_outbox_drain succeeded=${report.succeeded} waiting=${report.stillWaiting} " +
+                        "stuck=${report.stuck}",
+                )
             }
         } catch (e: Exception) {
             Log.w(TAG, "fleet_outbox_drain_failed ${e.javaClass.simpleName}: ${e.message}", e)

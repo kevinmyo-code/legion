@@ -94,7 +94,8 @@ class FleetEngineStoreVehicleCutoverTest {
                     name = vehicle.name, make = vehicle.make, model = vehicle.model, year = vehicle.year,
                     trim = vehicle.trim, engine = vehicle.engine, confirmed = vehicle.confirmed,
                     odometerBaseline = vehicle.odometerBaseline, odometerBaselineAtMs = vehicle.odometerBaselineAtMs,
-                    updatedAtMs = ++clock, deleted = false, originGuid = vehicle.originGuid, archived = vehicle.archived,
+                    updatedAtMs = ++clock, deleted = false, originGuid = vehicle.originGuid,
+                    archived = vehicle.archived,
                 )
             } else {
                 val existing = vehicles[vehicle.serverId] ?: return Result.failure(FleetBackendException("no such row"))

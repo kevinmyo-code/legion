@@ -81,7 +81,8 @@ class FleetOutboxTest {
     fun `two edits while the engine is down are one queued marker and the drain sends the latest`() = runBlocking {
         FleetEngineStore.createVehicle(context, car())
         FleetEngineStore.setEngine(context, mac, "4.0L I6", System.currentTimeMillis())
-        FleetEngineStore.setIdentity(context, mac, 1999, "Jeep", "Cherokee", "Sport", "Renamed", System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        FleetEngineStore.setIdentity(context, mac, 1999, "Jeep", "Cherokee", "Sport", "Renamed", now)
         assertEquals(1, pending().size)
         val backend = FakeVehicleBackend()
         FleetEngineStore.backendOverride = backend
@@ -126,7 +127,7 @@ class FleetOutboxTest {
         FleetEngineStore.createVehicle(context, car())
         assertEquals(1, backend.vehicles.size)
         // The reply was lost: the engine holds the row but this phone never recorded it.
-        db.vehicleSidecarDao().getByMac(mac)?.let { db.openHelper.writableDatabase.execSQL("DELETE FROM vehicle_sidecar") }
+        db.openHelper.writableDatabase.execSQL("DELETE FROM vehicle_sidecar")
         FleetOutbox.enqueueVehicle(db, mac, "reply lost")
 
         FleetOutboxDrain.drain(context)
