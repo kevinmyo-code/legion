@@ -68,6 +68,23 @@ def _scrubbed_env() -> dict:
     return env
 
 
+def nested_git(wt: Path) -> str | None:
+    """The first `.git` (file or folder, any case, any depth, NTFS short name too) under `wt`
+    other than its own, as a path relative to it; None when there is none (review r3 B1). A
+    gitlink with a repo behind it makes `git status` read THAT repo's config, so a `filter.x.clean`
+    there runs a program. No git runs here. Cost: one walk of the tree, build outputs included
+    (a nested repo can hide in one)."""
+    root = Path(wt)
+    for dirpath, dirs, files in os.walk(root):
+        top = Path(dirpath) == root
+        if top and ".git" in dirs:
+            dirs.remove(".git")  # the worktree's own repo folder (a linked worktree has a file)
+        for name in (*dirs, *files):
+            if name.lower().rstrip(". ") in (".git", "git~1") and not (top and name == ".git"):
+                return Path(dirpath, name).relative_to(root).as_posix()
+    return None
+
+
 class World:
     """The outside: git and gh. Tests replace `run` and `remote_url`; everything else is real.
 

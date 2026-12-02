@@ -75,7 +75,7 @@ sys.path.append(str(Path(__file__).resolve().parent))  # own modules after the s
 import containment as C  # noqa: E402
 import sessions as S  # noqa: E402
 import warm_worktree as WW  # noqa: E402
-from gitworld import CREDENTIAL_HELPER, SAFE_CONFIG_RE, World  # noqa: E402,F401
+from gitworld import CREDENTIAL_HELPER, SAFE_CONFIG_RE, World, nested_git  # noqa: E402,F401
 from common import (TEXT_FILE_CAP_BYTES, Paths, TokenRefused, add_task_arg,  # noqa: E402
                     find_token, load_config, read_json, task_file, write_json_atomic)
 
@@ -202,19 +202,12 @@ def check_config(world: World, wt: Path) -> None:
 
 
 def check_no_nested_git(wt: Path) -> None:
-    """Refuse a worktree holding a `.git` (file or folder, any case, any depth) other than its own
-    (review r3 B1). `git status` descends into a gitlink that has a repo of its own and reads THAT
-    repo's config, which `check_config` never sees: a `filter.x.clean` there runs a program with
-    the worker's rights before Kevin's yes. Files only; no git runs, so this goes first. Cost: one
-    walk of the tree, build outputs included (a nested repo can hide in one)."""
-    for dirpath, dirs, files in os.walk(wt):
-        for name in (*dirs, *files):
-            if name.lower().rstrip(". ") in (".git", "git~1") and Path(dirpath) != Path(wt):
-                raise Refused(f"{Path(dirpath, name).relative_to(wt).as_posix()} is a repository "
-                              "inside the worktree, whose own config git would read; Kevin "
-                              "clears it by hand")
-        if Path(dirpath) == Path(wt) and ".git" in dirs:
-            dirs.remove(".git")  # the worktree's own repo folder (a linked worktree has a file)
+    """Refuse a worktree holding a repository of its own (review r3 B1): `git status` reads a
+    nested repo's config, which `check_config` never sees. Files only, so it goes first."""
+    bad = nested_git(wt)
+    if bad:
+        raise Refused(f"{bad} is a repository inside the worktree, whose own config git would "
+                      "read; Kevin clears it by hand")
 
 
 def check_checkout(world: World, wt: Path, branch: str) -> None:
