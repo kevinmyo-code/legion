@@ -37,7 +37,7 @@ cases:
       - say: "what's due today, can I afford lunch, and is any maintenance due"
         expect:
           # The generalist holds every tool, so it may read all three itself: only the route is
-          # pinned, and that code ran nothing for it.
+          # pinned here (code runs no read for three domains: `test_agents_router.py`).
           route: generalist
   - id: day_write_under_a_specialist
     critical: true
