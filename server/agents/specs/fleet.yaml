@@ -1,5 +1,5 @@
 name: fleet
-version: 1
+version: 2
 # Sprint 3b T2 (ADR 0096): the fleet specialist, for a plainly maintenance or recall question about
 # the cars on file. `write_record` and `delete_record` are the generalist's own (a delete always
 # needs a yes: `EngineTool.destructive`). No read-through tool, so `taint_ok` is false.

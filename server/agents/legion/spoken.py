@@ -251,6 +251,10 @@ class SpokenTurn:
             # come before the status is set again, and are checked like any.
             yield self._say(tagged)
             return
+        # A lone "." the model sometimes opens with (money recordings, 2026-12-02) arrives glued to
+        # the sentence after it (`.Based on ...`, no space for the splitter to cut at): said, it
+        # would also count as the first sentence. A sentence never starts with a full stop.
+        tagged = tagged.lstrip(" .")
         text = speech_tags.untagged(tagged)
         m = self.memory
         verdict = self.gate.in_answer(

@@ -70,3 +70,56 @@ cases:
           route: day
           calls: ["read_calendar"]
           args: {read_calendar: {from: {eq: "{today+1}"}}}
+  # Fix round 1 (review of bc4d9901b): a domain word beside a word for a tool only the generalist
+  # holds must not route to a specialist that lacks the tool. Route only is graded here; the
+  # generalist holds every tool, so what it then does is the voice21 suites' business.
+  - id: guard_recall_is_not_fleet
+    critical: true
+    turns:
+      - say: "do you recall what I told you about my sister"
+        expect:
+          route: generalist
+  - id: guard_remember_a_budget_is_not_money
+    critical: true
+    turns:
+      - say: "remember that my budget is two hundred a week"
+        expect:
+          route: generalist
+  - id: guard_a_goal_to_spend_less_is_not_money
+    turns:
+      - say: "set a goal to spend less on food"
+        expect:
+          route: generalist
+  - id: guard_a_web_search_about_maintenance_is_not_fleet
+    critical: true
+    turns:
+      - say: "search the web for car maintenance tips"
+        expect:
+          route: generalist
+          calls: ["web_search"]
+  - id: guard_weather_for_a_meeting_is_not_day
+    turns:
+      - say: "what is the weather for my meeting tomorrow"
+        expect:
+          route: generalist
+  - id: guard_a_workout_schedule_is_not_day
+    turns:
+      - say: "what is my workout schedule"
+        expect:
+          route: generalist
+  - id: guard_time_after_money_stays_off_money
+    turns:
+      - say: "can I afford lunch"
+        expect:
+          route: money
+      - say: "what time is it"
+        expect:
+          route: generalist
+  - id: guard_rain_after_money_stays_off_money
+    turns:
+      - say: "can I afford lunch"
+        expect:
+          route: money
+      - say: "is it going to rain"
+        expect:
+          route: generalist

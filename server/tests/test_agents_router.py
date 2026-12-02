@@ -12,7 +12,7 @@ import yaml
 
 from agents.evals import fixture, graders
 from agents.evals.runner import member_request
-from agents.legion import guards, router, router_reads, specs
+from agents.legion import guards, router, router_guard, router_reads, specs
 from agents.legion.gateway import LegionGateway
 from agents.legion.spoken import SPOKEN_SPECS, is_spoken
 from agents.legion.turn import RECRUITER_REFUSAL, open_conversation, previous_route, run_turn
@@ -140,11 +140,27 @@ def test_three_domains_are_the_generalist_and_say_why():
         ("what about it", "money", "money"),
         ("how about next week", "day", "day"),
         ("and the other one", "day+money", "day+money"),
+        # a bare amount or a yes/no answers the last question
+        ("two hundred", "money", "money"),
+        ("$45", "money", "money"),
+        ("fifty dollars", "money", "money"),
+        ("no", "day", "day"),
         # a long question is its own question; no specialist to keep after a generalist turn
         ("and what is the weather like in the city today", "day", "generalist"),
         ("and tomorrow?", "generalist", "generalist"),
         ("thanks", "day", "generalist"),
         ("what's the weather", "day", "generalist"),
+        # a pronoun alone is no anaphor; a word for another tool family ends stickiness
+        ("is it going to rain", "money", "generalist"),
+        ("what time is it", "money", "generalist"),
+        ("play that song", "money", "generalist"),
+        ("and what is the weather", "day", "generalist"),
+        ("what about the news", "money", "generalist"),
+        ("how about we search the web", "day", "generalist"),
+        ("remember that", "money", "generalist"),
+        ("is it", "day", "generalist"),
+        ("tell me about this", "day", "generalist"),
+        ("what did I say", "money", "generalist"),
     ],
 )
 def test_a_short_follow_up_keeps_the_last_specialist(words, previous, want):
@@ -652,3 +668,98 @@ def test_agent_routes_counts_routes_misroutes_reads_and_one_round_turns(seeded):
     assert "misroutes (a specialist refused a tool the generalist holds): 1" in text
     assert "router-run reads: 3" in text
     assert "one-round turns (a router read, one model call): 1 of 2" in text
+
+
+# =============================================================================
+# The guard (fix round 1): a domain word alone does not route
+# =============================================================================
+
+# Each of these names a domain word AND asks for something only the generalist's tools do. Every
+# one went to a specialist that could only say it could not (the review of bc4d9901b).
+NEGATIVE = [
+    "do you recall what I told you about my sister",
+    "remember that my budget is two hundred",
+    "remember my meeting moved to Friday",
+    "set a goal to spend less on food",
+    "set a savings goal for the budget",
+    "search the web for car maintenance tips",
+    "search the web for recall news",
+    "search the web for events this weekend",
+    "what is the weather for my meeting tomorrow",
+    "will it rain on my appointment today",
+    "what is my workout schedule",
+    "what is the schedule for the game tonight",
+    "what is in the news about the bank",
+    "bank holiday hours",
+    "how much time do I spend driving",
+    "play some music during my meeting",
+    "what time is my appointment, and what time is it now",
+    "read my email about the overdue bill",
+    "what is the forecast for my oil change tomorrow",
+    "do I have a workout today",
+    "how many calories did I spend on the bike",
+    "forget what I said about my budget",
+    "what did we discuss about my bills",
+    "navigate to the dealership for the recall",
+    "open my calendar app",
+]
+
+
+@pytest.mark.parametrize("words", NEGATIVE)
+def test_a_domain_word_with_a_generalist_only_word_stays_generalist(words):
+    got = router.decide(words, router.GENERALIST, False, False, "2026-03-10")
+    assert got.name == router.GENERALIST and not got.reads, (words, got)
+    # and no specialist is kept for it either
+    for previous in ("day", "money", "fleet"):
+        assert router.decide(words, previous, False, False, "2026-03-10").name == "generalist"
+
+
+def test_the_same_domain_without_the_extra_word_still_routes():
+    # The guard is not a switch-off: what each negative leaned on still routes alone.
+    assert router.decide("what is on my calendar", "generalist", False, False, "").name == "day"
+    assert router.decide("how is my budget", "generalist", False, False, "").name == "money"
+    assert router.decide("any recalls on the Fit", "generalist", False, False, "").name == "fleet"
+    assert router.decide("can I afford lunch", "generalist", False, False, "").name == "money"
+
+
+def test_every_generalist_only_tool_is_in_a_guard_family():
+    loaded = specs.load_specs()
+    specialist = {t for name in router.DOMAINS for t in loaded[name].tools}
+    only_generalist = set(loaded["generalist"].tools) - specialist
+    missing = only_generalist - router_guard.classified_tools()
+    assert not missing, (
+        f"generalist-only tools with no guard family (add them to router_guard.FAMILIES with "
+        f"the words that ask for them): {sorted(missing)}"
+    )
+    # and a family does not name a tool a specialist holds (that would guard its own domain)
+    assert not (router_guard.classified_tools() & specialist)
+
+
+def test_every_guard_family_has_terms_and_catches_its_own_example():
+    names = [f.name for f in router_guard.FAMILIES]
+    assert len(names) == len(set(names))
+    for family in router_guard.FAMILIES:
+        assert family.terms, family.name
+        assert router_guard.hit(family.example.lower()) == family.name, family.name
+        # the example, alone, is the generalist's
+        assert router.decide(family.example, "money", False, False, "").name == "generalist"
+    # the phone-side families the engine's tool list cannot show
+    for phone_side in ("time", "mail", "music", "phone"):
+        assert phone_side in names
+
+
+def test_the_guard_does_not_swallow_the_specialists_own_words():
+    for family in router_guard.FAMILIES:
+        for term in family.terms:
+            for domain in router.DOMAINS:
+                assert term not in specs.load_specs()[domain].router_terms, (family.name, term)
+
+
+def test_a_lone_leading_full_stop_is_not_spoken(seeded):
+    """The money recordings of 2026-12-02 opened 5 of 44 replies with a model text part ".", glued
+    to the real sentence by the splitter (`.Based on ...`). It was said, and counted as sentence 0.
+    The prompt line fixed the cause; this is the net under it."""
+    model = m.FakeModel([m.say(".You have a quiz today. Then the fair.")])
+    events, _, _ = _turn(seeded, "what do I have today", model)
+    said = [e.data["text"] for e in events if e.type == "sentence"]
+    assert said and not any(s.lstrip().startswith(".") for s in said), said

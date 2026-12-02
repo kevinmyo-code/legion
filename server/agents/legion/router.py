@@ -6,9 +6,12 @@ read code runs for it before the model's first round (ADR 0097).
 - a head unit's turn is never routed (it keeps to its own tools, `headunit_scope`);
 - one or two of the built domains (day, money, fleet) named by the lexicon route there, in that
   order: `day+money` is the two specialists merged (`spec_for`); three or more, or none, is the
-  generalist, which holds every tool;
-- a short follow-up ("and tomorrow?", "what about it") with no domain of its own keeps the last
-  turn's specialist (stickiness).
+  generalist, which holds every tool. **A domain hit alone is not enough (fix round 1):** a word
+  for a tool only the generalist holds (`router_guard`: memory, goals, body, weather, web, time,
+  music, mail, places ...) anywhere in the words sends the turn to the generalist;
+- a clearly anaphoric follow-up (opens "and", "what about" or "how about"; or is a bare amount or a
+  yes/no) with no domain and no generalist-only word keeps the last turn's specialist
+  (stickiness). Never a self-contained question: in doubt, the generalist.
 The lexicon is each spec's own `router.terms`, matched on word boundaries.
 
 A wrong route is never a dead end: a specialist's tools are a subset of the generalist's and a call
@@ -30,6 +33,7 @@ import re
 from dataclasses import dataclass, field
 from functools import cache
 
+from agents.legion import router_guard
 from agents.legion.router_reads import READS
 from agents.legion.specs import load_specs
 from agents.runtime import events as ev
@@ -46,10 +50,21 @@ CALL_PREFIX = "router-"
 # (probed 2026-12-02: a call with none is refused, HTTP 400; with this, answered). Only the round's
 # first call carries one, as the API gives it.
 SIGNATURE = "skip_thought_signature_validator"
-# A follow-up this short, with an opener or a pronoun that points back, keeps the last specialist.
+# A follow-up this short that opens "and", "what about" or "how about", or is a bare amount or a
+# yes/no, keeps the last specialist. A pronoun alone ("is it going to rain", "play that") is not an
+# anaphor: it was what carried "what time is it" to the money specialist.
 STICKY_MAX_WORDS = 5
-_OPENERS = re.compile(r"^(what about|how about|and|also|then|so)\b")
-_POINTERS = re.compile(r"\b(it|that|those|them|this|one|ones)\b")
+_OPENERS = re.compile(r"^(what about|how about|and)\b")
+_NUMBER_WORDS = (
+    r"(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+    r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety|hundred|thousand)"
+)
+_BARE_ANSWER = re.compile(
+    r"^(yes|yeah|yep|yup|no|nope|nah|okay|ok|sure"
+    r"|\$?\d[\d,.]*( (dollars|bucks|cents|usd))?"
+    rf"|{_NUMBER_WORDS}( {_NUMBER_WORDS}){{0,3}}( (dollars|bucks))?)[.!?]*$"
+)
 
 # `RouteDecision.reason`.
 LEXICON = "lexicon"
@@ -109,15 +124,24 @@ def _calm(text: str) -> str:
 
 
 def domains_of(transcript: str) -> tuple[str, ...]:
+    """The built domains the words name, or none when they also ask for a tool only the
+    generalist holds (`router_guard`): a domain word alone is not enough to route."""
     words = _calm(transcript)
+    if router_guard.hit(words):
+        return ()
     found = {name for name, pattern in _lexicon().items() if pattern.search(words)}
     return tuple(name for name in DOMAINS if name in found)
 
 
 def _follow_up(words: str) -> bool:
-    return len(words.split()) <= STICKY_MAX_WORDS and bool(
-        _OPENERS.search(words) or _POINTERS.search(words)
-    )
+    """Clearly anaphoric only: opens "and", "what about" or "how about", or is a bare amount or a
+    yes or no. Never a self-contained question, and never one that asks for a generalist-only tool
+    ("and what is the weather", "what about the news")."""
+    if router_guard.hit(words):
+        return False
+    if _BARE_ANSWER.match(words):
+        return True
+    return len(words.split()) <= STICKY_MAX_WORDS and bool(_OPENERS.search(words))
 
 
 def _reads_for(domains: tuple[str, ...], transcript: str, local_day: str) -> tuple[dict, ...]:

@@ -1,5 +1,5 @@
 name: money
-version: 1
+version: 2
 # Sprint 3b T2 (ADR 0096): the money specialist, for a plainly spending, balance or budget
 # question. `account_balances` is spoken verbatim by code and so is never a router read
 # (`router_reads.check_router_reads`); `safe_to_spend` is the one that may be. Every tool is one the
@@ -40,7 +40,6 @@ router:
   terms:
     - afford
     - safe to spend
-    - spend
     - spent
     - spending
     - budget
@@ -50,7 +49,6 @@ router:
     - net worth
     - runway
     - cash flow
-    - bank
     - bills
     - pending charge
     - pending charges

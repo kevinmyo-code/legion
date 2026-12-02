@@ -1,5 +1,5 @@
 name: day
-version: 1
+version: 2
 # Sprint 3b T2 (ADR 0096): the day specialist. The code router (`agents/legion/router.py`) picks it
 # for a plainly calendar, due-work, reminder or checklist question, and may run the one read the
 # question asks for before the model's first round (`router_reads.py`). Every tool is one the
@@ -41,7 +41,8 @@ limits:
 router:
   terms:
     - calendar
-    - schedule
+    - my schedule
+    - today's schedule
     - agenda
     - appointment
     - appointments

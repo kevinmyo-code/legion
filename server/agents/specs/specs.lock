@@ -4,19 +4,19 @@
     "version": 1
   },
   "day": {
-    "sha256": "5eb2cfba0f3504ac92be36d109cfd4d8c8557c055c8142e3064dc4b8f9297d80",
-    "version": 1
+    "sha256": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b",
+    "version": 2
   },
   "fleet": {
-    "sha256": "467b7ce88ac958cb195f88f6e383bd68647e180ece8aac0f954544ba4260dd45",
-    "version": 1
+    "sha256": "e42bb4e517cf2812100aa8d66e340d76948e9b36281deb864dacd922edfc2bb8",
+    "version": 2
   },
   "generalist": {
     "sha256": "7679d18efff1899f0836fc077f54fb4a1b6faff4f218839f0c4e7896321bab1d",
     "version": 12
   },
   "money": {
-    "sha256": "fb0a91bf119ec3304b890b17410b088d95a463fcb4717c1cbd31d119133b5639",
-    "version": 1
+    "sha256": "93b924d667465852a5d3950b477660824bb4fbd3947d3095939a3552cd8bec37",
+    "version": 2
   }
 }
