@@ -180,7 +180,7 @@ class ChatTranscriptTest {
 
     @Test
     fun `a spoken read still in flight carries to the next turn, until a turn lands`() {
-        val mid = ChatTranscript().voiceReadStarted()
+        val mid = ChatTranscript().copy(voiceReadInFlight = true)
         assertTrue(mid.carriesReadThroughToNextTurn)
         // The spoken turn landing replaces the flag with its own marked line.
         val landed = mid.turnComplete("read my mail", "From Sam.", typed = false, readThrough = true)

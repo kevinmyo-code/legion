@@ -1037,7 +1037,7 @@ class LiveSessionController(context: Context) {
      */
     private fun noteVoiceRead(name: String, args: JSONObject, keepRecord: Boolean = true) {
         if (keepRecord && ReadThroughWriteGuard.isReadThroughCall(name, args)) {
-            AssistantChatStore.update { it.voiceReadStarted() }
+            AssistantChatStore.update { it.copy(voiceReadInFlight = true) }
         }
     }
 

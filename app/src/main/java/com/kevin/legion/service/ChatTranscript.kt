@@ -62,7 +62,7 @@ data class ChatTranscript(
     /**
      * A spoken turn has called a read-through tool and has not finished: its panel line (which carries
      * the mark) only lands at [turnComplete], so a typed message sent meanwhile would find nothing to
-     * carry. Set BEFORE the tool runs ([voiceReadStarted]); cleared when that turn lands or a typed
+     * carry. Set BEFORE the tool runs (`copy(voiceReadInFlight = true)`, not a function: detekt TooManyFunctions); cleared when that turn lands or a typed
      * turn is answered.
      */
     val voiceReadInFlight: Boolean = false,
@@ -84,9 +84,6 @@ data class ChatTranscript(
     val carriesReadThroughToNextTurn: Boolean
         get() = voiceReadInFlight || entries.lastOrNull { it.kind == ChatEntry.Kind.ASSISTANT }
             ?.let { it.readThrough && it.via == ChatEntry.Via.SPOKEN } == true
-
-    /** A spoken turn is about to run a read-through tool: the typed turn sent now is the carried one. */
-    fun voiceReadStarted(): ChatTranscript = copy(voiceReadInFlight = true)
 
     /**
      * The person typed [text] and it was sent to the text model. Opens the pending reply. A panel a

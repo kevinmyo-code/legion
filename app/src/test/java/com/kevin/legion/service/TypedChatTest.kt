@@ -354,7 +354,7 @@ class TypedChatTest {
     @Test
     fun `a typed write sent while a spoken read is still mid-turn is the carried turn`() = runTest {
         // The spoken turn has called its mail tool but not finished: no spoken line is in the panel yet.
-        panel = panel.voiceReadStarted()
+        panel = panel.copy(voiceReadInFlight = true)
         val c = chat(replies = arrayOf(toolCall("log_meal"), textReply("Not now.")))
         c.onTyped("log it as lunch")
         advanceUntilIdle()
