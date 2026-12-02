@@ -545,6 +545,34 @@ CONVERSATION_MARK_READ_THROUGH = "read_through"
 CONVERSATION_MARKS: tuple[str, ...] = (CONVERSATION_MARK_FORGOTTEN, CONVERSATION_MARK_READ_THROUGH)
 
 
+class MemberForgetCutoff(models.Model):
+    """`public.member_forget_cutoffs`: per member, how far back a forget has already reached.
+
+    A forget sets aside the unread conversation records the words may have come from, but a phone
+    that was offline uploads a record long after, and by then its time of receipt is past every
+    window. So the forget leaves one time per member, the newest forgotten row's date plus the
+    slack, and the consolidation job sets aside any record that STARTED (its own clock) before it.
+    Times only, never any words: it must not become a copy of what the forget removed. Private to
+    its member (`owner_user = member`, a check constraint and the ADR 0052 owner guard).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    household = models.ForeignKey("household.Household", on_delete=models.PROTECT, related_name="+")
+    member = models.OneToOneField("household.User", on_delete=models.CASCADE, related_name="+")
+    owner_user = models.ForeignKey("household.User", on_delete=models.CASCADE, related_name="+")
+    cutoff = models.DateTimeField()
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        db_table = "member_forget_cutoffs"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(owner_user=models.F("member")),
+                name="member_forget_cutoffs_private_to_its_member",
+            ),
+        ]
+
+
 class ConversationMark(models.Model):
     """`public.member_conversation_marks`: what the engine must remember about a conversation
     whose turns it must not keep (CLAUDE.md section 7).

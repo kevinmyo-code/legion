@@ -79,6 +79,7 @@ from devicelogs.render import batch_text
 from ingest import statements
 from ingest.drive import _OPENER, Response, Transport
 from llm.client import retrying
+from member_memory import forget_copies
 from member_memory.models import (
     DECAY_DURABLE,
     DECAY_EPISODIC,
@@ -421,6 +422,9 @@ class RunReport:
 
 
 def consolidate_one(log: DeviceLog, *, key: str, transport: Transport) -> tuple[str, int]:
+    if forget_copies.forgotten_before(log):
+        _mark(log, OUTCOME_SKIPPED, detail="Set aside: a memory from before it was forgotten.")
+        return OUTCOME_SKIPPED, 0
     try:
         raw = batch_text(log)
     except ValueError:

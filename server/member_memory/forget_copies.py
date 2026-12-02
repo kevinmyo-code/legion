@@ -20,7 +20,10 @@ in the same transaction:
 - **The hourly consolidation job re-learning it** (`skip_unconsolidated`): a conversation record
   not yet read, from before the forget, may hold the words the person asked the assistant to
   keep, and the job would write the memory again. Those records are marked skipped. No text is
-  kept to do it: the cut-off is a time, from the forgotten rows' own dates.
+  kept to do it: the cut-off is a time, from the forgotten rows' own dates. A record that reaches
+  the engine LATER (a phone offline for hours) is caught by `forgotten_before`, which reads the
+  member's stored cut-off (`MemberForgetCutoff`, one time per member) against the record's own
+  start time, not its time of receipt.
 
 `memory_audit` has no member column and `ref_id` is the phone's own row id, so a line cannot be tied
 to the member who spoke it. A line is kept when another member's own memory holds the same words
@@ -37,6 +40,7 @@ import re
 from datetime import timedelta
 
 from django.db.models import Q
+from django.db.models.functions import Now
 
 from devicelogs.models import REASON_CONVERSATION, DeviceLog
 from member_memory.importer import STORE_COMPANION, STORE_FLAT
@@ -44,6 +48,7 @@ from member_memory.models import (
     MAX_ATTEMPTS,
     OUTCOME_DONE,
     OUTCOME_SKIPPED,
+    MemberForgetCutoff,
     MemberMemory,
     MemoryConsolidation,
     MemoryReview,
@@ -161,6 +166,7 @@ def skip_unconsolidated(household, rows) -> None:
     say again; keeps no text."""
     cutoff = max(max(row.created_at, row.updated_at) for row in rows) + SKIP_SLACK
     for member_id in {row.member_id for row in rows}:
+        _raise_cutoff(household, member_id, cutoff)
         done = MemoryConsolidation.objects.filter(
             Q(outcome__in=(OUTCOME_DONE, OUTCOME_SKIPPED)) | Q(attempts__gte=MAX_ATTEMPTS)
         ).values("device_log_id")
@@ -182,3 +188,25 @@ def skip_unconsolidated(household, rows) -> None:
                     "detail": "Set aside: a memory from before it was forgotten.",
                 },
             )
+
+
+def _raise_cutoff(household, member_id, cutoff) -> None:
+    """Keeps the member's newest cut-off; it only moves forward (an older forget is covered)."""
+    row, made = MemberForgetCutoff.objects.get_or_create(
+        member_id=member_id,
+        defaults={"household": household, "owner_user_id": member_id, "cutoff": cutoff},
+    )
+    if not made and row.cutoff < cutoff:
+        MemberForgetCutoff.objects.filter(pk=row.pk).update(cutoff=cutoff, updated_at=Now())
+
+
+def forgotten_before(log) -> bool:
+    """True when a forget of this record's member reaches it: it STARTED (the device's own clock,
+    else its time of receipt) at or before the member's cut-off. Catches a record uploaded long
+    after the forget, which `skip_unconsolidated` could not see."""
+    cutoff = (
+        MemberForgetCutoff.objects.filter(member_id=log.user_id)
+        .values_list("cutoff", flat=True)
+        .first()
+    )
+    return cutoff is not None and (log.window_start or log.received_at) <= cutoff

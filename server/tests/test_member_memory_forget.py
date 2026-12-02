@@ -303,3 +303,72 @@ def test_a_forget_sets_aside_unread_records_from_before_it_and_not_later_ones(
     assert hers.pk in ready
     assert MemoryConsolidation.objects.get(device_log=older).outcome == "skipped"
     assert not MemoryConsolidation.objects.filter(device_log__in=[later, hers]).exists()
+
+
+def test_a_record_uploaded_two_hours_late_cannot_bring_a_forgotten_memory_back(
+    auth_client, mia_client, household_a, household_user
+):
+    """Recorded before the forget (by its own start time) but received long after it: the
+    time-of-receipt window of the forget cannot see it, the forget's own cut-off must."""
+    from datetime import timedelta
+
+    from member_memory import consolidate
+    from member_memory.models import MemberForgetCutoff
+    from tests.test_member_memory_consolidate import FakeModel, _log
+
+    mia = MemberMemory.objects.get(pk=_save(mia_client, "Mia keeps a spare key")["id"]).member
+    mine = _save(auth_client, "Kevin parks on level three")
+    assert auth_client.delete(f"{URL}{mine['id']}").status_code == 204
+    assert MemberForgetCutoff.objects.filter(member=household_user).count() == 1
+
+    started = timezone.now() - timedelta(hours=3)
+    late = _log(household_a, household_user, age=timedelta(minutes=30), window_start=started)
+    hers = _log(household_a, mia, age=timedelta(minutes=30), window_start=started)
+    model = FakeModel(
+        [{"text": "Kevin parks on level three", "kind": "fact", "importance": 5, "durable": True}]
+    )
+
+    report = consolidate.run(key="k", transport=model, household=household_a)
+
+    assert MemoryConsolidation.objects.get(device_log=late).outcome == "skipped"
+    assert MemoryConsolidation.objects.get(device_log=hers).outcome != "skipped"
+    assert len(model.prompts) == 1  # only Mia's record reached the model
+    assert report.skipped == 1
+    assert not MemberMemory.objects.filter(member=household_user).exists()
+
+
+def test_a_later_record_after_the_forget_is_read_as_before(
+    auth_client, household_a, household_user
+):
+    from datetime import timedelta
+
+    from member_memory import consolidate
+    from tests.test_member_memory_consolidate import FakeModel, _log
+
+    mine = _save(auth_client, "Kevin parks on level three")
+    assert auth_client.delete(f"{URL}{mine['id']}").status_code == 204
+    fresh = _log(
+        household_a,
+        household_user,
+        age=timedelta(minutes=30),
+        window_start=timezone.now() - timedelta(minutes=20),
+    )
+    model = FakeModel([])
+    consolidate.run(key="k", transport=model, household=household_a)
+    assert len(model.prompts) == 1
+    assert MemoryConsolidation.objects.get(device_log=fresh).outcome != "skipped"
+
+
+def test_the_forget_cutoff_keeps_times_only_and_only_moves_forward(
+    auth_client, household_user
+):
+    from member_memory.models import MemberForgetCutoff
+
+    first = _save(auth_client, "Kevin parks on level three")
+    assert auth_client.delete(f"{URL}{first['id']}").status_code == 204
+    one = MemberForgetCutoff.objects.get(member=household_user).cutoff
+    second = _save(auth_client, "Kevin likes the window seat")
+    assert auth_client.delete(f"{URL}{second['id']}").status_code == 204
+    assert MemberForgetCutoff.objects.get(member=household_user).cutoff >= one
+    fields = {f.name for f in MemberForgetCutoff._meta.get_fields()}
+    assert not {"text", "words", "detail"} & fields
