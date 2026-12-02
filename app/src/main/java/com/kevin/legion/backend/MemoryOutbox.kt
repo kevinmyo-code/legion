@@ -115,16 +115,16 @@ object MemoryWriteThrough {
         MemoryAuditForget.sweep(db, MemoryAudit.Store.FLAT, entry.id, entry.text)
         val result = backend(context)?.softDeleteMemoryEntry(entry.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
-        if (result.isSuccess) {
+        return if (result.isSuccess) {
             db.memoryDao().purgeTombstone(entry.id)
-            return FORGOTTEN
+            FORGOTTEN
         } else {
             enqueue(
                 db, OutboxTarget.MEMORY_MEMORIES, OutboxOperation.SOFT_DELETE, entry.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(entry.syncId)),
                 result.exceptionOrNull()?.message,
             )
-            return FORGOTTEN_HERE_ONLY
+            FORGOTTEN_HERE_ONLY
         }
     }
 
@@ -179,16 +179,16 @@ object MemoryWriteThrough {
         MemoryAuditForget.sweep(db, MemoryAudit.Store.COMPANION, memory.id, memory.text)
         val result = backend(context)?.softDeleteCompanionMemory(memory.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
-        if (result.isSuccess) {
+        return if (result.isSuccess) {
             db.companionMemoryDao().purgeTombstone(memory.id)
-            return FORGOTTEN
+            FORGOTTEN
         } else {
             enqueue(
                 db, OutboxTarget.MEMORY_COMPANION_MEMORIES, OutboxOperation.SOFT_DELETE, memory.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(memory.syncId)),
                 result.exceptionOrNull()?.message,
             )
-            return FORGOTTEN_HERE_ONLY
+            FORGOTTEN_HERE_ONLY
         }
     }
 
