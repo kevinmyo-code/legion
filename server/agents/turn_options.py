@@ -17,7 +17,9 @@
   server's force or per-member override, the member's own Settings choice as stored on the engine,
   the server default) gets 409 `brain_phone` and the phone answers, test turns included
   (`test_mode` only ever refuses things inside a turn; it never opens the engine to a caller the
-  server sends to the phone, so `LEGION_AGENTS_BRAIN_FORCE=phone` stays a rollback switch).
+  server sends to the phone, so `LEGION_AGENTS_BRAIN_FORCE=phone` would be a rollback switch, but
+  no ship can carry it today: the prod rollback is traffic back to the previous revision, or TURN
+  out of SWITCHED_ON).
   EVERY caller is checked, one with no limb too (a browser session, a head unit's token, a phone
   that has not attached yet): the brain is the member's, not the device's, and with
   `LEGION_AGENTS_TURN` on a skipped caller would run paid engine turns for a member who never

@@ -17,7 +17,8 @@ ticket").
 The relay (E2, `agents/legion/relay.py`) offers a turn the tools of the limb that made it.
 
 **Which brain** (plan 1119 section 4, flag precedence), first that is set wins:
-1. `LEGION_AGENTS_BRAIN_FORCE` (phone or engine): every member, whatever he chose.
+1. `LEGION_AGENTS_BRAIN_FORCE` (phone or engine): every member, whatever he chose. Read here, but no
+   ship can carry it today (not in `OPTIONAL_PLAIN_ENV_VARS`): it is not a usable rollback in prod.
 2. `MemberBrain.override`: the server's per-member override, set by an operator, never by a
    client route.
 3. `MemberBrain.asked`: the member's own Settings choice, stored on the engine

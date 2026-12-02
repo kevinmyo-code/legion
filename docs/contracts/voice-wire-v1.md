@@ -22,7 +22,7 @@ and what is still to build (branch `feat/engine-voice-v1b` is adding `line_id`, 
 
 | Item | As built (paths under `server/`, at `679f7c15`) | Still to build |
 |---|---|---|
-| Door and flags | `POST /api/agents/turn`, off unless `LEGION_AGENTS_TURN=on` (unset in prod); speech-to-text hedge behind `LEGION_AGENTS_STT_HEDGE` (`agents/legion/flags.py:16`, `:25`; `agents/voice/hedge.py`) | |
+| Door and flags | `POST /api/agents/turn`, open when `LEGION_AGENTS_TURN=on`, which the ship sets in prod from sprint 3b T0 (2026-12-02; `deploy/ship_checks.py` `SWITCHED_ON`), and whose turns it answers is the member's own brain choice; speech-to-text hedge behind `LEGION_AGENTS_STT_HEDGE` (`agents/legion/flags.py:16`, `:25`; `agents/voice/hedge.py`) | |
 | Request | `transcript` (max 4,000) or `audio` (multipart WAV, 16 kHz 16-bit mono, at most 28 s), `kind` (`user` and `say` built; `say` takes `text`, max 600), `speak`, `conversation_id`, `client` (`agents/views.py:124`) | `text` for a user turn, client `turn_id`, `played`, `cut_off`, `backchannel`, `contract_version` on the turn, the other kinds |
 | Stream | `turn` (`turn_id`, `conversation_id`, `seq`), `waiting`, `heard`, `filler`, `sentence`, `audio`, `tool`, `speech_stopped` (at most 1,500 characters of an answer spoken, `agents/voice/pipeline.py:78`), `speech_failed`, `done`, `error` | `stream_no`, `line_id`, `role`, `facts`, `done.asked`, `done.follow_up`, `done.timing`, `done.contract_version`, `ignored: noise` |
 | Crisis | after the transcript and before the model: one fixed `sentence` and a `crisis` event, then `done` with `crisis` and `end` (`agents/voice/pipeline.py:186-189`; the line is `agents/voice/crisis.py:63`) | |

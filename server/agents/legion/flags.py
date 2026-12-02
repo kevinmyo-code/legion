@@ -7,6 +7,10 @@ refused whatever the switch says (`household.recruiter_routes`, and the route in
 It is on in production from sprint 3b T0 (2026-12-02): `deploy/cloudrun/_common.py` passes the name
 through and `deploy/ship_checks.py` `SWITCHED_ON` carries `on` on every ship (it used to be a dark
 switch there; before that it was deliberately not passed at all, so no deploy could turn it on).
+Rollback: `LEGION_AGENTS_BRAIN_FORCE=phone` (limbs.py) is NOT a rollback a ship can carry today: it
+is not in `OPTIONAL_PLAIN_ENV_VARS`, so no ship passes it and a hand-set value makes the next ship
+stop (it would drop a live env name). The rollback is traffic back to the previous revision, or this
+name moved from `SWITCHED_ON` back to `SWITCHES` (the ship's rollback text spells out the order).
 "On" opens the engine's door and nothing more: whose turns it answers is the member's own choice
 (`agents/legion/limbs.py`, `MemberBrain`; the phone answers until he turns it on).
 """

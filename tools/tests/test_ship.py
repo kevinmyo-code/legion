@@ -301,8 +301,9 @@ def test_ship_workflow_hands_the_switched_on_names_to_the_deploy_script():
 
 def test_ship_script_writes_checks_and_rolls_back_the_switched_on_names():
     src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
-    # a workflow that forgets it fails, rather than silently shipping TURN off
-    assert '"${SWITCH_ON:?}"' in src
+    # SWITCH_ON may be empty (no switch on); a required expansion would abort the ship that turns the last off
+    assert '"${SWITCH_ON:?}"' not in src
+    assert "SWITCH_ON=${SWITCH_ON:-}" in src
     # the secret may name a switched-on name only with the committed value
     assert "sets $n to a value other than the committed $v" in src
     # the only env name the "would add" guard lets through is a SWITCH_ON one
@@ -312,6 +313,47 @@ def test_ship_script_writes_checks_and_rolls_back_the_switched_on_names():
     confirm = src.index("on $NEW_REV and on the job")
     assert src.index("== 6) confirm") < confirm < src.index("== 8) probes")
     assert "brain OFF" in src
+
+
+def test_an_empty_switched_on_table_does_not_abort_the_ship(monkeypatch, capsys):
+    """Review item 3: the rollback for a bad switch-on is to empty SWITCHED_ON. Prove the plan prints an
+    empty switch_on= and that the script's own header line runs with SWITCH_ON empty (and still stops on a
+    variable that is truly required)."""
+    import shutil
+    import subprocess
+
+    checks = _load_ship_checks()
+    monkeypatch.setattr(checks, "SWITCHED_ON", {})
+    assert checks.main(["plan"]) == 0
+    assert "switch_on=" + chr(10) in capsys.readouterr().out
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("no bash")
+    src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
+    lines = src.splitlines()
+    head = next(i for i, ln in enumerate(lines) if ln.startswith("set -euo pipefail"))
+    end = next(
+        i for i, ln in enumerate(lines) if ln.startswith("SWITCH_ON=${SWITCH_ON:-}")
+    )
+    nl = chr(10)
+    body = nl.join(lines[head : end + 1])
+    frag = (
+        body
+        + nl
+        + 'for kv in $SWITCH_ON; do echo "x $kv"; done'
+        + nl
+        + "echo reached"
+        + nl
+    )
+    names = "FIX LIVE_CODE EXPECT_LIVE_REV SWITCHES PROJECT REGION SERVICE JOB ENGINE_URL".split()
+    env = dict.fromkeys(names, "v")
+    run = dict(capture_output=True, text=True)
+    ok = subprocess.run([bash, "-c", frag], env={**env, "SWITCH_ON": ""}, **run)
+    assert ok.returncode == 0 and ok.stdout.strip() == "reached", ok.stderr
+    no_switches = {k: v for k, v in env.items() if k != "SWITCHES"}
+    unset = subprocess.run([bash, "-c", frag], env=no_switches, **run)
+    assert unset.returncode != 0
+    assert "SWITCHED_ON and put it back in SWITCHES" in src
 
 
 def test_probes_check_the_engine_answers_when_the_ship_switched_it_on():

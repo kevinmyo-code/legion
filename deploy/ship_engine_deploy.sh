@@ -28,8 +28,11 @@
 #  8. post_deploy_probes.sh: health, /try, the service worker, the no-session probes, the signed-in dark reads,
 #     0 error-level log lines on the new revision. Then the rollback text again.
 set -euo pipefail
-: "${FIX:?}" "${LIVE_CODE:?}" "${EXPECT_LIVE_REV:?}" "${SWITCHES:?}" "${SWITCH_ON:?}" "${PROJECT:?}" "${REGION:?}" "${SERVICE:?}" "${JOB:?}" "${ENGINE_URL:?}"
+: "${FIX:?}" "${LIVE_CODE:?}" "${EXPECT_LIVE_REV:?}" "${SWITCHES:?}" "${PROJECT:?}" "${REGION:?}" "${SERVICE:?}" "${JOB:?}" "${ENGINE_URL:?}"
 MIGRATIONS=${MIGRATIONS:-}
+# SWITCH_ON may be empty: no switch is on (ship_checks.py SWITCHED_ON emptied to turn the last one off). A
+# required-variable expansion here would abort every ship at that commit, the one commit a rollback needs.
+SWITCH_ON=${SWITCH_ON:-}
 MIGRATION_FAIL=""
 DRY=${DRY:-true}
 ENV_FILE=deploy/cloudrun/.env
@@ -192,8 +195,12 @@ ROLLBACK="ROLLBACK (recorded before anything changed):
             its old env (before the first ship that carries a switch-on: engine brain OFF, every turn answered on
             the phone). The schema step is additive (agents_member_brain stays, unused), so the old code serves
             on it. A job image rollback keeps the job's env: remove the name with gcloud run jobs update
-            --remove-env-vars. Without a rollback: gcloud run services update --remove-env-vars <NAME>, and drop
-            the name from SWITCHED_ON in deploy/ship_checks.py or the next ship sets it again.
+            --remove-env-vars. Without a rollback: gcloud run services update --remove-env-vars <NAME> (service
+            and job), then in deploy/ship_checks.py remove the name from SWITCHED_ON and put it back in SWITCHES
+            (an empty SWITCHED_ON is allowed), or the next ship sets it again. Remove it from the live env first:
+            a ship whose live env still carries a SWITCHES name stops.
+            LEGION_AGENTS_BRAIN_FORCE cannot be carried by a ship (not in OPTIONAL_PLAIN_ENV_VARS), so it is no
+            rollback: the rollback is traffic back to the previous revision, or TURN out of SWITCHED_ON as above.
   dev/main: were at ${FIX:0:8} before this run (this workflow pushes nothing); undo with one new commit
             whose tree is the old one, never a force push"
 echo "$ROLLBACK"
