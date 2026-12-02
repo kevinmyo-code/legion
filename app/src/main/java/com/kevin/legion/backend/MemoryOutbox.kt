@@ -30,8 +30,11 @@ import kotlinx.serialization.json.Json
  * sent anywhere else. Local first on purpose: a refusal on a delete is routinely a 404 for a row
  * the engine never had, and refusing to tombstone on that would leave a row nobody can forget.
  *
- * **`memory_audit` has no path here.** Nothing on the phone deletes an audit row; [MemoryBackfill]
- * is that table's only route to the engine.
+ * **`memory_audit` (#552).** A forget deletes this phone's audit rows that hold the words
+ * ([MemoryAuditForget]). The engine's own `DELETE` of the memory sweeps ITS audit rows
+ * (`server/api/memory_forget.py`), so the engine's copy goes once it hears the forget; until the
+ * queued delete is sent it still holds the words, and the sentence a forget returns says so. The
+ * audit table itself has no delete route: [MemoryBackfill] is its only way to the engine.
  */
 object MemoryWriteThrough {
     /** Test seam, same mechanism as [BodyWriteThrough.backendOverride]. */
@@ -40,6 +43,14 @@ object MemoryWriteThrough {
 
     /** The words a delete queued with no engine at all carries as its last error. */
     private const val NO_ENGINE = "no engine configured"
+
+    /** What a forget says when the engine has it (or never had it): nothing is left anywhere. */
+    const val FORGOTTEN = "Forgotten."
+
+    /** What a forget says when the engine has not confirmed it (no engine address, or unreachable):
+     * the words are gone from this phone now, and the engine's copy goes when the delete is sent. */
+    const val FORGOTTEN_HERE_ONLY = "Forgotten on this phone. The engine has not heard it yet, so it will be " +
+        "removed from the engine once the phone connects."
 
     /** The engine's backend, or null when this device has no usable engine. There is no other
      * path (#512): the Supabase memory backend is deleted. */
@@ -89,29 +100,31 @@ object MemoryWriteThrough {
     /** Tombstones one remembered fact and tells the engine, or queues the delete when it cannot
      * (see the class doc). A create still waiting in the outbox is cancelled outright instead,
      * since the engine never saw it. */
-    suspend fun deleteMemoryEntry(context: Context, entry: MemoryEntry) {
+    suspend fun deleteMemoryEntry(context: Context, entry: MemoryEntry): String {
         val db = CarDatabase.getDatabase(context)
         if (cancelPendingCreateIfPending(db, OutboxTarget.MEMORY_MEMORIES, entry.id)) {
             db.memoryDao().deleteById(entry.id)
-            db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.FLAT, entry.id)
-            return
+            MemoryAuditForget.sweep(db, MemoryAudit.Store.FLAT, entry.id, entry.text)
+            return FORGOTTEN
         }
         // Blank the words in the SAME write that tombstones: forgetting is a hard delete (ADR 0075),
         // so the text must be gone from this phone (and its Drive backup) whether or not the engine
         // can be reached. The tombstone keeps only what the queued delete needs (ids).
         db.memoryDao().update(entry.copy(text = "", deleted = true, updatedAtMs = System.currentTimeMillis()))
         // Old audit rows hold the same words in `detail`; they go in the same step (#552).
-        db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.FLAT, entry.id)
+        MemoryAuditForget.sweep(db, MemoryAudit.Store.FLAT, entry.id, entry.text)
         val result = backend(context)?.softDeleteMemoryEntry(entry.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
         if (result.isSuccess) {
             db.memoryDao().purgeTombstone(entry.id)
+            return FORGOTTEN
         } else {
             enqueue(
                 db, OutboxTarget.MEMORY_MEMORIES, OutboxOperation.SOFT_DELETE, entry.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(entry.syncId)),
                 result.exceptionOrNull()?.message,
             )
+            return FORGOTTEN_HERE_ONLY
         }
     }
 
@@ -119,11 +132,10 @@ object MemoryWriteThrough {
      * [com.kevin.legion.ai.CompanionReset.resetMemories]. Every active row goes through
      * [deleteMemoryEntry], so the engine hears each forget now or once it can. With no engine this
      * used to be a bare local wipe, which left the engine's copy of every row standing (#512). */
-    suspend fun deleteAllMemoryEntries(context: Context) {
+    suspend fun deleteAllMemoryEntries(context: Context): String {
         val db = CarDatabase.getDatabase(context)
-        for (row in db.memoryDao().getAll().filter { !it.deleted }) {
-            deleteMemoryEntry(context, row)
-        }
+        val said = db.memoryDao().getAll().filter { !it.deleted }.map { deleteMemoryEntry(context, it) }
+        return if (FORGOTTEN_HERE_ONLY in said) FORGOTTEN_HERE_ONLY else FORGOTTEN
     }
 
     // --- Companion memories ------------------------------------------------------------------------
@@ -150,12 +162,12 @@ object MemoryWriteThrough {
 
     /** Tombstones one learned memory and tells the engine, or queues the delete - same shape as
      * [deleteMemoryEntry]. */
-    suspend fun deleteCompanionMemory(context: Context, memory: CompanionMemory) {
+    suspend fun deleteCompanionMemory(context: Context, memory: CompanionMemory): String {
         val db = CarDatabase.getDatabase(context)
         if (cancelPendingCreateIfPending(db, OutboxTarget.MEMORY_COMPANION_MEMORIES, memory.id)) {
             db.companionMemoryDao().deleteById(memory.id)
-            db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.COMPANION, memory.id)
-            return
+            MemoryAuditForget.sweep(db, MemoryAudit.Store.COMPANION, memory.id, memory.text)
+            return FORGOTTEN
         }
         // Same blanking as [deleteMemoryEntry], plus the embedding (a pure function of the text).
         db.companionMemoryDao().update(
@@ -164,27 +176,29 @@ object MemoryWriteThrough {
                 deleted = true, updatedAtMs = System.currentTimeMillis(),
             ),
         )
-        db.memoryAuditDao().deleteForMemory(MemoryAudit.Store.COMPANION, memory.id)
+        MemoryAuditForget.sweep(db, MemoryAudit.Store.COMPANION, memory.id, memory.text)
         val result = backend(context)?.softDeleteCompanionMemory(memory.syncId)
             ?: Result.failure(MemoryBackendException(NO_ENGINE))
         if (result.isSuccess) {
             db.companionMemoryDao().purgeTombstone(memory.id)
+            return FORGOTTEN
         } else {
             enqueue(
                 db, OutboxTarget.MEMORY_COMPANION_MEMORIES, OutboxOperation.SOFT_DELETE, memory.id,
                 Json.encodeToString(MemoryDeletePayload.serializer(), MemoryDeletePayload(memory.syncId)),
                 result.exceptionOrNull()?.message,
             )
+            return FORGOTTEN_HERE_ONLY
         }
     }
 
     /** The "forget everything" reset for `companion_memories` - same shape and reason as
      * [deleteAllMemoryEntries]. */
-    suspend fun deleteAllCompanionMemories(context: Context) {
+    suspend fun deleteAllCompanionMemories(context: Context): String {
         val db = CarDatabase.getDatabase(context)
-        for (row in db.companionMemoryDao().getAll().filter { !it.deleted }) {
-            deleteCompanionMemory(context, row)
-        }
+        val said = db.companionMemoryDao().getAll().filter { !it.deleted }
+            .map { deleteCompanionMemory(context, it) }
+        return if (FORGOTTEN_HERE_ONLY in said) FORGOTTEN_HERE_ONLY else FORGOTTEN
     }
 }
 
