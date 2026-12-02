@@ -207,6 +207,7 @@ class LegionRouteTest {
         val live = setOf(
             LegionRoute.HOME, LegionRoute.CALENDAR, LegionRoute.ASK, LegionRoute.DASHBOARD,
             LegionRoute.BODY, LegionRoute.MONEY, LegionRoute.FLEET, LegionRoute.SETTINGS,
+            LegionRoute.MONEY_PANTRY,
         )
         for ((legacy, target) in LegionRoute.LEGACY_DEEP_LINK_ROUTES) {
             assertTrue("'$legacy' maps to '$target', which is not a live route", target in live)
