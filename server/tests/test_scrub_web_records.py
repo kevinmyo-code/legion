@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import uuid
 from datetime import UTC, datetime
 from io import StringIO
 from types import SimpleNamespace
@@ -112,7 +113,7 @@ def test_apply_rewrites_once_and_a_second_run_changes_nothing(household_user):
 def test_the_household_flag_limits_the_run(household_user):
     old = DeviceLog.objects.get(batch_id=_mint(browser(household_user)))
     _store(old, OLD)
-    assert "household" not in _run("--apply", "--household", str(old.household_id + 999))
+    assert "household" not in _run("--apply", "--household", str(uuid.uuid4()))
     assert PAGE in _text(old)
     assert "rewrote 1 records" in _run("--apply", "--household", str(old.household_id))
     assert PAGE not in _text(old)

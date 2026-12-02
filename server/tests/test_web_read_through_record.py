@@ -237,7 +237,7 @@ def test_the_conversations_end_deletes_its_context(household_user):
         },
         format="multipart",
     )
-    assert not TurnContext.objects.filter(conversation=row).exists()
+    assert not TurnContext.objects.filter(conversation=row).exclude(kind="ended").exists()
 
 
 @pytest.mark.django_db
@@ -335,7 +335,7 @@ def test_a_reply_written_after_the_conversation_ended_leaves_nothing(household_u
     reply.said(f"It says: {PAGE}", "(a replay)")
     turn_context.add_interrupted(request, cid, datetime.now(UTC))
     turn_context.add_tool(request, cid, datetime.now(UTC), "web_search", True)
-    assert not TurnContext.objects.filter(conversation=row).exists()
+    assert not TurnContext.objects.filter(conversation=row).exclude(kind="ended").exists()
     assert turn_context.last_reply(row) == ""
 
 

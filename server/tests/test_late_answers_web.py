@@ -249,4 +249,6 @@ def test_switched_off_a_web_turn_makes_exactly_the_deployed_queries(member, engi
     # the turn reads its history and last reply, stores his words (with the trim to KEEP_TURNS)
     # and writes the reply at its first sentence and again at the end, each write a savepoint
     # on his own conversation row.
-    assert len(sql) == 62 + 3 + 18
+    # +3 for the end marker (#520): each context write and the history read ask whether the page
+    # hung up (`assistant.context.ended`), one query each, three in this turn.
+    assert len(sql) == 62 + 3 + 18 + 3

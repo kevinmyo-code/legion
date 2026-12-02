@@ -721,7 +721,9 @@ def test_a_web_turn_with_a_limb_attached_is_unchanged(household_user, monkeypatc
     # the turn reads its history and last reply, stores his words (with the trim to KEEP_TURNS)
     # and writes the reply at its first sentence and again at the end, each write a savepoint
     # on his own conversation row.
-    assert len(sql) == 62 + 3 + 18
+    # +3 for the end marker (#520): each context write and the history read ask whether the page
+    # hung up (`assistant.context.ended`), one query each, three in this turn.
+    assert len(sql) == 62 + 3 + 18 + 3
     offered = {d["name"] for d in model.requests[0].declarations}
     assert not offered & {t["name"] for t in TOOLS}
 

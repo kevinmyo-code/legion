@@ -179,4 +179,5 @@ def test_a_visitor_turn_asks_once_whether_it_is_carried_and_makes_no_paid_call(v
 # more for the visit's scenario (the store-rep demo, `demo.shop.scenario.visit_of`, read once).
 # Then 18 more for the transient context (#475, `assistant.context`; CI run 45956660491): the
 # turn reads its history and last reply, stores his words and writes the reply twice.
-RECRUITER_TURN_QUERIES = 76 + 18
+# Then 3 more for the end marker (#520: each context write asks whether the page hung up).
+RECRUITER_TURN_QUERIES = 76 + 18 + 3

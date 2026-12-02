@@ -15,7 +15,7 @@ run changes nothing.
 
     manage.py scrub_web_records            # dry run: counts per household, never a word of a record
     manage.py scrub_web_records --apply    # rewrite
-    manage.py scrub_web_records --household 3 [--apply]
+    manage.py scrub_web_records --household <id> [--apply]
 
 Each record is rewritten under its row lock in one transaction, so a live conversation's append is
 ordered against it. Backups taken before a run still hold the old text until they rotate out.
@@ -106,7 +106,7 @@ def _scrub_row(pk, apply: bool) -> int:
         return changed
 
 
-def run(*, apply: bool, household_id: int | None = None) -> dict:
+def run(*, apply: bool, household_id: str | None = None) -> dict:
     """{household id (None: recruiter visits): (records, records changed, lines changed)}."""
     rows = DeviceLog.objects.filter(device_label=DEVICE_LABEL_WEB, reason=REASON_CONVERSATION)
     if household_id is not None:
@@ -129,12 +129,12 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--apply", action="store_true", help="Write. Default is a dry run.")
-        parser.add_argument("--household", type=int, default=None, help="Only this household id.")
+        parser.add_argument("--household", default=None, help="Only this household id.")
 
     def handle(self, *args, apply=False, household=None, **options):
         results = run(apply=apply, household_id=household)
         verb = "rewrote" if apply else "would rewrite"
-        for owner in sorted(results, key=lambda h: (h is None, h or 0)):
+        for owner in sorted(results, key=lambda h: (h is None, str(h))):
             scanned, changed, lines = results[owner]
             label = "recruiter visits" if owner is None else f"household {owner}"
             message = f"{label}: {scanned} scanned, {verb} {changed} records ({lines} lines)."
