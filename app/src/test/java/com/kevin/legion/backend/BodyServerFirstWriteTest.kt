@@ -1,10 +1,7 @@
 package com.kevin.legion.backend
 
-import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.testutil.RoomTestReset
 import com.kevin.legion.workouts.WorkoutController
@@ -128,10 +125,6 @@ class BodyServerFirstWriteTest {
         RoomTestReset.drainArchDiskIoPool()
     }
 
-    /** The override supplies the backend; the transport supplies the ORDER, and they are separate
-     * knobs on purpose - see `BodyWriteThrough.route`'s own doc comment. */
-    private fun onDjango() = EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)
-
     private fun refused(status: Int, body: String) =
         Result.failure<RemoteWorkoutSetLog>(EngineHttpException(EngineFailure.Refused(status, body)))
 
@@ -141,7 +134,6 @@ class BodyServerFirstWriteTest {
 
     @Test
     fun `a 400 writes nothing to Room, queues nothing, and hands back the server's own sentence`() = runBlocking {
-        onDjango()
         backend.setLogResult = refused(400, "exercise cannot be blank.")
 
         val outcome = logOneSet()
@@ -166,7 +158,6 @@ class BodyServerFirstWriteTest {
      */
     @Test
     fun `a DRF field-error body reaches the user as a readable sentence, not JSON`() = runBlocking {
-        onDjango()
         backend.setLogResult = refused(400, """{"reps":["0 is not a valid reps. It must be greater than 0."]}""")
 
         val outcome = logOneSet()
@@ -194,7 +185,6 @@ class BodyServerFirstWriteTest {
      */
     @Test
     fun `a DRF detail body reads the same way`() = runBlocking {
-        onDjango()
         backend.setLogResult = refused(400, """{"detail":"JSON parse error - Expecting value."}""")
 
         val outcome = logOneSet()
@@ -208,7 +198,6 @@ class BodyServerFirstWriteTest {
 
     @Test
     fun `a 500 is not a refusal - the write lands locally, queues, and says so`() = runBlocking {
-        onDjango()
         // EngineHttp.classify files 5xx under Refused too (it keeps the status). "The engine
         // failed on its side" is a fault, not something the user asked for and was told no about,
         // so this must NOT take the refusal branch.
@@ -229,7 +218,6 @@ class BodyServerFirstWriteTest {
 
     @Test
     fun `an unreachable engine still writes locally, queues, and says so in words`() = runBlocking {
-        onDjango()
         backend.setLogResult = Result.failure(
             EngineHttpException(
                 EngineFailure.Unreachable("http://192.168.1.117:8000", "Nothing was sent - the engine is unreachable."),
@@ -252,23 +240,7 @@ class BodyServerFirstWriteTest {
     }
 
     @Test
-    fun `an old stored Supabase transport row no longer brings back the local-first order`() = runBlocking {
-        // #511: the Supabase path is deleted and the row is ignored, not honoured. A phone that
-        // stored SUPABASE for body under an older build must still push first and refuse in words.
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.SUPABASE)
-        backend.setLogResult = refused(400, "exercise cannot be blank.")
-
-        val outcome = logOneSet()
-
-        assertFalse("a refused write is not a success", outcome.success)
-        val db = CarDatabase.getDatabase(context)
-        assertTrue("a refused row must never reach Room", db.workoutSetLogDao().getAll().isEmpty())
-        assertTrue("nor the outbox", db.outboxDao().getAll().isEmpty())
-    }
-
-    @Test
     fun `a successful push writes the row and says nothing extra`() = runBlocking {
-        onDjango()
         backend.setLogResult = Result.success(
             RemoteWorkoutSetLog(
                 serverId = "srv-1", exercise = "goblet squat", sets = 3, reps = 10, weightValue = null,

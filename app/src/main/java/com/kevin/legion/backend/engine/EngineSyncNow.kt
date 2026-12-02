@@ -17,7 +17,7 @@ import com.kevin.legion.backend.pantrySyncNowLine
 
 /**
  * The debug Setup screen's "SYNC NOW" row: runs the engine's drain-then-backfill-then-pull for
- * whichever aspects are on [Transport.DJANGO], right now, ignoring every five-minute throttle, and
+ * every aspect, right now, ignoring every five-minute throttle, and
  * hands back ONE sentence saying what actually happened.
  *
  * **The sentence is the point.** Every automatic path in this file's neighbourhood reports only to
@@ -25,8 +25,8 @@ import com.kevin.legion.backend.pantrySyncNowLine
  * front of the phone trying to find out whether the laptop engine is reachable at all. This is the
  * one surface that answers that in words - and it answers it honestly: rows pulled, rows still
  * queued, or the engine's own failure sentence verbatim. **Nothing here says "synced" off anything
- * but a real result** (CLAUDE.md section 7); an aspect that is not on Django, or a device with no
- * token, is reported as exactly that rather than as a quiet success.
+ * but a real result** (CLAUDE.md section 7); a device with no engine address or
+ * token is reported as exactly that rather than as a quiet success.
  *
  * **No `object` singleton** - a class taking [Context] and its [EngineBackends] as constructor
  * parameters, which is also how a test substitutes fakes.
@@ -184,30 +184,6 @@ class EngineSyncNow(
             else -> "sent ${report.pushed}$deferred"
         }
     }
-
-    /**
-     * The clause that says a Django default did not apply, appended to whichever sentence this
-     * aspect produced. **Empty for everything else**, so a line only grows when there is something
-     * to report.
-     *
-     * `events` and `checklists` default to [Transport.DJANGO] since 2026-09-06, but only on a
-     * device that holds an engine address and a token; without one they resolve to Supabase
-     * instead of to no backend at all (see [EngineTransport]'s class doc for why that guard exists).
-     * A fallback nobody is told about looks exactly like a setting that never took effect, which is
-     * the failure this button exists to prevent - so it is said in words, on the line for the
-     * aspect it happened to, whether that line otherwise reports a success or a failure.
-     */
-    // `internal`, not `private`, for the same reason as `backfillPhrase` below: the wording IS the
-    // deliverable, and `EngineSyncNowPhraseTest` can reach it with a real EngineBackends built over
-    // a signed-out EngineConfig, where a test that had to go through `run()` would need a live
-    // engine and would not be testing the wording at all.
-    internal fun fallbackNote(aspect: String): String =
-        if (backends.isFallingBackToSupabase(aspect)) {
-            " Django is this aspect's default now, but this device is not signed in to an engine, " +
-                "so it syncs nothing."
-        } else {
-            ""
-        }
 
     /**
      * The backfill's own clause, in words: how many crossed, how many never will, and why.

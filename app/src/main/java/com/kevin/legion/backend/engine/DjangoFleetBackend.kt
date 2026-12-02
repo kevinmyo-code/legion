@@ -108,7 +108,7 @@ private fun fleetJsonOrNull(text: String?): JsonElement = text?.let { fleetJson(
  * "migration provenance" - see [com.kevin.legion.backend.RemoteVehicle.originGuid] - and is null on
  * every server-created row) or looking one up and finding null. **That is a decision about what
  * `origin_guid` means, not a transport detail, so it is refused rather than guessed at.** This
- * paragraph used to say fleet still defaulted to [Transport.SUPABASE] so nothing changed for any
+ * paragraph used to say fleet still defaulted to Supabase so nothing changed for any
  * install; since #515 the engine is the ONLY fleet path, so a car or service record created on
  * the phone stays in Room until that decision is made (the homes backfill pushes service
  * records, see `HomesSync`). The two migration uploads ([uploadMigratedVehicle],

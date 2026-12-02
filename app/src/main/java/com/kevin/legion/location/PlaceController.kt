@@ -610,7 +610,7 @@ object PlaceController {
      * That ticket asks for the Kotlin copy to be deleted outright, on the reasoning that [savePlace]
      * is a synchronous write-through with no outbox so the refusal reaches the user before anything
      * is stored. That is true of the DJANGO transport and of no other:
-     * [com.kevin.legion.backend.engine.EngineTransport.DJANGO_BY_DEFAULT] is
+     * `EngineTransport.DJANGO_BY_DEFAULT` (deleted in #516) was
      * `{"events", "checklists"}`, so an untouched install runs this aspect on Supabase - where
      * `public.places` has `check (length(trim(label)) > 0)` and no length bound at all - or, with
      * no project saved, straight into Room with no server in the path whatsoever. On both, deleting

@@ -339,7 +339,7 @@ object ObdSampleReconcile {
         if (isThrottled(now)) return
         val app = context.applicationContext
         val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_FLEET)) return
+        if (!backends.engineUsable()) return
         lastAutoRunAt = now
         autoRunScope.launch {
             try {

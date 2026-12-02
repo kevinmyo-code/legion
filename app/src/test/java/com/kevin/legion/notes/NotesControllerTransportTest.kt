@@ -1,8 +1,6 @@
 package com.kevin.legion.notes
 
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.testutil.RoomTestReset
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -52,14 +50,6 @@ class NotesControllerTransportTest {
         // there is no Supabase client left to construct (#516), so nothing can resolve to one.
         assertFalse(NotesController.isBackendConfigured(context))
         // The appointment writer's own resolution, called the same way it calls it, agrees.
-        assertNull(EngineBackends(context).eventsBackendNow())
-    }
-
-    @Test
-    fun `an old stored SUPABASE events row is ignored, not followed`() {
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_EVENTS, Transport.SUPABASE)
-
-        assertFalse(NotesController.isBackendConfigured(context))
         assertNull(EngineBackends(context).eventsBackendNow())
     }
 }

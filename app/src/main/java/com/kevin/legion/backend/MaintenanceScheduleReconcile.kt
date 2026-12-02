@@ -218,7 +218,7 @@ object MaintenanceScheduleReconcile {
         if (now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS) return
         val app = context.applicationContext
         val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_FLEET)) return
+        if (!backends.engineUsable()) return
         lastAutoRunAt = now
         autoRunScope.launch {
             try {

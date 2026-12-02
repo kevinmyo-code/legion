@@ -92,7 +92,7 @@ internal object PlacesBackfillCursor {
  * **Places had a pull as of 2026-09-07 and still had no way to send what was already on the
  * phone.** [PlaceController][com.kevin.legion.location.PlaceController] is pure write-through, so
  * it only ever pushes writes made from NOW on; `PlacesReconcile` (deleted in #509) was the upload half and it
- * **stands down entirely on [com.kevin.legion.backend.engine.Transport.DJANGO]** by design (read
+ * **stood down entirely on the Django transport** by design (read
  * its `maybeAutoRun` comment: it reads the retired on-device engine RecordStore and would push
  * those rows into a Supabase project the phone has stopped reading). Nothing replaced it. So
  * flipping the `places` transport today would strand every place already tagged: [PlacesSync.pull]

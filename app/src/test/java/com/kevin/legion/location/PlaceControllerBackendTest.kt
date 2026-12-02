@@ -5,11 +5,8 @@ import com.kevin.legion.backend.PlacesBackend
 import com.kevin.legion.backend.PlacesBackendException
 import com.kevin.legion.backend.RemotePlace
 import com.kevin.legion.backend.RemoteRename
-import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttpException
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.TaggedPlace
 import com.kevin.legion.testutil.RoomTestReset
@@ -366,7 +363,6 @@ class PlaceControllerBackendTest {
         // spot" and the request was never made, so PlaceController.engineRefusal - a function whose
         // own doc names this exact case as what it relays - could not fire. The engine's wording is
         // the deliverable: it names the length, the limit, and what a name that long usually is.
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_PLACES, Transport.DJANGO)
         val backend = FakePlacesBackend(upsertRefusal = EngineFailure.Refused(400, serverLabelRefusal))
         PlaceController.backendOverride = backend
 
@@ -386,11 +382,10 @@ class PlaceControllerBackendTest {
 
     @Test
     fun `on Django with no engine resolved, the local cap is still the only guard there is`() = runBlocking {
-        // Transport flipped but NO backend - a device set to Django with no address or token. The
+        // NO backend - a device with no engine address or token. The
         // unconfigured branch writes straight into Room with no server in the path, so lifting the
         // cap on the transport alone would store a misheard sentence as a place name. This is the
         // half of serverOwnsTheLabelCap that is easy to drop and impossible to notice.
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_PLACES, Transport.DJANGO)
         PlaceController.backendOverride = null
 
         val result = tag(tooLongLabel).message

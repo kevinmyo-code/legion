@@ -1,8 +1,5 @@
 package com.kevin.legion.backend
 
-import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.TaggedPlace
 import com.kevin.legion.testutil.RoomTestReset
@@ -174,9 +171,8 @@ class PlacesSyncTest {
 
     @Test
     fun `maybeAutoPull on Django with no engine configured is a silent no-op`() = runBlocking {
-        // Transport flipped, but this device holds no engine address or token, so
+        // This device holds no engine address or token, so
         // EngineBackends.placesBackend() answers null. Never a crash, never a dialog.
-        EngineTransport(context).setTransport(EngineBackends.ASPECT_PLACES, Transport.DJANGO)
 
         PlacesSync.maybeAutoPull(context)
 

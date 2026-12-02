@@ -895,9 +895,9 @@ object FleetSync {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // The gate is EngineBackends.isConfiguredFor: a usable engine, or nothing (#515).
+        // The gate is EngineBackends.engineUsable: a usable engine, or nothing (#515).
         val backends = EngineBackends(app)
-        if (!backends.isConfiguredFor(EngineBackends.ASPECT_FLEET)) return
+        if (!backends.engineUsable()) return
         lastAutoPullAt = now
         autoPullScope.launch {
             try {

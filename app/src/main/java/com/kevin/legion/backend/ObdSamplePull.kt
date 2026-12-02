@@ -254,7 +254,7 @@ object ObdSamplePull {
     suspend fun refresh(context: Context): Report {
         val app = context.applicationContext
         val backends = EngineBackends(app)
-        val backend = if (backends.isConfiguredFor(EngineBackends.ASPECT_FLEET)) backends.fleetBackend() else null
+        val backend = if (backends.engineUsable()) backends.fleetBackend() else null
         return if (backend == null) {
             notAvailable(app, "No engine is set up on this phone.")
         } else {

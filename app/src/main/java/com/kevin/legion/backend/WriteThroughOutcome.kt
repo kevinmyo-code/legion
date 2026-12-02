@@ -19,8 +19,8 @@ import com.kevin.legion.backend.engine.engineRefusalSentence
  * - [Queued] - the row is in Room, the engine does NOT have it, and an [com.kevin.legion.data.local.OutboxEntry]
  *   is waiting. **The caller says so in words** (ADR 0044 rule 4: "the phone reads from Room when
  *   the server is down, queues the write, and says so"). An offline log is still a log.
- * - [StoredLocally] - the legacy local-first path: this aspect is still on
- *   [com.kevin.legion.backend.engine.Transport.SUPABASE], or no backend is configured at all.
+ * - [StoredLocally] - the legacy local-first path: no backend is configured at all
+ *   (this device has no engine address and token).
  *   Row written, push attempted and queued on failure exactly
  *   as it always was, and **nothing extra is said**, because nothing extra was ever said on that
  *   path and ticket 15's brief freezes it ("nothing may change for an install that has not

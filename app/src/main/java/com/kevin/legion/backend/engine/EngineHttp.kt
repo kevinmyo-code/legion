@@ -128,7 +128,7 @@ class EngineBinary(val status: Int, val bytes: ByteArray, val headers: Map<Strin
  * socket ever opens.
  *
  * **No `object` singleton** - a plain class taking [EngineConfig] as a constructor parameter,
- * matching [EngineConfig]/[EngineAuth]/[EngineTransport]'s own Hilt-readiness note.
+ * matching [EngineConfig]/[EngineAuth]'s own Hilt-readiness note.
  *
  * **Network catches are [IOException], never a blanket `Exception`** - the identical reasoning
  * [EngineAuth]'s own class doc spells out: a bare `catch (e: Exception)` inside a suspend function
