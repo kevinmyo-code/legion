@@ -53,14 +53,21 @@ from dataclasses import replace
 
 from django.utils import timezone as dj_timezone
 
-from agents.legion import flags, late
+from agents.legion import flags, late, router
 from agents.legion.gateway import LegionGateway
 from agents.legion.specs import spec as spec_named
 from agents.legion.speech_rules import is_stop_utterance
-from agents.legion.turn import cost_of, existing_conversation, system_for, user_turn
+from agents.legion.turn import (
+    cost_of,
+    existing_conversation,
+    previous_route,
+    system_for,
+    user_turn,
+)
 from agents.models import AgentModelCall, AgentTurn
 from agents.runtime.model import ModelFailure, ModelRequest, Usage
 from agents.voice import crisis
+from headunit_signin import scope as headunit_scope
 from household.models import is_recruiter
 from llm import client as llm_client
 
@@ -234,6 +241,14 @@ class Drafter:
         self.request = request
         self.conversation = conversation
         self.base = draft_base(request, conversation)
+        # The code router's inputs (`router.decide`), read once with the base: a draft is only
+        # ever the generalist's first round (`_may_draft`).
+        self.previous = router.GENERALIST
+        self.pending = False
+        if conversation is not None:
+            self.previous = previous_route(conversation)
+            self.pending = bool(conversation.pending_confirm)
+        self.headunit = headunit_scope.is_headunit(request)
         self.facts = facts
         self.model_for = model_for
         self.wasted_before = wasted_before
@@ -279,7 +294,13 @@ class Drafter:
             return False
         if self.wasted_before + len(self.drafts) >= MAX_WASTED_PER_CONVERSATION:
             return False
-        return not (crisis.detect(guess) or is_stop_utterance(guess))
+        if crisis.detect(guess) or is_stop_utterance(guess):
+            return False
+        # A turn the router sends to a specialist (which is also where a read is run, `router.
+        # run_reads`) asks the model a different first question than the generalist's draft
+        # (`PrimedModel` would refuse it): not drafted, so it is not paid for either.
+        routed = router.decide(guess, self.previous, self.pending, self.headunit)
+        return routed.name == router.GENERALIST
 
     def primed(self, final: str, model):
         """`(model, now)` for the turn: the draft-primed model and the draft's clock when the

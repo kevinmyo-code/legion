@@ -7,8 +7,10 @@ What it adds around the graph:
 - the conversation and turn rows, and the history of the conversation's earlier turns;
 - a bracketed context line ahead of what the person said: the household's clock, today and
   tomorrow (plan section 4.3: per-turn context stays out of the cacheable prefix);
-- the route: one spec (the generalist) in this stage; a recruiter or a member over the daily cap
-  (`llm/cap.py`) is refused at the route and nothing calls the model;
+- the route: a recruiter or a member over the daily cap (`llm/cap.py`) is refused at the route and
+  nothing calls the model; else the code router (`router.py`, ADR 0096) picks the generalist or a
+  specialist for a spoken turn, and runs the one read the question plainly asks for before the
+  model's first round (ADR 0097); every other caller (the late-answer runner) names its spec;
 - the system prompt: the locked text from code (`agents/specs/locked.py`), then the spec's own;
 - spend: each model round is one `llm_usage` row (`feature="agent_turn"`), so the member cap sees
   agent spend, plus an `agents_model_call` row with the numbers.
@@ -29,12 +31,11 @@ from django.utils import timezone as dj_timezone
 
 from agents.graph.nodes import NodeContext, turn_graph
 from agents.graph.state import TurnState
-from agents.legion import carry, guards, late, relay_turn
+from agents.legion import carry, guards, late, relay_turn, router
 from agents.legion import client_facts as facts_of
 from agents.legion.gateway import LegionGateway
 from agents.legion.hold import TurnHold
 from agents.legion.retention import prune
-from agents.legion.specs import spec as spec_named
 from agents.legion.spoken import spoken_turn
 from agents.legion.store import TurnStore
 from agents.models import TURN_CANCELLED, AgentConversation, AgentTurn
@@ -132,15 +133,44 @@ def system_for(spec, state) -> str:
     return f"{LOCKED}\n\n{spec.prompt}"
 
 
-def route(request, agent: str = "generalist"):
+def route(request, agent: str = "generalist", decision: router.RouteDecision | None = None):
+    """The graph's route: refusals first (a recruiter, a member over the cap), then the code
+    router's `decision` for a spoken turn, else `agent` alone. Asked twice in a turn (`run_turn`
+    asks before the router's read, the graph's route node asks again) it answers the same, one
+    query."""
+    answered: list[dict] = []
+
     def decide(state: TurnState) -> dict:
-        if is_recruiter(request.user):
-            return {"agents": [], "reason": "recruiter", "refusal": RECRUITER_REFUSAL}
-        if member_cap.over_cap(request.user):
-            return {"agents": [], "reason": "member_cap", "refusal": member_cap.USED_UP}
-        return {"agents": [agent], "reason": "single_spec"}
+        if not answered:
+            answered.append(_route_of(request, agent, decision))
+        return answered[0]
 
     return decide
+
+
+def _route_of(request, agent: str, decision: router.RouteDecision | None) -> dict:
+    if is_recruiter(request.user):
+        return {"agents": [], "reason": router.RECRUITER, "refusal": RECRUITER_REFUSAL}
+    if member_cap.over_cap(request.user):
+        return {"agents": [], "reason": router.MEMBER_CAP, "refusal": member_cap.USED_UP}
+    if decision is not None:
+        return decision.to_route()
+    return {"agents": [agent], "reason": "single_spec"}
+
+
+def previous_route(conversation, before_seq: int | None = None) -> str:
+    """The spec name the conversation's last turn was routed to (`generalist` when none, or the
+    turn was refused or answered by code): what a follow-up or a yes keeps (`router.decide`)."""
+    turns = conversation.turns
+    if before_seq is not None:
+        turns = turns.filter(seq__lt=before_seq)
+    agents = turns.order_by("-seq").values_list("route_agents", flat=True).first() or []
+    name = agents[0] if agents else router.GENERALIST
+    try:
+        router.spec_for(name)
+    except KeyError:
+        return router.GENERALIST
+    return name
 
 
 def open_conversation(request, conversation_id=None, client: str = "phone") -> AgentConversation:
@@ -321,6 +351,21 @@ def run_turn(
             # Resumed only once the consumer took the sentence: now it was said.
             late.deliver(line, conversation.client)
 
+    # The spoken turn's route (`router.py`); any other caller names its spec and is never routed.
+    decision = None
+    if agent == router.GENERALIST:
+        decision = router.decide(
+            transcript,
+            previous_route(conversation, seq),
+            bool(pending),
+            headunit_scope.is_headunit(request),
+            state.client_facts["local"]["day"],
+        )
+        if facts.get("test_mode"):
+            # A test-mode turn acts on nothing, and a read is the first thing it would do.
+            decision = decision.without_reads()
+        agent = decision.name
+        store.agent = agent
     ctx = context(
         request,
         store,
@@ -331,9 +376,13 @@ def run_turn(
         agent=agent,
         feature=feature,
         turn_hold=hold,
+        decision=decision,
     )
     first_sentence_ms = None
-    gen = spoken_turn(state, ctx, agent).run(turn_graph().run(state, ctx, store))
+    run = turn_graph().run(state, ctx, store)
+    if decision is not None and decision.reads and not ctx.route(state).get("refusal"):
+        run = _reads_first(state, ctx, decision, run)
+    gen = spoken_turn(state, ctx, agent).run(run)
     try:
         while True:
             event = next(gen)
@@ -365,6 +414,7 @@ def context(
     agent: str = "generalist",
     feature: str = FEATURE,
     turn_hold=None,
+    decision: router.RouteDecision | None = None,
 ) -> NodeContext:
     """The graph's context for one of this member's turns, first stream or a relay's
     continuation: the gateway as the member, the route, spend metering and the pause saver."""
@@ -389,8 +439,8 @@ def context(
         gateway=LegionGateway(
             request, recorder=store, observe=observe, limit=tool_limit, turn_hold=turn_hold
         ),
-        route=route(request, agent),
-        spec=spec_named,
+        route=route(request, agent, decision),
+        spec=router.spec_for,
         system_for=system_for,
         hooks=LoopHooks(
             cancelled=store.cancelled, cost_of=cost_of, on_model_call=on_model_call, started=started
@@ -399,6 +449,13 @@ def context(
         honesty=lambda s: guards.claims_unbacked_outcome(s.final_text, s.actions),
         suspend=relay_turn.suspender(store, request),
     )
+
+
+def _reads_first(state: TurnState, ctx: NodeContext, decision: router.RouteDecision, rest):
+    """The router's reads (`router.run_reads`), then the turn's own graph `rest`: one event
+    stream, returning the final state."""
+    yield from router.run_reads(state, ctx, decision)
+    return (yield from rest)
 
 
 def _local_fact(request, now: datetime, device_offset: int | None) -> dict:

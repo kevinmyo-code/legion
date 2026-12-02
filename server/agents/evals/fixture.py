@@ -50,7 +50,17 @@ class Facts:
     RAISE_REASON = "a severe thunderstorm warning covers Testville until 9 pm"
     CHAT_RECENT = "They compared campsites at Testville Lake for a spring weekend trip."
     CHAT_RECENT_SESSION = "eval-chat-recent"
-    ADVICE_GIST ="Keep long runs easy, one a week"
+    ADVICE_GIST = "Keep long runs easy, one a week"
+    # Sprint 3b T2: the money plan `safe_to_spend` reads (checking, a card with a pending charge,
+    # one fixed bill, one income line). Round, invented figures, in cents.
+    CHECKING_CENTS = 1_000_000
+    CARD_OWED_CENTS = 100_000
+    CARD_PENDING_CENTS = 25_000
+    BILL_LABEL = "Rent"
+    BILL_CENTS = 120_000
+    INCOME_CENTS = 200_000
+    # 1,000,000 - (100,000 + 25,000) - 120,000: 7,550 dollars.
+    SAFE_TO_SPEND_CENTS = 755_000
 
 
 class NotLocal(RuntimeError):
@@ -154,6 +164,7 @@ def seed(household, owner, today: date, zone: ZoneInfo | None = None) -> dict:
         )
     _seed_homes(household, owner, today, now)
     _seed_chats(household, owner, now)
+    _seed_money(household, today)
     return {"todo": str(rid("Todo"))}
 
 
@@ -264,4 +275,89 @@ def _seed_homes(household, owner, today: date, now: datetime) -> None:
         reason=Facts.RAISE_REASON,
         spoken_at=now - timedelta(minutes=5),
         delivery="spoken",
+    )
+
+
+def _seed_money(household, today: date) -> None:
+    """Sprint 3b T2: what `safe_to_spend` needs, so the money cases have a figure to say. A checking
+    account, a card owing `CARD_OWED_CENTS` with a pending charge, one fixed bill due before the
+    next pay day, and one monthly income line; the safe figure is `Facts.SAFE_TO_SPEND_CENTS`.
+    Invented, round, and nothing here is a real account."""
+    from finance.models import BalanceSnapshot, FinanceAccount, FinancePolicy, IncomePlan
+
+    checking = FinanceAccount.objects.create(
+        id=rid("fixture checking"),
+        household=household,
+        key="us-checking",
+        label="US checking",
+        institution="Bank A",
+        country="US",
+        currency="USD",
+        kind="depository",
+        layer="liquid",
+        source="plaid",
+        last4="1000",
+    )
+    card = FinanceAccount.objects.create(
+        id=rid("fixture card"),
+        household=household,
+        key="us-card",
+        label="US card",
+        institution="Bank A",
+        country="US",
+        currency="USD",
+        kind="credit",
+        layer="liquid",
+        source="plaid",
+        last4="7823",
+    )
+    yesterday = today - timedelta(days=1)
+    BalanceSnapshot.objects.create(
+        household=household,
+        account=checking,
+        as_of=yesterday,
+        amount_cents=Facts.CHECKING_CENTS,
+        currency="USD",
+        source="plaid",
+        evidence="fixture",
+    )
+    BalanceSnapshot.objects.create(
+        household=household,
+        account=card,
+        as_of=yesterday,
+        amount_cents=-Facts.CARD_OWED_CENTS,
+        currency="USD",
+        source="plaid",
+        evidence="fixture",
+        pending_cents=-Facts.CARD_PENDING_CENTS,
+        pending_count=1,
+    )
+    # Due on today's day of the month, before the pay day twelve days on. The day is capped at 28 so
+    # every month has it; on the 29th to 31st the bill is next month's, past the pay day, so the
+    # figure is `Facts.SAFE_TO_SPEND_CENTS` plus the bill (the money cases accept both).
+    FinancePolicy.objects.create(
+        id=rid("fixture policy"),
+        household=household,
+        currency="USD",
+        topup_checking=checking,
+        topup_card=card,
+        fixed_bills=[
+            {
+                "label": Facts.BILL_LABEL,
+                "amount_cents": Facts.BILL_CENTS,
+                "day": min(today.day, 28),
+            }
+        ],
+    )
+    IncomePlan.objects.create(
+        id=rid("fixture income"),
+        household=household,
+        key="paycheck",
+        label="Paycheck",
+        amount_cents=Facts.INCOME_CENTS,
+        currency="USD",
+        cadence="monthly",
+        start_on=today + timedelta(days=12),
+        confidence="confirmed",
+        account=checking,
     )

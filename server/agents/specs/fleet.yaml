@@ -1,0 +1,35 @@
+name: fleet
+version: 1
+# Sprint 3b T2 (ADR 0096): the fleet specialist, for a plainly maintenance or recall question about
+# the cars on file. `write_record` and `delete_record` are the generalist's own (a delete always
+# needs a yes: `EngineTool.destructive`). No read-through tool, so `taint_ok` is false.
+aspects: [fleet]
+model: gemini-3.5-flash-lite
+prompt: fleet.md
+tools:
+  engine:
+    - next_service
+    - vehicle_recalls
+    - read_records
+    - write_record
+    - delete_record
+  relay: []
+writes: allowed
+confirm: []
+taint_ok: false
+limits:
+  max_rounds: 4
+  round_timeout_s: 12.0
+  turn_timeout_s: 30.0
+  max_input_tokens: 160000
+  max_cost_micro_usd: 60000
+router:
+  terms:
+    - service due
+    - next service
+    - due for service
+    - due for a service
+    - maintenance
+    - oil change
+    - recall
+    - recalls

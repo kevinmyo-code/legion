@@ -8,9 +8,13 @@
 - the content hash of the YAML and its prompt matches `specs.lock`, so a spec changed without a
   version bump (and a lock update) fails the suite rather than shipping unnoticed.
 
-Only `generalist` exists in this stage: today's engine tool surface (the web assistant's whole
-registry, `assistant.surface.WEB_TOOL_NAMES`) plus the two read twins. The specialists and the
-router are stage 5.
+`generalist` holds today's engine tool surface (the web assistant's whole registry,
+`assistant.surface.WEB_TOOL_NAMES`) plus the read twins; `day`, `money` and `fleet` (sprint 3b T2,
+ADR 0096) are narrower specs the code router picks for a plainly day, money or fleet question
+(`agents/legion/router.py`); `background` is the late-answer runner's.
+- `writes:` is required in every spec: it used to default to allowed, so a specialist that
+  forgot the key would have quietly been allowed to write;
+- the router's reads (`router_reads.READS`) are checked against the specs once, at load.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from pathlib import Path
 
 import yaml
 
+from agents.legion.router_reads import check_router_reads
 from agents.legion.twins import TWINS
 from agents.runtime.budget import LoopLimits
 from agents.runtime.spec import AgentSpec
@@ -88,9 +93,9 @@ def parse(path: Path, lock: dict | None = None) -> AgentSpec:
     third = sorted(set(engine) & THIRD_PARTY_TOOLS)
     if third and not taint_ok:
         raise SpecError(f"{name}: read-through tools {third} need `taint_ok: true`")
-    writes = raw.get("writes", "allowed")
+    writes = raw.get("writes")
     if writes not in ("allowed", "none"):
-        raise SpecError(f"{name}: `writes` is allowed or none")
+        raise SpecError(f"{name}: `writes` is required, and is allowed or none")
     confirm = frozenset(raw.get("confirm") or ())
     if not confirm <= set(engine):
         raise SpecError(f"{name}: `confirm` names a tool the spec does not have")
@@ -128,6 +133,7 @@ def load_specs() -> dict[str, AgentSpec]:
     specs = {p.stem: parse(p, lock) for p in sorted(SPECS_DIR.glob("*.yaml"))}
     if "generalist" not in specs:
         raise SpecError("the generalist spec is required")
+    check_router_reads(specs, {**TOOLS_BY_NAME, **TWINS})
     return specs
 
 

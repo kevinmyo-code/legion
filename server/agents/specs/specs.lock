@@ -3,8 +3,20 @@
     "sha256": "057b1476a0bdbe8d9c4137f69a2a3ff7fb6b214f2ee1592df284e2aadca36dcb",
     "version": 1
   },
+  "day": {
+    "sha256": "5eb2cfba0f3504ac92be36d109cfd4d8c8557c055c8142e3064dc4b8f9297d80",
+    "version": 1
+  },
+  "fleet": {
+    "sha256": "467b7ce88ac958cb195f88f6e383bd68647e180ece8aac0f954544ba4260dd45",
+    "version": 1
+  },
   "generalist": {
     "sha256": "7679d18efff1899f0836fc077f54fb4a1b6faff4f218839f0c4e7896321bab1d",
     "version": 12
+  },
+  "money": {
+    "sha256": "6b4eb1407e822c68a589681039a132bb64ad15d52f54f1662f56cb186d689f0c",
+    "version": 1
   }
 }

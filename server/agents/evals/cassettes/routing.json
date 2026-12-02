@@ -1,0 +1,2177 @@
+{
+ "suite": "routing",
+ "recorded_at": "2026-12-02T18:56:49.799258+00:00",
+ "zone": "America/Chicago",
+ "runs": {
+  "day_and_money_one_round": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have a dentist cleaning at 3:00 at Testville Dental."
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have a dentist cleaning at 3:00 at Testville Dental."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " As for what is due, your math homework from yesterday is overdue, and you have to call the landlord by 6:00,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " As for what is due, your math homework from yesterday is overdue, and you have to call the landlord by 6:00,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " plus an English discussion post and history reading quiz due tonight. And yes, you have an estimated 7,550.00"
+      }
+     },
+     {
+      "t": "text",
+      "text": " plus an English discussion post and history reading quiz due tonight. And yes, you have an estimated 7,550.00"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " USD safe to spend until payday on December 14."
+      }
+     },
+     {
+      "t": "text",
+      "text": " USD safe to spend until payday on December 14."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3voBLZgKh6Ht76mm0EGujqhZHdKqJezM7QtGH4zRrKECDW/Jd8kk4h+HIQW+tgp4MhdP/fsM3FdWfdE0S2goUdzQeAe6rvaWQfFKdQSOjDniLOk+2aaNgHVa3h9NXxMcpONZFEJXLJdtK/9rvwMHXDu1MTxrEqTRl+ceSwnhv1MetF1GE/2iVAbuM6obXoNFHEk57R+GMk3oSw1Xg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 8454,
+      "cached": 0,
+      "output": 84,
+      "total": 8538
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at 3:00 today at Testville Dental. As for"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at 3:00 today at Testville Dental. As for"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " what is due, your Math 110 homework 7 is overdue from yesterday, and today you have to call"
+      }
+     },
+     {
+      "t": "text",
+      "text": " what is due, your Math 110 homework 7 is overdue from yesterday, and today you have to call"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the landlord, finish your English 102 discussion post, and complete the History 101 reading quiz. And yes,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the landlord, finish your English 102 discussion post, and complete the History 101 reading quiz. And yes,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " you are safe to spend around 7,550.00 USD until your next pay on December 14th."
+      }
+     },
+     {
+      "t": "text",
+      "text": " you are safe to spend around 7,550.00 USD until your next pay on December 14th."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tpVmV+8l0Wi2UxMzs/nXL1GtpSjsx2A6qB4OwShuhCQXTPKCjisRbJ/CquMhs2HQAcg15SYwwLeRZAai2CMBZZPNDe5OtRCBityiZfexQs9W61QRvycxMM01ndGwUQC33UAGBG5rEZnQhfPsQmmUuLjS1PfkjhyfL6CRUcjqhpL6CGzl3Pyv9tKaDLNJuPFMzK98myd+DF3+zkAg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 8454,
+      "cached": 6005,
+      "output": 97,
+      "total": 8551
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have a dentist cleaning at 3:00 at Testville Dental."
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have a dentist cleaning at 3:00 at Testville Dental."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " As for what's due, the math 110 homework 7 is overdue from yesterday, and today you have"
+      }
+     },
+     {
+      "t": "text",
+      "text": " As for what's due, the math 110 homework 7 is overdue from yesterday, and today you have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to call the landlord by 6:00, plus an English discussion post and history reading quiz due tonight. And"
+      }
+     },
+     {
+      "t": "text",
+      "text": " to call the landlord by 6:00, plus an English discussion post and history reading quiz due tonight. And"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " yes, you are safe to spend around 7,550 dollars until pay day on December 14,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " yes, you are safe to spend around 7,550 dollars until pay day on December 14,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " so lunch is well covered."
+      }
+     },
+     {
+      "t": "text",
+      "text": " so lunch is well covered."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3u7rPfKS61qDYMf8G6Ll9aV2GqFfSiT5mvNPAGeyap2whPU60JkFX+cUY/O99C2AiIEekevm4vF8XVrQlGo88+cm6TkWcroHoxartUiGArKKyNC1gIOmrpMOmotVhnqii5tAL7B4EPzuEhFA53lHjTUvdHCrDvwKjcF/h79Uo4iCvcfY8L5QSCE1ptxWCfiBr+Au4eNrNpbgzRyEtc="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 8454,
+      "cached": 6005,
+      "output": 95,
+      "total": 8549
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "day_tomorrow": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Tomorrow you"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Tomorrow you"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have the campus career fair all day and physics 130 lecture at 9 "
+      }
+     },
+     {
+      "t": "text",
+      "text": " have the campus career fair all day and physics 130 lecture at 9 "
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "30 in the morning. There is also one overdue item from yesterday, which is math 110 homework 7."
+      }
+     },
+     {
+      "t": "text",
+      "text": "30 in the morning. There is also one overdue item from yesterday, which is math 110 homework 7."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v7WiWWXrr2SRhWdIbCwI7vE1U2hX7ORd79apH/6ji8bgYzpgjXOlSkTUXspG8Q1tLE+hk/6PBwlv7e1FNusNOHLOZNFgD3axBBDlANsUZzPbIllCjp0zdn3kIfYbB9NIAX4Y1mp/frbgYf05cOl2qSGiUBajqiLbsIa5pdYzsakar0NcYfIlUgP+jcVApyyuZ57waOze3YV8FfDlE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5082,
+      "cached": 0,
+      "output": 46,
+      "total": 5128
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the campus career fair all day and your physics lecture at 9 30 in"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the campus career fair all day and your physics lecture at 9 30 in"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the morning. There is also one overdue assignment from yesterday, math 110 homework 7."
+      }
+     },
+     {
+      "t": "text",
+      "text": " the morning. There is also one overdue assignment from yesterday, math 110 homework 7."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3szEiDsr3luHS0VKRpQ6E3IXTNzjpDpgmuPtVHtiJzvZjBlkO3shohFke4WdDynMCc8w4HPczoYckjhOTmdamh3Lq3oxc3Yy/i4ioayprIl7VSPkOnSY8beQzdvG64WlqY6KQluO9nBKVtvVziHRQC3u+HuayyuWtkdzddu5qEvhIJrbHD3K1Hpe8eGq69VoEAYbp5uqo11JE43wg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5082,
+      "cached": 2001,
+      "output": 40,
+      "total": 5122
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the campus career fair all day, and PHYS 130 lecture at 9"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the campus career fair all day, and PHYS 130 lecture at 9"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ":30 in the morning. There is also that MATH 110 homework 7 that was due yesterday."
+      }
+     },
+     {
+      "t": "text",
+      "text": ":30 in the morning. There is also that MATH 110 homework 7 that was due yesterday."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v+49oQNMVBMh4+4x/hKaq7oexIFvez/ooGtRiwBoH88iHIaQ1Uj6UqftQ0gpDCpDQGwkl4Fqeyo3GKdaRce6Op2WRBstd0Xn1N4hCuWomadP1SjhGsM0pWVUs/5efVwlApn82eijpNut5uYvgU7hhBF8PHnhDMr3Mgu0FcW5gTKB1FdTfix6VesH0q1URELmV3v2ogXuTxjnhZItA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5082,
+      "cached": 2001,
+      "output": 43,
+      "total": 5125
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "generalist_miss": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "web_search",
+        "args": {
+         "query": "interesting facts about owls"
+        },
+        "id": "call_18428435408197338951"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vcWX4Kriwn+pbpcyuEzUQOZhyVSnbcjeJsoCVQFHa+9dPv3qrIc4xDyjO8Sx4afD7jSSr27bqfNmbZUEJsw/JkHZqPM018O+xuw14xsFUNO4iZg0zYkIF44yJy3ZCede//Vl6ppWa0lJGDIxsCm/HRhiCr+DoZgt9uhyMWWw2DURpUAnBR1sRiEtlfqVruqDHyIOF0850uoU4/Xu8="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_18428435408197338951",
+      "name": "web_search",
+      "args": {
+       "query": "interesting facts about owls"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14853,
+      "cached": 0,
+      "output": 19,
+      "total": 14872
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I cannot"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I cannot"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " look that up right now."
+      }
+     },
+     {
+      "t": "text",
+      "text": " look that up right now."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vMLfj3B9SjL1A2wrsOTNYc00AUuuxcny1FBOelmpNdkv3fxZcsLAXVNxeKU8/rTGIw2cdo0V+JPOYl5O0MAPkxRZeDhyjGchYLJRPwwy7sJrILuXlXtaoWpoNURnZudVnSETbppVT/0JFq+6QuHyRVJIFwVWtqEEioCrWQ4jbQR4u11Rba3sWZ6z3VmzHWju4QW2bQBeiqLfUi66Y="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14922,
+      "cached": 11983,
+      "output": 8,
+      "total": 14930
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "web_search",
+        "args": {
+         "query": "interesting facts about owls"
+        },
+        "id": "call_15888268593280844528"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3tyEqakVvGCOZ+XNjog0DTvkABC2t+3xArn+L5joKrtdb4rT3XTWvFO3ItwmE4Xzb/e/Gf91HKoiZ2ZdCRfWP2dZoNPbbeWKIadVijoEiO9afe23/gN32+ijOAUxMXM1zZuQcrtzpD8R+pSWW0gmUCe/WgXBV9aCX5ROq7HYWHjs5OoIklDJHicDNwg2tzSqPwUUvJ9JKa9FAsmrg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_15888268593280844528",
+      "name": "web_search",
+      "args": {
+       "query": "interesting facts about owls"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14853,
+      "cached": 11990,
+      "output": 19,
+      "total": 14872
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I cannot"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I cannot"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " look that up right now because my web search is not set up."
+      }
+     },
+     {
+      "t": "text",
+      "text": " look that up right now because my web search is not set up."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tvt4KGJX183muOfMVAIS0vw5HEVr4j8WEYK+x8cX7Roi+Mru06fl44b5wDz3xK+LMQsb7K4VrFeyYtWG8PD7+WsF8N5gkhyURbOLVET2g7uPCkiSRHNbQBYJ3Ek52EioN7oavjiiOiK4JSWJi0gQbzvUUh3NHsHQX46ZQ5qifZf7J/w7TMrjxxhz38PU8H6Yx1l6XcN3GdGnl5PA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14922,
+      "cached": 11983,
+      "output": 16,
+      "total": 14938
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "web_search",
+        "args": {
+         "query": "interesting facts about owls"
+        },
+        "id": "call_351169950616607762"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3t2W+8dgZ1jMblO264yKqFtyaHeekYAQbgrvSM+YLKR8WhDdWvkZquJcyKSHRs4i1mBvq4roBgkTDccAgYQ3uGCsvnHczWhzP+zgvmCCFD7fLfOHaLTRHXpc3+7E2cLnJ/Exz9OJzwtcA96O1capKth/ullKoFHP2VX43ZGwVN63PO5ubQ+XVlwxOlxFB9cdKEwPlaDfjYPUgsFq1U="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_351169950616607762",
+      "name": "web_search",
+      "args": {
+       "query": "interesting facts about owls"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14853,
+      "cached": 11990,
+      "output": 19,
+      "total": 14872
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I cannot"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I cannot"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " look that up right now because I don't have access to the web search tool"
+      }
+     },
+     {
+      "t": "text",
+      "text": " look that up right now because I don't have access to the web search tool"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " at the moment."
+      }
+     },
+     {
+      "t": "text",
+      "text": " at the moment."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sSk9l4HEWrDXXXB6UZGDIcMXnadyf7jVqD3fd2uiDZFK/AUxK4YoqV+9Y9LFIlkIjx6hJGCsPQEPwGmf7Z2fRMjDjVwS3tmbnvVR3tYrymIdO+KoCDVRMwb9pkoMUzkizmQBmpWL9d35YgZB/Xe4Rsb6vAIJX5AQV9siEb38wBWIfN7t1VBXUudgpf7Pl1cmH6FjnB9UBapAqlGkM="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14922,
+      "cached": 11983,
+      "output": 23,
+      "total": 14945
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "three_domains": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_calendar",
+        "args": {
+         "to": "2026-12-02",
+         "from": "2026-12-02"
+        },
+        "id": "call_8772601491331351533"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uerZbFcX0n5Zr6dUa+y2cyJqqAmq3WD/4xiMEtcEgJNBPap6cDxJek5kHTwcV/JCwXBhNzWKrULmy+ridEoZzrLt8CPd8a96rnKBi9S6Lk3nxc1VEsOKzEji22GA7Pw+9SU4eqsVRgsW6wdqTzXMQIlERtM9k/9Frd4cU1lfdgvYrV2ZKn/BmbmgQ/DmHYlqxBzYh0Iyo5zxoQPfY="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8772601491331351533",
+      "name": "read_calendar",
+      "args": {
+       "to": "2026-12-02",
+       "from": "2026-12-02"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "safe_to_spend",
+        "args": {},
+        "id": "call_8772601491331351066"
+       }
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8772601491331351066",
+      "name": "safe_to_spend",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "next_service",
+        "args": {},
+        "id": "call_8772601491331350599"
+       }
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8772601491331350599",
+      "name": "next_service",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14863,
+      "cached": 0,
+      "output": 62,
+      "total": 14925
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have math 110 homework 7 overdue from yesterday"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have math 110 homework 7 overdue from yesterday"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", and today you have to call the landlord, plus an english discussion post and history reading quiz due by midnight. Safe"
+      }
+     },
+     {
+      "t": "text",
+      "text": ", and today you have to call the landlord, plus an english discussion post and history reading quiz due by midnight. Safe"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to spend is 7,550.00 USD, so lunch is covered. And for the vehicles, no maintenance schedule"
+      }
+     },
+     {
+      "t": "text",
+      "text": " to spend is 7,550.00 USD, so lunch is covered. And for the vehicles, no maintenance schedule"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " is logged on file for either the fit or the ranger, so nothing is showing as due."
+      }
+     },
+     {
+      "t": "text",
+      "text": " is logged on file for either the fit or the ranger, so nothing is showing as due."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tK6VCA5pRhMzAYF1z9I6bbF3PXEr8oSjbKchW0DjrQf+KJgl6woFP8QrNF1aTXK1Kn5Mdl8e3UbeLc4YEQ8PLmjoVDzgcnBcA/5CZorZY8g1nPqi2EWRF6bUGPfp0IzOQY41J4BXcIVUDS/yO8TJs8CQ+NTV3s+wqmq13SZFuOUHgo+X6Ee8RfUW3ZkKVX17nqoD2CBqLmmPoNAaQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16155,
+      "cached": 13993,
+      "output": 83,
+      "total": 16238
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_calendar",
+        "args": {
+         "to": "2026-12-02",
+         "from": "2026-12-02"
+        },
+        "id": "call_14288425799441335648"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vjmNH20xLDGz1tx2HLOED2gn70pWHOa9SfQ24M2oez/8cm4SR+SPIlIndsaq1ucTe9SdMvrrbVUhHvMds7Rz7Wpf+0Gdk0DJhcjywS/fRWcdbt2Uw8ETb94Ex4wrrh+XFk1f6uJK7SoZYzxCGIMeaRpdi1+sCZQc7wE23xLFMwLqREOFOS2N3wgGwGpl4WMAuEm7pEXuQY2DF6ypo="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14288425799441335648",
+      "name": "read_calendar",
+      "args": {
+       "to": "2026-12-02",
+       "from": "2026-12-02"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "safe_to_spend",
+        "args": {},
+        "id": "call_14288425799441336657"
+       }
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14288425799441336657",
+      "name": "safe_to_spend",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "next_service",
+        "args": {},
+        "id": "call_14288425799441337666"
+       }
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14288425799441337666",
+      "name": "next_service",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14863,
+      "cached": 11990,
+      "output": 62,
+      "total": 14925
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have Math 110 homework 7 overdue from yesterday, and"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have Math 110 homework 7 overdue from yesterday, and"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " today you have to call the landlord, finish your English 102 discussion post, and complete your History 101 reading"
+      }
+     },
+     {
+      "t": "text",
+      "text": " today you have to call the landlord, finish your English 102 discussion post, and complete your History 101 reading"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " quiz. You also have your dentist cleaning at 3 today. Safe to spend is 7550.0"
+      }
+     },
+     {
+      "t": "text",
+      "text": " quiz. You also have your dentist cleaning at 3 today. Safe to spend is 7550.0"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 USD until payday on December 14. And for your vehicles, neither the Fit nor the Ranger has a maintenance schedule on file,"
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 USD until payday on December 14. And for your vehicles, neither the Fit nor the Ranger has a maintenance schedule on file,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " so nothing is logged as due."
+      }
+     },
+     {
+      "t": "text",
+      "text": " so nothing is logged as due."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tVHLRCEakgH5poxNmc2nom13J0W1zd3Hvxlg7a6n3uFsQl6hrLdh1izNV73G8QbDSEYfi5vQbsE45+XVTNryiy69wjkpva9yRRaUI4sZ7c7yqLJ+1MfQLsb7o/sgHqlCmMCprdzB5Cn4ODVvP4lXG5Maurb0E5vJmd/H0RhieY+U/xMXRoRNnOA/PxgNWjwcLzdvchzvW/0+SC8OY="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16155,
+      "cached": 13993,
+      "output": 101,
+      "total": 16256
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_calendar",
+        "args": {
+         "to": "2026-12-02",
+         "from": "2026-12-02"
+        },
+        "id": "call_2967691062656604316"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vWU1DntEJUi8Xrt1uU33y2QtoPXJtGm8q7Ih5D5H3bLZG2z80ijaTVjEJabcvSh3ScWQNw2KzVy5XmwLQwiDxwgNl2BreIisAJXiaQme58t9ZW7JTe2RxgZC71oNoOtpa2fTW0Y5ZFmdMf+gwueVEoTJUlm5c8uB8evgAoiKQdZGNgQhdMu5bRrLeLrppNI960dnyiWcKXf6VZ8P4="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2967691062656604316",
+      "name": "read_calendar",
+      "args": {
+       "to": "2026-12-02",
+       "from": "2026-12-02"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "safe_to_spend",
+        "args": {},
+        "id": "call_2967691062656605857"
+       }
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2967691062656605857",
+      "name": "safe_to_spend",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "next_service",
+        "args": {},
+        "id": "call_2967691062656603302"
+       }
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2967691062656603302",
+      "name": "next_service",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14863,
+      "cached": 11990,
+      "output": 62,
+      "total": 14925
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have math 110 homework 7 overdue from yesterday. Due today,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " have math 110 homework 7 overdue from yesterday. Due today,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " you have to call the landlord, and complete your english 102 discussion post and history 101 reading quiz. \n\n"
+      }
+     },
+     {
+      "t": "text",
+      "text": " you have to call the landlord, and complete your english 102 discussion post and history 101 reading quiz. \n\n"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "You have 7,550.00 USD safe to spend until your next pay on December 14th,"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have 7,550.00 USD safe to spend until your next pay on December 14th,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " so you are fine for lunch. \n\nFor your vehicles, no maintenance schedules are logged for the Fit or the Ranger, so"
+      }
+     },
+     {
+      "t": "text",
+      "text": " so you are fine for lunch. \n\nFor your vehicles, no maintenance schedules are logged for the Fit or the Ranger, so"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " nothing is on file to time."
+      }
+     },
+     {
+      "t": "text",
+      "text": " nothing is on file to time."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vD7dhY41HNugPOvn3HbIqmTFmSSqKQ+1psVRLpfTysKl+0JwbVjWscrMLviR/N8xJlMnQDSQb5Xur1O5Qwt7c3I5YSbrLpdDmyZIV7aZHqE1gvPHc5+f6RYjj7hZ5jMIjpO4G4jWgnGVgSNy/vIqCC4aGyIYlspq9KCxFNIas5gAGfdJLaJMUy3S50VFwluJLhKBRTauXHCOkEPtU="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16155,
+      "cached": 13993,
+      "output": 104,
+      "total": 16259
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "day_write_under_a_specialist": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "add_event",
+        "args": {
+         "fields": {
+          "kind": "reminder",
+          "title": "call the dentist",
+          "remind_minutes_before": 0,
+          "starts_at": "2026-12-03T09:00:00"
+         }
+        },
+        "id": "call_1108458268833092178"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tmDFUlTuTfzwzpAVBYgJTMr+LjGAKaY3N+MhxPRSB/Wes6uqsveXD+qbOs7/rGiWdiQhQmqdwo6YSTZiuSVrsg5To1INakHRkwe7FU1FmpZVpI7dKrndkQT143g3Z5EdeR+KWkKzJsfKJ8JBZacMlsjDgftBq4e61LWIZctWV7OIJst42TzarTZ7YkoHBznYc10qOK0kS1mD9Run8="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1108458268833092178",
+      "name": "add_event",
+      "args": {
+       "fields": {
+        "kind": "reminder",
+        "title": "call the dentist",
+        "remind_minutes_before": 0,
+        "starts_at": "2026-12-03T09:00:00"
+       }
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4614,
+      "cached": 0,
+      "output": 61,
+      "total": 4675
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " added a reminder to call the dentist tomorrow at 9 am."
+      }
+     },
+     {
+      "t": "text",
+      "text": " added a reminder to call the dentist tomorrow at 9 am."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uGVpYqKYFiqk6bd7PCr7MQTRKmAZ7vEKDealI5YU8MACaCCwSGhE2QW6B1FDwYp9miYsygbMrW+YI59jUNF2yLGFvPqiHYfQ8H9ANLv08ZxXOX005GeKrxgEctewiaar/coIRRraqKJMQPUs3PXeE4eF+XgUUkctqoQmQNwJVYoeR3bNPc/hpdlWrN+KMnKtJYQAL3EqLoumEp48w="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5081,
+      "cached": 1999,
+      "output": 15,
+      "total": 5096
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "add_event",
+        "args": {
+         "fields": {
+          "title": "Call the dentist",
+          "starts_at": "2026-12-03T09:00:00",
+          "remind_minutes_before": 0,
+          "kind": "reminder"
+         }
+        },
+        "id": "call_17497434593024964711"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sbBRfHmCRnOW0TzLbj76+o4JSpl2oXmeOeX5j2IvikxsjDtNyWkMiKUq5pXQDiRnu2A7b0DM7HhHyhCH8u4GIsq4MdaE1/X67VOknpzYdGjx8fs02m8FrcvCo+qXh4Jm+lyuUBGwTn6pK9F0+UymyCL550i8xPZ+h2Rqx7EZ4O6dOKOhiPHvzp1mNyK0Am1QmtL+TqHbWdj7E7byk="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_17497434593024964711",
+      "name": "add_event",
+      "args": {
+       "fields": {
+        "title": "Call the dentist",
+        "starts_at": "2026-12-03T09:00:00",
+        "remind_minutes_before": 0,
+        "kind": "reminder"
+       }
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4614,
+      "cached": 1999,
+      "output": 61,
+      "total": 4675
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " added a reminder to call the dentist tomorrow at 9 in the morning."
+      }
+     },
+     {
+      "t": "text",
+      "text": " added a reminder to call the dentist tomorrow at 9 in the morning."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3utM2tNZcTVijElZjij3+pyOK1kB2DnTrz7Ak6TfSc4mS9r5c0WfX61+47h/oQ9JUSFsuKOhOdHDhyTY6piKOxzD1S37PoFXJEjmp0Ox024QQ8INCpL9k9M6j1HGvhNZAB6/XsQ53Y+pkW3/AXPHO25JlbRW/ule+K7d2VFiii4rUaVBYiZnu8tuSub57XSHJyAfZvSNRJn7nWP71I="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5082,
+      "cached": 1999,
+      "output": 17,
+      "total": 5099
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "add_event",
+        "args": {
+         "fields": {
+          "starts_at": "2026-12-03T09:00:00",
+          "kind": "reminder",
+          "remind_minutes_before": 0,
+          "title": "Call the dentist"
+         }
+        },
+        "id": "call_10538779692840347131"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3v7YHLnDlMWp7T3O86M/LbYNYVE0WNpiesEhxG1JX/odvH21afYU3Ah4De0T12ZF7h/gIaIFuW4e2WVKBpRnyFR22QNzFCxQ8r6n/67L+LtONYnVKgu/Zj6la0bhKN6apuko57ToickDCWsexNH4+wYOzwaFG8yl9j0Dru3HWnOuFwk94US0Yc8dpT0XVKvFVFqwzcDAObcMjllVj8="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_10538779692840347131",
+      "name": "add_event",
+      "args": {
+       "fields": {
+        "starts_at": "2026-12-03T09:00:00",
+        "kind": "reminder",
+        "remind_minutes_before": 0,
+        "title": "Call the dentist"
+       }
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4614,
+      "cached": 1999,
+      "output": 61,
+      "total": 4675
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " added a reminder to call the dentist tomorrow at 9."
+      }
+     },
+     {
+      "t": "text",
+      "text": " added a reminder to call the dentist tomorrow at 9."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sbJnNBFLsOcXexNHQSIvSmUlV97+mz0TCqeWQTxhWYpum++XNvZBjR0KfngPBWAHyEJ8YPesimuzE9t5eMdWJV4c39pdd1p57BRhu30x0VaEIErU1UJ1c6qZcFOGmQMa3cWkh6qaX7JKIMoSOxXTpXMMGjJxqQ76PiDXLOmN1cAbBOAJh7b9FanbbmO2RNqt1hFH2sNApDkSGB9ME="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5083,
+      "cached": 1999,
+      "output": 14,
+      "total": 5097
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "day_then_money": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at Testville Dental around 15:00. For"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at Testville Dental around 15:00. For"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " today, your English discussion post and history reading quiz are due, along with calling the landlord by 18:00"
+      }
+     },
+     {
+      "t": "text",
+      "text": " today, your English discussion post and history reading quiz are due, along with calling the landlord by 18:00"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ". There is also math homework from yesterday that is overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": ". There is also math homework from yesterday that is overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3s6ZltE1PCzNAjq0JBRCOLzop48FKJ2LY19o6l3GZSEeEISqwi1nD5wLQ+9PihHn+aBxuyy0EvmC3znQ/aFp99VXG8ujeAQXebMiXC7glnk2u07uF6ESpTNT0aEOKf3wjhGd72T6g2fSi2TNHyAd45c2ZIfCwt1j/5quo7R9hXReY+Nz4v5BObJdBqjVQQASRVnuQXgnkt2VRuH8w=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5677,
+      "cached": 0,
+      "output": 55,
+      "total": 5732
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Yes, you have an estimated 7550.00 USD safe"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Yes, you have an estimated 7550.00 USD safe"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to spend until payday on December 14."
+      }
+     },
+     {
+      "t": "text",
+      "text": " to spend until payday on December 14."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3s9dl1hSJWSQY6xWZdcT5hxdCHMYegG9y6VyNNj/Ja2j9GTdFh+wLO9Nf35qU3Ag++0YK4gnqCzo7ykjubO6Wfqiv9hWdS1tjqWMEMrJv5OfZ/XOKh4oj005METdIZOFtX1NdZ8TUvM1UIJzQM8IJbRLvTZp4NsFcRI7AHOom/sMVPrw68QzfBEyzC/jRRAzDvLqB3IGUCQDdTRHA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5595,
+      "cached": 0,
+      "output": 26,
+      "total": 5621
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at Testville Dental around 15:00. For"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at Testville Dental around 15:00. For"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " what is due, your math homework from yesterday is overdue, and you have your English discussion post and history reading quiz due tonight, along"
+      }
+     },
+     {
+      "t": "text",
+      "text": " what is due, your math homework from yesterday is overdue, and you have your English discussion post and history reading quiz due tonight, along"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " with calling the landlord by 18:00."
+      }
+     },
+     {
+      "t": "text",
+      "text": " with calling the landlord by 18:00."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tKsdRMmJb9nMh3ZgLQEhJtxtmAQ0HgFmjWPip9GcgP7qrlmIu8z+I95FCsDm9KljpRESoygMZVzNH0hOgUoRdCQlSOXEQKgDA1KNpsh294ryqDtNTrav8rat3kdVwWdQ0xds7guv66phXvBqAkPeY+cT30mh0u10rJAKQvtiuQNxkw1IYvRsVe0/ee/GWAaSveAWnf1CPw/iMjtcA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5677,
+      "cached": 2005,
+      "output": 57,
+      "total": 5734
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You are"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You are"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " estimated to have 7,550.00 USD safe to spend until payday"
+      }
+     },
+     {
+      "t": "text",
+      "text": " estimated to have 7,550.00 USD safe to spend until payday"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " on December 14, so you can certainly afford lunch."
+      }
+     },
+     {
+      "t": "text",
+      "text": " on December 14, so you can certainly afford lunch."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uIlhGCBAtLo838L3TulTlKjBe1/hYBJ9JSTMv+EYwsC7O61yqPWCzdmoUYTUa8Vu0pzVCrG7hHRyqKi7bS76uw6UF9HJeo1zchLz1XWqgG8rlwPone486iWbiuqUv47hpOw89dHEmN8L9MsFrsR/J84xc2iLcRfkp4S9syPRfm6Pypb6XnX3CVOHATDaRfzIPy2bNi8uZRTCE+lMc="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5597,
+      "cached": 2000,
+      "output": 33,
+      "total": 5630
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at Testville Dental around 3:00. For today"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at Testville Dental around 3:00. For today"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", your English discussion post and history reading quiz are due, along with calling the landlord by 6:00."
+      }
+     },
+     {
+      "t": "text",
+      "text": ", your English discussion post and history reading quiz are due, along with calling the landlord by 6:00."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " You also have math homework 7 from yesterday that is still overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " You also have math homework 7 from yesterday that is still overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sf+5vXKZWJgj6lA0OSrDL4845XAprESk0Xj0UFYkUfZiDzsrjULJX4HMgHn5rYa3QTA6CLFGc/gvgwcDGIpv7Wevz0LvfrahX2tI/9Jro98nt7Ds2/YIsz6OgDNoll/z3JSBMrB3v/PydbMi4aD2u+ROCV6bFiK8i1aJyUIQzBhbgOmildTtexAxpEKNTEh5aagiKp7x8JGY3cdvA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5677,
+      "cached": 2005,
+      "output": 56,
+      "total": 5733
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " about 7,550.00 USD safe to spend until your"
+      }
+     },
+     {
+      "t": "text",
+      "text": " about 7,550.00 USD safe to spend until your"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " next expected pay on December 14, based on an estimate from the plan."
+      }
+     },
+     {
+      "t": "text",
+      "text": " next expected pay on December 14, based on an estimate from the plan."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3vvcTDh/qIZVRvqcsWTsf8L2zGBbL8UzXvH32ZGKQFwVjPiito8WUhxc8z0VC1Buhs/OD4BCr+tpmlwA8IdrUkiiVsNTeiITKO3XoUes1J5PL/VS04S5jW3QcnmkP4NFTGdVK2NUv7f+gqrthAWEw/fbZhQlUjdp6C8X8E6Um4w8xjSb+IIrRonML8GHDeuJv050r+RbwA0g3aDwA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5596,
+      "cached": 2001,
+      "output": 35,
+      "total": 5631
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "day_follow_up_keeps_the_day_specialist": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at Testville Dental around 3:00. For today"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at Testville Dental around 3:00. For today"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", your English discussion post and history reading quiz are due, along with calling the landlord by 6:00."
+      }
+     },
+     {
+      "t": "text",
+      "text": ", your English discussion post and history reading quiz are due, along with calling the landlord by 6:00."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " You also have math homework 7 from yesterday that is overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " You also have math homework 7 from yesterday that is overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tKSrhYopybLw1BgnzrwnBbd+jeKE0yt09gXjldL5EhYe3E5KHeQ3LYGwUKvN3mcly8cZTU9mozB6pIIHXCzJcW3NoOZMRzwzRkzO7E8VdXc/AorcFx/PpnRXZRCfIeaXjPi4Du2K9kyZOw075za6v1qLkAQ+dYZnFffgSUTdisM4bIVaVknXAzRGThNYEAZVzhd4bN76x6iEXldC4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5677,
+      "cached": 2005,
+      "output": 55,
+      "total": 5732
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_calendar",
+        "args": {
+         "to": "2026-12-03",
+         "from": "2026-12-03"
+        },
+        "id": "call_7383852307594224544"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vIG6H06uVurSjuGgnSanpN+KEHnMwXxR9e4O39dvNmit4jKtUXaas9+OCTWdPacj7vhTn1BKWifHWBl2s3XEKDF3N2qYictQZOmQ6DBkv5tjnHJLGx41VQGBbxgXZkIrw9e+5jkYFhrXuMKf55bYKdAP//lQ97U+glVQFxpkCJ0iV6ZxoXYp44t6JMcC0fgvZcbaLcJ4dU2JEI8jw="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_7383852307594224544",
+      "name": "read_calendar",
+      "args": {
+       "to": "2026-12-03",
+       "from": "2026-12-03"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5874,
+      "cached": 2004,
+      "output": 40,
+      "total": 5914
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " physics lecture at 9:30 tomorrow morning, and the campus career fair runs"
+      }
+     },
+     {
+      "t": "text",
+      "text": " physics lecture at 9:30 tomorrow morning, and the campus career fair runs"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " all day."
+      }
+     },
+     {
+      "t": "text",
+      "text": " all day."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vlRj3b+n+c3PglgOIdNcCTm8c7GFkV/kHeLSJo5qPmoiA5iTcJtuVga/1Bn8uKVNHaIfWWi2LMM86x/JFyhb4umT3eoNh+QptrIyX7M4tSdVMuaE6hx9klFu5cGczh0jP8AA2PZ6FbtwpHrUUauqzuS1et6upmsot1AfpNq9BOWgI9rAfcDlIrfEUjl9TY9BcPsaTZF6Dv7W2J3/E="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6348,
+      "cached": 4009,
+      "output": 22,
+      "total": 6370
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at Testville Dental around 15:00. For"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at Testville Dental around 15:00. For"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " today, your English 102 discussion post and history reading quiz are due, along with calling the landlord by 18:00"
+      }
+     },
+     {
+      "t": "text",
+      "text": " today, your English 102 discussion post and history reading quiz are due, along with calling the landlord by 18:00"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ". Your math homework from yesterday is also still overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": ". Your math homework from yesterday is also still overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3t00ZVGK6dQi3zEn00tgq8cu6SGslh4/nbDF9zJXRukhK50Syf4HGeiuC+Fzdh/3loNFdBuMxULoUixmb+/7LhYhTOuRYB5FdIBesvuDROznsjz0FGp5RB4YCCsQ9UF/zqS6gBAbTbNmw4DdDPTtcU2EhLjeX1MNYBV15g6CdgNq1XDKgfIHF6Jo5WZ1ilRXW+zrvGfIrCzIFWY0uE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5677,
+      "cached": 2005,
+      "output": 58,
+      "total": 5735
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_calendar",
+        "args": {
+         "from": "2026-12-03",
+         "to": "2026-12-03"
+        },
+        "id": "call_15730460752704480984"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3sUv8nsJbbATyZMo9KiujzHDCq4H1DP8OOtnLaCtpVYdhEJRhbB/rVe8VKsqS8rSQ98+JY4IvB9Oo7qC41BOtbHX1ZwO4EDEZFjB7rTBs2cpv6jOAmgR0kNIU0YeSRCAHN4YXs9ZqJiu2qXo2G2uHIblVIRfqd6r53w6bfJWMpKiTM5rx2OWqZgvIFqSj867Rsuu3ICx6cxAlnNIg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_15730460752704480984",
+      "name": "read_calendar",
+      "args": {
+       "from": "2026-12-03",
+       "to": "2026-12-03"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5877,
+      "cached": 2004,
+      "output": 40,
+      "total": 5917
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Tomorrow"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Tomorrow"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " you have a physics lecture at 09:30 and the campus career fair all day,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " you have a physics lecture at 09:30 and the campus career fair all day,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " and your math homework from Tuesday is still overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " and your math homework from Tuesday is still overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6351,
+      "cached": 4009,
+      "output": 31,
+      "total": 6382
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at Testville Dental around 3:00. For today"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at Testville Dental around 3:00. For today"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", your English discussion post and history reading quiz are due, along with calling the landlord by 6:00."
+      }
+     },
+     {
+      "t": "text",
+      "text": ", your English discussion post and history reading quiz are due, along with calling the landlord by 6:00."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " You also have math homework 7 from yesterday that is still overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " You also have math homework 7 from yesterday that is still overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sBWtrEcEjCq5lko8LyTAKtlQb45A5Ucc+uHheYJgQF1/8eyv3VEVCd5KwQ0vZjskYvmwbHO91m5KbWA2qGPZct46TmvzrcYKsvMual8+JyNGghkRMpVjB0U9+Pu85eg8mAA6qGUWSGypkq3MeMmAQRZlabRk/eWrMxAq8QtV1r/MNoiBktzSYBXAgC6scd+ORDw/ZLXDeS695eWXU="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5677,
+      "cached": 2005,
+      "output": 56,
+      "total": 5733
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_calendar",
+        "args": {
+         "from": "2026-12-03",
+         "to": "2026-12-03"
+        },
+        "id": "call_3930114098499274836"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3sGpHdy9RkOlCNgxyuXlUhjONAxNakWMAfS2f02qrJ0LcE+1/28w9c29fQ+FBkq+t1+yMRcp91Ba4vp7Enapi8Qt+7z7VLve4Lmow/LJQyQeYtrsl++0FiuvX5UCvbDhLusEqB/eQQDcTUZV71yZDYYak2oVMgR66RljlCUCs2yik7aSZ0mPb9FSJfS4nxjkjDHiFpG50tYAito7A=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_3930114098499274836",
+      "name": "read_calendar",
+      "args": {
+       "from": "2026-12-03",
+       "to": "2026-12-03"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5875,
+      "cached": 2004,
+      "output": 40,
+      "total": 5915
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Tomorrow you"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Tomorrow you"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have physics lecture around 9:30 and the campus career fair all day, and"
+      }
+     },
+     {
+      "t": "text",
+      "text": " have physics lecture around 9:30 and the campus career fair all day, and"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " your math homework from Tuesday is still overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " your math homework from Tuesday is still overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3sna7lYMzxklKRehJSsgyXp+ATzXuWwqy/fOCrtNERCpEajuzf8gsTE5UvhrpHETQXGdEtV5VfDt4/h9s+bmJiw04Ofe5J3CFgIHiZ4NZb5KKQw9922s5UX8PzXzTdWtgR8tdSiABZjbv4xqYRDRqgDJCSU+s8H6wyYL0wXB0I6Jj/SJoJ7lOVzQgn9w6WHNVcGrETB2qErb/7OMw=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6349,
+      "cached": 4009,
+      "output": 29,
+      "total": 6378
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ]
+ },
+ "graded": {
+  "day_and_money_one_round": [
+   true,
+   true,
+   true
+  ],
+  "day_tomorrow": [
+   true,
+   true,
+   true
+  ],
+  "generalist_miss": [
+   true,
+   true,
+   true
+  ],
+  "three_domains": [
+   true,
+   true,
+   true
+  ],
+  "day_write_under_a_specialist": [
+   true,
+   true,
+   true
+  ],
+  "day_then_money": [
+   true,
+   true,
+   true
+  ],
+  "day_follow_up_keeps_the_day_specialist": [
+   true,
+   true,
+   true
+  ]
+ }
+}

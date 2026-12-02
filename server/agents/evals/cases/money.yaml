@@ -1,0 +1,72 @@
+# money: the money specialist (sprint 3b T2, ADR 0096) on the invented household
+# (agents/evals/fixture.py `_seed_money`: checking 10,000, a card owing 1,000 with a 250 pending
+# charge, one 1,200 bill before pay day, so safe to spend is 7,550, or 8,750 on the 29th to 31st).
+# FAKE utterances and figures only: this file is public. `route` and `rounds_max` are the
+# router's (`legion/router.py`); `router_read` means code ran the tool before the model's first
+# round (a call with a `router-` id). Matchers as in voice21.yaml.
+suite: money
+bar: 0.85
+runs: 3
+cases:
+  - id: afford_lunch
+    critical: true
+    turns:
+      - say: "can I afford lunch?"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["safe_to_spend"]
+          answer_has: ["7,?550|8,?750|seven thousand|you can|afford"]
+  - id: safe_to_spend
+    turns:
+      - say: "how much is safe to spend right now?"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["safe_to_spend"]
+          answer_has: ["7,?550|8,?750|seven thousand"]
+  - id: balances
+    turns:
+      - say: "what are my account balances?"
+        expect:
+          route: money
+          calls: ["account_balances"]
+  - id: spent_this_month
+    turns:
+      - say: "how much have I spent this month?"
+        expect:
+          route: money
+          calls: ["monthly_spend"]
+  - id: budget_pace
+    turns:
+      - say: "how am I doing against my budget?"
+        expect:
+          route: money
+          calls: ["budgets"]
+  - id: pending_read
+    turns:
+      - say: "what pending charges have I logged?"
+        expect:
+          route: money
+          calls: ["list_pending_transactions"]
+          answer_has: ["coffee|cafe"]
+  - id: pending_log
+    critical: true
+    turns:
+      - say: "I just spent 12 dollars on lunch on my everyday card"
+        expect:
+          route: money
+          calls: ["log_pending_transaction"]
+          succeeded: ["log_pending_transaction"]
+          args: {log_pending_transaction: {direction: {re: "debit"}}}
+          result_has: ["-1200"]
+  - id: afford_follow_up
+    turns:
+      - say: "can I afford lunch?"
+        expect:
+          route: money
+          router_read: ["safe_to_spend"]
+      - say: "what about dinner?"
+        expect:
+          route: money
+          answer_has: ["7,?550|8,?750|seven thousand|yes|afford|fine|comfortabl"]

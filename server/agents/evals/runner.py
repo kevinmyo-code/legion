@@ -189,7 +189,14 @@ def _run_once(case: dict, user, household, model: ModelClient, now: datetime) ->
                     next(gen)
             except StopIteration as stop:
                 state = stop.value
-            record = {"say": turn["say"], "final_text": state.final_text, "calls": calls}
+            record = {
+                "say": turn["say"],
+                "final_text": state.final_text,
+                "calls": calls,
+                # Which spec answered (`router.py`) and how many model rounds it took.
+                "route": ((state.route or {}).get("agents") or [""])[0],
+                "rounds": state.budget.rounds,
+            }
             got = grade_turn(record, turn.get("expect") or {}, today)
             reasons.extend(f"turn {n + 1}: {r}" for r in got)
             cost += state.budget.cost_micro_usd
@@ -198,6 +205,8 @@ def _run_once(case: dict, user, household, model: ModelClient, now: datetime) ->
                 {
                     "say": turn["say"],
                     "reply": state.final_text or state.words,
+                    "route": record["route"],
+                    "rounds": record["rounds"],
                     "calls": [{"name": c["name"], "args": c["args"], "ok": c["ok"]} for c in calls],
                 }
             )

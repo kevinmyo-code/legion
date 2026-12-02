@@ -1,0 +1,229 @@
+"""The code router (ADR 0096, sprint 3b T2): which specialist answers a spoken turn, and the one
+read code runs for it before the model's first round (ADR 0097).
+
+`decide` is plain code on the person's words, never a model:
+- a turn that answers a write waiting for his yes keeps the spec that asked (`pending_confirm`);
+- a head unit's turn is never routed (it keeps to its own tools, `headunit_scope`);
+- one or two of the built domains (day, money, fleet) named by the lexicon route there, in that
+  order: `day+money` is the two specialists merged (`spec_for`); three or more, or none, is the
+  generalist, which holds every tool;
+- a short follow-up ("and tomorrow?", "what about it") with no domain of its own keeps the last
+  turn's specialist (stickiness).
+The lexicon is each spec's own `router.terms`, matched on word boundaries.
+
+A wrong route is never a dead end: a specialist's tools are a subset of the generalist's and a call
+outside them is refused in words (`guards.check_call`), so the model says what it cannot do. The
+refusal is the misroute signal `manage.py agent_routes` counts.
+
+**Router-run reads (ADR 0097).** `run_reads` runs what `router_reads` picked, through the turn's own
+gateway (guards, tenancy, the recorder, the hold), as a tool call of this turn with a `router-` call
+id, then puts the call and its result into the turn as the model's own first round, so the model's
+first round already holds the figures: "what do I have today and can I afford lunch" is one model
+round. Reads only, and never on a turn that answers a pending write, resumes a pause, comes from a
+head unit, or runs in test mode.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass, field
+from functools import cache
+
+from agents.legion.router_reads import READS
+from agents.legion.specs import load_specs
+from agents.runtime import events as ev
+from agents.runtime.budget import LoopLimits
+from agents.runtime.loop import function_response_content
+from agents.runtime.spec import AgentSpec
+from agents.runtime.tools import ToolCall
+
+GENERALIST = "generalist"
+# The built domains, and the order their names join in: `day+money`, never `money+day`.
+DOMAINS = ("day", "money", "fleet")
+CALL_PREFIX = "router-"
+# Gemini's own documented stand-in for a thought signature on a function call it did not produce
+# (probed 2026-12-02: a call with none is refused, HTTP 400; with this, answered). Only the round's
+# first call carries one, as the API gives it.
+SIGNATURE = "skip_thought_signature_validator"
+# A follow-up this short, with an opener or a pronoun that points back, keeps the last specialist.
+STICKY_MAX_WORDS = 5
+_OPENERS = re.compile(r"^(what about|how about|and|also|then|so)\b")
+_POINTERS = re.compile(r"\b(it|that|those|them|this|one|ones)\b")
+
+# `RouteDecision.reason`.
+LEXICON = "lexicon"
+STICKY = "sticky"
+PENDING_CONFIRM = "pending_confirm"
+GENERALIST_MISS = "generalist_miss"
+TOO_MANY = "too_many_domains"
+HEADUNIT = "headunit"
+# The refusals are set by `turn.route` (a recruiter, a member over the cap); named here so the
+# reasons live in one place.
+RECRUITER = "recruiter"
+MEMBER_CAP = "member_cap"
+
+
+@dataclass(frozen=True)
+class RouteDecision:
+    """`agents`: one canonical spec name (`day`, `money`, `fleet`, `day+money`, `generalist`);
+    `reads`: `[{"name", "args"}]` for `run_reads`."""
+
+    agents: tuple[str, ...] = (GENERALIST,)
+    reason: str = GENERALIST_MISS
+    domains: tuple[str, ...] = ()
+    reads: tuple[dict, ...] = field(default=())
+
+    @property
+    def name(self) -> str:
+        return self.agents[0]
+
+    def to_route(self) -> dict:
+        """The turn's `route` (`TurnState.route`, kept on the turn row)."""
+        return {
+            "agents": list(self.agents),
+            "reason": self.reason,
+            "domains": list(self.domains),
+            "reads": [dict(r) for r in self.reads],
+        }
+
+    def without_reads(self) -> RouteDecision:
+        return RouteDecision(self.agents, self.reason, self.domains, ())
+
+
+@cache
+def _lexicon() -> dict[str, re.Pattern]:
+    """One word-boundary pattern per built domain, from that spec's own `router.terms`."""
+    specs = load_specs()
+    return {
+        name: re.compile(
+            r"\b(" + "|".join(re.escape(t.lower()) for t in specs[name].router_terms) + r")\b"
+        )
+        for name in DOMAINS
+        if name in specs and specs[name].router_terms
+    }
+
+
+def _calm(text: str) -> str:
+    return " ".join((text or "").lower().replace("\N{RIGHT SINGLE QUOTATION MARK}", "'").split())
+
+
+def domains_of(transcript: str) -> tuple[str, ...]:
+    words = _calm(transcript)
+    found = {name for name, pattern in _lexicon().items() if pattern.search(words)}
+    return tuple(name for name in DOMAINS if name in found)
+
+
+def _follow_up(words: str) -> bool:
+    return len(words.split()) <= STICKY_MAX_WORDS and bool(
+        _OPENERS.search(words) or _POINTERS.search(words)
+    )
+
+
+def _reads_for(domains: tuple[str, ...], transcript: str, local_day: str) -> tuple[dict, ...]:
+    reads = []
+    for name in domains:
+        rule = READS.get(name)
+        args = rule.args(transcript, local_day) if rule is not None and local_day else None
+        if args is not None:
+            reads.append({"name": rule.tool, "args": args})
+    return tuple(reads)
+
+
+def _named(domains: tuple[str, ...]) -> str:
+    return "+".join(domains)
+
+
+def decide(
+    transcript: str,
+    previous: str = GENERALIST,
+    pending_confirm: bool = False,
+    is_headunit: bool = False,
+    local_day: str = "",
+) -> RouteDecision:
+    """Where this spoken turn goes. `previous`: the last turn's routed name (`generalist` when
+    none); `local_day`: the turn's own day, ISO, for a read's dates (none: no read is picked).
+    Never raises and asks nobody: it reads his words and its arguments only."""
+    if is_headunit:
+        return RouteDecision(reason=HEADUNIT)
+    if pending_confirm:
+        # His yes (or no) answers the write the last turn's specialist held: the same specialist,
+        # or that write's tool is not in the spec that sees his answer.
+        kept = tuple(previous.split("+")) if previous != GENERALIST else ()
+        return RouteDecision((previous,), PENDING_CONFIRM, kept)
+    found = domains_of(transcript)
+    if 1 <= len(found) <= 2:
+        return RouteDecision(
+            (_named(found),), LEXICON, found, _reads_for(found, transcript, local_day)
+        )
+    if len(found) > 2:
+        return RouteDecision(reason=TOO_MANY, domains=found)
+    if previous != GENERALIST and _follow_up(_calm(transcript)):
+        return RouteDecision((previous,), STICKY, tuple(previous.split("+")))
+    return RouteDecision()
+
+
+@cache
+def spec_for(name: str) -> AgentSpec:
+    """The spec `name` names: a built spec as it is, or `a+b` as the two merged (module docstring
+    of `agents.legion.specs`; the plan's section "Data shapes"). Merged: the tool union in domain
+    order, the prompts joined with each repeated paragraph kept once, a write allowed if either
+    allows it, a confirm if either asks, the larger of each limit, taint allowed if either allows;
+    version 0 and a hash of the parts' hashes. Both parts must run one model."""
+    specs = load_specs()
+    if name in specs:
+        return specs[name]
+    parts = [specs[p] for p in name.split("+")]
+    if len(parts) < 2 or len({p.model for p in parts}) != 1:
+        raise KeyError(f"no spec {name!r}: a merged name joins specs that run one model")
+    tools = tuple(dict.fromkeys(t for p in parts for t in p.tools))
+    paragraphs = dict.fromkeys(para for p in parts for para in p.prompt.split("\n\n"))
+    limits = {
+        key: max(getattr(p.limits, key) for p in parts) for key in LoopLimits.__dataclass_fields__
+    }
+    digest = hashlib.sha256("\0".join(p.content_hash for p in parts).encode()).hexdigest()
+    return AgentSpec(
+        name=name,
+        version=0,
+        model=parts[0].model,
+        prompt="\n\n".join(paragraphs),
+        tools=tools,
+        writes_allowed=any(p.writes_allowed for p in parts),
+        confirm=frozenset().union(*(p.confirm for p in parts)),
+        taint_ok=any(p.taint_ok for p in parts),
+        limits=LoopLimits(**limits),
+        aspects=tuple(dict.fromkeys(a for p in parts for a in p.aspects)),
+        router_terms=tuple(dict.fromkeys(t for p in parts for t in p.router_terms)),
+        content_hash=digest,
+    )
+
+
+def run_reads(state, ctx, decision: RouteDecision):
+    """Runs `decision.reads` (module docstring); a generator of the turn's `tool` events. Each
+    read is `gateway.call`ed like the model's own, so a guard that refuses it says so in the
+    result the model reads. Returns nothing; the turn's messages and actions are changed."""
+    if not decision.reads:
+        return
+    spec = ctx.spec(decision.name)
+    calls: list[ToolCall] = []
+    outcomes = []
+    for i, read in enumerate(decision.reads):
+        call = ToolCall(f"{CALL_PREFIX}{i}", read["name"], dict(read["args"]))
+        outcome = ctx.gateway.call(state, spec, call, spec.limits.tool_timeout_s)
+        calls.append(call)
+        # What the model's own function response carries: no id, as the model sent none.
+        outcomes.append((ToolCall("", call.name, call.args), outcome))
+        state.actions.append(
+            {
+                "name": call.name,
+                "writes": outcome.writes,
+                "ok": outcome.ok,
+                "outcome": outcome.outcome,
+                "guard": outcome.guard,
+            }
+        )
+        yield ev.tool_ended(call.name, outcome.ok, outcome.outcome, outcome.guard)
+    asked = [{"functionCall": {"name": c.name, "args": c.args}} for c in calls]
+    asked[0]["thoughtSignature"] = SIGNATURE
+    state.messages.append({"role": "model", "parts": asked})
+    state.messages.append(function_response_content(outcomes, nudge=False))

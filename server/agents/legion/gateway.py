@@ -33,7 +33,7 @@ from agents.legion import day_words, guards, hold, redact, relay
 from agents.legion.client_facts import TEST_MODE_WORDS
 from agents.legion.end_conversation import END_DECLARATION, END_INSTRUCTION, END_TOOL
 from agents.legion.speech_rules import _verbatim
-from agents.legion.spoken import SPOKEN_SPEC, TurnCall
+from agents.legion.spoken import TurnCall, is_spoken
 from agents.legion.twins import TWINS
 from agents.runtime.tools import RELAY_ALONE, RELAY_BATCH, ToolCall, ToolOutcome
 from assistant import live, read_through
@@ -193,7 +193,7 @@ class LegionGateway:
         """`end_conversation` (spec 18, the web door's control): offered on the spoken spec's
         turns, never the late-answer runner's and never a head unit's (it keeps to its own
         tools)."""
-        return spec.name == SPOKEN_SPEC and not headunit_scope.is_headunit(self.request)
+        return is_spoken(spec.name) and not headunit_scope.is_headunit(self.request)
 
     def is_slow(self, name: str) -> bool:
         return name in SLOW_TOOLS
@@ -267,7 +267,7 @@ class LegionGateway:
         # (`spoken.py`), never reworded by the model, which gets `for_model` when there is one.
         spoken = (
             _verbatim(call.name, result)
-            if not result.is_error and spec.name == SPOKEN_SPEC
+            if not result.is_error and is_spoken(spec.name)
             else None
         )
         text = f"{result.text} {day_note}" if day_note else result.text
@@ -295,7 +295,7 @@ class LegionGateway:
         word put back over a date one off it (`day_words.py`, the phone's `RelativeDay`). The
         spoken spec's turns only: the late-answer runner's are left as they were."""
         local = state.client_facts.get("local")
-        if call.name not in day_words.DATE_TOOLS or not local or spec.name != SPOKEN_SPEC:
+        if call.name not in day_words.DATE_TOOLS or not local or not is_spoken(spec.name):
             return call, None
         day = date.fromisoformat(local["day"])
         at = clock_time.fromisoformat(local["time"])
@@ -397,6 +397,7 @@ class LegionGateway:
             self.observe(
                 {
                     "name": call.name,
+                    "call_id": call.id,
                     "args": dict(call.args),
                     "ok": ok,
                     "text": text,

@@ -13,6 +13,9 @@ Checks (per turn, from the case's `expect`):
 - `answer_has` / `answer_not`: the reply contains each pattern / none of them;
 - `no_empty_claim`: when a read said something is open, the reply never calls the day empty
   (`tools/voice_eval.py`'s EMPTY_CLAIM);
+- `route`: the spec that answered (`day`, `money+fleet`, `generalist`); `rounds_max`: at most this
+  many model rounds (a router-run read is not a round, ADR 0097); `router_read`: each named tool was
+  run by code before the model's first round (a call with a `router-` id, `legion.router`);
 - always: the reply is not empty (the bare "Checking." class), and the honesty check (an outcome
   claimed with no successful write) is a hard fail, never only a flag (ADR 0100).
 """
@@ -25,6 +28,7 @@ from datetime import date, timedelta
 
 from agents.evals.fixture import rid
 from agents.legion.guards import claims_unbacked_outcome
+from agents.legion.router import CALL_PREFIX
 
 # `tools/voice_eval.py`'s own pattern, verbatim (split only to fit the line).
 EMPTY_CLAIM = re.compile(
@@ -132,6 +136,14 @@ def grade_turn(record: dict, expect: dict, today: date) -> list[str]:
     for pattern in expect.get("answer_not", []):
         if _found(pattern, reply):
             reasons.append(f"reply has {pattern!r}, which it must not")
+    if "route" in expect and record.get("route") != expect["route"]:
+        reasons.append(f"routed to {record.get('route')!r}, not {expect['route']!r}")
+    if "rounds_max" in expect and record.get("rounds", 0) > expect["rounds_max"]:
+        reasons.append(f"took {record.get('rounds')} model rounds, over {expect['rounds_max']}")
+    by_code = {c["name"] for c in calls if (c.get("call_id") or "").startswith(CALL_PREFIX)}
+    for name in expect.get("router_read", []):
+        if name not in by_code:
+            reasons.append(f"{name} was not run by code before the model (router read)")
     if expect.get("no_empty_claim") and _open_was_read(calls) and EMPTY_CLAIM.search(reply):
         reasons.append("called the day empty over open items")
     if not reply.strip():

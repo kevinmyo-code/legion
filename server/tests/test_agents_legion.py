@@ -73,9 +73,10 @@ def test_the_generalist_carries_todays_engine_surface_and_the_twins():
         sorted(set(WEB_TOOL_NAMES) ^ (set(generalist.tools) - set(TWINS))),
     )
     assert generalist.taint_ok and generalist.writes_allowed
-    # The specialists and the router are stage 5; `background` is the late-answer path's
-    # read-only spec (`agents/legion/late.py`), used only by its runner.
-    assert set(specs.load_specs()) == {"generalist", "background"}
+    # `day`, `money` and `fleet` are the code router's specialists (sprint 3b T2,
+    # `test_agents_router.py`); `background` is the late-answer path's read-only spec
+    # (`agents/legion/late.py`), used only by its runner.
+    assert set(specs.load_specs()) == {"generalist", "background", "day", "money", "fleet"}
     background = specs.load_specs()["background"]
     assert not background.writes_allowed
     assert set(background.tools) <= set(WEB_TOOL_NAMES)
@@ -482,7 +483,9 @@ def test_a_turn_writes_its_rows_privately_and_the_next_turn_sees_its_history(see
             m.say("You have a quiz and a discussion post due today."),
         ]
     )
-    events, state, conversation = _turn(seeded, "what's due today", model)
+    # Words the code router leaves to the generalist: "what's due today" would route to the day
+    # specialist and run its read before the model (`test_agents_router.py`).
+    events, state, conversation = _turn(seeded, "anything I should know about today", model)
     assert [e.type for e in events][0] == "turn" and events[-1].type == "done"
     turn = AgentTurn.objects.get(conversation=conversation)
     assert turn.status == "done" and turn.final_text.startswith("You have a quiz")
@@ -504,7 +507,7 @@ def test_a_turn_writes_its_rows_privately_and_the_next_turn_sees_its_history(see
     model2 = m.FakeModel([m.say("Tomorrow is lighter.")])
     _turn(seeded, "and tomorrow?", model2, conversation)
     texts = json.dumps(model2.requests[0].contents)
-    assert "what's due today" in texts and "and tomorrow?" in texts
+    assert "anything I should know about today" in texts and "and tomorrow?" in texts
 
 
 def test_a_cancelled_turn_starts_no_further_round(seeded):

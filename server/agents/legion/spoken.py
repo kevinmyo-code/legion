@@ -45,8 +45,16 @@ from garage import topic as garage_topic
 # imported from here.
 MAX_SPOKEN_SENTENCES = 12
 SPEECH_KEY = "speech"
-# The spec whose turns are spoken by these rules; the late-answer runner's `background` is not.
-SPOKEN_SPEC = "generalist"
+# The specs whose turns are spoken by these rules: the generalist and the specialists the code
+# router picks (`router.DOMAINS`, pinned by `test_agents_router.py`); the late-answer runner's
+# `background` is not.
+SPOKEN_SPECS = frozenset({"generalist", "day", "money", "fleet"})
+
+
+def is_spoken(name: str) -> bool:
+    """Whether the speech rules cover a turn answered by `name`: a merged name (`day+money`)
+    counts when every part does."""
+    return all(part in SPOKEN_SPECS for part in name.split("+"))
 
 
 @dataclass(frozen=True)
@@ -493,7 +501,7 @@ class AskAgain:
 def spoken_turn(state, ctx, agent: str) -> SpokenTurn:
     """The turn's speech, over the graph context `ctx` (`turn.context`). The torque guard is on
     exactly when `show_part` is offered to this turn, as on the web door."""
-    on = agent == SPOKEN_SPEC
+    on = is_spoken(agent)
     spec = ctx.spec(agent) if on else None
     offered = on and "show_part" in spec.tools and "show_part" in ctx.gateway.tools()
     words = state.transcript or ""

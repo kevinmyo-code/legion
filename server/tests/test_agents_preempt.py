@@ -26,7 +26,7 @@ from tests.test_engine_voice_turn import engine  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
-ASKED = "What is on the calendar today?"
+ASKED = "Anything I should know about today?"
 
 
 @pytest.fixture
@@ -109,7 +109,7 @@ def test_a_matching_draft_answers_the_first_round_and_the_turn_asks_nothing_more
     request = member_request(household_user)
     models = Models([m.say("Nothing is on today.")])
     d = drafter(request, models)
-    draft(d, "what is on the calendar today")
+    draft(d, "anything i should know about today")
     turn_model = m.FakeModel([])
     events, _c = answer(request, d, ASKED, turn_model)
     assert said(events)[0] == "Nothing is on today."
@@ -133,7 +133,7 @@ def test_the_draft_request_is_the_turns_own_first_request(household_user, on):
     assert first
     models = Models([m.say("Two things today.")])
     d = drafter(request, models, conversation=conversation)
-    draft(d, "what is on the calendar today")
+    draft(d, "anything i should know about today")
     turn_model = m.FakeModel([])
     events, _c = answer(request, d, ASKED, turn_model, conversation=conversation)
     assert turn_model.requests == [], "the draft was not used: its request differed"
@@ -147,9 +147,9 @@ def test_a_draft_on_other_words_is_dropped_paid_for_and_counted(household_user, 
     request = member_request(household_user)
     models = Models([m.say("Nothing is on today.")])
     d = drafter(request, models)
-    draft(d, "what is on the calendar today")
+    draft(d, "anything i should know about today")
     turn_model = m.FakeModel([m.say("Tomorrow is clear.")])
-    events, conversation = answer(request, d, "What is on the calendar tomorrow?", turn_model)
+    events, conversation = answer(request, d, "Anything I should know about tomorrow?", turn_model)
     assert said(events)[0] == "Tomorrow is clear."
     assert len(turn_model.requests) == 1
     wasted = AgentModelCall.objects.filter(node=preempt.NODE)
@@ -163,7 +163,7 @@ def test_a_changed_guess_cancels_the_draft_and_drafts_again(household_user, on):
     models = Models([m.say("A first answer.")], [m.say("Nothing is on today.")])
     d = drafter(request, models)
     draft(d, "what is on the")
-    draft(d, "what is on the calendar today")
+    draft(d, "anything i should know about today")
     turn_model = m.FakeModel([])
     events, _c = answer(request, d, ASKED, turn_model)
     assert said(events)[0] == "Nothing is on today."
@@ -265,7 +265,7 @@ def _guessing(stream, guess, final=ASKED):
 
 def test_the_streamed_door_answers_from_a_matching_draft(auth_client, stream, engine, on):
     engine.rounds = [m.say("Nothing is on today.")]
-    _guessing(stream, "What is on the calendar today")
+    _guessing(stream, "Anything I should know about today")
     events = _events(_post(auth_client, utterance()))
     sentences = [d["text"] for k, d in events if k == "sentence"]
     assert sentences[0] == "Nothing is on today."
@@ -276,7 +276,7 @@ def test_the_streamed_door_answers_from_a_matching_draft(auth_client, stream, en
 
 def test_the_streamed_door_drops_a_draft_on_other_words(auth_client, stream, engine, on):
     engine.rounds = [m.say("Here is the answer.")]
-    _guessing(stream, "What is on the calendar tomorrow")
+    _guessing(stream, "Anything I should know about tomorrow")
     events = _events(_post(auth_client, utterance()))
     assert events[-1][0] == "done"
     drafted, turned = engine.models
@@ -289,7 +289,7 @@ def test_the_streamed_door_drafts_nothing_with_the_switch_off(
 ):
     monkeypatch.delenv(PREEMPT_ENV, raising=False)
     engine.rounds = [m.say("Nothing is on today.")]
-    _guessing(stream, "What is on the calendar today")
+    _guessing(stream, "Anything I should know about today")
     _events(_post(auth_client, utterance()))
     assert len(engine.models) == 1
 

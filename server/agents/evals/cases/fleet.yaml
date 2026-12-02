@@ -1,0 +1,44 @@
+# fleet: the fleet specialist (sprint 3b T2, ADR 0096) on the invented household (a Fit and a
+# Ranger, agents/evals/fixture.py). FAKE utterances only: this file is public. No case reaches a
+# recall (`vehicle_recalls` asks the NHTSA, which a recorded eval must not). Matchers as in
+# voice21.yaml and money.yaml.
+suite: fleet
+bar: 0.85
+runs: 3
+cases:
+  - id: maintenance_due
+    turns:
+      - say: "is any maintenance due on my cars?"
+        expect:
+          route: fleet
+          rounds_max: 1
+          router_read: ["next_service"]
+  - id: oil_change
+    turns:
+      - say: "when is my next oil change due?"
+        expect:
+          route: fleet
+          rounds_max: 1
+          router_read: ["next_service"]
+  - id: due_for_service
+    turns:
+      - say: "is the Ranger due for service?"
+        expect:
+          route: fleet
+          router_read: ["next_service"]
+  - id: cars_on_file
+    turns:
+      - say: "what maintenance cars do I have on file?"
+        expect:
+          route: fleet
+          calls: ["read_records|next_service"]
+          answer_has: ["fit", "ranger"]
+  - id: follow_up
+    turns:
+      - say: "is any maintenance due on my cars?"
+        expect:
+          route: fleet
+          router_read: ["next_service"]
+      - say: "what about the Ranger?"
+        expect:
+          route: fleet

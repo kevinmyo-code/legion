@@ -5,7 +5,10 @@ In order:
 1. **Recruiter and member fences** (ADR 0068, 0069): the web door's own `refusal_for`, so what a
    recruiter may call here is exactly `RECRUITER_TOOLS` (default deny). The turn endpoint
    refuses recruiters before any of this (v1); this is the second lock.
-2. **Allowlist**: a tool not in the spec is refused (counted as a misroute).
+2. **Allowlist**: a tool not in the spec is refused. Under a specialist (`router.py`) a refused
+   tool the generalist holds is a misroute: `manage.py agent_routes` counts it at read time from
+   the stored `not_allowed` rows, because `GUARDS` is a database check constraint and a new
+   stored value would be a schema change for a count.
 3. **Read-only specs**: `writes: none` refuses every write.
 4. **The write guard (ADR 0090)**: a write in a turn whose state carries taint is refused, in
    `assistant.read_through`'s own words. Taint is set (and saved) before a third-party tool runs:

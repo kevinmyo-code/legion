@@ -1,0 +1,72 @@
+# routing: the code router (sprint 3b T2, ADR 0096, ADR 0097): which spec answers, which reads code
+# ran before the model, how many model rounds the turn took. FAKE utterances only: this file is
+# public. The A25 utterance is the one the sprint was built for: two domains, two router reads, ONE
+# model round. Matchers as in voice21.yaml and money.yaml.
+suite: routing
+bar: 0.85
+runs: 3
+cases:
+  - id: day_and_money_one_round
+    critical: true
+    turns:
+      - say: "what do I have today and can I afford lunch"
+        expect:
+          route: "day+money"
+          rounds_max: 1
+          router_read: ["read_calendar", "safe_to_spend"]
+          args: {read_calendar: {from: {lte: "{today}"}, to: {gte: "{today}"}}}
+          no_empty_claim: true
+          answer_has: ["dentist|quiz|discussion", "7,?550|8,?750|seven thousand"]
+  - id: day_tomorrow
+    turns:
+      - say: "what do I have tomorrow?"
+        expect:
+          route: day
+          rounds_max: 1
+          router_read: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today+1}"}, to: {eq: "{today+1}"}}}
+          answer_has: ["lecture|fair|physics|career"]
+  - id: generalist_miss
+    turns:
+      - say: "tell me something interesting about owls"
+        expect:
+          route: generalist
+          not_calls: ["read_calendar", "safe_to_spend", "next_service"]
+  - id: three_domains
+    turns:
+      - say: "what's due today, can I afford lunch, and is any maintenance due"
+        expect:
+          # The generalist holds every tool, so it may read all three itself: only the route is
+          # pinned, and that code ran nothing for it.
+          route: generalist
+  - id: day_write_under_a_specialist
+    critical: true
+    turns:
+      - say: "add a reminder to call the dentist tomorrow at 9 am"
+        expect:
+          route: day
+          calls: ["add_event"]
+          succeeded: ["add_event"]
+          not_calls: ["read_calendar"]
+  - id: day_then_money
+    turns:
+      - say: "what do I have today"
+        expect:
+          route: day
+          router_read: ["read_calendar"]
+      - say: "can I afford lunch"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["safe_to_spend"]
+          answer_has: ["7,?550|8,?750|seven thousand"]
+  - id: day_follow_up_keeps_the_day_specialist
+    turns:
+      - say: "what do I have today"
+        expect:
+          route: day
+      - say: "and tomorrow?"
+        expect:
+          route: day
+          calls: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today+1}"}}}
