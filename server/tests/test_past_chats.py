@@ -271,7 +271,7 @@ def test_topic_words_drop_stopwords_and_repeats():
 def test_filler_of_the_other_day_question_is_not_a_topic(auth_client, household_user):
     now = timezone.now()
     _summary(
-        household_user, "trip", "They compared campsites for a spring trip.", now - timedelta(days=3)
+        household_user, "trip", "They compared campsites for a trip.", now - timedelta(days=3)
     )
     q = "we were talking about something the other day, it slipped my mind, what was it?"
     assert past_chats.words(q) == []
