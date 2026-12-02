@@ -110,19 +110,19 @@ This is the part [[0044-django-is-the-engine]] rule 4 turns into a hard requirem
 **Realtime is a poll, not a socket** on the Django path: foreground, after every write, and on an
 interval (`backend/engine/EnginePoll.kt`).
 
-## Two backends at once, per aspect
+## One backend per aspect: the engine's
 
-`backend/engine/EngineTransport.kt` stores one transport per aspect name and answers `SUPABASE` or
-`DJANGO`; `backend/engine/EngineBackends.kt` is the single place that answer becomes an object. All
-nine aspects sit in `DJANGO_BY_DEFAULT`, but the default is **conditional on the device having an
-engine address and a token** - without both, every aspect resolves to Supabase.
+The phone has no Supabase client, no Supabase credentials and no per-aspect transport switch
+(#516). `supabase-kt` is not declared in `app/build.gradle.kts`, and `NoSupabaseClientTest` fails the
+build if a source file imports one. `backend/engine/EngineBackends.kt` is the single place an aspect
+becomes a backend object, and it answers the engine's backend when the device holds an engine
+address and a token, or null when it does not. With no engine every aspect reads from Room, queues
+its writes and says in words that it did not sync.
 
-So the Supabase implementations are still compiled in and still reachable, and `supabase-kt` is still
-declared in `app/build.gradle.kts`. [[0044-django-is-the-engine]] said Supabase retires; Kevin
-overruled that on 2026-11-28 ("we have no plans to retire Supabase"), so Supabase stays and there is
-no retirement to finish. Do not write "Supabase is gone" into a doc or a comment while
-`SupabaseEventsBackend` and its siblings still exist
-(`ls app/src/main/java/com/kevin/legion/backend/Supabase*Backend.kt`).
+Supabase is still the engine's own Postgres (it is the system of record behind Django, [[0044-django-is-the-engine]]);
+that is a server fact and the phone never talks to it. `LegacySupabasePrefs` deletes the old
+client's stored URL, key and session token (`supabase_config`, `supabase_session`) at app start on
+a phone that upgraded from a build that had it.
 
 ## Coroutine scopes, and which ones never die
 

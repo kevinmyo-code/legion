@@ -118,6 +118,6 @@ which have never happened.
 - Earlier production audit: `supabase-egress-1123` (agent report, 2026-11-23, measured figures).
 - Code read: `server/ingest/backup.py`, `deploy/crontab`, `server/member_memory/service.py`,
   `server/push/dispatch.py`, `server/api/changes.py`, `app/src/main/java/com/kevin/legion/backend/`,
-  `backend/engine/EngineTransport.kt`.
+  `EngineTransport` (the per-aspect switch, since deleted in #516).
 - Not checked: the live Supabase dashboard, the live revision, whether a Supabase URL and key are
   saved on Kevin's phone, the current database size.

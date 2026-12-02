@@ -136,12 +136,10 @@ as the rollback of the two.
 
 ## Three things that are easy to get wrong
 
-**The phone has two backends, not one, and the switch is per aspect.**
-`backend/engine/EngineTransport.kt` answers `SUPABASE` or `DJANGO` for each aspect name, and
-`backend/engine/EngineBackends.kt` turns that answer into an object. All nine aspects now default to
-Django **when the device has an engine address and a token**; with neither, every aspect falls back
-to Supabase exactly as before. So "which server does this write go to" has no single answer at rest
-- read the transport. [[c2-containers]] carries the detail.
+**The phone has one backend: the engine.** `backend/engine/EngineBackends.kt` turns each aspect
+into the engine's backend when the device has an engine address and a token, and into nothing when it
+has neither (Room, a queued write, and words saying so). There is no Supabase client on the phone
+and no per-aspect switch (#516). [[c2-containers]] carries the detail.
 
 **Calendar is not a REST integration, and is no longer a ContentProvider read either.** One-today
 ticket 01 cut the live `CalendarContract` read and write entirely. Events are rows
