@@ -169,43 +169,6 @@ class GeminiTextLoop(
 
     @Volatile private var searchRejected = false
 
-    private class TurnState {
-        val text = StringBuilder()
-        val writesDone = mutableListOf<String>()
-        val writesUnconfirmed = mutableListOf<String>()
-        val toolsRan = mutableListOf<String>()
-        var readThrough = false
-        var usage = Usage()
-        var fillerContinued = 0
-        var fillerAgain = false
-        var verbatim = false
-        var verbatimFrom: String? = null
-
-        /** The words the phone said itself this turn ([speakVerbatim]), for [DiagFilter]'s repeat check. */
-        var verbatimLine: String? = null
-        var moneyDropped = 0
-        var diagDropped = 0
-        var trailingFillerDropped = 0
-
-        /** The calls whose write code already said ([Listener.onCodeLine]), and how many lines. */
-        val writesSaid = mutableListOf<String>()
-        var codeLines = 0
-
-        /** What the last code line named ([ScriptedLines.namesIn]), for the next round only; sentences dropped. */
-        val saidNames = mutableListOf<String>()
-        var saidDropped = 0
-
-        /** Writes that failed and nothing has redone this turn, and sentences dropped ([UndoneClaimFilter]). */
-        val undone = UndoneWrites()
-        var undoneDropped = 0
-
-        /** The next round's text is held: the round before was confirmed writes alone ([ClosingRound]). */
-        var closingMayDrop = false
-
-        /** A closing round's text was not spoken: it followed confirmed writes alone ([ClosingRound]). */
-        var closingDropped = false
-    }
-
     /** One call's result, and its write's facts when it was a write. */
     private class Ran(val result: AgentProtocol.ToolResult, val fact: ScriptedLines.WriteFact?)
 
