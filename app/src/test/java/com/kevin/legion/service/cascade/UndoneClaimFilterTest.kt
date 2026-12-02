@@ -9,6 +9,8 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,14 +38,19 @@ class UndoneClaimFilterTest {
         ),
     )
     private fun text(t: String) = parts(JSONObject().put("text", t))
-    private fun add(item: String?) = parts(
-        JSONObject().put(
-            "functionCall",
-            JSONObject().put("name", "manage_item").put(
-                "args",
-                JSONObject().put("action", "add").apply { if (item != null) put("item", item) },
-            ),
+    private fun call(item: String?) = JSONObject().put(
+        "functionCall",
+        JSONObject().put("name", "manage_item").put(
+            "args",
+            JSONObject().put("action", "add").apply { if (item != null) put("item", item) },
         ),
+    )
+    private fun add(item: String?) = parts(call(item))
+    private fun merge(rs: List<JSONObject>) = parts(
+        *rs.flatMap { r ->
+            val ps = r.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+            (0 until ps.length()).map { ps.getJSONObject(it) }
+        }.toTypedArray(),
     )
 
     private class Scripted(vararg steps: List<JSONObject>) : GeminiStreamTransport {
@@ -54,12 +61,19 @@ class UndoneClaimFilterTest {
         }
     }
 
-    /** Like the live add: no item is a failure that asks "add what?". */
+    /**
+     * Like the live add: no item is a failure that asks "add what?". An item with "bad" in it fails
+     * the FIRST time only (a retry goes through).
+     */
+    private var badCalls = 0
     private val tools = TextToolExecutor { _, args, _ ->
-        if (args.optString("item").isBlank()) {
-            JSONObject().put("success", false).put("message", "Nothing was added: add what?").put("needs_answer", true)
-        } else {
-            JSONObject().put("success", true).put("item", args.optString("item")).put("list", "Groceries")
+        val item = args.optString("item")
+        when {
+            item.isBlank() ->
+                JSONObject().put("success", false).put("message", "Nothing was added: add what?").put("needs_answer", true)
+            item.contains("bad", ignoreCase = true) && badCalls++ == 0 ->
+                JSONObject().put("success", false).put("message", "Nothing was added: it did not save.")
+            else -> JSONObject().put("success", true).put("item", item).put("list", "Groceries")
         }
     }
 
@@ -75,7 +89,6 @@ class UndoneClaimFilterTest {
         val loop = GeminiTextLoop(
             transport = Scripted(*steps), cache = null, classify = { AgentResult.Failed },
             isMutating = { _, _ -> true }, isReadThrough = { _, _ -> false },
-            writeFact = ScriptedLines::factOf,
         )
         loop.answer(prefix, contents, tools, heard) to heard.model.toString().trim()
     }
@@ -110,10 +123,75 @@ class UndoneClaimFilterTest {
     }
 
     @Test
-    fun `4 a retry that succeeded clears the failure, so the claim stands`() {
-        val (r, model) = run(listOf(add(null)), listOf(add("dinner with Sam")), listOf(text("It is on your list.")))
+    fun `4 a retry of the same item clears the failure, so the claim stands`() {
+        val (r, model) = run(
+            listOf(add(null)), listOf(add("dinner with Sam")), listOf(text("It is on your list.")),
+        )
+        assertEquals("It is on your list.", model)
         assertEquals(0, r.undoneDropped)
-        assertTrue(r.codeLines > 0 || model.isNotEmpty())
+    }
+
+    @Test
+    fun `7 a success for another item does not clear a failed one, and the fallback names the failure`() {
+        val (r, model) = run(
+            listOf(parts(call("bad thing"), call("good thing"))),
+            listOf(text("Both are in.")),
+        )
+        assertEquals("", model)
+        assertEquals(1, r.undoneDropped)
+        assertEquals(TextFailure.NO_TEXT, r.failure)
+        assertEquals("That didn't go through: bad thing.", r.failureWords)
+    }
+
+    @Test
+    fun `8 a retry of the failed item, spelled differently, clears it`() {
+        val (r, model) = run(
+            listOf(add("bad thing")), listOf(add("  Bad   THING ")), listOf(text("It is on your list.")),
+        )
+        assertEquals("It is on your list.", model)
+        assertEquals(0, r.undoneDropped)
+    }
+
+    @Test
+    fun `9 text in the same round as the failing call is not spoken either`() {
+        val (r, model) = run(
+            listOf(merge(text("Dinner with Sam is in for Thursday."), add(null))),
+            listOf(text("What should I add?")),
+        )
+        assertEquals("What should I add?", model)
+        assertEquals(1, r.undoneDropped)
+    }
+
+    @Test
+    fun `10 same round text before a write that went through is spoken`() {
+        val (r, model) = run(
+            listOf(merge(text("I've added it."), add("dinner with Sam"))),
+            listOf(text("Anything else?")),
+        )
+        assertTrue(model, model.startsWith("I've added it."))
+        assertEquals(0, r.undoneDropped)
+    }
+
+    @Test
+    fun `11 with no claim in the reply the text is passed byte for byte`() {
+        val said = "It will rain later.
+Bring a coat.  Stay dry"
+        val (r, model) = run(listOf(add(null)), listOf(text(said)))
+        assertEquals(said, model)
+        assertEquals(0, r.undoneDropped)
+    }
+
+    @Test
+    fun `12 a claim is told apart from a question, a denial and a quoted read`() {
+        val claims = listOf(
+            "Dinner with Sam is in for Thursday.", "You're good.", "All sorted.", "Added.", "Got it, it's on for six.",
+        )
+        for (s in claims) assertTrue(s, UndoneClaimFilter.claims(s))
+        val others = listOf(
+            "Is it on your calendar?", "It is not on your calendar.", "Sorry, it didn't save.",
+            "Your calendar shows dinner on Friday.", "Your set is ready.", "Padded.",
+        )
+        for (s in others) assertFalse(s, UndoneClaimFilter.claims(s))
     }
 
     @Test
