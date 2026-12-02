@@ -240,3 +240,37 @@ def test_migrations_in_tree_finds_django_migrations():
     found = ship.migrations_in_tree(SERVER)
     assert "core.0001_create_django_schema" in found
     assert all(re.fullmatch(r"\w+\.\d{4}_\w+", m) for m in found)
+
+
+def test_a_differing_bootstrap_id_in_the_secret_is_a_conflict_by_name_only():
+    job = _job([{"name": BOOTSTRAP, "value": "job-id"}])
+    assert _common.conflicting_job_only({BOOTSTRAP: "other-id"}, job) == [BOOTSTRAP]
+    assert _common.conflicting_job_only({BOOTSTRAP: "job-id"}, job) == []
+    # Unset or blank on either side is carry-forward's case, not a conflict.
+    assert _common.conflicting_job_only({}, job) == []
+    assert _common.conflicting_job_only({BOOTSTRAP: ""}, job) == []
+    assert _common.conflicting_job_only({BOOTSTRAP: "x"}, _job([])) == []
+
+
+PINNED = "server/memory/migrations/0004_a.py abc\nserver/memory/migrations/0005_memory_embeddings.py def\nweb/x.js g\n"
+
+
+def test_unconfirmed_migrations_waits_for_every_pinned_name():
+    partial = "memory\n [X] 0004_a\n"  # the 2026-12-01 shape: the log landed in pieces
+    assert _common.unconfirmed_migrations(PINNED, partial) == ["0005_memory_embeddings"]
+    assert _common.unconfirmed_migrations(PINNED, "") == ["0004_a", "0005_memory_embeddings"]
+    full = partial + " [X] 0005_memory_embeddings\n"
+    assert _common.unconfirmed_migrations(PINNED, full) == []
+    # An unapplied box and a longer name sharing the prefix are not confirmation.
+    assert _common.unconfirmed_migrations(PINNED, " [ ] 0004_a\n [X] 0004_a_more\n [X] 0005_memory_embeddings\n") == [
+        "0004_a"
+    ]
+    assert _common.unconfirmed_migrations("web/x.js g\n", "") == []
+
+
+def test_ship_script_runs_probes_even_when_the_schema_check_times_out():
+    src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
+    assert "exit 1; }\n  OUT=" not in src  # no stop between the showmigrations job and the read loop
+    assert src.index("bash deploy/post_deploy_probes.sh") > src.index("MIGRATION_FAIL=\"not confirmed")
+    assert src.index('[ -n "$MIGRATION_FAIL" ]') > src.index("bash deploy/post_deploy_probes.sh")
+    assert src.index("conflicting_job_only") < src.index("carried_forward(values")

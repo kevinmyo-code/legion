@@ -28,6 +28,7 @@
 set -euo pipefail
 : "${FIX:?}" "${LIVE_CODE:?}" "${EXPECT_LIVE_REV:?}" "${SWITCHES:?}" "${PROJECT:?}" "${REGION:?}" "${SERVICE:?}" "${JOB:?}" "${ENGINE_URL:?}"
 MIGRATIONS=${MIGRATIONS:-}
+MIGRATION_FAIL=""
 DRY=${DRY:-true}
 ENV_FILE=deploy/cloudrun/.env
 G=(--project "$PROJECT" --region "$REGION")
@@ -91,13 +92,17 @@ for raw in open(sys.argv[2], encoding="utf-8").read().splitlines():
     if line and not line.startswith("#") and "=" in line:
         k, _, v = line.partition("=")
         values[k.strip()] = v.strip().strip("'\"")
-carried = c.carried_forward(values, json.loads(os.environ["JOB_JSON"]))
+live_job = json.loads(os.environ["JOB_JSON"])
+clash = c.conflicting_job_only(values, live_job)
+if clash:  # names only, never values
+    sys.exit(f"{' '.join(clash)} in the env secret differs from the live job's value; nothing deployed")
+carried = c.carried_forward(values, live_job)
 for k, v in carried.items():
     if "\n" in v or "\r" in v:
         sys.exit(f"the live value of {k} spans lines; not carried")
     print(f"{k}={v}")
 EOF
-) || stop "could not work out the carried-forward env"
+) || stop "could not work out the carried-forward env (or a job-only value in the secret differs from the live job: see above)"
 unset JOB_JSON
 while IFS= read -r kv; do
   [ -n "$kv" ] || continue
@@ -232,22 +237,33 @@ if [ -n "$MIGRATIONS" ] && grep -qE '^server/' "$MIGRATIONS"; then
   APPS=$(grep -oE '^server/[^/]+/migrations/[0-9]{4}_[A-Za-z0-9_]+\.py' "$MIGRATIONS" | cut -d/ -f2 | sort -u | paste -sd, -)
   EXEC=$(gcloud run jobs execute "$JOB" "${G[@]}" --wait --args="manage.py,showmigrations,$APPS" --format='value(metadata.name)') \
     || { echo "::error::the showmigrations job failed"; echo "$REST"; exit 1; }
-  OUT=""
-  for _ in $(seq 1 10); do
+  # The log lands late and in pieces (2026-12-01: a partial read stopped the run on 0005 although every
+  # schema file had applied). Keep reading until every pinned name shows, up to 10 minutes.
+  OUT=""; UNCONFIRMED="every pinned file"
+  for _ in $(seq 1 20); do
     OUT=$(gcloud logging read "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"$EXEC\"" \
       --project "$PROJECT" --format='value(textPayload)' --freshness=1h || true)
-    [ -n "$OUT" ] && break
+    UNCONFIRMED=$(MIGRATIONS="$MIGRATIONS" OUT="$OUT" python3 -c "import os,sys
+sys.path.insert(0, 'deploy/cloudrun')
+import _common as c
+print(' '.join(c.unconfirmed_migrations(open(os.environ['MIGRATIONS']).read(), os.environ['OUT'])))")
+    [ -z "$UNCONFIRMED" ] && break
     sleep 30
   done
-  while read -r path _; do
-    case "$path" in server/*) ;; *) continue;; esac
-    name=$(basename "$path" .py)
-    grep -qE "\[X\] +$name" <<<"$OUT" || { echo "::error::$name is not confirmed applied"; echo "$REST"; exit 1; }
-    echo "[X] $name"
-  done < "$MIGRATIONS"
+  if [ -n "$UNCONFIRMED" ]; then
+    # Not a reason to skip the probes: the deploy itself succeeded. Run them, then fail loudly.
+    MIGRATION_FAIL="not confirmed applied after 10 minutes of reading the job log: $UNCONFIRMED"
+    echo "::error::$MIGRATION_FAIL (the probes still run below)"
+  else
+    echo "every pinned schema file shows [X]"
+  fi
 fi
 
 echo "== 8) probes and the error log"
 NEW_REV="$NEW_REV" bash deploy/post_deploy_probes.sh || { echo "$REST"; exit 1; }
+if [ -n "$MIGRATION_FAIL" ]; then
+  echo "::error::deployed ${FIX:0:8} as $NEW_REV and the probes passed, but the schema check failed: $MIGRATION_FAIL"
+  echo "$ROLLBACK"; exit 1
+fi
 echo "== deployed ${FIX:0:8} as $NEW_REV"
 echo "$ROLLBACK"

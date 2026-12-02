@@ -12,6 +12,7 @@ scripts in this folder never hold a secret's value in memory.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -199,6 +200,32 @@ def carried_forward(cloud_env: dict[str, str], live_job: dict) -> dict[str, str]
         for name in JOB_ONLY_PLAIN_ENV_VARS
         if not cloud_env.get(name) and live.get(name)
     }
+
+
+def conflicting_job_only(cloud_env: dict[str, str], live_job: dict) -> list[str]:
+    """JOB_ONLY_PLAIN_ENV_VARS names set in BOTH `cloud_env` and the live job's plain env with
+    different values: a deploy would replace the live one silently (the guards compare names only).
+    Returns names, never values."""
+    envs = live_job["spec"]["template"]["spec"]["template"]["spec"]["containers"][0].get("env", [])
+    live = {e["name"]: e["value"] for e in envs if e.get("value") and "valueFrom" not in e}
+    return [
+        n for n in JOB_ONLY_PLAIN_ENV_VARS
+        if cloud_env.get(n) and live.get(n) and cloud_env[n] != live[n]
+    ]
+
+
+def unconfirmed_migrations(pinned: str, showmigrations_log: str) -> list[str]:
+    """Names of the pinned server migration files (lines of '<path> <blob>') with no `[X] name`
+    line in the showmigrations log. Empty when the log is empty: nothing is confirmed then."""
+    names = [
+        Path(line.split()[0]).stem
+        for line in pinned.splitlines()
+        if line.startswith("server/") and line.split()
+    ]
+    return [
+        n for n in names
+        if not re.search(rf"^\s*\[X\] +{re.escape(n)}\s*$", showmigrations_log, re.M)
+    ]
 
 
 def plain_env_from(cloud_env: dict[str, str]) -> dict[str, str]:
