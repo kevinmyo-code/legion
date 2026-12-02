@@ -13,8 +13,8 @@ Kevin ruled 2026-11-30 "delete old records". This rewrites each such record to w
     tool_result ... response={...}  ->  tool_result ... outcome=<its outcome word>
 
 `chars=` is 0 where the old line cannot say how long the reply was: a reply stored as the
-withheld marker, or one the old writer had cut at CAP_TURN. Every other line is kept byte for byte. A record already in the new shape is left alone, so a second
-run changes nothing.
+withheld marker, or one the old writer had cut at CAP_TURN. Every other line is kept byte for
+byte. A record already in the new shape is left alone, so a second run changes nothing.
 
     manage.py scrub_web_records            # dry run: counts per household, never a word of a record
     manage.py scrub_web_records --apply    # rewrite
