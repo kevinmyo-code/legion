@@ -16,7 +16,7 @@ import org.junit.Test
  */
 class NoSupabaseClientTest {
     // Split so this file's own text never matches the pattern it scans for.
-    private val banned = Regex("^import io\.github\.jan" + "\.supabase", RegexOption.MULTILINE)
+    private val banned = Regex("^import io[.]github[.]jan" + "[.]supabase", RegexOption.MULTILINE)
 
     private fun appRoot(): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
