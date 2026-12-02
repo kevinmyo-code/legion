@@ -271,6 +271,7 @@ def test_unconfirmed_migrations_waits_for_every_pinned_name():
 def test_ship_script_runs_probes_even_when_the_schema_check_times_out():
     src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
     assert "exit 1; }\n  OUT=" not in src  # no stop between the showmigrations job and the read loop
-    assert src.index("bash deploy/post_deploy_probes.sh") > src.index("MIGRATION_FAIL=\"not confirmed")
-    assert src.index('[ -n "$MIGRATION_FAIL" ]') > src.index("bash deploy/post_deploy_probes.sh")
+    probes = src.index("bash deploy/post_deploy_probes.sh")
+    assert probes > src.index("MIGRATION_FAIL=\"not confirmed")
+    assert src.index('[ -n "$MIGRATION_FAIL" ]') > probes
     assert src.index("conflicting_job_only") < src.index("carried_forward(values")
