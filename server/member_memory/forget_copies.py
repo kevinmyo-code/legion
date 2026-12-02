@@ -25,10 +25,8 @@ from __future__ import annotations
 
 import re
 
-from django.utils import timezone
-
 from member_memory.importer import STORE_COMPANION, STORE_FLAT
-from member_memory.models import CHANGE_PENDING, CHANGE_STALE, MemoryReview, MemoryReviewChange
+from member_memory.models import MemoryReview, MemoryReviewChange
 
 MIN_QUOTE_WORDS = 3
 _NON_WORD = re.compile(r"[\W_]+")
@@ -95,8 +93,9 @@ def _delete_audit_quoting(household, words: set[str]) -> None:
 
 
 def _blank_review_changes(household, member_id, ids: set[str]) -> None:
-    """A change naming a forgotten row keeps its place (a pending one must still answer 409 stale)
-    but loses the words (proposed text, reason). Its review's replayed answer is cleared."""
+    """A change naming a forgotten row keeps its place and status (a pending one still answers
+    409 stale on accept, its rows being gone) but loses the words: proposed text and reason. Its
+    review's replayed answer is cleared."""
     hit, reviews = [], set()
     for change in MemoryReviewChange.objects.filter(household=household, member_id=member_id).only(
         "pk", "targets", "result_id", "review_id"
@@ -106,9 +105,6 @@ def _blank_review_changes(household, member_id, ids: set[str]) -> None:
             reviews.add(change.review_id)
     if hit:
         MemoryReviewChange.objects.filter(pk__in=hit).update(proposed={}, reason="")
-        MemoryReviewChange.objects.filter(pk__in=hit, status=CHANGE_PENDING).update(
-            status=CHANGE_STALE, decided_at=timezone.now()
-        )
         # The submit's answer is replayed for a repeated submit and quotes each change's words.
         MemoryReview.objects.filter(pk__in=reviews).update(answer={})
 

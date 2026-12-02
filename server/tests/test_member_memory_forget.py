@@ -196,7 +196,7 @@ def test_forget_blanks_the_words_of_review_changes_that_name_it_and_the_replayed
 
     gone.refresh_from_db()
     kept.refresh_from_db()
-    assert (gone.status, gone.proposed, gone.reason) == ("stale", {}, "")
+    assert (gone.status, gone.proposed, gone.reason) == ("pending", {}, "")
     assert (kept.status, kept.proposed["text"]) == ("pending", "Kevin parks on level 4")
     run.refresh_from_db()
     quiet.refresh_from_db()
