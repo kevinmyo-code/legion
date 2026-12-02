@@ -178,14 +178,17 @@ class MemoryController(
     }
 
     /**
-     * Sends the forgets the engine has not confirmed, oldest first, stopping at the first the
-     * engine cannot be reached for. A 404 means it is already gone; any other refusal (this caller
-     * may not forget it) is dropped from the queue, since asking again cannot change the answer.
+     * Sends the forgets the engine has not confirmed, oldest first. An id leaves the queue only on
+     * the engine's own answer: 204 (gone) or 404 (already gone). Anything else keeps it and stops
+     * the pass: unreachable, unreadable, 401 (asked again after the next sign-in), 403, a 5xx while
+     * the engine starts cold. Dropping it on those would leave the engine holding the memory with
+     * nobody left to ask again (#552).
      */
     private suspend fun sendPendingForgets() {
         for (id in pending.ids()) {
             val outcome = backend.delete(id)
-            if (outcome is MemoryOutcome.Unreachable || outcome is MemoryOutcome.Unconfirmed) return
+            val alreadyGone = outcome is MemoryOutcome.Refused && outcome.status == HTTP_NOT_FOUND
+            if (outcome !is MemoryOutcome.Ok && !alreadyGone) return
             pending.remove(id)
         }
     }
@@ -293,6 +296,7 @@ class MemoryController(
         const val LIST_LIMIT = 500
         /** The engine's `TEXT_MAX_CHARS`, checked here only to say it before sending. */
         const val TEXT_MAX = 500
+        private const val HTTP_NOT_FOUND = 404
         private const val CONTINUITY_COUNT = 3
         private const val CONTINUITY_STALE_MS = 10 * 60_000L
         private const val CONTINUITY_WAIT_MS = 1_500L

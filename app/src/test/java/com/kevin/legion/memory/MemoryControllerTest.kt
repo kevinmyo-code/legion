@@ -145,7 +145,11 @@ class MemoryControllerTest {
         c.refresh()
         val outcome = c.forget("a") as MemoryOutcome.Ok
         assertEquals(MemoryController.Forgot.DELETED, outcome.value)
-        assertEquals("Deleted for good.", MemoryWording.forgot(outcome.value))
+        assertEquals(
+            "Forgotten. Past chats that mention it stay until you delete them.",
+            MemoryWording.forgot(outcome.value),
+        )
+        assertFalse(MemoryWording.forgot(outcome.value).contains("for good"))
         assertEquals(listOf("Locker code is blue"), copies.removed)
         assertTrue(pending.ids().isEmpty())
     }
@@ -198,6 +202,44 @@ class MemoryControllerTest {
         val listed = (c.refresh() as MemoryOutcome.Ok).value
         assertTrue(listed.isEmpty())
         assertEquals(setOf("a"), pending.ids())
+    }
+
+    private suspend fun queuedAfterAnswer(answer: MemoryOutcome<Nothing>?, rows: List<String>): Set<String> {
+        val backend = FakeMemberMemoryBackend(rows.map { memory(it, "x") }.toMutableList())
+        val pending = InMemoryPendingForgets()
+        pending.add("a")
+        backend.failWritesWith = answer
+        copiesController(backend, InMemoryMemoryCache(), pending, NoLocalCopies).refresh()
+        return pending.ids()
+    }
+
+    @Test
+    fun `a queued forget survives a 503, a 401 and a 403 and is sent again later`() = runBlocking {
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("cold start", 503), listOf("a")))
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("sign in again", 401), listOf("a")))
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("not yours", 403), listOf("a")))
+        assertEquals(setOf("a"), queuedAfterAnswer(MemoryOutcome.Refused("no status", 0), listOf("a")))
+    }
+
+    @Test
+    fun `a queued forget leaves the queue on the engine's 204 and on a 404`() = runBlocking {
+        assertEquals(emptySet<String>(), queuedAfterAnswer(null, listOf("a")))
+        assertEquals(emptySet<String>(), queuedAfterAnswer(null, emptyList()))
+    }
+
+    @Test
+    fun `a queued forget the engine refused with 401 is sent after the next sign-in`() = runBlocking {
+        val backend = FakeMemberMemoryBackend(mutableListOf(memory("a", "x")))
+        val pending = InMemoryPendingForgets()
+        pending.add("a")
+        backend.failWritesWith = MemoryOutcome.Refused("sign in again", 401)
+        val c = copiesController(backend, InMemoryMemoryCache(), pending, NoLocalCopies)
+        c.refresh()
+        assertEquals(setOf("a"), pending.ids())
+        backend.failWritesWith = null
+        c.refresh()
+        assertTrue(pending.ids().isEmpty())
+        assertTrue(backend.store.isEmpty())
     }
 
     @Test
