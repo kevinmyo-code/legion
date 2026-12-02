@@ -96,9 +96,9 @@ class EngineBackends(
     /**
      * True when [aspect] would be on Django by its shipped default but this device has no usable
      * engine, so it syncs nothing (the name predates #516, when the fallback was a Supabase
-     * client). Pure pass-through to [EngineTransport.isFallingBackToSupabase] - it lives here too so [EngineSyncNow], which
-     * already holds an [EngineBackends] and no [EngineTransport], can put it into words without
-     * growing a second collaborator that could read a different [EngineConfig].
+     * client). Pure pass-through to [EngineTransport.isFallingBackToSupabase] - it lives here too so
+     * [EngineSyncNow], which already holds an [EngineBackends] and no [EngineTransport], can put it
+     * into words without growing a second collaborator that could read a different [EngineConfig].
      */
     fun isFallingBackToSupabase(aspect: String): Boolean = transport.isFallingBackToSupabase(aspect)
 
