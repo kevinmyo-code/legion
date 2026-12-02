@@ -12,6 +12,13 @@ this module honours:
    quoting DRF's bare default. `deleted_at` still exists on the table (the
    phone runs one generic merge over all three), and this API simply gives
    nobody a way to set it.
+   **One exception since #552 (ADR 0075): forgetting a memory sweeps its audit
+   rows.** `DELETE` on `memories` or `companion_memories` hard-deletes this
+   household's audit rows that quote the memory and blanks the tombstone's
+   `text` (`api/memory_forget.py`), because a trail that keeps a forgotten
+   memory's words is a second copy of them. No client can delete an audit row
+   directly; only that forget does. This paragraph used to say nothing removes
+   one, which stopped being true then.
 2. **`companion_memories` carries no embedding.** `RemoteCompanionMemory`
    lists exactly the fields that cross - id, vehicle_id, text, category,
    source, importance, logged_at, last_accessed_at, updated_at, deleted_at,
@@ -73,6 +80,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.response import Response
 
+from api.memory_forget import ForgetsItsWords
 from api.sync import paginate_keyset, parse_after, parse_since
 from api.synced import (
     TRUTHY,
@@ -219,12 +227,12 @@ class _MemoryViewSet(SyncedModelViewSet):
     aspect = "memory"
 
 
-class MemoryViewSet(_MemoryViewSet):
+class MemoryViewSet(ForgetsItsWords, _MemoryViewSet):
     table = "memories"
     serializer_class = MemorySerializer
 
 
-class CompanionMemoryViewSet(_MemoryViewSet):
+class CompanionMemoryViewSet(ForgetsItsWords, _MemoryViewSet):
     table = "companion_memories"
     serializer_class = CompanionMemorySerializer
 
