@@ -352,13 +352,12 @@ def test_a_repeat_after_a_different_write_runs_again(seeded):
             m.call("add_event", a),
             m.call("add_event", b),
             m.call("add_event", a),
-            m.call("add_event", a),
             m.say("Done."),
         ]
     )
     _, state, _ = _turn(seeded, "add things", model)
-    # A, B, A runs all three; the immediate A again is the repeat.
-    assert [x["ok"] for x in state.actions if x["name"] == "add_event"] == [True, True, True, False]
+    # A, B, A runs all three: B in between means A is not a repeat (A, A is covered above).
+    assert [x["ok"] for x in state.actions if x["name"] == "add_event"] == [True, True, True]
     assert Event.objects.filter(title="Call mum", deleted_at=None).count() == 2
 
 

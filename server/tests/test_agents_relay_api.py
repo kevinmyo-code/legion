@@ -450,7 +450,7 @@ def test_a_relayed_write_is_not_sent_twice_in_one_turn():
     assert relay.decide(state, spec, add, item).go
     # Asked in this stream, no result yet: not sent again, and the words claim no outcome.
     asked = frozenset({write_key("manage_checklist", item)})
-    pending = relay.decide(state, spec, add, {"list": "groceries", "item": " tums "}, asked)
+    pending = relay.decide(state, spec, add, {"list": "Groceries", "item": "  Tums "}, asked)
     assert pending.verdict.words.startswith("Not sent again") and not pending.go
     # The phone's ok result, as the loop notes it, bars the same call; other arguments go.
     req = {"call_id": "c1", "name": "manage_checklist", "writes": True}
