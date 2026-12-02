@@ -251,6 +251,10 @@ class MidnightApplication : Application() {
         // intent now, so a phone that saved CALL must not send plain orb taps to the earpiece. Dropping
         // the file is idempotent and costs one check per start.
         VoiceOutput.forgetSavedChoice(this)
+        // The deleted Supabase client's stored URL, key and session (a refresh token) must not outlive
+        // the client on an upgraded phone (#516 review). Idempotent, three file deletes.
+        runCatching { com.kevin.legion.backend.engine.LegacySupabasePrefs.purge(this) }
+            .onFailure { MidnightEvents.appStartWorkFailed("purge_supabase_prefs", it) }
         // The phone's own logs on the engine (2026-11-09, Kevin: "Send everything from the phone to
         // the engine so we can audit without adb"). First after the key it redacts, so its crash
         // handler and its logcat reader are live before anything else here can fail. Gated off
