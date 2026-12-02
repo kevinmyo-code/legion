@@ -113,4 +113,4 @@ survived one of those. Prove it with a capture first.
 
 ## Dropped (2026-12-01)
 
-Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.
+Dropped from the backlog by the owner as not a priority. The code stays as built and is still UNVERIFIED: the phone runs and checks this ticket owed were never done, and are dropped with it, not passed.
