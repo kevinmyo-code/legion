@@ -15,20 +15,27 @@ import org.json.JSONObject
 internal class UndoneWrites {
     private val failed = linkedMapOf<String, String>()
 
+    // Keys of [failed] whose outcome is UNKNOWN (timed out, no result): the write may have landed, so
+    // the words say "could not confirm", never "didn't go through" (section 7: no unobserved outcome).
+    private val unsure = mutableSetOf<String>()
+
     /** An unredone failure stands: model sentences that claim an outcome are not spoken. */
     @get:Synchronized
     val blocking: Boolean get() = failed.isNotEmpty()
 
     @Synchronized
-    fun record(tool: String, args: JSONObject, done: Boolean) {
+    fun record(tool: String, args: JSONObject, done: Boolean, confirmed: Boolean = true) {
         val base = tool + "/" + args.optString("action") + "/"
         val label = itemOf(args)
         val key = base + normal(label)
         if (!done) {
             failed[key] = label
+            if (confirmed) unsure.remove(key) else unsure.add(key)
         } else if (label.isNotBlank()) {
             failed.remove(key)
             failed.remove(base)
+            unsure.remove(key)
+            unsure.remove(base)
         }
     }
 
@@ -40,9 +47,14 @@ internal class UndoneWrites {
     @Synchronized
     fun notDoneWords(): String? {
         if (failed.isEmpty()) return null
-        val items = failed.values.filter { it.isNotBlank() }.distinct()
-        val named = if (items.isEmpty()) "" else ": " + items.joinToString(", ")
-        return "That didn't go through$named."
+        fun names(unsureOnes: Boolean): String {
+            val items = failed.filterKeys { (it in unsure) == unsureOnes }.values.filter { it.isNotBlank() }.distinct()
+            return if (items.isEmpty()) "" else ": " + items.joinToString(", ")
+        }
+        return listOfNotNull(
+            "That didn't go through${names(false)}.".takeIf { failed.keys.any { it !in unsure } },
+            "I couldn't confirm that went through${names(true)}.".takeIf { failed.keys.any { it in unsure } },
+        ).joinToString(" ")
     }
 
     companion object {
@@ -129,6 +141,7 @@ internal class UndoneClaimFilter(private val pending: UndoneWrites) : SentenceFi
                 """taken care of|locked in|good to go|you're good|you are good)\b|""" +
                 """\b(i've|i have|i'll|has|have|been|it's|is|all) (set|put|placed)\b|""" +
                 """\b(is|are|it's|that's|you're|all|it is|that is) (in|on)\b|""" +
+                """\b((it's|that's|it is|that is|reminder|alarm|timer) set|set for)\b|\b[a-z]+'s in\b|""" +
                 """\b(it's|that's|it is|that is) (for|at|tomorrow|tonight|today|monday|tuesday|wednesday|""" +
                 """thursday|friday|saturday|sunday)\b|""" +
                 """\bon (the|your) (calendar|list|schedule)\b""",
@@ -144,6 +157,10 @@ internal class UndoneClaimFilter(private val pending: UndoneWrites) : SentenceFi
             val s = TtsTags.strip(sentence)
             return !s.contains('?') && CLAIM.containsMatchIn(s) && !DENIAL.containsMatchIn(s)
         }
+
+        /** What the model reads on a write that timed out: it may have landed, so it is not "failed". */
+        const val UNCONFIRMED_NOTE = "No result came back, so it is not known whether this was done. Do not say it " +
+            "was done, and do not say it failed; say you could not confirm it."
 
         /** What the model reads on a write result that did not go through. */
         const val NOT_DONE_NOTE = "Nothing was done. Do not say or imply it was done, added, set or sent; " +

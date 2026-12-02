@@ -10,7 +10,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,13 +83,18 @@ class UndoneClaimFilterTest {
         }
     }
 
-    private fun run(vararg steps: List<JSONObject>): Pair<GeminiTextLoop.Result, String> = runBlocking {
+    private fun run(vararg steps: List<JSONObject>) = runWith(tools, *steps)
+
+    private fun runWith(
+        executor: TextToolExecutor,
+        vararg steps: List<JSONObject>,
+    ): Pair<GeminiTextLoop.Result, String> = runBlocking {
         val heard = Heard()
         val loop = GeminiTextLoop(
             transport = Scripted(*steps), cache = null, classify = { AgentResult.Failed },
             isMutating = { _, _ -> true }, isReadThrough = { _, _ -> false },
         )
-        loop.answer(prefix, contents, tools, heard) to heard.model.toString().trim()
+        loop.answer(prefix, contents, executor, heard) to heard.model.toString().trim()
     }
 
     @Test
@@ -155,7 +159,7 @@ class UndoneClaimFilterTest {
     @Test
     fun `9 text in the same round as the failing call is not spoken either`() {
         val (r, model) = run(
-            listOf(merge(text("Dinner with Sam is in for Thursday."), add(null))),
+            listOf(merge(listOf(text("Dinner with Sam is in for Thursday."), add(null)))),
             listOf(text("What should I add?")),
         )
         assertEquals("What should I add?", model)
@@ -165,7 +169,7 @@ class UndoneClaimFilterTest {
     @Test
     fun `10 same round text before a write that went through is spoken`() {
         val (r, model) = run(
-            listOf(merge(text("I've added it."), add("dinner with Sam"))),
+            listOf(merge(listOf(text("I've added it."), add("dinner with Sam")))),
             listOf(text("Anything else?")),
         )
         assertTrue(model, model.startsWith("I've added it."))
@@ -174,8 +178,7 @@ class UndoneClaimFilterTest {
 
     @Test
     fun `11 with no claim in the reply the text is passed byte for byte`() {
-        val said = "It will rain later.
-Bring a coat.  Stay dry"
+        val said = "It will rain later.\nBring a coat.  Stay dry"
         val (r, model) = run(listOf(add(null)), listOf(text(said)))
         assertEquals(said, model)
         assertEquals(0, r.undoneDropped)
@@ -185,11 +188,13 @@ Bring a coat.  Stay dry"
     fun `12 a claim is told apart from a question, a denial and a quoted read`() {
         val claims = listOf(
             "Dinner with Sam is in for Thursday.", "You're good.", "All sorted.", "Added.", "Got it, it's on for six.",
+            "All set.", "It's set.", "Reminder set.", "Set for six.", "Sam's in.", "Your alarm is set for six.",
         )
         for (s in claims) assertTrue(s, UndoneClaimFilter.claims(s))
         val others = listOf(
             "Is it on your calendar?", "It is not on your calendar.", "Sorry, it didn't save.",
             "Your calendar shows dinner on Friday.", "Your set is ready.", "Padded.",
+            "Is Sam in?", "Is it all set?", "Sam is not in.", "Sorry, it was not set for six.",
         )
         for (s in others) assertFalse(s, UndoneClaimFilter.claims(s))
     }
@@ -224,5 +229,32 @@ Bring a coat.  Stay dry"
             },
         )
         assertTrue(seen!!.getString("not_done").contains("Do not say"))
+    }
+
+    @Test
+    fun `13 a write with no result is not described as failed, it could not be confirmed`() {
+        val silent = TextToolExecutor { _, _, _ -> JSONObject().put("message", "no word back") }
+        val (r, model) = runWith(
+            silent,
+            listOf(parts(call("dinner with Sam"), call("good thing"))),
+            listOf(text("Dinner with Sam is in for Thursday.")),
+        )
+        assertEquals("", model)
+        assertEquals(TextFailure.NO_TEXT, r.failure)
+        assertEquals("I couldn't confirm that went through: dinner with Sam, good thing.", r.failureWords)
+    }
+
+    @Test
+    fun `14 a failed item and an unconfirmed item are each said as what they are`() {
+        val w = UndoneWrites()
+        w.record("manage_item", JSONObject().put("action", "add").put("item", "bad thing"), done = false)
+        val slow = JSONObject().put("action", "add").put("item", "slow thing")
+        w.record("manage_item", slow, done = false, confirmed = false)
+        assertEquals(
+            "That didn't go through: bad thing. I couldn't confirm that went through: slow thing.",
+            w.notDoneWords(),
+        )
+        w.record("manage_item", JSONObject().put("action", "add").put("item", "Slow Thing"), done = true)
+        assertEquals("That didn't go through: bad thing.", w.notDoneWords())
     }
 }

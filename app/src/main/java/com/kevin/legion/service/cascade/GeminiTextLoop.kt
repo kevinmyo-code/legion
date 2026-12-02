@@ -457,11 +457,12 @@ class GeminiTextLoop(
                     }
                     !confirmed -> state.writesUnconfirmed.add(call.name)
                 }
-                state.undone.record(call.name, call.args, writeDone)
+                state.undone.record(call.name, call.args, writeDone, confirmed)
             }
         }
         if (write && !writeDone && !response.has("not_done")) {
-            response.put("not_done", UndoneClaimFilter.NOT_DONE_NOTE)
+            val note = if (confirmed) UndoneClaimFilter.NOT_DONE_NOTE else UndoneClaimFilter.UNCONFIRMED_NOTE
+            response.put("not_done", note)
         }
         listener.onToolResult(call.name, call.args, response, now() - started, writeDone)
         val fact = factOf(call, response, write, writeDone, confirmed, listener)
