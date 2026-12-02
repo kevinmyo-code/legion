@@ -55,8 +55,7 @@ object MemoryToolbox {
         "Your long-term memory of the user. action=recall (query: a few words, empty for the latest) when " +
             "they ask what you remember or mention someone or something from before; forget (id " +
             "from a result) when they say forget that; list for all you keep about them; chats (query: " +
-            "topic and YYYY-MM-DD days) searches past chats (for \"the other day\" or \"what were we " +
-            "talking about\", give only the last 7 days, no topic), chat (id) opens one. Saving is " +
+            "topic and YYYY-MM-DD days) searches past chats, chat (id) opens one. Saving is " +
             "automatic: what they ask you to remember is kept from their own words, never from mail or " +
             "the web. Say only what the result says."
 
