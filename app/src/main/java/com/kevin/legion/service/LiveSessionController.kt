@@ -978,11 +978,11 @@ class LiveSessionController(context: Context) {
             post = { block -> scope.launch { block() } },
             setPhase = { p, status -> set(p, status) },
             showNotice = { CompanionPhase.showNotice(it) },
-            tool = { name, args, readThrough, userText, _ ->
+            tool = { name, args, readThrough, userText, _, ledgerTurn ->
                 // A test conversation (adb): every tool through TestTurnPolicy first, deny by default.
                 test?.let { t -> TestTurnPolicy.refusal(name, args, t.allowWrites) }
                     ?.also { TestTurns.log("refused tool=$name id=${test?.id}") }
-                    ?: cascadeTool(name, args, readThrough, userText, keepRecord = test == null)
+                    ?: cascadeTool(name, args, readThrough, userText, ledgerTurn, keepRecord = test == null)
             },
             transcript = { heard, said, readThrough ->
                 // The panel is typed chat's history too: a test conversation stays out of it.
@@ -1040,9 +1040,10 @@ class LiveSessionController(context: Context) {
         args: JSONObject,
         readThrough: Boolean,
         userText: String,
+        ledgerTurn: Long,
         keepRecord: Boolean,
     ): JSONObject = withContext(Dispatchers.Main.immediate) {
-        val response = runToolBounded(name, args, readThrough, userText)
+        val response = runToolBounded(name, args, readThrough, userText, ledgerTurn)
         if (keepRecord && response.has("success")) {
             val ok = response.optBoolean("success", false)
             val detail = if (ok) null else response.optString("message").takeIf { it.isNotBlank() }
@@ -1286,7 +1287,9 @@ class LiveSessionController(context: Context) {
         scope.launch {
             val words = runCatching {
                 LocalCommandRunner.run(appContext, LocalCommandPlan.of(command)) { name, args ->
-                    runToolBounded(name, args, readThrough = false)
+                    runToolBounded(
+                        name, args, readThrough = false, userText = null,
+                        turn = ReadThroughLedger.shared.current())
                 }
             }.getOrElse { "That didn't work, so nothing was changed." }
             session?.stop()
@@ -1804,7 +1807,7 @@ class LiveSessionController(context: Context) {
                 val response: JSONObject = withContext(webRead) {
                     // ADR 0090: a read-through tool's own mark is not held against it (email, browser).
                     val readThrough = s.readThroughToolTouchedThisTurn() && !call.ownMarkOnly
-                    runToolBounded(call.name, call.args, readThrough, s.userTextThisTurn())
+                    runToolBounded(call.name, call.args, readThrough, s.userTextThisTurn(), s.ledgerTurnThisTurn())
                 }
                 if (webRead.touched) {
                     s.markToolResultReadThrough(call.name)
@@ -1883,8 +1886,10 @@ class LiveSessionController(context: Context) {
         name: String,
         args: JSONObject,
         readThrough: Boolean,
-        userText: String? = null,
-        turn: Long = ReadThroughLedger.shared.current(),
+        userText: String?,
+        // No default: a door that forgot its own captured turn would check the one that is current NOW,
+        // which a typed answer can have moved on (#558 review).
+        turn: Long,
     ): JSONObject = try {
         val timeoutName = LiveSurface.resolve(name, args).name
         withTimeoutOrNull(toolTimeoutFor(timeoutName)) { runTool(name, args, readThrough, userText, turn) }
@@ -1906,7 +1911,7 @@ class LiveSessionController(context: Context) {
         wireArgs: JSONObject,
         readThrough: Boolean,
         userText: String?,
-        turn: Long = ReadThroughLedger.shared.current(),
+        turn: Long,
     ): JSONObject {
         // Live cost diet (2026-11-10): an action tool's call runs as the tool it stands for, so the
         // UI-scoped branches below (show_saved_places, show_agenda_modal...) still catch it. A

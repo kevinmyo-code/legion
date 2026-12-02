@@ -22,6 +22,7 @@ class CascadeBridge(
         readThrough: Boolean,
         userText: String,
         turnSeq: Long,
+        ledgerTurn: Long,
     ) -> JSONObject,
     private val transcript: (heard: String, said: String, readThrough: Boolean) -> Unit,
     private val onCrisis: () -> Unit,
@@ -42,7 +43,8 @@ class CascadeBridge(
         readThrough: Boolean,
         userText: String,
         turnSeq: Long,
-    ): JSONObject = tool(name, args, readThrough, userText, turnSeq)
+        ledgerTurn: Long,
+    ): JSONObject = tool(name, args, readThrough, userText, turnSeq, ledgerTurn)
 
     override fun turnTranscript(heard: String, said: String, readThrough: Boolean) =
         ifAttached { transcript(heard, said, readThrough) }

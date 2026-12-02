@@ -2775,7 +2775,7 @@ internal class CascadeSession(
         val words = if (record.fromUser) record.heard else ""
         val response = withContext(dates + ClearCodesVoiceGate.HeardVoice(record.voicedMs)) {
             // The loop's flag leaves out this call's own mark; an opener or carry mark stays.
-            host.runTool(name, args, readThrough || record.startMarked, words, seq)
+            host.runTool(name, args, readThrough || record.startMarked, words, seq, record.ledgerTurn)
         }
         noteAboutDay(name, args, words, dates, response)
         return response

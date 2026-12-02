@@ -1197,6 +1197,9 @@ class GeminiLiveSession(
      */
     fun userTextThisTurn(): String = userTurnText.toString()
 
+    /** The ledger turn this Live turn captured as it started: what its tool calls check writes against (#558). */
+    fun ledgerTurnThisTurn(): Long = ledgerTurn
+
     /**
      * Marks this turn as carrying read-through content, so [captureEpisodicTurn] skips it and
      * `remember` refuses - the same protection a mail TOOL call gets, for speech that never called
@@ -1911,7 +1914,9 @@ class GeminiLiveSession(
             modelTurnStartedAtMs = 0L
             audit.turnComplete()
             startNextTurnReadThrough()
-            ReadThroughLedger.shared.answered(ledgerTurn)
+            // Only a turn the person SPOKE answers one: a proactive opener or a typed turn must not
+            // advance the ledger past a read he has not yet been answered for (#558 review).
+            if (!wasTyped && heard.isNotEmpty()) ReadThroughLedger.shared.answered(ledgerTurn)
             ledgerTurn = ReadThroughLedger.shared.current()
             toolCalledThisTurn = false
             userTurnText.setLength(0)

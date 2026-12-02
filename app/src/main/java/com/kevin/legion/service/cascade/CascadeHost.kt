@@ -22,6 +22,8 @@ interface CascadeHost {
         readThrough: Boolean,
         userText: String,
         turnSeq: Long,
+        /** The ledger turn this call's turn captured as it started, so the write guard checks THAT one (#558). */
+        ledgerTurn: Long,
     ): JSONObject
 
     /** One finished turn for the panel. */
