@@ -204,7 +204,7 @@ class EngineSyncNow(
     internal fun fallbackNote(aspect: String): String =
         if (backends.isFallingBackToSupabase(aspect)) {
             " Django is this aspect's default now, but this device is not signed in to an engine, " +
-                "so it is on Supabase."
+                "so it syncs nothing."
         } else {
             ""
         }

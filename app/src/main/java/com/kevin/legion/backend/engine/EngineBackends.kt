@@ -10,14 +10,12 @@ import com.kevin.legion.backend.LedgerConfigBackend
 import com.kevin.legion.backend.MemoryBackend
 import com.kevin.legion.backend.PantryBackend
 import com.kevin.legion.backend.PlacesBackend
-import com.kevin.legion.backend.SupabaseAuth
-import com.kevin.legion.backend.SupabaseClientProvider
 import com.kevin.legion.backend.VoiceNotesBackend
 
 /**
  * The one place the per-aspect transport switch ([EngineTransport]) turns into an actual backend
  * object. Everything that used to write `SupabaseEventsBackend(SupabaseClientProvider.get(app)!!)`
- * inline now asks here instead, so "which transport is this aspect on" is answered once rather
+ * inline (the Supabase client is gone from the build, #516) now asks here instead, so "which transport is this aspect on" is answered once rather
  * than at five call sites that could drift apart.
  *
  * **[EventsSync.pull][com.kevin.legion.backend.EventsSync.pull] itself is deliberately NOT changed
@@ -30,7 +28,7 @@ import com.kevin.legion.backend.VoiceNotesBackend
  * **`events` and `checklists` have no transport to choose (#508).** Their Supabase client is
  * deleted, so [eventsBackendNow] and [checklistsBackend] answer the engine's backend or null and
  * never read a stored transport row. This used to be two functions, a synchronous one and a
- * suspending [SupabaseAuth.resolveSignedInUserId] wait on the Supabase branch (the cold-start fix
+ * suspending `SupabaseAuth.resolveSignedInUserId` wait on the Supabase branch (the cold-start fix
  * traced on the A25 2026-09-02); with that branch gone there is no session to restore, the engine
  * token is read straight out of [EngineConfig], and one synchronous function is all that is left.
  *
@@ -56,25 +54,16 @@ class EngineBackends(
      * to build a Django backend for. One config, one answer. */
     private val transport: EngineTransport = EngineTransport(context, config),
 ) {
-    private val app: Context = context.applicationContext
-
     /**
-     * True when the aspect's CURRENT transport has something to talk to - a Supabase client for
-     * [Transport.SUPABASE], an address plus a stored token for [Transport.DJANGO]. Cheap,
-     * synchronous and side-effect-free, so a caller may use it to decide whether to reserve a
-     * throttle slot before launching any coroutine at all (which is exactly what
-     * `EventsSync.maybeAutoPull` needs: see its own doc comment on why that reservation must not
-     * move inside the launch).
+     * True when this device has an engine address plus a stored token, which is the one thing any
+     * aspect needs to sync (#516: the Supabase client is gone from the build, so no aspect has a
+     * second transport to ask about and [aspect] no longer changes the answer). Cheap, synchronous
+     * and side-effect-free, so a caller may use it to decide whether to reserve a throttle slot
+     * before launching any coroutine at all (which is exactly what `EventsSync.maybeAutoPull`
+     * needs: see its own doc comment on why that reservation must not move inside the launch).
      */
-    fun isConfiguredFor(aspect: String): Boolean = when {
-        // Engine-only aspects have no transport row to consult (#508, #514, #515): usable engine or nothing.
-        aspect == ASPECT_EVENTS || aspect == ASPECT_CHECKLISTS || aspect == ASPECT_PANTRY || aspect == ASPECT_FLEET ->
-            engineHttp().isUsable()
-        else -> when (transport.transportFor(aspect)) {
-            Transport.SUPABASE -> SupabaseClientProvider.get(app) != null
-            Transport.DJANGO -> engineHttp().isUsable()
-        }
-    }
+    @Suppress("UnusedParameter") // Kept so call sites still name their aspect; the answer is engine-wide now.
+    fun isConfiguredFor(aspect: String): Boolean = engineHttp().isUsable()
 
     /**
      * The events backend, or null when this device has no usable engine (no address or token).
@@ -104,8 +93,8 @@ class EngineBackends(
     fun engineUsable(): Boolean = engineHttp().isUsable()
 
     /**
-     * True when [aspect] is on Supabase only because this device has no usable engine, and would
-     * otherwise be on Django by its shipped default. Pure pass-through to
+     * True when [aspect] would be on Django by its shipped default but this device has no usable
+     * engine, so it syncs nothing (the name predates #516, when the fallback was a Supabase client). Pure pass-through to
      * [EngineTransport.isFallingBackToSupabase] - it lives here too so [EngineSyncNow], which
      * already holds an [EngineBackends] and no [EngineTransport], can put it into words without
      * growing a second collaborator that could read a different [EngineConfig].

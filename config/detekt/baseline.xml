@@ -3793,7 +3793,6 @@
     <ID>MaxLineLength:SpotifyWebApiParsingTest.kt:SpotifyWebApiParsingTest$val track = JSONObject("""{"name": "Discovery", "artists": [{"name": "Daft Punk"}, {"name": "Someone Else"}]}""")</ID>
     <ID>MaxLineLength:SubAgent.kt:SubAgent$suspend</ID>
     <ID>MaxLineLength:SubAgent.kt:SubAgent$val body = buildAskBody(context, question, imageBytes, imageMimeType, fileUri = fileUri, fileMimeType = fileMimeType)</ID>
-    <ID>MaxLineLength:SupabaseAuthTest.kt:SupabaseAuthTest$fun</ID>
     <ID>MaxLineLength:SupabaseBodyBackend.kt:SupabaseBodyBackend$override suspend</ID>
     <ID>MaxLineLength:SyncCodecTest.kt:SyncCodecTest$/** Writes raw (unescaped) NDJSON lines through gzip, bypassing [SyncCodec.gzipNdjson], to test malformed input shapes directly. */</ID>
     <ID>MaxLineLength:SyncEngine.kt:SyncEngine$MidnightEvents.recordError("sync_conflict_exhausted_$fileName", IllegalStateException("still conflicting after $attempt attempts"))</ID>
@@ -4387,10 +4386,6 @@
     <ID>ReturnCount:SpotifyWebApi.kt:SpotifyWebApi$suspend fun handleRedirect(context: Context, uri: Uri): Boolean</ID>
     <ID>ReturnCount:SpotifyWebApi.kt:SpotifyWebApi$suspend fun resolvePlaylist(context: Context, spoken: String): PlaylistResolution</ID>
     <ID>ReturnCount:SubAgent.kt:SubAgent$private suspend fun runInvestigation( context: String, question: String, tools: List&lt;AgentTool&gt;, maxModelCalls: Int, mutatingToolNames: Set&lt;String&gt;, ): AgentResult</ID>
-    <ID>ReturnCount:SupabaseAuth.kt:SupabaseAuth$suspend fun awaitCurrentUserId( timeoutMillis: Long = SUPABASE_SESSION_READY_TIMEOUT_MS, ): UserIdReadiness</ID>
-    <ID>ReturnCount:SupabaseAuth.kt:SupabaseAuth$suspend fun isHouseholdMember(): MembershipResult</ID>
-    <ID>ReturnCount:SupabaseAuth.kt:SupabaseAuth.Companion$private fun defaultGateway(context: Context): SupabaseAuthGateway?</ID>
-    <ID>ReturnCount:SupabaseClientProvider.kt:SupabaseClientProvider$@Synchronized fun get(context: Context): SupabaseClient?</ID>
     <ID>ReturnCount:TelemetryRecorder.kt:TelemetryRecorder$private suspend fun coldStartBurst(context: Context, coolantAtStartC: Int)</ID>
     <ID>ReturnCount:TelephonyController.kt:TelephonyController$fun init(context: Context)</ID>
     <ID>ReturnCount:TodayGapResolvers.kt:fun buildCredBalanceLine(balances: List&lt;AccountBalance&gt;, nominatedAccountId: String?): CredBalanceLine</ID>
@@ -4468,22 +4463,14 @@
     <ID>SwallowedException:ShellyBleOpener.kt:ShellyBleOpener$e: SecurityException</ID>
     <ID>SwallowedException:SpotifyController.kt:SpotifyController$e: Exception</ID>
     <ID>SwallowedException:SubAgent.kt:SubAgent$e: Exception</ID>
-    <ID>SwallowedException:SupabaseAuth.kt:LiveSupabaseAuthGateway$e: IOException</ID>
-    <ID>SwallowedException:SupabaseAuth.kt:LiveSupabaseAuthGateway$e: RestException</ID>
-    <ID>SwallowedException:SupabaseAuth.kt:SupabaseAuth$e: AuthNetworkException</ID>
-    <ID>SwallowedException:SupabaseAuth.kt:SupabaseAuth$e: Exception</ID>
     <ID>SwallowedException:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: IOException</ID>
     <ID>SwallowedException:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabaseSession.kt:SupabaseSession$e: SerializationException</ID>
-    <ID>SwallowedException:SupabaseSessionTest.kt:SupabaseSessionTest$e: NoSupabaseSessionException</ID>
-    <ID>SwallowedException:SupabaseSessionTest.kt:SupabaseSessionTest$e: SessionPersistFailedException</ID>
     <ID>SwallowedException:SupabaseVoiceNotesBackend.kt:SupabaseVoiceNotesBackend$e: IOException</ID>
     <ID>SwallowedException:VoiceNoteAgent.kt:VoiceNoteAgent$e: Exception</ID>
     <ID>SwallowedException:VoiceNotesScreen.kt:e: Exception</ID>
     <ID>ThrowsCount:BleTransport.kt:BleTransport.Companion$@SuppressLint("MissingPermission") fun connect(context: Context, device: BluetoothDevice, timeoutMs: Long = 12_000): BleTransport</ID>
     <ID>ThrowsCount:ShellyCloudOpener.kt:ShellyCloudOpener$private fun setSwitch(serverHost: String, authKey: String, door: GarageDoorConfig, on: Boolean)</ID>
-    <ID>ThrowsCount:SupabaseSession.kt:SupabaseSession$override suspend fun loadSession(): UserSession</ID>
     <ID>TooGenericExceptionCaught:AdvisorAnswer.kt:AdvisorAnswer.Companion$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AdvisorProposalExecutor.kt:AdvisorProposalExecutor$e: Exception</ID>
     <ID>TooGenericExceptionCaught:AgentProtocol.kt:AgentProtocol$e: Exception</ID>
@@ -4564,7 +4551,6 @@
     <ID>TooGenericExceptionCaught:SpotifyController.kt:SpotifyController$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:SpotifyWebApi.kt:SpotifyWebApi$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SubAgent.kt:SubAgent$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabaseAuth.kt:SupabaseAuth$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: Exception</ID>

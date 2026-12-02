@@ -19,8 +19,8 @@ plugins {
     // compareRoborazziDebug / verifyRoborazziDebug task triple - see the `roborazzi { }` block
     // below and app/src/test/snapshots/README.md for what each does and when to run it.
     alias(libs.plugins.roborazzi)
-    // backend-erp Phase 1: supabase-kt's Postgrest decode/encode needs a real @Serializable
-    // generator, not just the kotlinx-serialization-core dependency already on the classpath
+    // The engine DTOs (backend/engine/) are @Serializable: that needs a real serialization
+    // compiler plugin, not just the kotlinx-serialization-core dependency already on the classpath
     // (that alone gives the runtime types with no annotation processor behind them).
     alias(libs.plugins.kotlin.serialization)
     // detekt (architecture ticket 05, Kevin 2026-09-05: "1000 lines, add detekt"). Config,
@@ -375,8 +375,8 @@ tasks.named("preBuild") { dependsOn(verifyModels) }
 // **The real root cause was never the new dependencies.** This project is Kotlin 2.1.0, whose
 // Compose compiler emits calls against a 1.9-era runtime, while compose-bom 2024.05.00 pins a
 // 1.6.7-era one. `navigation-compose:2.8.0` dragging `ui` up to 1.7.0 masked the gap well enough
-// to boot. Adding supabase-kt/ktor shifted resolution to 1.9.0, which was CORRECT and would have
-// made the app work; forcing it back to 1.7.0 is what made it crash. The four screenshot-test
+// to boot. Adding supabase-kt/ktor (supabase-kt since removed, #516) shifted resolution to 1.9.0, which was
+// CORRECT and would have made the app work; forcing it back to 1.7.0 is what made it crash. The four screenshot-test
 // failures that motivated the force were the material 1.6.7 ripple not implementing foundation
 // 1.9.0's `IndicationNodeFactory` - a signal that material needed to move forward too, not that
 // ui needed to move back.
@@ -492,24 +492,11 @@ dependencies {
     // Smart end of turn and barge-in (2026-10-27): Silero VAD v6.2 + Smart Turn v3.2 on ONNX Runtime.
     implementation(libs.onnxruntime.android)
 
-    // supabase-kt (backend-erp Phase 1, .scratch/backend-erp/issues/05-migration-path.md).
-    // BOM first so auth-kt/postgrest-kt below resolve to ONE release with no version.ref of
-    // their own - see gradle/libs.versions.toml's supabaseKt comment for why 3.7.0 and for the
-    // group-vs-package-name gotcha.
-    implementation(platform(libs.supabase.bom))
-    implementation(libs.supabase.auth)
-    implementation(libs.supabase.postgrest)
-    // storage-kt (ticket 09, receipt-photo durability): same BOM-managed version as auth/postgrest.
-    implementation(libs.supabase.storage)
-    // realtime-kt (events sync final slice): postgres_changes subscription on public.events, so
-    // the pull runs instantly on a server-side change instead of waiting for the next foreground.
-    // Same BOM-managed version as auth/postgrest/storage above.
-    implementation(libs.supabase.realtime)
     implementation(libs.kotlinx.serialization.json)
     // Ktor needs an explicit engine on Android rather than relying on ServiceLoader
     // auto-detection (undocumented/unreliable under R8 - the debug build here never runs R8, but
-    // an explicit engine costs nothing and removes the question). See
-    // backend/SupabaseClientProvider.kt for where this is wired in.
+    // an explicit engine costs nothing and removes the question). backend/engine/EngineHttp.kt
+    // is the client the phone talks to the engine with.
     implementation(libs.ktor.client.okhttp)
 
     // Media3 session (`.scratch/android-auto/map.md`). CLAUDE.md §3 lists Media3 as deliberately
@@ -544,8 +531,8 @@ dependencies {
     // Runs the bundled turn models in TurnModelsGoldenTest (desktop natives; same Java API as Android).
     testImplementation(libs.onnxruntime.jvm)
     testImplementation("org.json:json:20231013")
-    // MockEngine for SupabaseEventsBackend's real fetchChangedSince path (events sync final
-    // slice) - see gradle/libs.versions.toml's own comment on this artifact.
+    // MockEngine for the engine backends' request/response tests - see
+    // gradle/libs.versions.toml's own comment on this artifact.
     testImplementation(libs.ktor.client.mock)
     // Robolectric: originally needed so ledger PDF-parsing unit tests could shadow AssetManager
     // and reach PdfBox-Android's bundled fonts/glyphlists - those tests are gone (backend-erp

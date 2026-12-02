@@ -1,5 +1,6 @@
 package com.kevin.legion.backend
 
+import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.data.local.BodyweightLog
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.plan.TrustTier
@@ -139,9 +140,8 @@ class BodyOutboxDrainTest {
     @Test
     fun `an unconfigured install pushes nothing and queues nothing`() = runBlocking {
         BodyWriteThrough.backendOverride = null
-        val client = SupabaseClientProvider.get(context)
-        // Guard the test's own assumption: no Supabase project is configured in this test env.
-        assertEquals(null, client)
+        // No engine address or token is configured in this test env, so there is no backend.
+        assertEquals(null, EngineBackends(context).bodyBackend())
 
         BodyWriteThrough.addBodyweightLog(context, freshRow("guid-d"))
 

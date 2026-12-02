@@ -42,17 +42,11 @@ import com.kevin.legion.ai.KeyCheck
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.service.DebugSettings
 import com.kevin.legion.ai.GeminiUsageMeter
-import com.kevin.legion.backend.MembershipResult
-import com.kevin.legion.backend.SignInResult
-import com.kevin.legion.backend.SupabaseAuth
-import com.kevin.legion.backend.SupabaseConfig
 import com.kevin.legion.backend.engine.EngineAuth
 import com.kevin.legion.backend.engine.EngineConfig
 import com.kevin.legion.backend.engine.EngineSyncNow
-import com.kevin.legion.backend.engine.EngineTransport
 import com.kevin.legion.backend.engine.LoginResult
 import com.kevin.legion.backend.engine.MeResult
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.ui.common.DeckRow
 import com.kevin.legion.ui.common.DeckScreenHeader
 import com.kevin.legion.ui.common.DeckSectionRule
@@ -97,31 +91,11 @@ fun KeyScreen(onBack: () -> Unit) {
     var showSaveAnyway by remember { mutableStateOf(false) }
     var hasKey by remember { mutableStateOf(GeminiKeyProvider.hasKey()) }
 
-    // --- Supabase project + household sign-in (backend-erp Phase 1) ---
-    // Same paste-and-verify shape as the Gemini key above, one screen per ticket 05's Kevin
-    // call ("one BYO screen, alongside the Gemini key") rather than a second settings route.
-    var supabaseUrlText by remember { mutableStateOf(SupabaseConfig.url(context)) }
-    var supabaseAnonKeyText by remember { mutableStateOf(SupabaseConfig.anonKey(context)) }
-    var supabaseConfigStatus by remember { mutableStateOf<String?>(null) }
-    var supabaseConfigured by remember { mutableStateOf(SupabaseConfig.isConfigured(context)) }
-
-    var emailText by remember { mutableStateOf("") }
-    var passwordText by remember { mutableStateOf("") }
-    var signInChecking by remember { mutableStateOf(false) }
-    var signInStatus by remember { mutableStateOf<String?>(null) }
-    var signInStatusIsError by remember { mutableStateOf(false) }
-    // "unknown" until the first membership check returns - an unread state must never render as
-    // any of the other three (CLAUDE.md sec 1, "unreadable and empty are different sentences").
-    var householdState by remember { mutableStateOf<MembershipResult?>(null) }
-
-    val supabaseAuth = remember { SupabaseAuth(context) }
-
     // --- Django engine (ticket 09 first half: where it is, and how to sign in) ---
     // Same paste-and-verify shape as the two BYO sections above, one row under the existing
     // backend section per the brief rather than a second settings route.
     val engineConfig = remember { EngineConfig(context) }
     val engineAuth = remember { EngineAuth(engineConfig) }
-    val engineTransport = remember { EngineTransport(context) }
 
     var engineUrlText by remember { mutableStateOf(engineConfig.baseUrl()) }
     var engineUrlStatus by remember { mutableStateOf<String?>(null) }
@@ -136,7 +110,7 @@ fun KeyScreen(onBack: () -> Unit) {
     var engineSignInStatus by remember { mutableStateOf<String?>(null) }
     var engineSignInStatusIsError by remember { mutableStateOf(false) }
     // Unread until the first `me` check returns - same "unread must never render as any of the
-    // other three" posture householdState already follows (CLAUDE.md sec 1).
+    // other three" posture CLAUDE.md sec 1 sets (unreadable and empty are different sentences).
     var engineState by remember { mutableStateOf<MeResult?>(null) }
 
     // Measured Gemini spend (2026-09-06). Null is not zero:
@@ -217,57 +191,6 @@ fun KeyScreen(onBack: () -> Unit) {
             // wording, and it is the place that can see the real counts and the real failure.
             engineSyncStamp = EngineSyncNow(context).run()
             engineSyncRunning = false
-        }
-    }
-
-    suspend fun refreshHouseholdState() {
-        householdState = if (SupabaseConfig.isConfigured(context)) supabaseAuth.isHouseholdMember() else null
-    }
-
-    LaunchedEffect(supabaseConfigured) {
-        if (supabaseConfigured) refreshHouseholdState()
-    }
-
-    fun saveSupabaseConfig() {
-        val saved = SupabaseConfig.save(context, supabaseUrlText, supabaseAnonKeyText)
-        supabaseConfigStatus = if (saved) {
-            "Saved."
-        } else {
-            "That didn't look like a Supabase project URL and anon key - check both fields."
-        }
-        supabaseConfigured = SupabaseConfig.isConfigured(context)
-    }
-
-    fun signIn() {
-        signInChecking = true
-        scope.launch {
-            when (val result = supabaseAuth.signIn(emailText, passwordText)) {
-                SignInResult.Success -> {
-                    signInStatus = "Signed in."
-                    signInStatusIsError = false
-                    passwordText = ""
-                    refreshHouseholdState()
-                }
-                is SignInResult.SucceededButNotPersisted -> {
-                    signInStatus = result.message
-                    signInStatusIsError = true
-                    passwordText = ""
-                    refreshHouseholdState()
-                }
-                is SignInResult.InvalidCredentials -> {
-                    signInStatus = result.message
-                    signInStatusIsError = true
-                }
-                is SignInResult.NetworkUnreachable -> {
-                    signInStatus = result.message
-                    signInStatusIsError = true
-                }
-                SignInResult.NotConfigured -> {
-                    signInStatus = "Save the project URL and anon key above first."
-                    signInStatusIsError = true
-                }
-            }
-            signInChecking = false
         }
     }
 
@@ -435,131 +358,6 @@ fun KeyScreen(onBack: () -> Unit) {
 
                 Spacer(Modifier.height(24.dp))
 
-                // --- Household (Supabase) ---
-                Text(
-                    "Household",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-                Text(
-                    "LEGION talks to YOUR OWN Supabase project directly, on your own URL and " +
-                        "key - no server I run. The anon key is not a secret; it is public by " +
-                        "design and safe to paste here.",
-                    style = LegionType.stamp,
-                    color = sem.faint,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    OutlinedTextField(
-                        value = supabaseUrlText,
-                        onValueChange = { supabaseUrlText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Uri,
-                        ),
-                        label = { Text("Project URL (https://<ref>.supabase.co)", style = LegionType.stamp) },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = supabaseAnonKeyText,
-                        onValueChange = { supabaseAnonKeyText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Ascii,
-                        ),
-                        label = { Text("Anon key", style = LegionType.stamp) },
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = ::saveSupabaseConfig) {
-                            Text("SAVE", style = LegionType.stamp, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    supabaseConfigStatus?.let {
-                        Text(it, style = LegionType.stamp, color = sem.faint)
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    Text(
-                        when (val state = householdState) {
-                            null -> if (supabaseConfigured) "Checking..." else "Not configured yet."
-                            MembershipResult.Member -> "Signed in and on the household roster."
-                            is MembershipResult.NotAMember -> state.message
-                            MembershipResult.NotSignedIn -> "Signed out."
-                            is MembershipResult.NetworkUnreachable -> state.message
-                            is MembershipResult.Indeterminate -> state.message
-                            MembershipResult.NotConfigured -> "Not configured yet."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when (householdState) {
-                            MembershipResult.Member -> sem.faint
-                            null -> sem.faint
-                            else -> sem.estimated
-                        },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = emailText,
-                        onValueChange = { emailText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Email,
-                        ),
-                        label = { Text("Email", style = LegionType.stamp) },
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = passwordText,
-                        onValueChange = { passwordText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None,
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Password,
-                        ),
-                        label = { Text("Password", style = LegionType.stamp) },
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = ::signIn,
-                            enabled = !signInChecking && emailText.isNotBlank() && passwordText.isNotBlank(),
-                        ) {
-                            Text(
-                                if (signInChecking) "SIGNING IN" else "SIGN IN",
-                                style = LegionType.stamp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    signInStatus?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (signInStatusIsError) sem.estimated else sem.faint,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(24.dp))
-
                 // --- Can the assistant run at all? ---
                 // FIRST, above the spend figures, because it is the answer to the question that
                 // brings someone to this screen: the wake word did nothing and they want to know
@@ -616,12 +414,11 @@ fun KeyScreen(onBack: () -> Unit) {
                 // --- Engine (Django) ---
                 DeckSectionRule("Engine", modifier = Modifier.padding(horizontal = 12.dp))
                 Text(
-                    "LEGION can also talk to a Django engine you run yourself - your own server, " +
-                        "your own Postgres, nothing hosted by me. Supabase above keeps working " +
-                        "until an aspect is explicitly flipped below. Places, events, checklists, " +
-                        "money (the ledger), pantry receipts and memory sync only through the engine: " +
-                        "with no engine address and sign-in here, they stay on this phone and sync " +
-                        "nothing, the ledger's categories, rules and budgets included.",
+                    "LEGION talks to a Django engine you run yourself - your own server, " +
+                        "your own Postgres, nothing hosted by me. This phone talks only to the engine: " +
+                        "with no engine address and sign-in here, " +
+                        "nothing syncs. Everything stays on this phone, and Sync now says so " +
+                        "in words.",
                     style = LegionType.stamp,
                     color = sem.faint,
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -734,51 +531,12 @@ fun KeyScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // Debug-only per-aspect transport toggles (ticket 09's build item 4). Deliberately
-                // absent from a release build rather than merely hidden - a driver on a release
-                // build has no way to reach this row at all.
-                //
-                // The comment here used to read "Supabase is the truth for every aspect until
-                // explicitly flipped"; that stopped being true on 2026-09-06, when events and
-                // checklists took Django as their default after the A25 end-to-end run
-                // (EngineTransport.DJANGO_BY_DEFAULT). A row shows the transport that will
-                // ACTUALLY be used, so an aspect on its Django default reads SUPABASE until this
-                // device is signed in to an engine.
+                // Debug-only rows. The per-aspect transport toggles that used to sit here went with the
+                // Supabase client (#516): every aspect syncs through the engine or not at all, so there
+                // is no transport left to flip. Deliberately absent from a release build.
                 if (BuildConfig.DEBUG) {
                     Spacer(Modifier.height(12.dp))
-                    DeckSectionRule("Transport (debug)", modifier = Modifier.padding(horizontal = 12.dp))
-                    Text(
-                        "events and checklists have no row here: they sync through the engine " +
-                            "or not at all. Every other aspect is on the engine by default once " +
-                            "this device is signed in to one, and falls back to Supabase until " +
-                            "then. A row shows what will actually be used. Tap to toggle " +
-                            "it, which pins that aspect for good. This section never ships to a " +
-                            "release build.",
-                        style = LegionType.stamp,
-                        color = sem.estimated,
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                        EngineTransport.KNOWN_ASPECTS.forEach { aspect ->
-                            var transport by remember(aspect) {
-                                mutableStateOf(engineTransport.transportFor(aspect))
-                            }
-                            DeckRow(
-                                label = aspect,
-                                value = transport.name,
-                                valueColor = if (transport == Transport.DJANGO) sem.estimated else null,
-                                modifier = Modifier.clickable {
-                                    val next = if (transport == Transport.SUPABASE) {
-                                        Transport.DJANGO
-                                    } else {
-                                        Transport.SUPABASE
-                                    }
-                                    engineTransport.setTransport(aspect, next)
-                                    transport = next
-                                },
-                            )
-                        }
-                    }
+                    DeckSectionRule("Debug", modifier = Modifier.padding(horizontal = 12.dp))
 
                     // Which model serves ask_engine (2026-10-27 latency comparison). Tap to switch;
                     // each call's model and time land in the LIVE_LATENCY log.

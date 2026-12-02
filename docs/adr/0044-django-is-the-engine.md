@@ -69,6 +69,9 @@ it, and rules live once, in the server.
 - ~~supabase-kt leaves the Android build;~~ (overruled 2026-11-28: Supabase stays) Ktor and
   kotlinx-serialization stay. Realtime becomes a
   poll: foreground, after every write, every 60 s.
+  **Note, 2026-12-01 (#516): the phone's Supabase client did leave the build, as Sprint 3a's own
+  work, not as a Supabase exit.** The phone never talks to Supabase; Supabase stays as the engine's
+  database only. A phone with no engine address syncs nothing and says so in words.
 - The twelve `*Backend` Kotlin interfaces are unchanged; their implementations change. That seam is
   why this is a swap and not a rewrite.
 - Backups exist for the first time since the xlsx mirror retired: a nightly dump with a drilled

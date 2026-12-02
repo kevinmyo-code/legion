@@ -58,14 +58,14 @@ class EngineSyncNowFallbackTest {
     }
 
     @Test
-    fun `with no engine signed in, an aspect that still has a Supabase path says why it is on Supabase`() {
+    fun `with no engine signed in, an aspect whose default is the engine says that nothing syncs`() {
         val syncNow = EngineSyncNow(context, EngineBackends(context, signedOutConfig()))
 
         // `body` is the example because it is still in EngineTransport.DJANGO_BY_DEFAULT (that set
         // outlived its Supabase client, #511); fleet, the old example, left it in #515. No aspect has
         // a live Supabase backend any more, so what is pinned is the wording of the note.
         val expected = " Django is this aspect's default now, but this device is not signed in " +
-            "to an engine, so it is on Supabase."
+            "to an engine, so it syncs nothing."
         assertEquals(expected, syncNow.fallbackNote(EngineBackends.ASPECT_BODY))
     }
 

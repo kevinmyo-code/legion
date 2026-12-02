@@ -1,6 +1,5 @@
 package com.kevin.legion.notes
 
-import com.kevin.legion.backend.SupabaseConfig
 import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineTransport
 import com.kevin.legion.backend.engine.Transport
@@ -21,14 +20,13 @@ import org.robolectric.RuntimeEnvironment
  * was hardcoded to a Supabase client while `EventsAppointmentWriter.backend` had already moved onto
  * [EngineBackends], so with `events` on Django one table's writes split across two servers from
  * one file. #508 deleted the Supabase events backend altogether, so the split cannot recur; what
- * stays worth pinning is that a Supabase project being configured (and an old stored SUPABASE
- * `events` row) changes nothing about where a reminder goes.
+ * stays worth pinning is that an old stored SUPABASE `events` row changes nothing about where a
+ * reminder goes.
  *
  * **How this is observable in a JVM test.** A signed-in engine cannot be faked here -
  * `EngineConfig`'s production `decrypt` is `KeyVault::decrypt` and there is no Android Keystore in a
  * JVM test - so the engine answer is "no backend" and what is asserted is that getting there never
- * touches supabase-kt (whose client cannot be CONSTRUCTED under Robolectric either: it throws
- * `IllegalStateException: Failed to create default settings for SettingsSessionManager`). Before
+ * reaches for a second transport (#516 removed supabase-kt from the build). Before
  * #508 an `events` row on Supabase threw there; now it must answer a clean `false`.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -40,12 +38,10 @@ class NotesControllerTransportTest {
     fun setUp() {
         RoomTestReset.resetCarDatabaseSingleton()
         NotesController.backendOverride = null
-        SupabaseConfig.save(context, "https://fake-project.supabase.co", "fake-anon-key")
     }
 
     @After
     fun tearDown() {
-        SupabaseConfig.clear(context)
         NotesController.backendOverride = null
         RoomTestReset.drainArchDiskIoPool()
     }
@@ -53,8 +49,7 @@ class NotesControllerTransportTest {
     @Test
     fun `a reminder with no engine token has no backend and never reaches for Supabase`() {
         // No engine token on this device, so there is no backend - and, the load-bearing half,
-        // getting to that answer did not construct a Supabase client even though a Supabase
-        // project IS configured. A throw here would mean something still resolves Supabase.
+        // there is no Supabase client left to construct (#516), so nothing can resolve to one.
         assertFalse(NotesController.isBackendConfigured(context))
         // The appointment writer's own resolution, called the same way it calls it, agrees.
         assertNull(EngineBackends(context).eventsBackendNow())

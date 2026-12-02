@@ -79,7 +79,6 @@ class ObdSampleReconcileTest {
     @Before
     fun clearState() {
         RoomTestReset.resetCarDatabaseSingleton()
-        SupabaseConfig.clear(context)
     }
 
     private fun remoteVehicleFor(obdMac: String, serverId: String) = RemoteVehicle(

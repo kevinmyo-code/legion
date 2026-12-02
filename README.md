@@ -128,7 +128,7 @@ Counted from build output, not memory. Live ticket board: <https://kevinmyo-code
 | Server tests | 6,425 passed, 86 skipped, 0 failures, against real Postgres (2026-11-30, CI run 46329184162) |
 | Verified on real hardware | OBD read, maintenance and drive logging on a 1998 Jeep XJ; Spotify on a real drive; wake word; HOME; smart turn-taking and barge-in (2026-10-27) |
 | Built, not yet run on hardware | Code clearing on a real fault, a real Mapbox drive, Books, some engine sync paths |
-| Known gaps | No Postgres row-level security yet (tenancy is one Python choke point); Supabase not fully retired; onboarding screen not built; no crash reporting, by design |
+| Known gaps | No Postgres row-level security yet (tenancy is one Python choke point); Supabase is the engine's database only (the phone's own Supabase client is gone, #516); onboarding screen not built; no crash reporting, by design |
 
 ## Build
 
@@ -146,6 +146,10 @@ public Mapbox token out, so paste that in Setup too before the first such releas
 
 `local.properties` needs `sdk.dir`. The API key is optional at build time; the app asks for the
 user's own on first launch.
+
+The phone talks only to the engine: the Supabase client library is not in the build. A phone with no
+engine address and sign-in syncs nothing and says so in words (Setup, Engine); it no longer falls back
+to a Supabase project of its own.
 
 Engine and web: see `server/` and `deploy/docker-compose.yml`, which brings up Django and Postgres
 together. The head unit is its own Gradle project: see `headunit/README.md`.
