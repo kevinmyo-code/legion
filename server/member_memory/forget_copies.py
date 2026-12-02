@@ -17,18 +17,43 @@ in the same transaction:
   kept so a pending one still answers stale, but proposed text and reason blanked, and the
   replayed submit answer of the review that made them cleared.
 
-Not here, and said so: the agent traces and the conversation records the memory was distilled
-from. They are conversation, not memory, and free text cannot be scrubbed reliably by matching.
+- **The hourly consolidation job re-learning it** (`skip_unconsolidated`): a conversation record
+  not yet read, from before the forget, may hold the words the person asked the assistant to
+  keep, and the job would write the memory again. Those records are marked skipped. No text is
+  kept to do it: the cut-off is a time, from the forgotten rows' own dates.
+
+`memory_audit` has no member column and `ref_id` is the phone's own row id, so a line cannot be tied
+to the member who spoke it. A line is kept when another member's own memory holds the same words
+(it is theirs too); a line only the forgetting member's words match is removed.
+
+Not here, and said so: the agent traces and the conversation records (`ConversationTurn`,
+`ConversationSummary`) the memory was distilled from. They are a separate record the person
+deletes on their own (ADR 0075), and free text cannot be scrubbed reliably by matching.
 """
 
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 
+from django.db.models import Q
+
+from devicelogs.models import REASON_CONVERSATION, DeviceLog
 from member_memory.importer import STORE_COMPANION, STORE_FLAT
-from member_memory.models import MemoryReview, MemoryReviewChange
+from member_memory.models import (
+    MAX_ATTEMPTS,
+    OUTCOME_DONE,
+    OUTCOME_SKIPPED,
+    MemberMemory,
+    MemoryConsolidation,
+    MemoryReview,
+    MemoryReviewChange,
+)
 
 MIN_QUOTE_WORDS = 3
+# A record this much newer than the memory may still hold the turn that made it: the phone's
+# conversation log reaches the engine in batches (the consolidation job's settle time, the same).
+SKIP_SLACK = timedelta(minutes=15)
 _NON_WORD = re.compile(r"[\W_]+")
 
 
@@ -78,15 +103,23 @@ def _delete_legacy_sources(household, rows) -> set[str]:
     return words
 
 
-def _delete_audit_quoting(household, words: set[str]) -> None:
+def _delete_audit_quoting(household, words: set[str], rows) -> None:
     if not words:
         return
     from legacy.models.memory import MemoryAudit
 
+    # Words another member holds in a memory of their own: a line quoting them is theirs as well.
+    others = {
+        normalise(text)
+        for text in MemberMemory.objects.filter(household=household)
+        .exclude(member_id__in={row.member_id for row in rows})
+        .values_list("text", flat=True)
+    } - {""}
     doomed = [
         line.pk
         for line in MemoryAudit.objects.filter(household=household).only("pk", "detail")
         if any(_quotes(line.detail, one) for one in words)
+        and not any(_quotes(line.detail, one) for one in others)
     ]
     if doomed:
         MemoryAudit.objects.filter(household=household, pk__in=doomed).delete()
@@ -115,6 +148,37 @@ def scrub(household, rows) -> None:
     words = {normalise(row.text) for row in rows}
     words |= _delete_legacy_sources(household, rows)
     words.discard("")
-    _delete_audit_quoting(household, words)
+    _delete_audit_quoting(household, words, rows)
+    skip_unconsolidated(household, rows)
     for member_id in {row.member_id for row in rows}:
         _blank_review_changes(household, member_id, {str(row.pk) for row in rows})
+
+
+def skip_unconsolidated(household, rows) -> None:
+    """Marks the member's conversation records not yet read by the consolidation job, received
+    before the forgotten rows' newest date (plus `SKIP_SLACK`), as skipped, so the job cannot
+    write the memory again from them. Costs the facts those records held, which the person can
+    say again; keeps no text."""
+    cutoff = max(max(row.created_at, row.updated_at) for row in rows) + SKIP_SLACK
+    for member_id in {row.member_id for row in rows}:
+        done = MemoryConsolidation.objects.filter(
+            Q(outcome__in=(OUTCOME_DONE, OUTCOME_SKIPPED)) | Q(attempts__gte=MAX_ATTEMPTS)
+        ).values("device_log_id")
+        for log in (
+            DeviceLog.objects.filter(
+                household=household,
+                user_id=member_id,
+                reason=REASON_CONVERSATION,
+                received_at__lte=cutoff,
+            )
+            .exclude(pk__in=done)
+            .only("pk")
+        ):
+            MemoryConsolidation.objects.update_or_create(
+                device_log=log,
+                defaults={
+                    "household": household,
+                    "outcome": OUTCOME_SKIPPED,
+                    "detail": "Set aside: a memory from before it was forgotten.",
+                },
+            )

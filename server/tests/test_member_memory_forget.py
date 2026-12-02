@@ -14,7 +14,12 @@ from django.utils import timezone
 
 from legacy.models.memory import CompanionMemory, Memory, MemoryAudit
 from member_memory import forget_copies, importer
-from member_memory.models import MemberMemory, MemoryReview, MemoryReviewChange
+from member_memory.models import (
+    MemberMemory,
+    MemoryConsolidation,
+    MemoryReview,
+    MemoryReviewChange,
+)
 from tests.conftest import _client_for, _member
 from tests.test_engine_mcp import call, client_with
 from tests.test_member_memory import URL, _save
@@ -234,7 +239,7 @@ def test_the_forget_tool_does_not_repeat_the_words_it_deleted(household_user, mc
     claude = client_with(household_user)
     _, _, structured = call(claude, "remember", {"text": WORDS})
     is_error, text, _ = call(claude, "forget_memory", {"id": structured["memory"]["id"]})
-    assert not is_error and "Deleted for good" in text
+    assert not is_error and "Forgotten: that memory" in text
     assert "locker" not in text.lower()
 
 
@@ -247,3 +252,54 @@ def test_normalise_and_the_origin_key_parse():
     )
     assert forget_copies.legacy_source("phone:elsewhere:abc") is None
     assert forget_copies.legacy_source(None) is None
+
+
+def test_a_line_another_member_also_holds_is_kept_when_the_other_one_forgets(
+    auth_client, mia_client, household_a
+):
+    shared_words = "Coffee is taken black here"
+    mine = _save(auth_client, shared_words)
+    _save(mia_client, shared_words)
+    _audit(household_a, "Noted: coffee is taken black here.")
+    _audit(household_a, "Noted: coffee is taken black here, said Kevin.")
+
+    assert auth_client.delete(f"{URL}{mine['id']}").status_code == 204
+
+    assert len(_details(household_a)) == 2  # both are Mia's words too, so they stay
+
+
+def test_a_line_only_the_forgetting_member_holds_goes_with_two_members_present(
+    auth_client, mia_client, household_a
+):
+    mine = _save(auth_client, "Kevin parks on level three")
+    _save(mia_client, "Mia keeps her badge in the red tin")
+    _audit(household_a, "Noted: Kevin parks on level three.")
+    _audit(household_a, "Noted: Mia keeps her badge in the red tin.")
+
+    assert auth_client.delete(f"{URL}{mine['id']}").status_code == 204
+
+    assert _details(household_a) == {"Noted: Mia keeps her badge in the red tin."}
+
+
+def test_a_forget_sets_aside_unread_records_from_before_it_and_not_later_ones(
+    auth_client, mia_client, household_a, household_user
+):
+    from datetime import timedelta
+
+    from member_memory import consolidate
+    from tests.test_member_memory_consolidate import _log
+
+    mia = MemberMemory.objects.get(pk=_save(mia_client, "Mia keeps a spare key")["id"]).member
+    mine = _save(auth_client, "Kevin parks on level three")
+    older = _log(household_a, household_user, age=timedelta(hours=2))
+    later = _log(household_a, household_user, age=timedelta(hours=-2))
+    hers = _log(household_a, mia, age=timedelta(hours=2))
+
+    assert auth_client.delete(f"{URL}{mine['id']}").status_code == 204
+
+    ready = {log.pk for log in consolidate.pending(now=timezone.now() + timedelta(days=1))}
+    assert older.pk not in ready
+    assert later.pk in ready
+    assert hers.pk in ready
+    assert MemoryConsolidation.objects.get(device_log=older).outcome == "skipped"
+    assert not MemoryConsolidation.objects.filter(device_log__in=[later, hers]).exists()
