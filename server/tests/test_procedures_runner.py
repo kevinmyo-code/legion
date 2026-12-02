@@ -250,8 +250,13 @@ def test_a_partial_answer_leaves_out_rows_a_compute_already_put_into_words(membe
         "description": "Reads, summarises, then fails.",
         "steps": [
             {"id": "lists", "kind": "tool", "tool": "list_checklists", "next": "sum"},
-            {"id": "sum", "kind": "compute", "function": "words",
-             "args": {"text": "$steps.lists.text"}, "next": "boom"},
+            {
+                "id": "sum",
+                "kind": "compute",
+                "function": "words",
+                "args": {"text": "$steps.lists.text"},
+                "next": "boom",
+            },
             {"id": "boom", "kind": "compute", "function": "explode", "next": "answer"},
             {"id": "answer", "kind": "say", "template": "{$steps.sum}"},
         ],
@@ -670,3 +675,76 @@ def test_an_engine_error_after_a_write_still_names_the_write(member_web, monkeyp
     assert "Written (the tool said committed): add (add_event)" in text
     assert "Nothing was written" not in text
     assert last_run().status == RunStatus.PARTIAL
+
+
+# =============================================================================
+# #479: outside text is never stored (ADR 0090)
+# =============================================================================
+
+WEB_TEXT = "WEBWORDS the markets fell on Tuesday"
+
+
+def _reading(monkeypatch, tool_name: str, text: str) -> None:
+    tool = TOOLS_BY_NAME[tool_name]
+    monkeypatch.setitem(
+        engine_tools.TOOLS_BY_NAME,
+        tool_name,
+        dataclasses.replace(tool, handler=lambda request, args: engine_tools.ok(text)),
+    )
+
+
+def _briefing() -> dict:
+    d = three_steps("outside_briefing")
+    d["steps"][0] = {"id": "lists", "kind": "tool", "tool": "brief_latest", "next": "count"}
+    return d
+
+
+def _stored_text(trace) -> str:
+    return " ".join([trace.result, *(r.result + json.dumps(r.args) for r in trace.steps.all())])
+
+
+def test_a_step_that_read_the_web_stores_no_outside_text_but_says_it_ran(member_web, monkeypatch):
+    _reading(monkeypatch, "brief_latest", WEB_TEXT)
+    install(_briefing())
+    response = run(member_web, "outside_briefing")
+    assert "WEBWORDS" in response.data["text"]  # the person is still told
+    trace = last_run()
+    assert "WEBWORDS" not in _stored_text(trace)
+    rows = {r.step_id: r for r in trace.steps.all()}
+    assert rows["lists"].result == runner.OUTSIDE_STUB
+    # what was built from it is outside too; the run's words are not kept either
+    assert (
+        rows["count"].result == runner.OUTSIDE_STUB and rows["answer"].result == runner.OUTSIDE_STUB
+    )
+    assert (
+        trace.result.startswith(runner.OUTSIDE_STUB) and "ran lists, count, answer" in trace.result
+    )
+
+
+def test_a_run_that_read_nothing_outside_is_stored_as_before(member_web, monkeypatch):
+    _reading(monkeypatch, "list_checklists", "OWNDATA groceries")
+    install(three_steps())
+    run(member_web, "checklist_check")
+    trace = last_run()
+    rows = {r.step_id: r for r in trace.steps.all()}
+    assert rows["lists"].result == "OWNDATA groceries"
+    assert rows["answer"].result == "Lists: OWNDATA groceries"
+    assert "OWNDATA groceries" in trace.result
+
+
+def test_an_own_data_step_next_to_an_outside_one_keeps_its_result(member_web, monkeypatch):
+    _reading(monkeypatch, "brief_latest", WEB_TEXT)
+    _reading(monkeypatch, "list_checklists", "OWNDATA groceries")
+    d = three_steps("mixed")
+    d["steps"] = [
+        {"id": "web", "kind": "tool", "tool": "brief_latest", "next": "lists"},
+        {"id": "lists", "kind": "tool", "tool": "list_checklists", "next": "answer"},
+        {"id": "answer", "kind": "say", "template": "Lists: {$steps.lists}"},
+    ]
+    install(d)
+    run(member_web, "mixed")
+    trace = last_run()
+    rows = {r.step_id: r for r in trace.steps.all()}
+    assert rows["web"].result == runner.OUTSIDE_STUB
+    assert rows["lists"].result == "OWNDATA groceries"
+    assert "WEBWORDS" not in _stored_text(trace)
