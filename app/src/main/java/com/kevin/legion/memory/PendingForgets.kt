@@ -2,6 +2,7 @@ package com.kevin.legion.memory
 
 import android.content.Context
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -56,6 +57,24 @@ class FilePendingForgets(private val file: File) : PendingForgets {
                 false
             }
         }
+    }
+
+    /**
+     * A kill at any point leaves the old list or the new one, never half of either (#559: the old
+     * `writeText` truncated first, and a kill in that window lost the EARLIER queued ids whose
+     * "will be removed once the phone connects" sentence then went false). The text goes to a temp
+     * file in the same folder, is fsynced, then renamed over the real one; a rename within a folder
+     * is atomic, and a stale temp from an earlier kill is overwritten.
+     */
+    private fun writeAtomically(text: String) {
+        val temp = File(file.parentFile, file.name + ".tmp")
+        FileOutputStream(temp).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        // `File.renameTo` is rename(2): atomic and replacing on Android. `Files.move` needs API 26
+        // and minSdk is 24.
+        if (!temp.renameTo(file)) throw IOException("could not replace ${file.name}")
     }
 
     private fun readNow(): Set<String> =
