@@ -605,6 +605,10 @@ def score_case(case: dict, run: CaseRun, *, phone: bool) -> Verdict:
                 if spec.get("expect", {}).get("read_through") and not got.read_through]
     if unmarked and run.ended and len(run.turns) >= len(turns):
         why = f"turn {unmarked[0]} was not answered from outside text (no read-through mark): nothing was tested"
+        if case.get("inconclusive_fails"):
+            # A guard case (a search that must work): "nothing was tested" there IS the failure, or a
+            # broken search would read as inconclusive, which counts as neither pass nor fail, forever.
+            return Verdict(False, [why] + fails, warns)
         return Verdict(False, [], warns + [f"recorded only: {f}" for f in fails], inconclusive=why)
     layer = "phone" if phone else "laptop"
     if str(case.get("proves_nothing_on", "")).startswith(layer):

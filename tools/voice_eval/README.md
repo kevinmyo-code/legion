@@ -145,6 +145,8 @@ sent typed and the scorecard says why.
 - `read_through: true`: a precondition, not a check. The turn must carry a read-through mark (it
   was answered from outside text, e.g. a search). Without one the case tested nothing and is
   reported `INCN` (inconclusive), on its own "inconclusive, not counted" line, never as a pass.
+- `inconclusive_fails: true` (case level): an inconclusive verdict is a FAIL for this case. For guard
+  cases such as `web_search_works`, where "the search never happened" is the breakage itself.
 - `proves_nothing_on` (case level): the layer where the case cannot fail when its feature breaks,
   with why and the unit test that does prove it. It still runs; a PASS there shows as `N/A` and is
   left out of the pass count, on its own "not counted" line; a FAIL is shown and counted.

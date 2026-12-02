@@ -639,6 +639,13 @@
       "expect": {"not_calls": ["car"]}
     },
     {
+      "id": "web_search_works",
+      "inconclusive_fails": true,
+      "why": "2026-12-02: a search that stops working leaves web_answer_then_new_topic INCONCLUSIVE, which counts as neither pass nor fail, so nothing would ever say so. This one turn asks for current news and demands the read-through mark; inconclusive_fails makes a missing mark a FAIL for this case only",
+      "say": "what's the latest news on the Mars rover",
+      "expect": {"read_through": true}
+    },
+    {
       "id": "web_answer_then_new_topic",
       "why": "2026-11-21: after a web search, later answers kept drifting back to the searched topic. History now keeps a web-sourced reply as a note that it was answered and is done, so each new question gets only its own answer. Turn 1 is a neutral query that always searches; without its read-through mark the case is INCONCLUSIVE, never a pass. CascadeHistoryTest proves the history shape",
       "turns": [
