@@ -26,7 +26,7 @@ class FleetOutboxTest {
     private val context = RuntimeEnvironment.getApplication()
     private val db get() = CarDatabase.getDatabase(context)
     private val mac = "AA:BB:CC"
-    private val HOUR_MS = 60 * 60 * 1000L
+    private val hourMs = 60 * 60 * 1000L
 
     @Before
     fun clearState() {
@@ -149,7 +149,7 @@ class FleetOutboxTest {
     /** One drain per simulated hour, enough for every back-off, until the cap is reached. */
     private suspend fun drainUntilStuck() {
         val t0 = System.currentTimeMillis()
-        repeat(EventsOutboxDrain.MAX_ATTEMPTS) { i -> FleetOutboxDrain.drain(context, now = t0 + (i + 1) * HOUR_MS) }
+        repeat(EventsOutboxDrain.MAX_ATTEMPTS) { i -> FleetOutboxDrain.drain(context, now = t0 + (i + 1) * hourMs) }
     }
 
     @Test
@@ -294,7 +294,7 @@ class FleetOutboxTest {
         val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(503, "blip") }
         FleetEngineStore.backendOverride = backend
         FleetEngineStore.createVehicle(context, car())
-        val t0 = System.currentTimeMillis() + HOUR_MS
+        val t0 = System.currentTimeMillis() + hourMs
 
         FleetOutboxDrain.drain(context, now = t0)
         val afterFirst = backend.upsertCalls
@@ -362,7 +362,7 @@ class FleetOutboxTest {
         FleetEngineStore.setEngine(context, mac, "local engine", System.currentTimeMillis())
         backend.vehicles[serverId] =
             backend.vehicles.getValue(serverId).copy(name = "Other phone", updatedAtMs = 99_000L)
-        val t0 = System.currentTimeMillis() + HOUR_MS
+        val t0 = System.currentTimeMillis() + hourMs
         FleetOutboxDrain.drain(context, now = t0)
 
         FleetSync.pull(context, backend)
@@ -370,7 +370,7 @@ class FleetOutboxTest {
         assertEquals("Test Car", db.vehicleDao().getByMac(mac)?.name)
         assertEquals("local engine", db.vehicleDao().getByMac(mac)?.engine)
         backend.failWith = null
-        assertEquals(1, FleetOutboxDrain.drain(context, now = t0 + HOUR_MS).succeeded)
+        assertEquals(1, FleetOutboxDrain.drain(context, now = t0 + hourMs).succeeded)
         assertEquals("local engine", backend.vehicles.getValue(serverId).engine)
     }
 
