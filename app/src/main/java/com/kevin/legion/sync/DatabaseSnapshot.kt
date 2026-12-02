@@ -599,7 +599,9 @@ object DatabaseSnapshot {
             // this thoroughly enough on its own.
             val liveHelper = CarDatabase.getDatabase(context).openHelper.writableDatabase
             runCatching { liveHelper.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() } }
-                .onFailure { Log.w(TAG, "pre-restore checkpoint failed (non-fatal, exportLocalCopy has its own fallback)", it) }
+                .onFailure {
+                    Log.w(TAG, "pre-restore checkpoint failed (non-fatal, exportLocalCopy has its own fallback)", it)
+                }
             exportLocalCopy(context, preRestoreFile)
         } catch (e: Exception) {
             Log.w(TAG, "Room cannot open the live database; keeping a raw copy of its file instead", e)
