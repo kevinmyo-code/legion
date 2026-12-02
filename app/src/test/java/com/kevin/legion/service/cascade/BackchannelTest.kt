@@ -248,6 +248,25 @@ class BackchannelTest {
     }
 
     @Test
+    fun `a short-noise turn that runs long still gets its wait lines, a normal turn is unchanged`() {
+        val eot = 10_000L
+        // Short noise: no acknowledgement, but the wait gate stays open and the first line comes due at 1.5 s.
+        val short = Backchannel.speechSkip(250, cloud = true)
+        assertEquals(Backchannel.Skip.SHORT_NOISE, short)
+        assertFalse(Backchannel.silencesWaitLines(short))
+        assertEquals(eot + WaitFillers.FIRST_GAP_MS, WaitFillers.nextAtMs(eot, 0, 0))
+        assertTrue(WaitFillers.dueNow(eot + WaitFillers.FIRST_GAP_MS, eot, 0, 0, false))
+        assertTrue(WaitFillers.nextAtMs(eot, 1, 1) != null)
+        // A normal turn: no skip, wait lines run as before.
+        assertFalse(Backchannel.silencesWaitLines(Backchannel.speechSkip(1800, cloud = true)))
+        assertFalse(Backchannel.silencesWaitLines(null))
+        // Every other skip still silences them.
+        for (s in Backchannel.Skip.values().filter { it != Backchannel.Skip.SHORT_NOISE }) {
+            assertTrue(s.name, Backchannel.silencesWaitLines(s))
+        }
+    }
+
+    @Test
     fun `real speech, an unmeasured turn and the laptop voice keep the acknowledgement`() {
         assertNull(Backchannel.speechSkip(300, cloud = true))
         assertNull(Backchannel.speechSkip(1_800, cloud = true))

@@ -1643,8 +1643,9 @@ internal class CascadeSession(
      */
     private fun scheduleWaitFillers(eotAtMs: Long) {
         val seq = backchannelSeq.get()
-        // The backchannel's own rules (Quiet, a call, over a reply, half-duplex) bind these too.
-        if (fillerSkip != null) return
+        // The backchannel's own rules (Quiet, a call, over a reply, half-duplex) bind these too; a short
+        // noise skips the acknowledgement only (Backchannel.silencesWaitLines).
+        if (Backchannel.silencesWaitLines(fillerSkip)) return
         fillerJobs.startWait {
             var said = 0
             while (seq == backchannelSeq.get() && !closing.get()) {

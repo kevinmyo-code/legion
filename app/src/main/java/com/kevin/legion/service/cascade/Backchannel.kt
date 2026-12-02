@@ -117,6 +117,14 @@ internal object Backchannel {
         if (cloud && speechMs != null && speechMs < MIN_SPEECH_MS) Skip.SHORT_NOISE else null
 
     /**
+     * Whether the turn's skip also silences its wait lines ("One moment"). Every skip does except
+     * [SHORT_NOISE]: that one drops only the acknowledgement. A short real word ("yes") sits in the
+     * same 200 to 300 ms band as a cough and expects an answer, so a slow answer still gets its
+     * wait lines. A pure noise has no words: the blank transcript ends the turn and its wait.
+     */
+    fun silencesWaitLines(skip: Skip?): Boolean = skip != null && skip != Skip.SHORT_NOISE
+
+    /**
      * The words heard so far at end of turn, when the voice gives them then (the laptop's running
      * transcript; null when there are none yet): the acknowledgement now plays at once, before the
      * final transcript, so what can be told from them already keeps it silent. No words heard
