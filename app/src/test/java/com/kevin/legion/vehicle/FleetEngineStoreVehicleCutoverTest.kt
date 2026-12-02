@@ -70,6 +70,9 @@ class FleetEngineStoreVehicleCutoverTest {
         /** #556 review: every upsert answers with this failure (a 4xx refusal, a 5xx, a dead token). */
         var failWith: com.kevin.legion.backend.engine.EngineFailure? = null
 
+        /** #556 review: every upsert throws-as-a-result this non-engine error (a parse or glue failure). */
+        var failThrowable: Throwable? = null
+
         /** #556 review: the engine COMMITS the row, then the reply never arrives (unreachable). */
         var replyLost = false
 
@@ -89,6 +92,7 @@ class FleetEngineStoreVehicleCutoverTest {
                     ),
                 )
             }
+            failThrowable?.let { return Result.failure(it) }
             failWith?.let { return Result.failure(com.kevin.legion.backend.engine.EngineHttpException(it)) }
             if (nextUpsertFails) {
                 nextUpsertFails = false

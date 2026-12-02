@@ -35,10 +35,11 @@ class FleetNoEngineException : Exception(
  * REPLACES the stuck marker (a dead marker must never swallow a later change).
  *
  * **Back-off.** Only a DRAIN's failed try counts toward the cap, never a live edit's: five quick
- * edits during a 5xx blip are five changes, not five retries. The drain runs from
- * `FleetSync.maybeAutoPull` (at most every five minutes) or the manual Sync Now, so reaching the cap
- * takes several throttled foreground runs. There is no wall-clock cap: that would need a column the
- * outbox lacks.
+ * edits during a 5xx blip are five changes, not five retries. A retrying marker is also spaced:
+ * [OutboxEntry.createdAt] holds the time of the latest failure, and the drain skips the marker until
+ * [BACKOFF_MS] times its counted tries have passed since then, however often the drain is called
+ * (an app restart or the manual Sync Now included). The cap is therefore reached after about
+ * ten minutes of retrying at the least, not five back-to-back calls.
  *
  * **What this KDoc used to claim**, replaced in the #556 review: a 4xx was "never queued" (it is
  * now queued as a visible refused marker) and only a drain-time refusal could poison an entry
@@ -76,6 +77,7 @@ object FleetOutbox {
         mac: String,
         failure: Throwable,
         counted: Boolean = false,
+        now: Long = System.currentTimeMillis(),
     ): OutboxEntry {
         val dao = db.outboxDao()
         val prior = dao.pendingForTable(OutboxTarget.FLEET_VEHICLES, Int.MAX_VALUE).filter { it.payload == mac }
@@ -100,12 +102,16 @@ object FleetOutbox {
             operation = state,
             localId = 0,
             payload = mac,
-            createdAt = prior.minOfOrNull { it.createdAt } ?: System.currentTimeMillis(),
+            createdAt = now, // the latest failure: the drain's back-off counts from it
             attempts = attempts,
             lastError = failure.message,
         )
         return entry.copy(id = dao.insert(entry))
     }
+
+    /** False while a retrying marker is still backing off from its last failure. */
+    internal fun isDue(e: OutboxEntry, now: Long): Boolean =
+        e.operation != RETRYING || now >= e.createdAt + BACKOFF_MS * e.attempts
 
     /** A fresh send of [mac] just succeeded, so any marker for it is now stale. */
     internal suspend fun clearVehicle(db: CarDatabase, mac: String) {
@@ -167,6 +173,7 @@ object FleetOutbox {
     private fun carsWord(n: Int) = if (n == 1) "1 car" else "$n cars"
 
     private const val SERVER_ERROR = 500
+    internal const val BACKOFF_MS = 5 * 60 * 1000L
     private const val REASON_CHARS = 160
 }
 
@@ -175,7 +182,7 @@ object FleetOutboxDrain {
     /** [stuck] counts entries left refused or given up on, not only refusals. */
     data class DrainReport(val succeeded: Int, val stillWaiting: Int, val stuck: Int)
 
-    suspend fun drain(context: Context): DrainReport {
+    suspend fun drain(context: Context, now: Long = System.currentTimeMillis()): DrainReport {
         val db = CarDatabase.getDatabase(context)
         val dao = db.outboxDao()
         FleetOutbox.pruneDeleted(db)
@@ -183,11 +190,15 @@ object FleetOutboxDrain {
         var waiting = 0
         var stuck = 0
         for (entry in dao.pendingForTable(OutboxTarget.FLEET_VEHICLES, EventsOutboxDrain.MAX_ATTEMPTS)) {
+            if (!FleetOutbox.isDue(entry, now)) {
+                waiting++
+                continue
+            }
             val failure = FleetEngineStore.pushVehicle(context, entry.payload).exceptionOrNull()
             if (failure == null) {
                 dao.delete(entry.id)
                 succeeded++
-            } else if (FleetOutbox.recordFailure(db, entry.payload, failure, counted = true).attempts >=
+            } else if (FleetOutbox.recordFailure(db, entry.payload, failure, counted = true, now = now).attempts >=
                 EventsOutboxDrain.MAX_ATTEMPTS
             ) {
                 stuck++

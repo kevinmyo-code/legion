@@ -26,6 +26,7 @@ class FleetOutboxTest {
     private val context = RuntimeEnvironment.getApplication()
     private val db get() = CarDatabase.getDatabase(context)
     private val mac = "AA:BB:CC"
+    private val HOUR_MS = 60 * 60 * 1000L
 
     @Before
     fun clearState() {
@@ -145,6 +146,12 @@ class FleetOutboxTest {
 
     private suspend fun lines() = FleetOutbox.statusLine(context)
 
+    /** One drain per simulated hour, enough for every back-off, until the cap is reached. */
+    private suspend fun drainUntilStuck() {
+        val t0 = System.currentTimeMillis()
+        repeat(EventsOutboxDrain.MAX_ATTEMPTS) { i -> FleetOutboxDrain.drain(context, now = t0 + (i + 1) * HOUR_MS) }
+    }
+
     @Test
     fun `a lost reply then a pull in the same run is still one local car`() = runBlocking {
         val backend = FakeVehicleBackend().also { it.replyLost = true }
@@ -243,7 +250,7 @@ class FleetOutboxTest {
         FleetEngineStore.createVehicle(context, car())
         assertTrue(lines()!!.contains("waiting"))
 
-        repeat(EventsOutboxDrain.MAX_ATTEMPTS) { FleetOutboxDrain.drain(context) }
+        drainUntilStuck()
 
         val line = lines()!!
         assertTrue(line, line.contains("Couldn't sync"))
@@ -280,6 +287,76 @@ class FleetOutboxTest {
 
         assertNull(db.vehicleSidecarDao().getByMac(mac))
         assertEquals("Local", db.vehicleDao().getByMac(mac)?.name)
+    }
+
+    @Test
+    fun `a retrying car is spaced out however often the drain is called`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(503, "blip") }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        val t0 = System.currentTimeMillis() + HOUR_MS
+
+        FleetOutboxDrain.drain(context, now = t0)
+        val afterFirst = backend.upsertCalls
+        repeat(3) { FleetOutboxDrain.drain(context, now = t0 + it + 1) }
+
+        assertEquals("calls inside the back-off make no try", afterFirst, backend.upsertCalls)
+        assertEquals(1, pending().single().attempts)
+        FleetOutboxDrain.drain(context, now = t0 + FleetOutbox.BACKOFF_MS)
+        assertEquals(2, pending().single().attempts)
+    }
+
+    @Test
+    fun `a non-engine error that never clears gives up instead of waiting forever`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failThrowable = FleetBackendException("bad reply shape") }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        assertTrue(lines()!!.contains("waiting"))
+
+        drainUntilStuck()
+
+        val line = lines()!!
+        assertTrue(line, line.contains("Couldn't sync"))
+        assertTrue(line, line.contains("bad reply shape"))
+    }
+
+    @Test
+    fun `a car refused on the drain is said refused, and an edit replaces it`() = runBlocking {
+        FleetEngineStore.createVehicle(context, car())
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(422, "name too long") }
+        FleetEngineStore.backendOverride = backend
+
+        assertEquals(1, FleetOutboxDrain.drain(context).stuck)
+
+        val line = lines()!!
+        assertTrue(line, line.contains("refused"))
+        assertTrue(line, line.contains("name too long"))
+        backend.failWith = null
+        FleetEngineStore.setEngine(context, mac, "4.0L I6", System.currentTimeMillis())
+        assertNull("the edit went through and cleared the refused marker", lines())
+        assertEquals("4.0L I6", backend.vehicles.values.single().engine)
+    }
+
+    @Test
+    fun `an edit that failed on a synced car is not overwritten by a newer engine row`() = runBlocking {
+        val backend = FakeVehicleBackend()
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        val serverId = backend.vehicles.keys.single()
+        backend.failWith = EngineFailure.Refused(503, "blip")
+        FleetEngineStore.setEngine(context, mac, "local engine", System.currentTimeMillis())
+        backend.vehicles[serverId] =
+            backend.vehicles.getValue(serverId).copy(name = "Other phone", updatedAtMs = 99_000L)
+        val t0 = System.currentTimeMillis() + HOUR_MS
+        FleetOutboxDrain.drain(context, now = t0)
+
+        FleetSync.pull(context, backend)
+
+        assertEquals("Test Car", db.vehicleDao().getByMac(mac)?.name)
+        assertEquals("local engine", db.vehicleDao().getByMac(mac)?.engine)
+        backend.failWith = null
+        assertEquals(1, FleetOutboxDrain.drain(context, now = t0 + HOUR_MS).succeeded)
+        assertEquals("local engine", backend.vehicles.getValue(serverId).engine)
     }
 
     @Test
