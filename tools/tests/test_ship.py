@@ -301,13 +301,14 @@ def test_ship_workflow_hands_the_switched_on_names_to_the_deploy_script():
 
 def test_ship_script_writes_checks_and_rolls_back_the_switched_on_names():
     src = (REPO / "deploy" / "ship_engine_deploy.sh").read_text(encoding="utf-8")
-    assert '"${SWITCH_ON:?}"' in src  # a workflow that forgets it fails, not silently ships TURN off
+    # a workflow that forgets it fails, rather than silently shipping TURN off
+    assert '"${SWITCH_ON:?}"' in src
     # the secret may name a switched-on name only with the committed value
     assert "sets $n to a value other than the committed $v" in src
     # the only env name the "would add" guard lets through is a SWITCH_ON one
     assert 'case " $ON_NAMES " in *" $n "*) continue;;' in src
     assert "the deploy would add env$ADDS" in src
-    # step 6 reads the value back on the new revision AND the job; the rollback text says what it does
+    # step 6 reads the value back on the new revision AND the job; the rollback text says so
     confirm = src.index("on $NEW_REV and on the job")
     assert src.index("== 6) confirm") < confirm < src.index("== 8) probes")
     assert "brain OFF" in src

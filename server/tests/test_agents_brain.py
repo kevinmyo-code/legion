@@ -243,10 +243,13 @@ def _caller_without_a_limb(kind, household_a, household_user) -> APIClient:
 
 @pytest.mark.parametrize("kind", ["browser", "headunit", "unattached_phone"])
 def test_a_caller_with_no_limb_gets_the_members_brain_not_a_free_pass(
-    kind, household_a, household_user, switched_on
+    kind, household_a, household_user, switched_on, monkeypatch
 ):
     from agents.models import Limb
 
+    # No Gemini key: a turn the brain check lets through stops at 503 `no_key` before any model or
+    # speech call, so "opened" is a named refusal further in, not any error that is not a 409.
+    monkeypatch.delenv("LEGION_GEMINI_KEY", raising=False)
     caller = _caller_without_a_limb(kind, household_a, household_user)
     assert not Limb.objects.exists()
     body = {"transcript": "hello"}
@@ -255,4 +258,4 @@ def test_a_caller_with_no_limb_gets_the_members_brain_not_a_free_pass(
     # The member's own choice opens it: the caller resolves the same brain a limb would.
     MemberBrain.objects.create(household=household_a, owner_user=household_user, asked="engine")
     opened = caller.post("/api/agents/turn", body, format="json")
-    assert opened.data.get("code") != "brain_phone"
+    assert opened.status_code == 503 and opened.data["code"] == "no_key"

@@ -215,7 +215,7 @@ def switch_names(extra: str) -> list[str]:
         if not NAME.match(n):
             raise ValueError(f"not an env name: {n!r}")
         if n in SWITCHED_ON:
-            raise ValueError(f"{n} is switched on by this repo (SWITCHED_ON); it cannot be a dark switch")
+            raise ValueError(f"{n} is switched on by this repo (SWITCHED_ON), not a dark switch")
         if n not in names:
             names.append(n)
     return names

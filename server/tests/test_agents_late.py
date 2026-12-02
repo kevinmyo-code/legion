@@ -45,6 +45,9 @@ def _sentences(events) -> list[str]:
 @pytest.fixture
 def door_on(monkeypatch):
     monkeypatch.setenv(TURN_ENV, "on")
+    # Every caller resolves its member's brain (3b T0) and the default is the phone: these tests
+    # are about the turn itself, so the engine is the default (brain tests: `test_agents_brain`).
+    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")
     monkeypatch.setenv("LEGION_GEMINI_KEY", "test-key-not-real")
 
 

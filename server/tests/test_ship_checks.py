@@ -422,7 +422,12 @@ def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
     stay dark for the streaming and hedge work (T1) are untouched."""
     assert "LEGION_AGENTS_TURN" not in sc.SWITCHES
     assert sc.SWITCHED_ON == {"LEGION_AGENTS_TURN": "on"}
-    for still_dark in ("LEGION_AGENTS_STREAM_STT", "LEGION_AGENTS_STT_HEDGE", "LEGION_LATE_ANSWERS"):
+    still_dark_names = (
+        "LEGION_AGENTS_STREAM_STT",
+        "LEGION_AGENTS_STT_HEDGE",
+        "LEGION_LATE_ANSWERS",
+    )
+    for still_dark in still_dark_names:
         assert still_dark in sc.SWITCHES
     assert not set(sc.SWITCHES) & set(sc.SWITCHED_ON)
 

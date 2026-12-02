@@ -188,6 +188,7 @@ def test_a_quiet_clip_is_noise_whatever_the_stream_heard(auth_client, stream, en
     monkeypatch.undo()  # the real gates again
     monkeypatch.setenv(STREAM_STT_ENV, "on")
     monkeypatch.setenv("LEGION_AGENTS_TURN", "on")
+    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")  # `undo` dropped the fixture's
     monkeypatch.setenv("LEGION_GEMINI_KEY", "test-key-not-real")
     monkeypatch.setattr("agents.voice.streaming.socket_for", lambda key: stream.socket)
     monkeypatch.setattr("agents.views.GeminiSpeech", lambda key, stt_model: engine.speech)
