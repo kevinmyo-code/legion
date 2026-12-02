@@ -85,6 +85,57 @@ def nested_git(wt: Path) -> str | None:
     return None
 
 
+class Refused(Exception):
+    """Nothing was pushed, opened or claimed. The message says why, in words, for the helper's
+    summary. Lives here so open_pr.py and warm_worktree.py share one set of checks (r4)."""
+
+
+def _out(world: "World", wt: Path, *args: str) -> str:
+    code, out = world.run(["git", "-C", wt, *args])
+    if code != 0:
+        raise Refused(f"git {args[0]} failed ({out.strip()[-200:]})")
+    return out.strip()
+
+
+def check_config(world: World, wt: Path) -> None:
+    """Refuse a repo or worktree whose own config can run a command or move the credential
+    (review M2, r4). `wt` is any folder of the repo: a linked worktree shares its config."""
+    for scope in ("--local", "--worktree"):
+        code, out = world.run(["git", "-C", wt, "config", scope, "--list", "-z"])
+        if code != 0:  # --worktree is the same file as --local unless that extension is on
+            continue
+        for entry in out.split("\0"):
+            key = entry.split("\n", 1)[0].strip().lower()
+            if key and not SAFE_CONFIG_RE.match(key):
+                raise Refused(f"the worktree's git config sets {key}, which is not on the short "
+                              "list of keys that cannot run a command or redirect the push; "
+                              "Kevin clears it by hand")
+    # review r2 B1: `git replace` swaps a commit's content for every check while the real object
+    # is still what gets pushed, so any replace ref (or a grafts file) refuses the worktree.
+    if _out(world, wt, "for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"):
+        raise Refused("the repo holds a replace ref (refs/replace/), which can hide a commit from "
+                      "every check; Kevin clears it by hand")
+    grafts = _out(world, wt, "rev-parse", "--path-format=absolute", "--git-path", "info/grafts")
+    if grafts and Path(grafts).exists():
+        raise Refused("the repo holds info/grafts, which can hide a commit from every check")
+
+
+def check_no_nested_git(wt: Path) -> None:
+    """Refuse a worktree holding a repository of its own (review r3 B1): `git status` reads a
+    nested repo's config, which `check_config` never sees. Files only, so it goes first."""
+    bad = nested_git(wt)
+    if bad:
+        raise Refused(f"{bad} is a repository inside the worktree, whose own config git would "
+                      "read; Kevin clears it by hand")
+
+
+def check_worktree(world: "World", wt: Path) -> None:
+    """Everything that must hold before ANY git command runs in `wt` (r4): no nested repo (files
+    only, so first), then the config allowlist. open_pr and warm_worktree both call this."""
+    check_no_nested_git(wt)
+    check_config(world, wt)
+
+
 class World:
     """The outside: git and gh. Tests replace `run` and `remote_url`; everything else is real.
 

@@ -180,7 +180,9 @@ class TestClaim(Base):
     def test_a_git_failure_says_so_and_frees_the_lease(self):
         self.cfg["ship"]["repo"] = str(self.tmp / "no-repo")
         self.tasks(**{"41": {"status": "running"}})
-        with self.assertRaises(WW.GitFailed):
+        # the config check reads the repo first and refuses in words; a git failure after it
+        # would be GitFailed: either way nothing is held
+        with self.assertRaises((WW.GitFailed, WW.Refused)):
             self.claim(41)
         self.assertIsNone(WW.holder(self.paths))
 
@@ -221,8 +223,70 @@ class TestClaim(Base):
         marker.unlink()
         self.tasks(**{"41": {"status": "done", "finished_at": time.time()},
                       "42": {"status": "running"}})
-        self.claim(42, branch="fix/timer")
+        # r4: stricter than r3 (which only kept the scrubbed World off it): the claim refuses
+        with self.assertRaises(WW.Refused):
+            self.claim(42, branch="fix/timer")
         self.assertFalse(marker.exists(), "claim ran a command from a nested repo's config")
+
+    def _plant_filter(self, wt):
+        """The r4 probe: a tracked .gitattributes and a filter in the repo's own config, which a
+        helper can write with plain `git config`. Returns the marker the filter would write."""
+        ident(wt)
+        marker = self.tmp / "ran-filter.txt"
+        commit(wt, ".gitattributes", "*.txt filter=x" + chr(10), "attrs")
+        commit(wt, "a.txt", "one" + chr(10), "a")
+        git(wt, "config", "filter.x.clean", f'echo x > "{marker.as_posix()}"; cat')
+        (wt / "a.txt").write_text("two" + chr(10))
+        git(wt, "status", "--porcelain")  # positive control: plain git runs the filter
+        self.assertTrue(marker.exists(), "the probe does not run on plain git; test proves nothing")
+        marker.unlink()
+        return marker
+
+    def test_r4_a_repo_config_filter_refuses_the_claim_before_any_git_call(self):
+        self.tasks(**{"41": {"status": "running"}})
+        wt = self.claim(41, branch="feat/snake")
+        marker = self._plant_filter(wt)
+        self.tasks(**{"41": {"status": "done", "finished_at": time.time()},
+                      "42": {"status": "running"}})
+        self.world.calls.clear()
+        with self.assertRaises(WW.Refused):
+            self.claim(42, branch="fix/timer")
+        self.assertFalse(marker.exists(), "claim ran a filter command from the repo's config")
+        for argv in self.world.calls:
+            for verb in ("stash", "checkout", "status", "fetch", "clean"):
+                self.assertNotIn(verb, argv, f"git ran {verb} before the config was checked")
+        self.assertIsNone(WW.holder(self.paths), "a refused claim lets the lease go")
+
+    def test_r4_a_filter_in_the_live_repo_refuses_before_the_worktree_is_made(self):
+        self.tasks(**{"41": {"status": "running"}})
+        marker = self.tmp / "ran-first.txt"
+        git(self.repo, "config", "filter.x.clean", f'echo x > "{marker.as_posix()}"; cat')
+        with self.assertRaises(WW.Refused):
+            self.claim(41, branch="feat/snake")
+        self.assertFalse(WW.warm_path(self.paths).exists(), "worktree add ran past the check")
+        self.assertFalse(marker.exists())
+
+    def test_r4_a_nested_repo_refuses_the_claim_before_any_git_call(self):
+        self.tasks(**{"41": {"status": "running"}})
+        wt = self.claim(41, branch="feat/snake")
+        subprocess.run(["git", "init", "-q", str(wt / "sub")], check=True)
+        self.tasks(**{"41": {"status": "done", "finished_at": time.time()},
+                      "42": {"status": "running"}})
+        self.world.calls.clear()
+        with self.assertRaises(WW.Refused):
+            self.claim(42, branch="fix/timer")
+        self.assertEqual(self.world.calls, [], "git ran with a nested repo in the worktree")
+
+    def test_r4_m1_claim_gives_its_slow_git_steps_a_generous_timeout(self):
+        self.tasks(**{"41": {"status": "running"}})
+        seen = []
+        real = self.world.run
+        self.world.run = lambda argv, cwd=None, timeout=180: (seen.append((argv, timeout)),
+                                                              real(argv, cwd, timeout))[1]
+        self.claim(41, branch="feat/snake")
+        slow = [t for a, t in seen if "fetch" in a or "add" in a]
+        self.assertTrue(slow)
+        self.assertTrue(all(t >= WW.CLAIM_GIT_TIMEOUT_S >= 1800 for t in slow), slow)
 
     def test_it_lives_in_the_work_folder_so_the_hook_lets_a_helper_edit_it(self):
         import asklist_hook as H

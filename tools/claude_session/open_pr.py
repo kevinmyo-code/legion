@@ -75,7 +75,8 @@ sys.path.append(str(Path(__file__).resolve().parent))  # own modules after the s
 import containment as C  # noqa: E402
 import sessions as S  # noqa: E402
 import warm_worktree as WW  # noqa: E402
-from gitworld import CREDENTIAL_HELPER, SAFE_CONFIG_RE, World, nested_git  # noqa: E402,F401
+from gitworld import (CREDENTIAL_HELPER, SAFE_CONFIG_RE, Refused, World,  # noqa: E402,F401
+                      check_worktree, nested_git)
 from common import (TEXT_FILE_CAP_BYTES, Paths, TokenRefused, add_task_arg,  # noqa: E402
                     find_token, load_config, read_json, task_file, write_json_atomic)
 
@@ -107,10 +108,6 @@ SECRET_NAME_RE = re.compile(
 SECRET_TEXT_RE = re.compile(
     r"AIza[0-9A-Za-z_-]{35}|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[0-9A-Z]{16}"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bxox[baprs]-[A-Za-z0-9-]{10,}")
-
-
-class Refused(Exception):
-    """Nothing was pushed or opened. The message says why, in words, for the helper's summary."""
 
 
 def slug_of(url: str) -> str:
@@ -179,40 +176,8 @@ def check_task(paths: Paths, cfg: dict, task: int) -> str:
     return branch
 
 
-def check_config(world: World, wt: Path) -> None:
-    """Refuse a worktree whose own config can run a command or move the credential (review M2)."""
-    for scope in ("--local", "--worktree"):
-        code, out = world.run(["git", "-C", wt, "config", scope, "--list", "-z"])
-        if code != 0:  # --worktree is the same file as --local unless that extension is on
-            continue
-        for entry in out.split("\0"):
-            key = entry.split("\n", 1)[0].strip().lower()
-            if key and not SAFE_CONFIG_RE.match(key):
-                raise Refused(f"the worktree's git config sets {key}, which is not on the short "
-                              "list of keys that cannot run a command or redirect the push; "
-                              "Kevin clears it by hand")
-    # review r2 B1: `git replace` swaps a commit's content for every check while the real object
-    # is still what gets pushed, so any replace ref (or a grafts file) refuses the worktree.
-    if _ok(world, wt, "for-each-ref", "--count=1", "--format=%(refname)", "refs/replace/"):
-        raise Refused("the repo holds a replace ref (refs/replace/), which can hide a commit from "
-                      "every check; Kevin clears it by hand")
-    grafts = _ok(world, wt, "rev-parse", "--path-format=absolute", "--git-path", "info/grafts")
-    if grafts and Path(grafts).exists():
-        raise Refused("the repo holds info/grafts, which can hide a commit from every check")
-
-
-def check_no_nested_git(wt: Path) -> None:
-    """Refuse a worktree holding a repository of its own (review r3 B1): `git status` reads a
-    nested repo's config, which `check_config` never sees. Files only, so it goes first."""
-    bad = nested_git(wt)
-    if bad:
-        raise Refused(f"{bad} is a repository inside the worktree, whose own config git would "
-                      "read; Kevin clears it by hand")
-
-
 def check_checkout(world: World, wt: Path, branch: str) -> None:
-    check_no_nested_git(wt)
-    check_config(world, wt)
+    check_worktree(world, wt)
     if _ok(world, wt, "symbolic-ref", "--short", "HEAD") != branch:
         raise Refused(f"the warm worktree is not on {branch}")
     if _ok(world, wt, "status", "--porcelain", "--ignore-submodules=all"):
@@ -356,8 +321,7 @@ def push(world: World, wt: Path, branch: str, sha: str) -> str:
     ref = f"refs/heads/up/{branch}"
     # review r3 m3: the gate ran earlier; a process the helper left running could have written
     # config or a nested repo since. Look again right before anything is pushed.
-    check_no_nested_git(wt)
-    check_config(world, wt)
+    check_worktree(world, wt)
     code, out = world.run(["git", "-C", wt, "ls-remote", "origin", ref])
     if code != 0:
         raise Refused("GitHub could not be reached, so nothing was pushed")
