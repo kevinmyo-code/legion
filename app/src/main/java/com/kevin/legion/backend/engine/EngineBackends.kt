@@ -15,8 +15,9 @@ import com.kevin.legion.backend.VoiceNotesBackend
 /**
  * The one place the per-aspect transport switch ([EngineTransport]) turns into an actual backend
  * object. Everything that used to write `SupabaseEventsBackend(SupabaseClientProvider.get(app)!!)`
- * inline (the Supabase client is gone from the build, #516) now asks here instead, so "which transport is this aspect on" is answered once rather
- * than at five call sites that could drift apart.
+ * inline (the Supabase client is gone from the build, #516) now asks here instead, so "which
+ * transport is this aspect on" is answered once rather than at five call sites that could drift
+ * apart.
  *
  * **[EventsSync.pull][com.kevin.legion.backend.EventsSync.pull] itself is deliberately NOT changed
  * to consult this.** That function takes its [EventsBackend] as a parameter and its merge rules
@@ -94,8 +95,8 @@ class EngineBackends(
 
     /**
      * True when [aspect] would be on Django by its shipped default but this device has no usable
-     * engine, so it syncs nothing (the name predates #516, when the fallback was a Supabase client). Pure pass-through to
-     * [EngineTransport.isFallingBackToSupabase] - it lives here too so [EngineSyncNow], which
+     * engine, so it syncs nothing (the name predates #516, when the fallback was a Supabase
+     * client). Pure pass-through to [EngineTransport.isFallingBackToSupabase] - it lives here too so [EngineSyncNow], which
      * already holds an [EngineBackends] and no [EngineTransport], can put it into words without
      * growing a second collaborator that could read a different [EngineConfig].
      */
