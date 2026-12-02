@@ -85,6 +85,14 @@ EPOCH = "1970-01-01T00:00:00Z"
 # fat-loss map: `body_coach/` reads the weight goal.)
 TABLES_ABSENT_FROM_THE_TEST_MIRROR = frozenset({"item_lists", "list_items"})
 
+# The four generic-tracker tables: off TENANT_TABLES, because production drops them by hand
+# (`supabase/migrations/20261202000100_drop_user_tracker_tables.sql`; a Django drop would be a
+# destructive migration the ship refuses). Homes 0002 still creates them in this test database, with
+# a `household_id`, so the two information_schema checks below must tolerate exactly these.
+RETIRED_TABLES_STILL_IN_THE_TEST_DB = frozenset(
+    {"user_aspects", "user_record_types", "user_field_defs", "user_records"}
+)
+
 
 # =============================================================================
 # Building one row in each household, table by table
@@ -1238,7 +1246,7 @@ def test_every_tenant_table_that_exists_here_has_the_column():
     """
     present = _public_tables()
     expected = {table for table in TENANT_TABLES if table in present}
-    assert _public_tables_with_household_id() == expected
+    assert _public_tables_with_household_id() - RETIRED_TABLES_STILL_IN_THE_TEST_DB == expected
 
     # And the four that are absent are absent for the stated reason, not
     # because the migration missed them.
@@ -1248,7 +1256,8 @@ def test_every_tenant_table_that_exists_here_has_the_column():
 def test_no_public_table_outside_the_list_carries_the_column():
     """The other direction. A stray `household_id` on a table nobody scoped
     is worse than none: it looks like tenancy and enforces nothing."""
-    assert _public_tables_with_household_id() <= set(TENANT_TABLES)
+    allowed = set(TENANT_TABLES) | RETIRED_TABLES_STILL_IN_THE_TEST_DB
+    assert _public_tables_with_household_id() <= allowed
 
 
 def test_the_engine_wide_tables_exist_unscoped_and_off_the_list():
