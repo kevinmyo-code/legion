@@ -172,7 +172,7 @@ def _seed_chats(household, owner, now: datetime) -> None:
             member=owner,
             owner_user=owner,
             session=session,
-            source="web",
+            source="phone",
             text=text,
             ended_by="closed",
             turns_read=4,
