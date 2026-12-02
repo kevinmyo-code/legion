@@ -206,13 +206,13 @@ object PreMigrationBackup {
     fun status(root: File): Status {
         val latest = list(root).firstOrNull()
         val failure = File(root, FAILURE_FILE).takeIf { it.isFile }?.readLines()
-        val failedAt = failure?.firstOrNull()?.toLongOrNull()
-        if (failedAt != null && (latest == null || failedAt > latest.takenAtMs)) {
-            return Status.Failed(failedAt, failure.drop(1).joinToString(" "), latest)
+        val onDisk = failure?.firstOrNull()?.toLongOrNull()?.let { it to failure.drop(1).joinToString(" ") }
+        // A failure that never reached the disk (unwritable root) is still one, review 221 r2 finding 5.
+        val newestFailure = onDisk ?: unsavedFailures[root.path]
+        return if (newestFailure != null && (latest == null || newestFailure.first > latest.takenAtMs)) {
+            Status.Failed(newestFailure.first, newestFailure.second, latest)
+        } else {
+            latest?.let { Status.Taken(it) } ?: Status.None
         }
-        unsavedFailures[root.path]?.let { (at, reason) ->
-            if (latest == null || at > latest.takenAtMs) return Status.Failed(at, reason, latest)
-        }
-        return latest?.let { Status.Taken(it) } ?: Status.None
     }
 }
