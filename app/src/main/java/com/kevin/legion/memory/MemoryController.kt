@@ -5,6 +5,7 @@ import com.kevin.legion.backend.engine.DjangoMemberMemoryBackend
 import com.kevin.legion.backend.engine.DjangoMemoryReviewBackend
 import com.kevin.legion.backend.engine.EngineConfig
 import com.kevin.legion.backend.engine.EngineHttp
+import com.kevin.legion.data.local.CarDatabase
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -19,6 +20,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   section 7 allows either; refusal is the one that cannot duplicate).
  * - **Forget is a hard delete** on the engine (Kevin, 2026-11-05). The cache drops the row on the
  *   engine's 204 and is then refreshed whole, so the forgotten memory is not read back offline.
+ *   **Offline, a forget is queued, not refused** (#552): the words go from this phone at once (the
+ *   cache row and [local]'s copies) and the delete is sent, by id, on the next refresh. Unlike a
+ *   create it is idempotent, so a retry cannot duplicate anything.
  *
  * A plain class with its backend, cache and clock injected (CLAUDE.md section 8).
  *
@@ -32,6 +36,8 @@ class MemoryController(
     private val cache: MemoryCache,
     private val now: () -> Long = System::currentTimeMillis,
     private val review: MemoryReviewBackend? = backend as? MemoryReviewBackend,
+    private val pending: PendingForgets = InMemoryPendingForgets(),
+    private val local: LocalMemoryCopies = NoLocalCopies,
 ) {
 
     /** A read's answer: the memories, and whether they came from the phone's copy. */
@@ -46,9 +52,14 @@ class MemoryController(
 
     /** Re-reads the engine's whole list into the cache. The cache is replaced, never merged. */
     suspend fun refresh(): MemoryOutcome<List<MemberMemory>> {
+        sendPendingForgets()
         val outcome = backend.list(LIST_LIMIT)
-        if (outcome is MemoryOutcome.Ok) cache.replace(outcome.value, now())
-        return outcome
+        if (outcome !is MemoryOutcome.Ok) return outcome
+        // A forget the engine has not confirmed yet must not come back through its own list.
+        val held = pending.ids()
+        val kept = MemoryOutcome.Ok(outcome.value.filterNot { it.id in held })
+        cache.replace(kept.value, now())
+        return kept
     }
 
     /** What the cache holds now, with no network. Null when nothing was ever fetched. */
@@ -60,6 +71,7 @@ class MemoryController(
      * way, so switching apps does not re-fetch the whole list each time.
      */
     suspend fun refreshIfStale() {
+        sendPendingForgets()
         val held = cache.read()
         if (held == null || now() - held.fetchedAtMs > RESUME_STALE_MS) refresh()
     }
@@ -71,7 +83,10 @@ class MemoryController(
      */
     suspend fun recall(query: String, limit: Int = RECALL_LIMIT): MemoryOutcome<MemoryRead> =
         when (val outcome = backend.recall(query.trim(), limit)) {
-            is MemoryOutcome.Ok -> MemoryOutcome.Ok(MemoryRead(outcome.value, fromCache = false))
+            is MemoryOutcome.Ok -> {
+                val held = pending.ids()
+                MemoryOutcome.Ok(MemoryRead(outcome.value.filterNot { it.id in held }, fromCache = false))
+            }
             is MemoryOutcome.Unreachable -> fromCache(outcome.sentence) { MemoryScore.best(it, query, now(), limit) }
             is MemoryOutcome.Unconfirmed -> fromCache(outcome.sentence) { MemoryScore.best(it, query, now(), limit) }
             is MemoryOutcome.Refused -> outcome
@@ -102,16 +117,68 @@ class MemoryController(
         return outcome
     }
 
-    /** Hard-deletes memory [id] on the engine. Ok only from the engine's 204. */
-    suspend fun forget(id: String): MemoryOutcome<Unit> {
+    /** What a forget did, so each case says a sentence that is true ([MemoryWording.forgot]). */
+    enum class Forgot {
+        /** The engine's 204: gone there, and from every copy this phone could find. */
+        DELETED,
+
+        /** As [DELETED], but the memory was not in the phone's list, so it had no words to clear. */
+        DELETED_UNSEEN,
+
+        /** No engine reached: gone from this phone, the delete queued for the engine. */
+        QUEUED,
+
+        /** As [QUEUED], and the phone had no copy of the words (not in its cache), so it could
+         * clear nothing of its own. */
+        QUEUED_UNSEEN,
+
+        /** The engine answered something that is not a 204: it may or may not have deleted. */
+        QUEUED_UNCONFIRMED,
+
+        /** Gone from this phone, and the queue could not be written: nobody will tell the engine. */
+        NOT_QUEUED,
+    }
+
+    /**
+     * Forgets memory [id]. The engine's 204 is the only "deleted for good"; with no answer the
+     * words still leave this phone now and the delete is queued (see the class doc). A refusal
+     * (the engine said no to this caller) changes nothing and comes back as it is.
+     */
+    suspend fun forget(id: String): MemoryOutcome<Forgot> {
         val clean = id.trim()
         if (clean.isEmpty()) return MemoryOutcome.Refused("Which memory? Nothing was deleted.")
+        val words = cache.read()?.memories?.firstOrNull { it.id == clean }?.text
         val outcome = backend.delete(clean)
-        if (outcome is MemoryOutcome.Ok) {
-            cache.remove(clean)
-            refresh()
+        return if (outcome is MemoryOutcome.Refused) outcome else MemoryOutcome.Ok(settle(clean, words, outcome))
+    }
+
+    /** The engine answered, or did not: take the words off this phone either way, and say which. */
+    private suspend fun settle(id: String, words: String?, outcome: MemoryOutcome<Unit>): Forgot {
+        cache.remove(id)
+        if (words != null) local.remove(words)
+        val confirmed = outcome is MemoryOutcome.Ok
+        if (confirmed) refresh()
+        val queued = confirmed || pending.add(id)
+        return when {
+            !queued -> Forgot.NOT_QUEUED
+            confirmed -> if (words == null) Forgot.DELETED_UNSEEN else Forgot.DELETED
+            outcome is MemoryOutcome.Unconfirmed -> Forgot.QUEUED_UNCONFIRMED
+            words == null -> Forgot.QUEUED_UNSEEN
+            else -> Forgot.QUEUED
         }
-        return outcome
+    }
+
+    /**
+     * Sends the forgets the engine has not confirmed, oldest first, stopping at the first the
+     * engine cannot be reached for. A 404 means it is already gone; any other refusal (this caller
+     * may not forget it) is dropped from the queue, since asking again cannot change the answer.
+     */
+    private suspend fun sendPendingForgets() {
+        for (id in pending.ids()) {
+            val outcome = backend.delete(id)
+            if (outcome is MemoryOutcome.Unreachable || outcome is MemoryOutcome.Unconfirmed) return
+            pending.remove(id)
+        }
     }
 
     /**
@@ -236,6 +303,8 @@ class MemoryController(
                 DjangoMemberMemoryBackend(http),
                 FileMemoryCache.forContext(app),
                 review = DjangoMemoryReviewBackend(http),
+                pending = FilePendingForgets.forContext(app),
+                local = RoomMemoryCopies(CarDatabase.getDatabase(app)),
             )
         }
     }

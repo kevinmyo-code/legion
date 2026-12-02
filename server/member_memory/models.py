@@ -26,7 +26,9 @@ names it in `supersedes`; the older row gets `superseded_at` and leaves recall a
 list, but stays until the newer one is forgotten.
 
 The three legacy tables (`memories`, `companion_memories`, `memory_audit`, `api/memory.py`) are
-untouched: they are the phone's replica and stay out of the generic record tools.
+the phone's replica and stay out of the generic record tools. One exception, since #552: forgetting
+a memory also deletes the legacy rows it was imported from and the audit lines quoting it
+(`member_memory/forget_copies.py`), because a hard delete that left those would keep the words.
 
 `memory_consolidations` is the consolidation job's ledger: one row per conversation record it
 has read, so a record is distilled once.

@@ -1,8 +1,6 @@
 ﻿package com.kevin.legion.ai
 
 import android.content.Context
-import com.kevin.legion.backend.MemoryAuditForget
-import com.kevin.legion.backend.MemoryWriteThrough
 import com.kevin.legion.data.local.CarDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,28 +12,20 @@ import kotlinx.coroutines.withContext
  * [com.kevin.legion.ui.OnboardingState]).
  */
 object CompanionReset {
-    /** Clears only the long-term memories; keeps the persona, voice, and all other data. Returns
-     * what to tell the person: gone everywhere, or gone here and still to reach the engine. */
-    suspend fun resetMemories(context: Context): String {
+    /** Clears only the long-term memories; keeps the persona, voice, and all other data. */
+    suspend fun resetMemories(context: Context) {
         val db = CarDatabase.getDatabase(context)
         // Routes through MemoryWriteThrough rather than a bare dao.deleteAll(): each row is
         // tombstoned and its forget sent to the engine, or queued until there is one (#512), so
         // the engine's copy never outlives a forget made on this phone.
-        val flat = MemoryWriteThrough.deleteAllMemoryEntries(context)
+        com.kevin.legion.backend.MemoryWriteThrough.deleteAllMemoryEntries(context)
         // Companion-memory ticket 01 (2026-07-22): the consolidated/reflected
         // table and the raw unconsolidated buffer are both "what it remembers"
         // from the driver's point of view, even though neither is the legacy
         // MemoryEntry table this reset originally targeted - "forget
         // everything" must clear all three or it's a lie.
-        val companion = MemoryWriteThrough.deleteAllCompanionMemories(context)
+        com.kevin.legion.backend.MemoryWriteThrough.deleteAllCompanionMemories(context)
         db.episodicTurnDao().deleteAll()
-        // The audit trail quotes memories and spoken lines; "forget everything" leaves none (#552).
-        MemoryAuditForget.clearAll(db)
-        return if (MemoryWriteThrough.FORGOTTEN_HERE_ONLY in listOf(flat, companion)) {
-            MemoryWriteThrough.FORGOTTEN_HERE_ONLY
-        } else {
-            MemoryWriteThrough.FORGOTTEN
-        }
     }
 
     /**

@@ -1,0 +1,240 @@
+"""Forgetting a member memory leaves no other copy of its words on the engine (ADR 0075, #552).
+
+Made-up words only. The live forget is `DELETE /api/member-memories/<id>` and the `forget_memory`
+tool; both run `member_memory.service.forget`, which scrubs the legacy source rows (by origin key),
+the audit lines quoting the words, and the review changes naming the row, in one transaction.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from django.utils import timezone
+
+from legacy.models.memory import CompanionMemory, Memory, MemoryAudit
+from member_memory import forget_copies, importer
+from member_memory.models import MemberMemory, MemoryReview, MemoryReviewChange
+from tests.conftest import _client_for, _member
+from tests.test_engine_mcp import call, client_with
+from tests.test_member_memory import URL, _save
+
+WORDS = "The locker code is blue"
+
+
+@pytest.fixture
+def mia_client(household_a):
+    return _client_for(_member(household_a, "mia@example.com"))
+
+
+def _legacy(household, store, guid, text):
+    now = timezone.now()
+    common = {
+        "id": uuid.uuid4(),
+        "household": household,
+        "text": text,
+        "logged_at": now,
+        "provenance": "USER",
+        "created_at": now,
+        "updated_at": now,
+        "origin_guid": guid,
+    }
+    if store == importer.STORE_COMPANION:
+        return CompanionMemory.objects.create(
+            vehicle_id="car:x", category="driver", source="stated", importance=5, **common
+        )
+    return Memory.objects.create(**common)
+
+
+def _audit(household, detail, store="speech", event="spoken"):
+    now = timezone.now()
+    return MemoryAudit.objects.create(
+        id=uuid.uuid4(),
+        household=household,
+        event=event,
+        store=store,
+        detail=detail,
+        ref_id=7,
+        logged_at=now,
+        provenance="USER",
+        created_at=now,
+        updated_at=now,
+        origin_guid=str(uuid.uuid4()),
+    )
+
+
+def _details(household):
+    return {line.detail for line in MemoryAudit.objects.filter(household=household)}
+
+
+def _import(auth_client, store, guid, text):
+    rows = [
+        {"store": store, "origin_guid": guid, "text": text, "logged_at": "2026-09-01T12:00:00Z"}
+    ]
+    assert auth_client.post(f"{URL}import", {"rows": rows}, format="json").data["imported"] == 1
+    return MemberMemory.objects.get(origin_key=f"phone:{store}:{guid}")
+
+
+@pytest.mark.parametrize("store", [importer.STORE_FLAT, importer.STORE_COMPANION])
+def test_forget_deletes_the_legacy_row_it_was_imported_from_by_origin_key(
+    auth_client, household_a, store
+):
+    _legacy(household_a, store, "g1", WORDS)
+    # Same words, but not the row this memory was imported from: matched by key, not by text.
+    _legacy(household_a, store, "g2", WORDS)
+    memory = _import(auth_client, store, "g1", WORDS)
+
+    assert auth_client.delete(f"{URL}{memory.pk}").status_code == 204
+
+    model = CompanionMemory if store == importer.STORE_COMPANION else Memory
+    assert list(model.objects.values_list("origin_guid", flat=True)) == ["g2"]
+    assert not MemberMemory.objects.filter(pk=memory.pk).exists()
+
+
+def test_a_legacy_row_edited_after_import_goes_with_its_own_words_in_the_audit(
+    auth_client, household_a
+):
+    old_words = "Locker code was green last year"
+    _legacy(household_a, importer.STORE_FLAT, "g1", old_words)
+    memory = _import(auth_client, importer.STORE_FLAT, "g1", old_words)
+    MemberMemory.objects.filter(pk=memory.pk).update(text=WORDS)
+    _audit(household_a, "You said Locker code was green last year, right")
+
+    assert auth_client.delete(f"{URL}{memory.pk}").status_code == 204
+
+    assert Memory.objects.count() == 0
+    assert _details(household_a) == set()
+
+
+def test_forget_does_not_bring_the_memory_back_through_a_fresh_import(
+    auth_client, household_a, household_user
+):
+    _legacy(household_a, importer.STORE_COMPANION, "g1", WORDS)
+    memory = _import(auth_client, importer.STORE_COMPANION, "g1", WORDS)
+    assert auth_client.delete(f"{URL}{memory.pk}").status_code == 204
+
+    again = importer.import_for(household_a, household_user, importer.legacy_rows(household_a))
+
+    assert again["imported"] == 0
+    assert MemberMemory.objects.count() == 0
+
+
+def test_forget_sweeps_audit_lines_quoting_it_by_whole_words_in_this_household(
+    auth_client, household_a, household_b
+):
+    memory = MemberMemory.objects.get(pk=_save(auth_client, WORDS)["id"])
+    _audit(household_a, "Noted: the locker code is blue.")
+    _audit(household_a, "  THE LOCKER   code is blue ", store="memories", event="written")
+    keep = {
+        "The locker code is bluest of all",  # not whole words
+        "Your locker is fine",
+        "the locker code",  # a prefix is not the words
+    }
+    for line in keep:
+        _audit(household_a, line)
+    _audit(household_b, "Noted: the locker code is blue.")  # another household's line
+
+    assert auth_client.delete(f"{URL}{memory.pk}").status_code == 204
+
+    assert _details(household_a) == keep
+    assert _details(household_b) == {"Noted: the locker code is blue."}
+
+
+def test_a_short_memory_deletes_only_a_line_that_is_exactly_it(auth_client, household_a):
+    memory = MemberMemory.objects.get(pk=_save(auth_client, "Blue")["id"])
+    _audit(household_a, "Blue is a colour")
+    _audit(household_a, "Blue.", store="memories", event="written")
+
+    assert auth_client.delete(f"{URL}{memory.pk}").status_code == 204
+
+    assert _details(household_a) == {"Blue is a colour"}
+
+
+def test_forget_deletes_the_review_changes_that_name_it_and_the_replayed_answer(
+    auth_client, household_a, household_user
+):
+    mine = MemberMemory.objects.get(pk=_save(auth_client, WORDS)["id"])
+    other = MemberMemory.objects.get(pk=_save(auth_client, "Kevin parks on level 3")["id"])
+    run = MemoryReview.objects.create(
+        household=household_a,
+        member=household_user,
+        owner_user=household_user,
+        outcome="ok",
+        answer={"words": WORDS},
+    )
+    quiet = MemoryReview.objects.create(
+        household=household_a,
+        member=household_user,
+        owner_user=household_user,
+        outcome="ok",
+        answer={"words": "level 3"},
+    )
+
+    def change(review, target, text):
+        return MemoryReviewChange.objects.create(
+            review=review,
+            household=household_a,
+            member=household_user,
+            owner_user=household_user,
+            action="correct",
+            status="pending",
+            targets=[str(target.pk)],
+            targets_updated_at=[],
+            proposed={"text": text},
+        )
+
+    change(run, mine, WORDS + " and tall")
+    kept = change(quiet, other, "Kevin parks on level 4")
+
+    assert auth_client.delete(f"{URL}{mine.pk}").status_code == 204
+
+    assert list(MemoryReviewChange.objects.values_list("pk", flat=True)) == [kept.pk]
+    run.refresh_from_db()
+    quiet.refresh_from_db()
+    assert run.answer == {}
+    assert quiet.answer == {"words": "level 3"}
+
+
+def test_forget_takes_the_sources_of_every_older_version_too(auth_client, household_a):
+    _legacy(household_a, importer.STORE_FLAT, "old", "Locker code is green")
+    old = _import(auth_client, importer.STORE_FLAT, "old", "Locker code is green")
+    new = _save(auth_client, WORDS, supersedes=str(old.pk))
+    _audit(household_a, "I have the locker code is green on file")
+
+    assert auth_client.delete(f"{URL}{new['id']}").status_code == 204
+
+    assert Memory.objects.count() == 0
+    assert _details(household_a) == set()
+
+
+def test_another_members_private_memory_is_untouched(auth_client, mia_client, household_a):
+    hers = MemberMemory.objects.get(
+        pk=_save(mia_client, "Mia keeps her badge in the red tin")["id"]
+    )
+    _audit(household_a, "Noted: Mia keeps her badge in the red tin.")
+    mine = _save(auth_client, "Kevin parks on level 3")
+    _audit(household_a, "Noted: Kevin parks on level 3.")
+
+    assert auth_client.delete(f"{URL}{mine['id']}").status_code == 204
+
+    assert MemberMemory.objects.filter(pk=hers.pk).exists()
+    assert _details(household_a) == {"Noted: Mia keeps her badge in the red tin."}
+
+
+def test_the_forget_tool_does_not_repeat_the_words_it_deleted(household_user):
+    claude = client_with(household_user)
+    _, _, structured = call(claude, "remember", {"text": WORDS})
+    is_error, text, _ = call(claude, "forget_memory", {"id": structured["memory"]["id"]})
+    assert not is_error and "Deleted for good" in text
+    assert "locker" not in text.lower()
+
+
+def test_normalise_and_the_origin_key_parse():
+    assert forget_copies.normalise("  The, LOCKER-code!  ") == "the locker code"
+    assert forget_copies.legacy_source("phone:memories:abc") == ("memories", "abc")
+    assert forget_copies.legacy_source("phone:companion_memories:a:b") == (
+        "companion_memories",
+        "a:b",
+    )
+    assert forget_copies.legacy_source("phone:elsewhere:abc") is None
+    assert forget_copies.legacy_source(None) is None

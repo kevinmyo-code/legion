@@ -19,6 +19,26 @@ object MemoryWording {
 
     const val DELETED = "Deleted for good."
 
+    /** What a forget says, one true sentence per case (#552). Only [MemoryController.Forgot.DELETED]
+     * claims the engine has it gone; every queued case says the engine has not confirmed. */
+    fun forgot(result: MemoryController.Forgot): String = when (result) {
+        MemoryController.Forgot.DELETED -> DELETED
+        MemoryController.Forgot.DELETED_UNSEEN ->
+            "Deleted from the engine. It was not in this phone's list, so there were no words of it here to clear."
+        MemoryController.Forgot.QUEUED ->
+            "Forgotten on this phone. The engine has not heard it yet, so it will be removed from the " +
+                "engine once the phone connects."
+        MemoryController.Forgot.QUEUED_UNSEEN ->
+            "The engine has not heard it yet, so it will be removed from the engine once the phone connects. " +
+                "It was not in this phone's list, so I could not clear any words of it here."
+        MemoryController.Forgot.QUEUED_UNCONFIRMED ->
+            "The engine's reply could not be read, so I can't say it deleted this. I removed it from this " +
+                "phone and will ask the engine again."
+        MemoryController.Forgot.NOT_QUEUED ->
+            "Forgotten on this phone, but I could not save the request for the engine, so the engine may " +
+                "still hold it. Ask again when the phone is online."
+    }
+
     private val DAY = DateTimeFormatter.ofPattern("MMMM d, yyyy")
 
     fun day(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(DAY)

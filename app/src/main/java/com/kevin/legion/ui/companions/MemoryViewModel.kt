@@ -217,7 +217,7 @@ class MemoryViewModel(
         val dialog = _state.value.dialog as? MemoryDialog.ConfirmForget ?: return
         runWrite {
             when (val outcome = controller.forget(dialog.memory.id)) {
-                is MemoryOutcome.Ok -> done(MemoryWording.DELETED)
+                is MemoryOutcome.Ok -> done(MemoryWording.forgot(outcome.value))
                 else -> _state.update {
                     it.copy(dialog = null, message = MemoryWording.writeFailed(outcome, "deleted"))
                 }

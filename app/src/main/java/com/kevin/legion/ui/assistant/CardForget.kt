@@ -9,7 +9,8 @@ import com.kevin.legion.memory.MemoryController
 import com.kevin.legion.memory.MemoryOutcome
 import com.kevin.legion.memory.MemoryWording
 
-/** What a Forget on a memory card did: [done] only on the engine's confirmed delete. */
+/** What a Forget on a memory card did: [done] once the memory is off this phone; [words] says
+ * whether the engine confirmed it or still has to be told. */
 data class ForgetResult(val done: Boolean, val words: String)
 
 /** Forgets one memory by id. The card's only write, and the Memory screen's own path. */
@@ -22,12 +23,12 @@ val LocalCardForget = staticCompositionLocalOf<CardForget?> { null }
 
 /**
  * `MemoryController.forget`, the hard delete the Memory screen's Forget calls (ADR 0075). Said
- * "Deleted for good." only on [MemoryOutcome.Ok], the engine's 204; an unconfirmed or failed delete
- * says what did not happen, in the controller's own words.
+ * "Deleted for good." only on the engine's 204; with no answer it says the memory is forgotten on
+ * this phone and the engine is still to be told; a refusal says what did not happen.
  */
 fun memoryForget(context: Context): CardForget = CardForget { id ->
     when (val outcome = MemoryController.forContext(context).forget(id)) {
-        is MemoryOutcome.Ok -> ForgetResult(true, MemoryWording.DELETED)
+        is MemoryOutcome.Ok -> ForgetResult(true, MemoryWording.forgot(outcome.value))
         else -> ForgetResult(false, MemoryWording.writeFailed(outcome, "deleted"))
     }
 }

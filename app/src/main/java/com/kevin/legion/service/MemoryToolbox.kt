@@ -151,7 +151,7 @@ object MemoryToolbox {
             return result(false, "Nothing was deleted. Recall or list first and pass the id of the memory to forget.")
         }
         return when (val outcome = controller.forget(id)) {
-            is MemoryOutcome.Ok -> result(true, MemoryWording.DELETED)
+            is MemoryOutcome.Ok -> result(true, MemoryWording.forgot(outcome.value))
             else -> result(false, MemoryWording.writeFailed(outcome, "deleted"))
         }
     }

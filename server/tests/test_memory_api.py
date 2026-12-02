@@ -7,14 +7,10 @@ three tables.
 """
 from __future__ import annotations
 
-import uuid
-from datetime import UTC, datetime
-
 import pytest
 
 from api.memory import CompanionMemorySerializer
-from api.memory_forget import FORGOTTEN_TEXT, sweep_audit
-from legacy.models.memory import CompanionMemory, Memory, MemoryAudit
+from legacy.models.memory import CompanionMemory, MemoryAudit
 
 pytestmark = pytest.mark.django_db
 
@@ -249,67 +245,3 @@ def test_the_vehicle_filter_is_only_on_companion_memories(auth_client):
     scan = auth_client.get("/api/memory/memories/", {"vehicle": JEEP})
     assert scan.status_code == 200
     assert _texts(scan) == {"the garage code is 4417"}
-
-
-# --- forgetting takes the words with it (ADR 0075, #552) ---------------------------------------
-
-WORDS = "the spare key is under the blue flowerpot"
-
-
-WHEN = datetime(2026, 9, 1, tzinfo=UTC)
-
-
-def _audit(household, guid, store, event, detail):
-    return MemoryAudit.objects.create(
-        id=uuid.uuid4(), household=household, origin_guid=guid, store=store, event=event,
-        detail=detail,
-        logged_at=WHEN, created_at=WHEN, updated_at=WHEN, provenance="USER",
-    )
-
-
-def _memory(household, guid, text=WORDS):
-    return Memory.objects.create(
-        id=uuid.uuid4(), household=household, origin_guid=guid, text=text,
-        logged_at=WHEN, created_at=WHEN, updated_at=WHEN, provenance="USER",
-    )
-
-
-def test_forgetting_a_memory_blanks_the_engine_copy_and_sweeps_the_audit_rows(
-    auth_client, household_a, household_b
-):
-    _memory(household_a, "m-1")
-    kept = [
-        _audit(household_a, "a-other", "memories", "written", "the garage code is four digits"),
-        _audit(household_a, "a-short", "speech", "spoken", "the spare key"),
-    ]
-    gone = [
-        _audit(household_a, "a-written", "memories", "written", WORDS),
-        _audit(household_a, "a-spoken", "speech", "spoken",
-               "Sure: The spare key is UNDER the blue flowerpot!"),
-    ]
-    foreign = _audit(household_b, "b-same", "memories", "written", WORDS)
-
-    assert auth_client.delete("/api/memory/memories/m-1/").status_code == 204
-
-    row = Memory.objects.get(origin_guid="m-1")
-    assert row.text == FORGOTTEN_TEXT and row.deleted_at is not None
-    assert not MemoryAudit.objects.filter(pk__in=[a.pk for a in gone]).exists()
-    assert MemoryAudit.objects.filter(pk__in=[a.pk for a in kept + [foreign]]).count() == 3
-    # A repeat delete is still a 204 and sweeps nothing more.
-    assert auth_client.delete("/api/memory/memories/m-1/").status_code == 204
-
-
-def test_a_long_memory_matches_its_cut_line_and_a_one_word_memory_is_no_net(household_a):
-    long_text = "remember that " + "walnut " * 60
-    cut = _audit(household_a, "a-cut", "memories", "recalled", long_text.strip()[:300])
-    # A line that is a prefix of a long memory but shorter than the cut is NOT the memory.
-    other = _audit(household_a, "a-pre", "memories", "written", "remember")
-    assert sweep_audit(household_a, "memories", long_text) == 1
-    assert not MemoryAudit.objects.filter(pk=cut.pk).exists()
-    assert MemoryAudit.objects.filter(pk=other.pk).exists()
-
-    spoken = _audit(household_a, "a-word", "speech", "spoken", "pizza tonight")
-    assert sweep_audit(household_a, "memories", "pizza") == 0  # one word: no containment match
-    assert sweep_audit(household_a, "memories", "   ") == 0
-    assert sweep_audit(household_a, "memories", FORGOTTEN_TEXT) == 0
-    assert MemoryAudit.objects.filter(pk=spoken.pk).exists()

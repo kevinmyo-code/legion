@@ -3,12 +3,9 @@ package com.kevin.legion.backend
 import com.kevin.legion.ai.CompanionReset
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.CompanionMemory
-import com.kevin.legion.data.local.MemoryAudit
 import com.kevin.legion.data.local.MemoryEntry
-import com.kevin.legion.data.local.OutboxEntry
 import com.kevin.legion.data.local.OutboxOperation
 import com.kevin.legion.data.local.OutboxTarget
-import com.kevin.legion.data.local.record
 import com.kevin.legion.testutil.RoomTestReset
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -203,109 +200,5 @@ class MemoryNoEngineQueueTest {
         val entry = queued(OutboxTarget.MEMORY_COMPANION_MEMORIES).single()
         assertEquals(OutboxOperation.SOFT_DELETE, entry.operation)
         assertTrue(entry.payload, entry.payload.contains("c-9"))
-    }
-
-    @Test
-    fun `forgetting a memory deletes its audit rows and no other memory's`() = runBlocking {
-        val memId = db.memoryDao().insert(MemoryEntry(text = "audit words", timestamp = 1L, syncId = "m-a"))
-        val compId = db.companionMemoryDao().insert(companion("c-a").copy(text = "audit words"))
-        val other = db.memoryDao().insert(MemoryEntry(text = "keep me", timestamp = 2L, syncId = "m-b"))
-        val audit = db.memoryAuditDao()
-        for (event in listOf(MemoryAudit.Event.WRITTEN, MemoryAudit.Event.RECALLED, MemoryAudit.Event.DELETED)) {
-            audit.record(event, MemoryAudit.Store.FLAT, "audit words", memId)
-            audit.record(event, MemoryAudit.Store.COMPANION, "audit words", compId)
-        }
-        audit.record(MemoryAudit.Event.WRITTEN, MemoryAudit.Store.FLAT, "keep me", other)
-        // Same numeric id in the other store must survive: the link is store plus refId.
-        audit.record(MemoryAudit.Event.WRITTEN, MemoryAudit.Store.COMPANION, "unrelated", memId + 100)
-
-        MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single { it.id == memId })
-        MemoryWriteThrough.deleteCompanionMemory(context, db.companionMemoryDao().getAll().single())
-
-        val left = audit.getAll()
-        assertTrue(left.toString(), left.none { it.detail.contains("audit words") })
-        assertEquals(setOf("keep me", "unrelated"), left.map { it.detail }.toSet())
-    }
-
-    @Test
-    fun `forgetting a memory deletes the spoken lines that quote it and no others`() = runBlocking {
-        val id = db.memoryDao().insert(
-            MemoryEntry(text = "The spare key is under the blue flowerpot.", timestamp = 1L, syncId = "m-q"),
-        )
-        val audit = db.memoryAuditDao()
-        audit.record(
-            MemoryAudit.Event.SPOKEN, MemoryAudit.Store.SPEECH,
-            "Sure - the SPARE key is under the blue   flowerpot, as you told me",
-        )
-        audit.record(MemoryAudit.Event.SPOKEN, MemoryAudit.Store.SPEECH, "The spare key, as you asked")
-        audit.record(MemoryAudit.Event.SPOKEN, MemoryAudit.Store.SPEECH, "Nothing about that today")
-
-        MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single { it.id == id })
-
-        assertEquals(
-            setOf("The spare key, as you asked", "Nothing about that today"),
-            audit.getAll().map { it.detail }.toSet(),
-        )
-    }
-
-    @Test
-    fun `a one word memory sweeps its own rows but never the lines that use the word`() = runBlocking {
-        val id = db.memoryDao().insert(MemoryEntry(text = "Pizza", timestamp = 1L, syncId = "m-w"))
-        val audit = db.memoryAuditDao()
-        audit.record(MemoryAudit.Event.WRITTEN, MemoryAudit.Store.FLAT, "Pizza", id)
-        audit.record(MemoryAudit.Event.SPOKEN, MemoryAudit.Store.SPEECH, "Pizza tonight?")
-
-        MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single { it.id == id })
-
-        assertEquals(listOf("Pizza tonight?"), audit.getAll().map { it.detail })
-    }
-
-    @Test
-    fun `forget everything clears the whole audit trail`() = runBlocking {
-        db.memoryDao().insert(MemoryEntry(text = "fact one", timestamp = 1L, syncId = "m-1"))
-        val audit = db.memoryAuditDao()
-        audit.record(MemoryAudit.Event.SPOKEN, MemoryAudit.Store.SPEECH, "an unrelated spoken line")
-        audit.record(MemoryAudit.Event.RECALL, MemoryAudit.Store.FLAT, "a recall query")
-
-        CompanionReset.resetMemories(context)
-
-        assertTrue(audit.getAll().isEmpty())
-    }
-
-    @Test
-    fun `cancelling a create the engine never saw also deletes the audit rows`() = runBlocking {
-        val id = db.memoryDao().insert(MemoryEntry(text = "never sent words", timestamp = 1L, syncId = "m-c"))
-        db.outboxDao().insert(
-            OutboxEntry(
-                targetTable = OutboxTarget.MEMORY_MEMORIES, operation = OutboxOperation.UPSERT,
-                localId = id, payload = "{}", createdAt = 1L,
-            ),
-        )
-        val audit = db.memoryAuditDao()
-        audit.record(MemoryAudit.Event.WRITTEN, MemoryAudit.Store.FLAT, "never sent words", id)
-        audit.record(MemoryAudit.Event.SPOKEN, MemoryAudit.Store.SPEECH, "I kept: never sent words")
-
-        MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single())
-
-        assertTrue(db.memoryDao().getAll().isEmpty())
-        assertTrue(queued(OutboxTarget.MEMORY_MEMORIES).isEmpty())
-        assertTrue(audit.getAll().isEmpty())
-    }
-
-    @Test
-    fun `a forget says in words whether the engine has it yet`() = runBlocking {
-        val first = db.memoryDao().insert(MemoryEntry(text = "fact one", timestamp = 1L, syncId = "m-s1"))
-        val noEngine = MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single { it.id == first })
-        assertEquals(MemoryWriteThrough.FORGOTTEN_HERE_ONLY, noEngine)
-        assertTrue(noEngine, noEngine.contains("removed from the engine"))
-
-        MemoryWriteThrough.backendOverride = Recorder()
-        val second = db.memoryDao().insert(MemoryEntry(text = "fact two", timestamp = 2L, syncId = "m-s2"))
-        val sent = MemoryWriteThrough.deleteMemoryEntry(context, db.memoryDao().getAll().single { it.id == second })
-        assertEquals(MemoryWriteThrough.FORGOTTEN, sent)
-
-        MemoryWriteThrough.backendOverride = null
-        db.memoryDao().insert(MemoryEntry(text = "fact three", timestamp = 3L, syncId = "m-s3"))
-        assertEquals(MemoryWriteThrough.FORGOTTEN_HERE_ONLY, CompanionReset.resetMemories(context))
     }
 }

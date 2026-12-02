@@ -2876,7 +2876,9 @@ def _forget_memory(request, args) -> ToolResult:
     older = gone.deleted - 1
     also = f" and {older} older version{'s' if older != 1 else ''} of it" if older else ""
     return ok(
-        f"Deleted for good: {gone.text!r}{also}. It is gone from the engine, not hidden, and "
+        # The words are not repeated: a tool result is stored with the turn's trace, and a forget
+        # that echoed them would write a new copy of what it just deleted (#552).
+        f"Deleted for good: that memory{also}. It is gone from the engine, not hidden, and "
         "will not be recalled again."
     )
 

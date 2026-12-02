@@ -140,22 +140,21 @@ interface MemoryAuditDao {
     @Query("DELETE FROM memory_audit WHERE id NOT IN (SELECT id FROM memory_audit ORDER BY at DESC LIMIT :keep)")
     suspend fun trim(keep: Int)
 
-    /** Forget's sweep (#552, ADR 0075): every trail row about one memory, whatever its event, so no
-     * copy of the forgotten words survives in [MemoryAudit.detail]. A physical DELETE, local only:
-     * the engine's copy goes when the engine hears the forget (its destroy sweeps its own audit
-     * rows, `server/api/memory_forget.py`); until then the forget is queued. [refId] 0 means "no
-     * row", so it is never matched. */
+    /** Forget's sweep (#552, ADR 0075): every trail row about one local memory row, whatever its
+     * event, so [MemoryAudit.detail] keeps no copy of the forgotten words. A physical DELETE.
+     * [refId] 0 means "no row", so it is never matched. */
     @Query("DELETE FROM memory_audit WHERE store = :store AND refId = :refId AND :refId != 0")
     suspend fun deleteForMemory(store: String, refId: Long)
 
-    /** Physical DELETE of rows by local id - the quote sweep of `MemoryAuditForget`. */
+    /** Physical DELETE of rows by local id: the quote sweep of `memory/RoomMemoryCopies`. */
     @Query("DELETE FROM memory_audit WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    /** Part of the "forget everything" reset - the trail goes with the memories. Called by
-     * [com.kevin.legion.ai.CompanionReset.resetMemories] since #552 (this comment used to say the
-     * reset did not call it, which was true until then). Local-only: the engine's copies go with
-     * each queued per-memory forget, which sweeps the rows quoting it there. */
+    /** Part of the "forget everything" reset - the trail of deleted memories goes with them.
+     * Local-only; unlike [MemoryDao.deleteAll]/[CompanionMemoryDao.deleteAll] this has no
+     * write-through counterpart because nothing currently calls it (traced, not wired into
+     * [com.kevin.legion.ai.CompanionReset.resetMemories] despite this doc's own claim) - left
+     * exactly as found rather than newly wiring an unrelated pre-existing gap into this ticket. */
     @Query("DELETE FROM memory_audit")
     suspend fun deleteAll()
 }
