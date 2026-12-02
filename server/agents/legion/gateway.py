@@ -222,9 +222,6 @@ class LegionGateway:
             return self._done(
                 state, call, tool, False, verdict.words, "refused", verdict.guard, started
             )
-        again = guards.repeat_refusal(state, call.name, call.args, tool)
-        if again is not None:
-            return self._done(state, call, tool, False, again, "refused", "not_allowed", started)
         if self._acts(tool, call.name):
             if state.client_facts.get("test_mode") and self._writes(tool, call.name):
                 words = TEST_MODE_WORDS.format(name=call.name)
@@ -314,24 +311,15 @@ class LegionGateway:
         """A limb tool's call: refused here in words, kept as a device action for after the reply
         (K1), or handed to the limb (`ToolOutcome.relay`; the loop pauses)."""
         where = str(self._limb.pk)
-        decision = relay.decide(state, spec, tool, call.args)
+        decision = relay.decide(state, spec, tool, call.args, frozenset(self._asked))
         if decision.verdict is not None:
             v = decision.verdict
             return self._done(state, call, tool, False, v.words, "refused", v.guard, started, where)
-        again = guards.repeat_refusal(state, call.name, call.args, tool)
-        key = write_key(call.name, call.args)
-        if again is None and tool.writes and key in self._asked:
-            # Asked in this stream and not answered yet (the same round's twin call).
-            again = guards.REPEATED.format(name=call.name)
-        if again is not None:
-            return self._done(
-                state, call, tool, False, again, "refused", "not_allowed", started, where
-            )
         held = self._held(state, call, tool, started, where)
         if held is not None:
             return held
         if tool.writes:
-            self._asked.add(key)
+            self._asked.add(write_key(call.name, call.args))
         if decision.after_turn:
             # K1: run by the limb once the reply ends, with a call id and a result post like any
             # relayed call; its trace row is written when that result comes (`relay_turn.py`).

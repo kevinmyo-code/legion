@@ -10,6 +10,9 @@ In order:
 4. **The write guard (ADR 0090)**: a write in a turn whose state carries taint is refused, in
    `assistant.read_through`'s own words. Taint is set (and saved) before a third-party tool runs:
    `mark_before`, failing closed when the save fails.
+4b. **A repeat is a no-op**: a write that already succeeded this turn with the same arguments
+   (`repeat_refusal`) is refused in words, BEFORE the confirm hold so a released write called
+   again is not held and re-armed.
 5. **Confirm before write**: a destructive tool, or one the spec lists, returns a read-back the
    first time; `pending_confirm` holds the sha256 of its arguments, and only a yes in a LATER turn
    (`confirm_reply`) releases a call whose arguments hash the same. A tool with its own draft
@@ -31,6 +34,7 @@ import json
 import re
 from dataclasses import dataclass
 
+from agents.graph.state import write_key
 from agents.legion import carry
 from assistant import read_through
 from assistant.surface import refusal_for
@@ -59,6 +63,12 @@ NEEDS_CONFIRM = (
 REPEATED = (
     "Not done again: {name} already did exactly this earlier in this turn, so nothing changed "
     "this time. Do not say it was done twice."
+)
+# The same call sent to the phone in this round, its result not in yet: the outcome is unknown,
+# so these words claim nothing about it (§7 outcome-verb rule).
+REPEAT_PENDING = (
+    "Not sent again: {name} was already asked, with exactly these arguments, earlier in this "
+    "turn, and its result is not in yet. Nothing more was done this time."
 )
 
 
@@ -92,19 +102,28 @@ def check_call(state, spec, name: str, args: dict, tool, user) -> Verdict:
         return Verdict(False, READ_ONLY.format(name=name), "not_allowed")
     if tool.writes and state.tainted:
         return Verdict(False, tainted_refusal(state, name, tool.destructive), "tainted")
+    again = repeat_refusal(state, name, args, tool)
+    if again is not None:
+        return Verdict(False, again, "not_allowed")
     flagged = name in CONFIRM_FLAG_TOOLS and (args or {}).get("confirm") is True
     if tool.writes and (tool.destructive or name in spec.confirm or flagged):
         return hold_for_yes(state, name, args)
     return ALLOW
 
 
-def repeat_refusal(state, name: str, args: dict, tool) -> str | None:
+def repeat_refusal(state, name: str, args: dict, tool, asked: frozenset[str] = frozenset()):
     """Words when `tool` is a write that already succeeded this turn with the same arguments
-    (a small model calling "add milk" four times), else None. Refused with the guard
+    (a small model calling "add milk" four times), or is in `asked` (`write_key`s sent to the
+    phone this stream, no result yet); else None. Runs BEFORE the confirm hold, so a write a yes
+    just released and then called again is not held and re-armed. Refused with the guard
     `not_allowed`: a new guard value would be a schema change for a note this small. A different
     argument, a later turn, or a first try that failed all run normally."""
-    if tool is not None and tool.writes and state.did_write(name, args):
+    if tool is None or not tool.writes:
+        return None
+    if state.did_write(name, args):
         return REPEATED.format(name=name)
+    if write_key(name, args) in asked:
+        return REPEAT_PENDING.format(name=name)
     return None
 
 

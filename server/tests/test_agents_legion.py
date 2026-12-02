@@ -310,35 +310,65 @@ def test_a_destructive_write_waits_for_a_yes_in_a_later_turn(seeded):
     assert state2.writes_ran and not state2.honesty_flag
 
 
+def _add(title):
+    return {"fields": {"title": title, "starts_at": "tomorrow", "all_day": True}}
+
+
 def test_the_same_write_twice_in_one_turn_runs_once_and_says_so(seeded):
     from legacy.models.dates import Event
 
-    add = {"fields": {"title": "Buy stamps", "starts_at": "tomorrow", "all_day": True}}
+    add = _add("Buy stamps")
     model = m.FakeModel([m.call("add_event", add), m.call("add_event", add), m.say("Added it.")])
     _, state, _ = _turn(seeded, "add buy stamps", model)
     assert Event.objects.filter(title="Buy stamps", deleted_at=None).count() == 1
-    ok = [a["ok"] for a in state.actions if a["name"] == "add_event"]
-    assert ok == [True, False]
+    assert [a["ok"] for a in state.actions if a["name"] == "add_event"] == [True, False]
     assert "Not done again" in json.dumps(model.requests[2].contents[-1])
+    assert state.writes_ran and not state.honesty_flag
 
 
-def test_a_repeat_matches_normalized_arguments_and_a_later_turn_starts_clean(seeded):
-    spec = specs.spec("generalist")
-    gateway = LegionGateway(member_request(seeded))
-    state = _gateway_state(seeded)
+def test_a_repeat_matches_normalized_arguments_and_different_arguments_run(seeded):
+    from legacy.models.dates import Event
 
-    def args(title):
-        return {"fields": {"title": title, "starts_at": "tomorrow", "all_day": True}}
+    model = m.FakeModel(
+        [
+            m.call("add_event", _add("Water plants")),
+            m.call("add_event", _add("  water  PLANTS ")),
+            m.call("add_event", _add("Feed cat")),
+            m.say("Added both."),
+        ]
+    )
+    _, state, _ = _turn(seeded, "add two things", model)
+    assert [a["ok"] for a in state.actions if a["name"] == "add_event"] == [True, False, True]
+    titles = ["Water plants", "Feed cat"]
+    assert Event.objects.filter(title__in=titles, deleted_at=None).count() == 2
 
-    def add(st, title):
-        return gateway.call(st, spec, ToolCall("1", "add_event", args(title)), 6)
 
-    assert add(state, "Water plants").ok
-    state.note_write("add_event", args("Water plants"))  # what the loop does after an outcome
-    again = add(state, "  water  PLANTS ")
-    assert not again.ok and again.response["message"].startswith("Not done again")
-    assert add(state, "Feed cat").ok
-    assert add(_gateway_state(seeded, seq=2), "Water plants").ok
+def test_a_later_turn_may_make_the_same_write_again(seeded):
+    from legacy.models.dates import Event
+
+    add = _add("Renew pass")
+    first = m.FakeModel([m.call("add_event", add), m.say("Ok.")])
+    _, _, conversation = _turn(seeded, "add it", first)
+    second = m.FakeModel([m.call("add_event", add), m.say("Ok.")])
+    _, state, _ = _turn(seeded, "add it again", second, conversation)
+    assert [a["ok"] for a in state.actions if a["name"] == "add_event"] == [True]
+    assert Event.objects.filter(title="Renew pass", deleted_at=None).count() == 2
+
+
+def test_a_write_a_yes_released_and_called_again_is_not_held_again(seeded):
+    from legacy.models.dates import Event
+
+    delete = {"id": str(fixture.rid("Dentist cleaning"))}
+    ask = m.FakeModel([m.call("delete_event", delete), m.say("Sure?")])
+    _, _, conversation = _turn(seeded, "delete it", ask)
+    model = m.FakeModel(
+        [m.call("delete_event", delete), m.call("delete_event", delete), m.say("Deleted.")]
+    )
+    _, state, _ = _turn(seeded, "yes", model, conversation)
+    assert Event.objects.get(pk=delete["id"]).deleted_at is not None
+    assert [a["ok"] for a in state.actions if a["name"] == "delete_event"] == [True, False]
+    assert state.pending_confirm is None
+    assert "Not done again" in json.dumps(model.requests[2].contents[-1])
 
 
 def test_a_yes_does_not_release_a_different_write(seeded):

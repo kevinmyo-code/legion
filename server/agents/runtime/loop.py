@@ -226,7 +226,11 @@ def run_loop(
             {"name": call.name, "args": call.args, "ok": outcome.ok, "guard": outcome.guard}
         )
         if outcome.writes and outcome.ok:
-            state.note_write(call.name, call.args)
+            # The web cascade shares this loop with its own, smaller state: it keeps no write
+            # memory, so a repeat there is not guarded (not asked for; its gateway is its own).
+            note = getattr(state, "note_write", None)
+            if note is not None:
+                note(call.name, call.args)
         state.actions.append(
             {
                 "name": call.name,

@@ -42,6 +42,8 @@ names); the manifest's flags can only add taint.
    (`client_facts.test_mode`): refused;
 5. a write or an actuating call in a turn marked tainted (ADR 0090, ADR 0098): refused, unless the
    owner's ruling K1 names the tool in `AFTER_OUTSIDE_TEXT` (open: empty, the strict default);
+5b. a write that already succeeded this turn with the same arguments, or was sent this stream with
+   no result yet (`guards.repeat_refusal`): refused in words, before the hold in 6;
 6. a write or an actuating call whose manifest says `confirm: engine` (the default): held for his
    yes in a later turn (`guards.hold_for_yes`). Only `confirm: limb` (the limb runs its own gate)
    skips this, so no limb write goes out unconfirmed by someone;
@@ -349,7 +351,7 @@ def _refused(words: str, guard: str) -> Decision:
     return Decision(verdict=Verdict(False, words, guard))
 
 
-def decide(state, spec, tool: LimbTool, args: dict) -> Decision:
+def decide(state, spec, tool: LimbTool, args: dict, asked: frozenset = frozenset()) -> Decision:
     """The module docstring's order. `state` is the turn's `TurnState`."""
     name = tool.name
     if is_mail_class(tool, args) or not relayable(tool):
@@ -369,6 +371,9 @@ def decide(state, spec, tool: LimbTool, args: dict) -> Decision:
     ruled = name in AFTER_OUTSIDE_TEXT
     if acts and state.tainted and not ruled:
         return _refused(guards.tainted_refusal(state, name), "tainted")
+    again = guards.repeat_refusal(state, name, args, tool, asked)
+    if again is not None:
+        return _refused(again, "not_allowed")
     if acts and tool.confirm != "limb":
         held = guards.hold_for_yes(state, name, args)
         if not held.allow:
