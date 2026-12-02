@@ -181,10 +181,7 @@ internal class TurnTaker(
         }
         appendFloatRing()
         earlyEnds.onWindow()
-        if (policy.inActivity) {
-            appendTurn(window, 0, window.size)
-            if (prob >= EndOfTurnPolicy.END_PROB) speechWindows++
-        }
+        if (policy.inActivity) appendTurnWindow(prob)
         if (prob >= EndOfTurnPolicy.START_PROB && !playing) sink.onLocalSpeech()
         var outcome = if (bargeIn) gateWindow(prob, level, playing) else 0
         // While the reply is audible the echo is speech too: only the gate may start a turn.
@@ -421,6 +418,12 @@ internal class TurnTaker(
         val start = (floatPos - want + floatRing.size) % floatRing.size
         val seed = FloatArray(want) { floatRing[(start + it) % floatRing.size] }
         appendTurn(seed, 0, want)
+    }
+
+    /** The current window joins the turn; one Silero calls speech also counts toward [turnSpeechMs]. */
+    private fun appendTurnWindow(prob: Float) {
+        appendTurn(window, 0, window.size)
+        if (prob >= EndOfTurnPolicy.END_PROB) speechWindows++
     }
 
     private fun appendTurn(src: FloatArray, from: Int, count: Int) {
