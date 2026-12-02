@@ -51,6 +51,25 @@ class PreMigrationRestoreTest {
         return PreMigrationBackup.Backup(1000, version, 80, dir)
     }
 
+    /** Adds a `sync_outbox` table with two queued rows to the kept copy, optionally refusing deletes. */
+    private fun addOutbox(backup: PreMigrationBackup.Backup, blockDeletes: Boolean = false) {
+        val file = File(backup.dir, CarDatabase.DATABASE_FILE_NAME)
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("CREATE TABLE sync_outbox (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
+            db.execSQL("INSERT INTO sync_outbox (payload) VALUES ('a'), ('b')")
+            if (blockDeletes) {
+                db.execSQL(
+                    "CREATE TRIGGER no_delete BEFORE DELETE ON sync_outbox BEGIN SELECT RAISE(ABORT, 'locked'); END",
+                )
+            }
+        }
+    }
+
+    private fun count(file: File, table: String): Long =
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT COUNT(*) FROM $table", null).use { it.moveToFirst(); it.getLong(0) }
+        }
+
     private fun probe(file: File): String? =
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
             db.rawQuery("SELECT value FROM probe LIMIT 1", null).use { if (it.moveToFirst()) it.getString(0) else null }
@@ -109,5 +128,88 @@ class PreMigrationRestoreTest {
 
         assertFalse(File(liveDb.path + ".replaced-by-restore").exists())
         assertFalse(File(liveDb.path + "-wal").exists())
+    }
+
+    @Test
+    fun `a live file Room cannot open keeps its uncheckpointed WAL data in the safety copy`() = runBlocking {
+        // A live file Room refuses (a version above this build, as a broken migration leaves it) holding a
+        // commit that exists only in its -wal: the connection stays open so nothing checkpoints it.
+        liveDb.parentFile?.mkdirs()
+        val live = SQLiteDatabase.openOrCreateDatabase(liveDb, null)
+        try {
+            live.enableWriteAheadLogging()
+            live.execSQL("CREATE TABLE walprobe (value TEXT NOT NULL)")
+            live.execSQL("INSERT INTO walprobe (value) VALUES ('only-in-the-wal')")
+            live.version = CarDatabase.SCHEMA_VERSION + 50
+            val backup = keptCopy(version = 79, marker = "from-the-copy")
+
+            val result = PreMigrationRestore.restore(context, backup)
+
+            assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+            val safety = File(context.filesDir, "pre_restore_backups").listFiles().orEmpty()
+                .filter { it.name.endsWith(".db") }
+            assertEquals(1, safety.size)
+            val kept = SQLiteDatabase.openDatabase(safety.single().path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT value FROM walprobe", null).use { if (it.moveToFirst()) it.getString(0) else null }
+            }
+            assertEquals("the WAL-only commit is in the safety copy", "only-in-the-wal", kept)
+            assertEquals("from-the-copy", probe(liveDb))
+        } finally {
+            runCatching { live.close() }
+        }
+    }
+
+    @Test
+    fun `a failure that is not an IOException comes back as Failed in words, not as a crash`() = runBlocking {
+        CarDatabase.getDatabase(context).categoryDao().allNames()
+        val backup = keptCopy(version = 79, marker = "x")
+        addOutbox(backup, blockDeletes = true)
+
+        val result = PreMigrationRestore.restore(context, backup)
+
+        val failed = result as DatabaseSnapshot.RestoreResult.Failed
+        assertTrue(failed.reason, failed.reason.contains("could not finish"))
+        val safetyDir = File(context.filesDir, "pre_restore_backups")
+        assertTrue("nothing was replaced", safetyDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `queued writes in the restored copy are cleared so already-sent ones are not sent again`() = runBlocking {
+        CarDatabase.getDatabase(context).categoryDao().allNames()
+        val backup = keptCopy(version = 79, marker = "kept")
+        addOutbox(backup)
+
+        val result = PreMigrationRestore.restore(context, backup)
+
+        assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+        assertEquals("kept", probe(liveDb))
+        assertEquals(0L, count(liveDb, "sync_outbox"))
+        val keptFile = File(backup.dir, CarDatabase.DATABASE_FILE_NAME)
+        assertEquals("the kept copy itself is untouched", 2L, count(keptFile, "sync_outbox"))
+    }
+
+    @Test
+    fun `restoring the oldest safety copy does not prune it away before it is installed`() = runBlocking {
+        CarDatabase.getDatabase(context).categoryDao().allNames()
+        val dir = File(context.filesDir, "pre_restore_backups").apply { mkdirs() }
+        for (i in 1..3) {
+            val f = File(dir, "pre_restore_$i.db")
+            SQLiteDatabase.openOrCreateDatabase(f, null).use { db ->
+                db.execSQL("CREATE TABLE probe (value TEXT NOT NULL)")
+                db.execSQL("INSERT INTO probe (value) VALUES (?)", arrayOf("copy-$i"))
+            }
+            f.setLastModified(1_000L * i)
+        }
+        val oldest = File(dir, "pre_restore_1.db")
+
+        val result = DatabaseSnapshot.restoreFromLocal(
+            context,
+            DatabaseSnapshot.LocalRecovery(
+                oldest, 1L, DatabaseSnapshot.LocalRecoveryKind.PRE_RESTORE_COPY, "test",
+            ),
+        )
+
+        assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+        assertEquals("copy-1", probe(liveDb))
     }
 }

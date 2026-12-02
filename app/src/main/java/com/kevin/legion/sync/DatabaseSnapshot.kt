@@ -1,6 +1,7 @@
 package com.kevin.legion.sync
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.kevin.legion.MidnightEvents
@@ -260,7 +261,7 @@ object DatabaseSnapshot {
     suspend fun listLocalRecoveries(context: Context): List<LocalRecovery> = withContext(Dispatchers.IO) {
         val out = mutableListOf<LocalRecovery>()
         val preRestoreDir = File(context.filesDir, "pre_restore_backups")
-        preRestoreDir.listFiles()?.filter { it.isFile }?.forEach { f ->
+        preRestoreDir.listFiles()?.filter { it.isFile && it.name.endsWith(".db") }?.forEach { f ->
             val ts = f.name.removePrefix("pre_restore_").removeSuffix(".db").toLongOrNull() ?: f.lastModified()
             out.add(LocalRecovery(f, ts, LocalRecoveryKind.PRE_RESTORE_COPY, "Safety copy from before a restore"))
         }
@@ -543,7 +544,9 @@ object DatabaseSnapshot {
         val preRestoreDir = File(context.filesDir, "pre_restore_backups").apply { mkdirs() }
         val preRestoreFile = File(preRestoreDir, "pre_restore_${System.currentTimeMillis()}.db")
         takeSafetyCopy(context, liveDb, preRestoreFile)
-        prunePreRestoreBackups(preRestoreDir)
+        // sourceFile may itself be one of these safety copies (restoreFromLocal): never prune it away
+        // between the copy above and the rename below (#480 review).
+        prunePreRestoreBackups(preRestoreDir, keep = sourceFile)
 
         // Ravi's review, BLOCKING finding 2: held across the ENTIRE close-then-replace-file
         // window, not just the instant closeAndClear nulls the singleton - see
@@ -604,9 +607,57 @@ object DatabaseSnapshot {
                 }
             exportLocalCopy(context, preRestoreFile)
         } catch (e: Exception) {
-            Log.w(TAG, "Room cannot open the live database; keeping a raw copy of its file instead", e)
-            if (liveDb.exists()) liveDb.copyTo(preRestoreFile, overwrite = true)
+            Log.w(TAG, "Room cannot open the live database; keeping a raw copy of its files instead", e)
+            rawSafetyCopy(liveDb, preRestoreFile)
         }
+    }
+
+    private val RAW_SIDECARS = listOf("-wal", "-shm", "-journal")
+
+    /**
+     * Room-free copy of the live database: the main file AND its sidecars, because commits not yet
+     * checkpointed live only in the -wal and [installDatabaseFile] deletes the live sidecars next
+     * (#480 review). Order: try a checkpoint on the live file (plain SQLite, no migration runs), copy
+     * main plus sidecars with fsync, then fold the copy's own WAL into it so the safety copy is one
+     * file. If that fold fails the sidecars stay beside the copy; nothing is deleted that is not kept.
+     */
+    private fun rawSafetyCopy(liveDb: File, dest: File) {
+        if (!liveDb.exists()) return
+        runCatching { checkpointRaw(liveDb) }
+            .onFailure { Log.w(TAG, "raw checkpoint of the live database failed, copying its WAL instead", it) }
+        liveDb.copyTo(dest, overwrite = true)
+        fsync(dest)
+        for (suffix in RAW_SIDECARS) {
+            val side = File(liveDb.path + suffix)
+            val out = File(dest.path + suffix)
+            if (side.exists() && side.length() > 0) {
+                side.copyTo(out, overwrite = true)
+                fsync(out)
+            } else {
+                out.delete()
+            }
+        }
+        if (RAW_SIDECARS.any { File(dest.path + it).exists() }) {
+            val folded = runCatching { checkpointRaw(dest) }
+            if (folded.isSuccess) {
+                fsync(dest)
+                RAW_SIDECARS.forEach { File(dest.path + it).delete() }
+            } else {
+                Log.w(TAG, "WAL not folded into the safety copy; sidecars stay beside it", folded.exceptionOrNull())
+            }
+        }
+    }
+
+    private fun checkpointRaw(file: File) {
+        SQLiteDatabase.openDatabase(
+            file.path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        ).use { db -> db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() } }
+    }
+
+    internal fun fsync(file: File) {
+        java.io.FileOutputStream(file, true).use { it.fd.sync() }
     }
 
     /**
@@ -748,9 +799,15 @@ object DatabaseSnapshot {
     /** Keeps only the [MAX_GENERATIONS] most recent local pre-restore safety copies -
      * these are an undo net for a single mistaken restore, not a generational archive
      * (Drive already is one), so unbounded growth here would just be wasted disk. */
-    private fun prunePreRestoreBackups(dir: File) {
-        val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
-        files.drop(MAX_GENERATIONS).forEach { it.delete() }
+    private fun prunePreRestoreBackups(dir: File, keep: File? = null) {
+        // Sidecars (a kept raw copy's -wal) travel with their main file, so only main files count.
+        val mains = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".db") }
+            ?.sortedByDescending { it.lastModified() } ?: return
+        for (old in mains.drop(MAX_GENERATIONS)) {
+            if (old == keep) continue
+            old.delete()
+            RAW_SIDECARS.forEach { File(old.path + it).delete() }
+        }
     }
 
     // --------------------------------------------------------------------- metadata mechanics

@@ -6,6 +6,7 @@ import android.util.Log
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.PreMigrationBackup
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withContext
 object PreMigrationRestore {
     private const val TAG = "PreMigrationRestore"
     private val SIDECARS = listOf("", "-wal", "-shm", "-journal")
+    private val OUTBOX_TABLES = listOf("sync_outbox", "book_sync_outbox")
 
     /** What staging found: a copy this build may install, or the reason it may not. */
     internal sealed interface Staged {
@@ -40,13 +42,21 @@ object PreMigrationRestore {
                 stage(backup.dir, staged)
                 when (val check = inspect(staged, CarDatabase.SCHEMA_VERSION)) {
                     is Staged.Refused -> DatabaseSnapshot.RestoreResult.Refused(check.reason)
-                    is Staged.Ready -> DatabaseSnapshot.installDatabaseFile(context, staged)
+                    is Staged.Ready -> {
+                        clearOutboxes(staged)
+                        DatabaseSnapshot.fsync(staged)
+                        DatabaseSnapshot.installDatabaseFile(context, staged)
+                    }
                 }
-            } catch (e: java.io.IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Any failure, not only IOException: this runs in a launched coroutine on a screen, where an
+                // escape is a crash with no words (#480 review).
                 Log.e(TAG, "restore of ${backup.dir.name} failed", e)
                 DatabaseSnapshot.RestoreResult.Failed(
                     "The restore could not finish: ${e.message ?: e.javaClass.simpleName}. " +
-                        "The current database was not replaced.",
+                        "If your data looks wrong, check \"Recover locally\" in Drive sync.",
                 )
             } finally {
                 clear(staged)
@@ -61,6 +71,29 @@ object PreMigrationRestore {
         for (suffix in SIDECARS) {
             val source = File(main.path + suffix)
             if (source.exists()) source.copyTo(File(staged.path + suffix), overwrite = true)
+        }
+    }
+
+    /**
+     * Empties the staged copy's write queues. The outbox has no idempotency key and a drained row is
+     * deleted, so a copy still holding a row that was queued at copy time and sent since would send it
+     * again once restored (#480 review). Anything queued and unsent is lost with them; the confirm text
+     * says so, and the current database, queue included, is kept under "Recover locally".
+     */
+    internal fun clearOutboxes(staged: File) {
+        SQLiteDatabase.openDatabase(
+            staged.path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        ).use { db ->
+            for (table in OUTBOX_TABLES) {
+                val present = db.rawQuery(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    arrayOf(table),
+                ).use { it.moveToFirst() }
+                if (present) db.execSQL("DELETE FROM $table")
+            }
+            db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
         }
     }
 

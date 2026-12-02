@@ -113,7 +113,8 @@ object DriveBackupResolver {
     /** Confirm body for restoring a before-update copy: says what is lost and what happens next. */
     fun confirmPreMigrationRestoreMessage(b: PreMigrationBackup.Backup, formatTime: (Long) -> String): String =
         "This replaces everything on this device with the copy taken ${preMigrationCopyLabel(b, formatTime)}. " +
-            "Anything saved since then is lost from the live database. Your current database is kept " +
+            "Anything saved since then is lost from the live database, and changes still waiting to be " +
+            "sent to the engine, in the copy or in the current database, are not sent. Your current database is kept " +
             "first under \"Recover locally\", so this can be undone. The app restarts to finish, and " +
             "then updates the copy to the current version, the same step that failed before. Use this " +
             "once a fixed build is installed. Nothing does this automatically."
