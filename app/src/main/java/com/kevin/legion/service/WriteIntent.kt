@@ -3,7 +3,7 @@ package com.kevin.legion.service
 /**
  * Did HIS words in this turn ask for a change? The carry's one exception (ADR 0090, amended
  * 2026-11-21): a turn that refused a change the person asked for does not carry. A copy of the
- * engine's `server/assistant/write_intent.py`, pinned by the same cases in `WriteIntentTest`; the
+ * engine's `server/assistant/write_intent.py`, pinned by one shared case list both suites read; the
  * engine owns the rule, so a change there is a change here (the second copy, named as debt).
  *
  * Deliberately narrow and failing closed: no words, words in a language it cannot read, or no

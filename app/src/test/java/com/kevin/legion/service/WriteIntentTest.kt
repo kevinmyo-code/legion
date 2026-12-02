@@ -1,48 +1,27 @@
 package com.kevin.legion.service
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The same cases as the engine's `tests/test_write_intent.py`: a second copy is only safe if pinned. */
+/**
+ * The same cases as the engine's `server/tests/test_write_intent.py`, read from ONE shared file
+ * (`write-intent-cases.json` in test resources) so the second copy of the rule cannot drift
+ * unseen (#558 review). Misses are pinned, not fixed; the file marks each one.
+ */
 class WriteIntentTest {
 
     @Test
-    fun `his plain requests for a change are asks`() {
-        listOf(
-            "add milk to my list",
-            "Search the invented fair and add it to my calendar.",
-            "please delete the dentist on Friday",
-            "Could you please rename the garage to Shop?",
-            "remove eggs from the groceries",
-            "mark the essay done",
-            "remind me to call the plumber tomorrow",
-            "look it up, then put it on my to-do list",
-            "remember that I like oat milk",
-            "can you move the meeting to Thursday",
-            "Okay, set a reminder for noon",
-        ).forEach { assertEquals(it, true, WriteIntent.asksForChange(it)) }
-    }
-
-    @Test
-    fun `questions, reads, blanks and unreadable languages are not asks`() {
-        listOf(
-            "what's on my list",
-            "search for how to delete a file",
-            "tell me about adding fractions",
-            "search the invented museum hours",
-            "when does the invented fair open?",
-            "",
-            null,
-            "   ",
-            "a\u00f1ade leche a mi lista",
-        ).forEach { assertEquals(it, false, WriteIntent.asksForChange(it)) }
-    }
-
-    @Test
-    fun `known misses are pinned, not fixed`() {
-        assertEquals(false, WriteIntent.asksForChange("milk on my list please"))
-        assertEquals(false, WriteIntent.asksForChange("the dentist should go on Friday instead"))
-        assertEquals(true, WriteIntent.asksForChange("add up these numbers for me"))
-        assertEquals(true, WriteIntent.asksForChange("search how much it costs and save me the trouble of reading it"))
+    fun `every shared case agrees with the rule`() {
+        val stream = javaClass.classLoader!!.getResourceAsStream("write-intent-cases.json")
+            ?: error("write-intent-cases.json missing from test resources")
+        val cases = JSONObject(stream.bufferedReader().readText()).getJSONArray("cases")
+        assertTrue("the shared list is not empty", cases.length() > 0)
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            val words = if (case.isNull("words")) null else case.getString("words")
+            assertEquals(words, case.getBoolean("asks"), WriteIntent.asksForChange(words))
+        }
     }
 }
