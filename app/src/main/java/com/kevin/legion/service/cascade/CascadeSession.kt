@@ -1486,7 +1486,8 @@ internal class CascadeSession(
                 quiet = QuietMode.isOn(ctx),
                 onCall = callOnLine(),
             ),
-        ) ?: ackWordsSkip(u)
+        ) ?: Backchannel.speechSkip(turnTaker?.turnSpeechMs, cloud = u.backend.kind == SpeechBackend.Kind.CLOUD)
+            ?: ackWordsSkip(u)
         fillerSkip = skip
         if (skip != null) {
             LiveLatency.log(LiveLatency.TAG, "backchannel_skip reason=${skip.token}")

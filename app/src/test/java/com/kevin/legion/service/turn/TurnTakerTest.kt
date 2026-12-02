@@ -70,6 +70,22 @@ class TurnTakerTest {
     }
 
     @Test
+    fun `turnSpeechMs counts the onset and later speech windows, not the silence that ends the turn`() {
+        val vad = ScriptedVad()
+        val sink = RecordingSink()
+        val t = TurnTaker(TurnConfig(true, false, false, "test"), vad, null, sink)
+        // One buffer is exactly one Silero window (512 samples, 32 ms), so the count is exact.
+        val window = ByteArray(1_024)
+        vad.next = 0.9f
+        // Seven windows confirm the start (224 ms onset); the eighth is one more window of speech.
+        repeat(8) { t.feed(window, window.size, playing = false) }
+        vad.next = 0.05f
+        repeat(40) { t.feed(window, window.size, playing = false) }
+        assertEquals("end", sink.wire.last())
+        assertEquals(256, t.turnSpeechMs)
+    }
+
+    @Test
     fun `smart turn saying not done holds the turn past the base`() {
         // Warm the shared inference thread's feature extractor first: a cold JVM can take longer
         // than the 700 ms base on the first check, which (correctly) ends the turn at the base.

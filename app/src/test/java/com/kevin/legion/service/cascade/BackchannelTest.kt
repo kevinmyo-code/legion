@@ -35,7 +35,7 @@ class BackchannelTest {
         assertEquals(
             // 2026-11-20 (Kevin's phone test): answer text in but no answer audio yet still gets a clip.
             // 2026-11-21: and what the words heard so far rule out at end of turn (wordsSkip).
-            listOf("NOT_HIS", "ON_CALL", "OVER_REPLY", "QUIET", "NOISE", "GOODBYE", "CRISIS"),
+            listOf("NOT_HIS", "ON_CALL", "OVER_REPLY", "QUIET", "NOISE", "GOODBYE", "CRISIS", "SHORT_NOISE"),
             Backchannel.Skip.entries.map { it.name },
         )
     }
@@ -239,6 +239,22 @@ class BackchannelTest {
         assertNull(Backchannel.wordsSkip("what's on tomorrow", goodbye, crisis))
     }
 
+    @Test
+    fun `a cloud turn under 300 ms of speech is a short noise and gets no acknowledgement`() {
+        assertEquals(300, Backchannel.MIN_SPEECH_MS)
+        assertEquals(Backchannel.Skip.SHORT_NOISE, Backchannel.speechSkip(224, cloud = true))
+        assertEquals(Backchannel.Skip.SHORT_NOISE, Backchannel.speechSkip(299, cloud = true))
+        assertEquals("short_noise", Backchannel.Skip.SHORT_NOISE.token)
+    }
+
+    @Test
+    fun `real speech, an unmeasured turn and the laptop voice keep the acknowledgement`() {
+        assertNull(Backchannel.speechSkip(300, cloud = true))
+        assertNull(Backchannel.speechSkip(1_800, cloud = true))
+        assertNull("not measured: it plays as before", Backchannel.speechSkip(null, cloud = true))
+        assertNull("the laptop ends its own turns: untouched", Backchannel.speechSkip(100, cloud = false))
+    }
+
     /**
      * Every reason the acknowledgement may stay silent, each with why (review K2, 2026-11-21). A new
      * skip fails [an ordinary turn cannot be skipped] until it is listed here with its reason.
@@ -251,6 +267,7 @@ class BackchannelTest {
         "NOISE" to "no words heard: nothing to acknowledge",
         "GOODBYE" to "a stop or goodbye: the farewell is said instead",
         "CRISIS" to "distress: the character stops",
+        "SHORT_NOISE" to "cloud voice, under 300 ms of speech: a cough or a click, not a word",
     )
 
     @Test

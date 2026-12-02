@@ -82,6 +82,18 @@ internal class TurnTaker(
     private var turnLen = 0
     private var turnKey = Any()
 
+    /** Speech windows (Silero at or above [EndOfTurnPolicy.END_PROB]) in the current turn, its onset included. */
+    @Volatile private var speechWindows = 0
+
+    /**
+     * Milliseconds of speech in the current (or just ended) turn: the onset the start confirmed plus every
+     * later window Silero still called speech. Pauses inside the turn and the closing silence are not
+     * counted, so this is how long he actually made sound, not how long the turn stayed open (2026-12-02,
+     * for the short-noise rule in [com.kevin.legion.service.cascade.Backchannel.speechSkip]). Whole
+     * milliseconds, [EndOfTurnPolicy.WINDOW_MS] per window. Stays at its last value until the next start.
+     */
+    val turnSpeechMs: Int get() = speechWindows * EndOfTurnPolicy.WINDOW_MS
+
     private var bargedThisReply = false
     private var failed = false
 
@@ -169,7 +181,10 @@ internal class TurnTaker(
         }
         appendFloatRing()
         earlyEnds.onWindow()
-        if (policy.inActivity) appendTurn(window, 0, window.size)
+        if (policy.inActivity) {
+            appendTurn(window, 0, window.size)
+            if (prob >= EndOfTurnPolicy.END_PROB) speechWindows++
+        }
         if (prob >= EndOfTurnPolicy.START_PROB && !playing) sink.onLocalSpeech()
         var outcome = if (bargeIn) gateWindow(prob, level, playing) else 0
         // While the reply is audible the echo is speech too: only the gate may start a turn.
@@ -399,6 +414,7 @@ internal class TurnTaker(
 
     /** Seeds the turn with the onset plus Smart Turn's 200 ms pre-roll, from the float ring. */
     private fun beginTurnAudio(onsetWindows: Int) {
+        speechWindows = onsetWindows
         turnKey = Any()
         turnLen = 0
         val want = minOf(floatRing.size, onsetWindows * SileroVad.WINDOW + MODEL_PRE_ROLL_SAMPLES)
