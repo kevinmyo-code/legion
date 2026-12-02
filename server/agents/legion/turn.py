@@ -299,7 +299,18 @@ def run_turn(
         if handled is not None:
             if handled.owed is not None and late.read_third_party(handled.owed):
                 state.add_taint(late.CARRY)
-            yield from _code_answer(state, store, handled.text, started, handled.history)
+                # Outside text in this turn's own reply: the stored turn keeps the stub, not the
+                # words (`store.finish`, the checkpoints), as for any turn that read outside text.
+                state.add_outside(late.SOURCE)
+            yield from _code_answer(
+                state,
+                store,
+                handled.text,
+                started,
+                handled.history,
+                handled.owed,
+                conversation.client,
+            )
             return state
         line, more = late.claim(request, conversation.client)
         if line is not None:
@@ -307,6 +318,8 @@ def run_turn(
                 state.add_taint(late.CARRY)
                 store.mark_taint(state)
             yield late.late_event(line, more)
+            # Resumed only once the consumer took the sentence: now it was said.
+            late.deliver(line, conversation.client)
 
     ctx = context(
         request,
@@ -422,7 +435,13 @@ def _taint_before(conversation: AgentConversation, seq: int) -> list:
 
 
 def _code_answer(
-    state: TurnState, store: TurnStore, words: str, started: float, history: bool = True
+    state: TurnState,
+    store: TurnStore,
+    words: str,
+    started: float,
+    history: bool = True,
+    owed=None,
+    client: str = "",
 ):
     """A turn answered by code alone: one sentence, `done`, the turn row finished. The words join
     the conversation's history as the model's, so the next turn's model knows what was said;
@@ -433,6 +452,9 @@ def _code_answer(
     if history:
         state.messages = [*state.messages, {"role": "model", "parts": [{"text": words}]}]
     yield ev.sentence(words)
+    if owed is not None:
+        # The sentence is out: only now is the line delivered and its text dropped.
+        late.deliver(owed, client)
     yield ev.done("done", words, False, honesty_flag=False, pending_confirm=False)
     store.finish(state, latency_ms=int((time.monotonic() - started) * 1000), first_sentence_ms=0)
 

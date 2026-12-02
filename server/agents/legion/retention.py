@@ -54,13 +54,13 @@ def prune(now: datetime.datetime | None = None) -> dict[str, int]:
         .delete()[1]
         .get("agents.AgentTurn", 0)
     )
-    if flags.late_answers_enabled():
-        # Switched off, no query at all: no rows are made while off (rows left from a time it was
-        # on wait for the next prune with it on).
-        from agents.legion import late
+    from agents.legion import late
 
-        # Lines that ran out unsaid lose their text now, not at the 30-day delete.
-        out["late_blanked"] = late.blank_expired(now)
+    # Lines that ran out unsaid lose their text now, not at the 30-day delete, and with the switch
+    # off too: rows left from a time it was on must not hold outside text until the delete (#479).
+    out["late_blanked"] = late.blank_expired(now)
+    if flags.late_answers_enabled():
+        # Switched off, the deletes below wait for the next prune with it on.
         out["late_tasks"] = LateTask.objects.filter(created_at__lt=content_cutoff).delete()[0]
         out["owed_lines"] = OwedLine.objects.filter(created_at__lt=content_cutoff).delete()[0]
     out["conversations"] = AgentConversation.objects.filter(

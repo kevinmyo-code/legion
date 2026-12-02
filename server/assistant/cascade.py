@@ -1224,6 +1224,8 @@ def _answer(
         report.say(late_reply.text, replay=None if late_reply.history else "")
         speaker.add(late_reply.text)
         yield ev.Event("sentence", {"text": late_reply.text})
+        if late_reply.owed is not None:
+            late.deliver(late_reply.owed, "web")  # said: now it is delivered and dropped
         yield from speaker.drain()
         yield ev.done("done", late_reply.text, False)
         return
@@ -1757,6 +1759,7 @@ def _answer(
             report.say(owed_line.data["text"], replay="")
             speaker.add(owed_line.data["text"], model=True)
             yield owed_line
+            late.deliver(owed, "web")  # said: now it is delivered and dropped
     yield from speaker.drain()
     if door.cancelled():
         # Stopped while its speech played out (round 3 N4): the turn ends as cancelled.

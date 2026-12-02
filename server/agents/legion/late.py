@@ -95,6 +95,12 @@ MAX_ATTEMPTS = 2
 # the turn, so no later tick claims a task still running.
 LEASE = timedelta(seconds=120)
 OWED_TTL = timedelta(hours=24)
+# A door's claim on an owed line holds this long before its sentence is acked (`deliver`).
+CLAIM_LEASE = timedelta(seconds=60)
+LEASE_MARK = "claiming:"
+# A finished task whose answer no waiting owed line covers is swept after this long: past the gap
+# between its status update and `_owe` in one run.
+ORPHAN_GRACE = timedelta(minutes=5)
 # A task still queued this long after the ask is given up, its slot freed and a line owed: the
 # answer would come too late to be the one he asked for.
 QUEUE_TTL = timedelta(minutes=10)
@@ -356,7 +362,7 @@ def _cancel(request) -> str | None:
     if task is None:
         return None
     changed = LateTask.objects.filter(pk=task.pk, status__in=(LATE_QUEUED, LATE_RUNNING)).update(
-        status=LATE_CANCELLED, finished_at=dj_timezone.now()
+        status=LATE_CANCELLED, finished_at=dj_timezone.now(), answer=""
     )
     if not changed:
         return None
@@ -370,8 +376,9 @@ def _cancel(request) -> str | None:
 
 
 def claim(request, client: str) -> tuple[OwedLine | None, str]:
-    """The one owed line to say first this turn, claimed for good, and the words for any others
-    still waiting ("" when none). (None, "") when nothing is owed or it may not be said here."""
+    """The one owed line to say first this turn, and the words for any others still waiting ("" when
+    none). (None, "") when nothing is owed or it may not be said here. It is only read: the door
+    calls `deliver` once the sentence is out, so a line nobody heard stays owed."""
     if not _eligible(request) or headunit_scope.is_headunit(request):
         return None, ""
     now = dj_timezone.now()
@@ -380,22 +387,47 @@ def claim(request, client: str) -> tuple[OwedLine | None, str]:
         return None, ""
     waiting = mine.filter(delivered_at__isnull=True, expires_at__gt=now).order_by("ready_at")
     for line in waiting[:3]:
-        # One atomic update: a second door asking at the same moment updates nothing.
-        # The text is blanked in the same update that claims it, and the task's own copy with it:
-        # it lives only until it is said (the in-memory `line` still holds it for this reply).
-        with transaction.atomic():
-            claimed = OwedLine.objects.filter(pk=line.pk, delivered_at__isnull=True).update(
-                delivered_at=now, delivered_client=client, text=""
-            )
-            if claimed:
-                _blank_answers([line.source_id])
-        if claimed:
-            line.delivered_at = now
+        if _leased(line, now):
+            continue
+        # A lease, not a delivery: one atomic update, so a second door asking at the same moment
+        # takes nothing and the line is said once. `deliver` (after the sentence is out) is what
+        # marks it said and drops its text; a stream that dies before that leaves it owed, free
+        # again once the lease runs out, and it still expires.
+        taken = OwedLine.objects.filter(
+            pk=line.pk, delivered_at__isnull=True, delivered_client=line.delivered_client
+        ).update(delivered_client=f"{LEASE_MARK}{client}:{int(now.timestamp())}")
+        if taken:
             others = waiting.exclude(pk=line.pk).count()
-            log.warning("late_owed delivered=1 waiting=%d", others)
             more = MORE.format(n=others, are="is" if others == 1 else "are") if others else ""
             return line, more
     return None, ""
+
+
+def _leased(line: OwedLine, now: datetime) -> bool:
+    """True while another door holds this line's claim (`LEASE_MARK` in `delivered_client`)."""
+    if not line.delivered_client.startswith(LEASE_MARK):
+        return False
+    try:
+        taken_at = int(line.delivered_client.rsplit(":", 1)[1])
+    except (IndexError, ValueError):
+        return False
+    return now.timestamp() - taken_at < CLAIM_LEASE.total_seconds()
+
+
+def deliver(line: OwedLine, client: str) -> bool:
+    """The ack, called by a door right after the line's sentence was emitted: marks it said and
+    drops its text and its task's answer in ONE transaction (it lives only until it is said,
+    CLAUDE.md section 7, #479). False when another door got there first (nothing was updated);
+    then it was said twice at worst, never kept."""
+    with transaction.atomic():
+        claimed = OwedLine.objects.filter(pk=line.pk, delivered_at__isnull=True).update(
+            delivered_at=dj_timezone.now(), delivered_client=client, text=""
+        )
+        if claimed:
+            _blank_answers([line.source_id])
+    if claimed:
+        log.warning("late_owed delivered=1")
+    return bool(claimed)
 
 
 def _blank_answers(source_ids) -> None:
@@ -412,7 +444,9 @@ def _blank_answers(source_ids) -> None:
 
 def blank_expired(now: datetime | None = None) -> int:
     """Blanks every owed line that ran out before it was said, and its task's answer: the text
-    lives only until it is said or expires. Returns how many lines were blanked."""
+    lives only until it is said or expires. Also sweeps a finished task's answer that no owed line
+    waits for (the runner died between writing the answer and owing the line). Returns how many
+    lines were blanked."""
     now = now or dj_timezone.now()
     with transaction.atomic():
         stale = OwedLine.objects.filter(delivered_at__isnull=True, expires_at__lte=now).exclude(
@@ -421,7 +455,25 @@ def blank_expired(now: datetime | None = None) -> int:
         source_ids = list(stale.values_list("source_id", flat=True))
         count = stale.update(text="")
         _blank_answers(source_ids)
+        # A done task's line is built in the same breath as its status, so a task past one tick
+        # with no line is an orphan; a line already said or expired is blank and has no use for it.
+        LateTask.objects.filter(
+            status__in=(LATE_DONE, LATE_FAILED, LATE_CANCELLED),
+            finished_at__lt=now - ORPHAN_GRACE,
+        ).exclude(answer="").exclude(pk__in=_waiting_task_ids(now)).update(answer="")
     return count
+
+
+def _waiting_task_ids(now: datetime) -> list[uuid.UUID]:
+    ids = []
+    for source_id in OwedLine.objects.filter(
+        source=SOURCE, delivered_at__isnull=True, expires_at__gt=now
+    ).values_list("source_id", flat=True):
+        try:
+            ids.append(uuid.UUID(source_id))
+        except ValueError:
+            continue
+    return ids
 
 
 def read_third_party(line: OwedLine) -> bool:
@@ -467,7 +519,9 @@ def _claim_due(now: datetime, limit: int) -> list[_Claimed]:
             if task.attempts >= MAX_ATTEMPTS:
                 task.status = LATE_FAILED
                 task.finished_at = now
-                task.save(update_fields=["status", "finished_at"])
+                # An earlier attempt may have written an answer before it died: dropped here.
+                task.answer = ""
+                task.save(update_fields=["status", "finished_at", "answer"])
                 out.append(_Claimed(task, give_up=True))
                 continue
             task.status = LATE_RUNNING
