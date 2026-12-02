@@ -436,10 +436,9 @@ object FleetEngineStore {
     private suspend fun syncVehicleToServer(context: Context, mac: String) {
         val failure = pushVehicle(context, mac).exceptionOrNull() ?: return
         Log.w("FleetEngineStore", "Engine vehicle sync failed for $mac: ${failure.message}")
-        // #556: a failure a later try can fix is queued for the drain; a refusal is not (see FleetOutbox).
-        if (FleetOutbox.isTransient(failure)) {
-            FleetOutbox.enqueueVehicle(CarDatabase.getDatabase(context), mac, failure.message)
-        }
+        // #556: every failure leaves a marker saying where the car stands (waiting, sign in, retrying,
+        // refused, gave up), so the Cars line can say it in words and a later edit replaces a stuck one.
+        FleetOutbox.recordFailure(CarDatabase.getDatabase(context), mac, failure)
     }
 
     /**

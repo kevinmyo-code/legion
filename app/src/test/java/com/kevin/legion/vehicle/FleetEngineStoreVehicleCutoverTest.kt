@@ -67,6 +67,15 @@ class FleetEngineStoreVehicleCutoverTest {
         var unreachable = false
         var upsertCalls = 0
 
+        /** #556 review: every upsert answers with this failure (a 4xx refusal, a 5xx, a dead token). */
+        var failWith: com.kevin.legion.backend.engine.EngineFailure? = null
+
+        /** #556 review: the engine COMMITS the row, then the reply never arrives (unreachable). */
+        var replyLost = false
+
+        override suspend fun fetchChangedVehiclesSince(sinceMs: Long): Result<List<RemoteVehicle>> =
+            Result.success(vehicles.values.filter { it.updatedAtMs >= sinceMs })
+
         override suspend fun fetchActiveVehicles(): Result<List<RemoteVehicle>> = Result.success(vehicles.values.toList())
         override suspend fun uploadMigratedVehicle(vehicle: MigratedVehicle): Result<Boolean> =
             error("out of scope for this ticket")
@@ -80,6 +89,7 @@ class FleetEngineStoreVehicleCutoverTest {
                     ),
                 )
             }
+            failWith?.let { return Result.failure(com.kevin.legion.backend.engine.EngineHttpException(it)) }
             if (nextUpsertFails) {
                 nextUpsertFails = false
                 return Result.failure(FleetBackendException("simulated network failure"))
@@ -107,6 +117,13 @@ class FleetEngineStoreVehicleCutoverTest {
                 )
             }
             vehicles[row.serverId] = row
+            if (replyLost) {
+                return Result.failure(
+                    com.kevin.legion.backend.engine.EngineHttpException(
+                        com.kevin.legion.backend.engine.EngineFailure.Unreachable("engine.test", "reply lost"),
+                    ),
+                )
+            }
             return Result.success(row)
         }
 
@@ -132,7 +149,7 @@ class FleetEngineStoreVehicleCutoverTest {
         override suspend fun fetchActiveMaintenanceSchedules(): Result<List<RemoteMaintenanceSchedule>> = error("out of scope")
         override suspend fun upsertMaintenanceSchedule(schedule: MaintenanceScheduleUpload): Result<RemoteMaintenanceSchedule> = error("out of scope")
         override suspend fun uploadObdSampleBatch(batch: List<ObdSampleUpload>): Result<Unit> = error("out of scope")
-        override suspend fun countObdSamples(): Result<Long> = error("out of scope")
+        override suspend fun countObdSamples(): Result<Long> = Result.success(0L)
     }
 
     @Before

@@ -204,7 +204,10 @@ object FleetSync {
         var skippedTombstoneNoLocalMatch = 0
 
         for (r in remote) {
+            // #556 review: a car this phone made is also recognised by its own origin guid, so a
+            // lost PUT reply (or a second phone on the same dongle) never mints a second local car.
             val sidecar = db.vehicleSidecarDao().getByServerId(r.serverId)
+                ?: FleetPullAdopt.byOriginGuid(db, r)
 
             if (sidecar == null) {
                 // Never seen this server vehicle on this device before.
@@ -271,6 +274,12 @@ object FleetSync {
             val existingReplica = db.vehicleReplicaDao().getByServerId(r.serverId)
             val localClock = existingReplica?.updatedAtMs ?: 0L
             if (r.updatedAtMs <= localClock) {
+                skippedLocalNewer++
+                continue
+            }
+            // #556 review: a car with a queued local edit keeps it. The drain sends it, the engine's
+            // answer lands in the replica, and only then may the pull write this car again.
+            if (FleetOutbox.hasPendingEdit(db, sidecar.obdMac)) {
                 skippedLocalNewer++
                 continue
             }

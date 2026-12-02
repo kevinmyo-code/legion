@@ -3,6 +3,7 @@ package com.kevin.legion.backend
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.OutboxTarget
 import com.kevin.legion.data.local.Vehicle
+import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.engine.fleet.FleetRecordBridge
 import com.kevin.legion.testutil.RoomTestReset
 import com.kevin.legion.vehicle.FleetEngineStore
@@ -49,15 +50,15 @@ class FleetOutboxTest {
     fun `a car created with no engine is queued and said so in words`() = runBlocking {
         FleetEngineStore.createVehicle(context, car())
 
-        assertEquals(1, FleetOutbox.waitingCount(context))
-        val line = FleetOutbox.waitingLine(FleetOutbox.waitingCount(context), FleetOutbox.stuckCount(context))
+        assertEquals(1, pending().size)
+        val line = FleetOutbox.statusLine(context)
         assertNotNull(line)
         assertTrue(line, line!!.contains("1 car changed on this phone is waiting to sync to the engine"))
     }
 
     @Test
     fun `nothing queued says nothing`() {
-        assertNull(FleetOutbox.waitingLine(0, 0))
+        assertNull(FleetOutbox.describe(emptyList()) { it })
     }
 
     @Test
@@ -74,7 +75,7 @@ class FleetOutboxTest {
         assertEquals(1, backend.vehicles.size)
         assertEquals(FleetRecordBridge.vehicleGuid(mac), backend.vehicles.values.single().originGuid)
         assertNotNull("the drain records the engine id like a live sync", db.vehicleSidecarDao().getByMac(mac))
-        assertEquals(0, FleetOutbox.waitingCount(context))
+        assertEquals(0, pending().size)
     }
 
     @Test
@@ -100,8 +101,7 @@ class FleetOutboxTest {
         FleetEngineStore.backendOverride = backend
 
         repeat(EventsOutboxDrain.MAX_ATTEMPTS + 3) { FleetOutboxDrain.drain(context) }
-        assertEquals(1, FleetOutbox.waitingCount(context))
-        assertEquals(0, FleetOutbox.stuckCount(context))
+        assertEquals("waiting never counts toward giving up", 0, pending().single().attempts)
 
         backend.unreachable = false
         val report = FleetOutboxDrain.drain(context)
@@ -128,10 +128,145 @@ class FleetOutboxTest {
         assertEquals(1, backend.vehicles.size)
         // The reply was lost: the engine holds the row but this phone never recorded it.
         db.openHelper.writableDatabase.execSQL("DELETE FROM vehicle_sidecar")
-        FleetOutbox.enqueueVehicle(db, mac, "reply lost")
+        FleetOutbox.recordFailure(db, mac, FleetNoEngineException())
 
         FleetOutboxDrain.drain(context)
 
         assertEquals("the guid makes the retry one engine row", 1, backend.vehicles.size)
+    }
+
+    // ---- #556 review: pull matching, refusals, poisoned markers, bounded retry, pending wins ----
+
+    private fun serverRow(serverId: String, name: String, guid: String?, updatedAtMs: Long = 5_000L) = RemoteVehicle(
+        serverId = serverId, name = name, make = "Jeep", model = "Cherokee", year = 1998, trim = null,
+        engine = null, confirmed = true, odometerBaseline = null, odometerBaselineAtMs = null,
+        updatedAtMs = updatedAtMs, deleted = false, originGuid = guid, archived = false,
+    )
+
+    private suspend fun lines() = FleetOutbox.statusLine(context)
+
+    @Test
+    fun `a lost reply then a pull in the same run is still one local car`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.replyLost = true }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        assertEquals("the engine committed the row", 1, backend.vehicles.size)
+        assertNull("but the phone never heard back", db.vehicleSidecarDao().getByMac(mac))
+
+        FleetSync.pull(context, backend)
+
+        assertEquals(1, db.vehicleDao().getAllIncludingArchived().size)
+        assertEquals(backend.vehicles.keys.single(), db.vehicleSidecarDao().getByMac(mac)?.serverId)
+        backend.replyLost = false
+        assertEquals(1, FleetOutboxDrain.drain(context).succeeded)
+        assertEquals(1, backend.vehicles.size)
+        assertEquals(1, db.vehicleDao().getAllIncludingArchived().size)
+    }
+
+    @Test
+    fun `a second phone with the same dongle adopts the engine car instead of minting one`() = runBlocking {
+        val backend = FakeVehicleBackend()
+        backend.vehicles["srv-a"] = serverRow("srv-a", "Phone A name", FleetRecordBridge.vehicleGuid(mac))
+        FleetEngineStore.createVehicle(context, car("Phone B name"))
+        db.outboxDao().getAll().forEach { db.outboxDao().delete(it.id) }
+
+        FleetSync.pull(context, backend)
+
+        assertEquals(1, db.vehicleDao().getAllIncludingArchived().size)
+        assertEquals("srv-a", db.vehicleSidecarDao().getByMac(mac)?.serverId)
+        assertEquals("with nothing queued the engine row wins", "Phone A name", db.vehicleDao().getByMac(mac)?.name)
+    }
+
+    @Test
+    fun `a pull never overwrites a car with a queued local edit`() = runBlocking {
+        val backend = FakeVehicleBackend()
+        backend.vehicles["srv-a"] = serverRow("srv-a", "Engine name", FleetRecordBridge.vehicleGuid(mac))
+        FleetEngineStore.createVehicle(context, car("Local edit"))
+        assertEquals(1, pending().size)
+
+        FleetSync.pull(context, backend)
+        assertEquals("Local edit", db.vehicleDao().getByMac(mac)?.name)
+        assertEquals(1, db.vehicleDao().getAllIncludingArchived().size)
+
+        FleetEngineStore.backendOverride = backend
+        assertEquals(1, FleetOutboxDrain.drain(context).succeeded)
+        assertEquals("Local edit", backend.vehicles.getValue("srv-a").name)
+        assertEquals(1, backend.vehicles.size)
+    }
+
+    @Test
+    fun `a live refusal is recorded and said in words with the reason`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(400, "year is not valid") }
+        FleetEngineStore.backendOverride = backend
+
+        FleetEngineStore.createVehicle(context, car())
+
+        val line = lines()!!
+        assertTrue(line, line.contains("refused"))
+        assertTrue(line, line.contains("year is not valid"))
+        val calls = backend.upsertCalls
+        assertEquals("the drain does not re-send a refused change", 0, FleetOutboxDrain.drain(context).succeeded)
+        assertEquals(calls, backend.upsertCalls)
+    }
+
+    @Test
+    fun `a new edit replaces a refused entry and is retried`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(400, "no") }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        backend.failWith = EngineFailure.Unreachable("engine.test", "no route")
+
+        FleetEngineStore.setEngine(context, mac, "4.0L I6", System.currentTimeMillis())
+
+        assertEquals("the stuck marker was replaced, not kept", 0, pending().single().attempts)
+        backend.failWith = null
+        assertEquals("and the edit is sent by the next drain", 1, FleetOutboxDrain.drain(context).succeeded)
+        assertEquals("4.0L I6", backend.vehicles.values.single().engine)
+        assertNull(lines())
+    }
+
+    @Test
+    fun `a refused entry for a deleted car is cleared`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(400, "no") }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        db.openHelper.writableDatabase.execSQL("DELETE FROM vehicles WHERE obdMac = '$mac'")
+
+        assertNull(lines())
+        assertEquals(0, pending().size)
+    }
+
+    @Test
+    fun `a permanent server error stops saying waiting and says it could not sync`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(503, "upstream down") }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+        assertTrue(lines()!!.contains("waiting"))
+
+        repeat(EventsOutboxDrain.MAX_ATTEMPTS) { FleetOutboxDrain.drain(context) }
+
+        val line = lines()!!
+        assertTrue(line, line.contains("Couldn't sync"))
+        assertTrue(line, line.contains("upstream down"))
+        assertTrue(line, !line.contains("waiting"))
+        val calls = backend.upsertCalls
+        FleetOutboxDrain.drain(context)
+        assertEquals("a gave-up entry is not hammered", calls, backend.upsertCalls)
+    }
+
+    @Test
+    fun `a dead token says to sign in and is never counted`() = runBlocking {
+        val backend = FakeVehicleBackend().also {
+            it.failWith = EngineFailure.Unauthorized("The engine no longer accepts this token. Sign in again.")
+        }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+
+        repeat(EventsOutboxDrain.MAX_ATTEMPTS + 2) { FleetOutboxDrain.drain(context) }
+
+        assertTrue(lines()!!.contains("Sign in again"))
+        assertEquals(0, pending().single().attempts)
+        backend.failWith = null
+        assertEquals(1, FleetOutboxDrain.drain(context).succeeded)
     }
 }

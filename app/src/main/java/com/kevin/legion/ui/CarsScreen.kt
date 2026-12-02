@@ -164,7 +164,7 @@ fun CarsScreen(onBack: () -> Unit) {
             allLabels = vehicles.map { carLabel(it) },
             dongleQuestions = dongleQuestions(context, dongleCar),
             dongleMessage = dongleMessage,
-            syncLine = FleetOutbox.waitingLine(FleetOutbox.waitingCount(context), FleetOutbox.stuckCount(context)),
+            syncLine = FleetOutbox.statusLine(context),
             replaceOffer = conflict?.let { it.subjectId to it.carId },
         )
     }

@@ -22,51 +22,73 @@ class FleetNoEngineException : Exception(
  * **The entry is a marker, not a snapshot.** [OutboxEntry.payload] is the car's local `obdMac`
  * and nothing else. The engine's `PUT fleet/vehicles/<guid>/` is whole-row, so replaying an old
  * snapshot would overwrite a newer edit; the drain instead re-reads the Room row and sends what it
- * holds NOW ([FleetEngineStore.pushVehicle]). A second change to a car already queued is the same
- * marker, so it is deduped rather than stacked.
+ * holds NOW ([FleetEngineStore.pushVehicle]). One entry per car: a later change replaces it.
  *
- * **Which failures queue.** Only the ones a later try can fix: no engine configured, unreachable,
- * a dead token, a 5xx. A 4xx refusal (the engine said no, in words) is never queued: a retry
- * would be refused the same way, and the line below must not call a refused change "waiting".
- *
- * **Retry bound.** [FleetOutboxDrain] never counts a transient failure against
- * [EventsOutboxDrain.MAX_ATTEMPTS]: a week of the engine being down must not strand a car (the
- * shared template poisons after five opens, which would defeat the point here). A failure that is
- * NOT transient at drain time poisons the entry at once, so it stops retrying and stops being
- * reported as waiting.
+ * **Every failure leaves a marker that says where the car stands**, kept in
+ * [OutboxEntry.operation] and [OutboxEntry.lastError] (the reason, in words):
+ * - waiting: no engine configured or unreachable. Never counted, so a week offline strands nothing.
+ * - sign in: the token is dead. Never counted; the line repeats the engine's own "Sign in again".
+ * - retrying: a 5xx or a non-engine error. Counted, and after [EventsOutboxDrain.MAX_ATTEMPTS]
+ *   tries the entry becomes gave-up, so the line says "couldn't sync" instead of "waiting" forever.
+ * - refused: the engine said no (a 4xx). Stored at once at the attempt cap, so the drain skips it.
+ * Refused and gave-up entries are stuck: not re-sent until the car is edited again, and that edit
+ * REPLACES the stuck marker (a dead marker must never swallow a later change).
  */
 object FleetOutbox {
-    /** True when a later attempt could succeed where this one failed. */
-    internal fun isTransient(e: Throwable): Boolean = when (e) {
-        is FleetNoEngineException -> true
+    /** What a failure means for the car's marker. */
+    internal enum class Outcome { WAIT, SIGN_IN, RETRY, REFUSED }
+
+    internal fun classify(e: Throwable): Outcome = when (e) {
+        is FleetNoEngineException -> Outcome.WAIT
         is EngineHttpException -> when (val f = e.failure) {
-            is EngineFailure.Unreachable, is EngineFailure.Unauthorized -> true
-            is EngineFailure.Refused -> f.status >= SERVER_ERROR
-            is EngineFailure.Malformed -> false
+            is EngineFailure.Unreachable -> Outcome.WAIT
+            is EngineFailure.Unauthorized -> Outcome.SIGN_IN
+            is EngineFailure.Refused -> if (f.status >= SERVER_ERROR) Outcome.RETRY else Outcome.REFUSED
+            is EngineFailure.Malformed -> Outcome.REFUSED
         }
-        else -> true
+        else -> Outcome.RETRY
     }
 
-    /** Queue (or refresh) the marker for [mac]. One pending entry per car. */
-    internal suspend fun enqueueVehicle(db: CarDatabase, mac: String, reason: String?) {
+    private const val SIGN_IN = "sign_in"
+    private const val RETRYING = "retrying"
+    private const val REFUSED = "refused"
+    private const val GAVE_UP = "gave_up"
+
+    private fun isStuck(e: OutboxEntry) = e.operation == REFUSED || e.operation == GAVE_UP
+
+    /**
+     * Record that sending [mac] just failed with [failure] and return the new entry. Replaces
+     * whatever marker the car had, stuck or not, so the newest change is always the one retried.
+     */
+    internal suspend fun recordFailure(db: CarDatabase, mac: String, failure: Throwable): OutboxEntry {
         val dao = db.outboxDao()
-        val existing = dao.pendingForTable(OutboxTarget.FLEET_VEHICLES, Int.MAX_VALUE)
-            .firstOrNull { it.payload == mac }
-        if (existing != null) {
-            dao.recordAttempt(existing.id, existing.attempts, reason)
-            return
+        val prior = dao.pendingForTable(OutboxTarget.FLEET_VEHICLES, Int.MAX_VALUE).filter { it.payload == mac }
+        // Counted tries carry over only from a marker still retrying, never from a stuck one.
+        val priorAttempts = prior.firstOrNull { !isStuck(it) }?.attempts ?: 0
+        val outcome = classify(failure)
+        val attempts = when (outcome) {
+            Outcome.REFUSED -> EventsOutboxDrain.MAX_ATTEMPTS
+            Outcome.RETRY -> priorAttempts + 1
+            else -> priorAttempts
         }
-        dao.insert(
-            OutboxEntry(
-                targetTable = OutboxTarget.FLEET_VEHICLES,
-                operation = OutboxOperation.UPSERT,
-                localId = 0,
-                payload = mac,
-                createdAt = System.currentTimeMillis(),
-                attempts = 0,
-                lastError = reason,
-            ),
+        val state = when {
+            outcome == Outcome.REFUSED -> REFUSED
+            outcome == Outcome.RETRY && attempts >= EventsOutboxDrain.MAX_ATTEMPTS -> GAVE_UP
+            outcome == Outcome.RETRY -> RETRYING
+            outcome == Outcome.SIGN_IN -> SIGN_IN
+            else -> OutboxOperation.UPSERT
+        }
+        prior.forEach { dao.delete(it.id) }
+        val entry = OutboxEntry(
+            targetTable = OutboxTarget.FLEET_VEHICLES,
+            operation = state,
+            localId = 0,
+            payload = mac,
+            createdAt = prior.minOfOrNull { it.createdAt } ?: System.currentTimeMillis(),
+            attempts = attempts,
+            lastError = failure.message,
         )
+        return entry.copy(id = dao.insert(entry))
     }
 
     /** A fresh send of [mac] just succeeded, so any marker for it is now stale. */
@@ -77,27 +99,50 @@ object FleetOutbox {
             .forEach { dao.delete(it.id) }
     }
 
-    /** Cars whose change is queued and still retryable (poisoned entries are not counted). */
-    suspend fun waitingCount(context: Context): Int =
-        CarDatabase.getDatabase(context).outboxDao()
-            .pendingForTable(OutboxTarget.FLEET_VEHICLES, EventsOutboxDrain.MAX_ATTEMPTS).size
+    /**
+     * True when [mac] has a marker the drain will still send: the pull must not overwrite that car
+     * (pending local wins until drained). A stuck marker does not hold the car back, or a refused
+     * edit would freeze it against every later change from the engine.
+     */
+    internal suspend fun hasPendingEdit(db: CarDatabase, mac: String): Boolean =
+        db.outboxDao().pendingForTable(OutboxTarget.FLEET_VEHICLES, EventsOutboxDrain.MAX_ATTEMPTS)
+            .any { it.payload == mac }
 
-    /** Cars whose change the engine refused on a retry, so it stopped and will not be re-sent. */
-    suspend fun stuckCount(context: Context): Int =
-        CarDatabase.getDatabase(context).outboxDao().getAll()
-            .count { it.targetTable == OutboxTarget.FLEET_VEHICLES && it.attempts >= EventsOutboxDrain.MAX_ATTEMPTS }
+    /** Markers for cars no longer in Room go: nothing is left to send, and they would show forever. */
+    internal suspend fun pruneDeleted(db: CarDatabase) {
+        val dao = db.outboxDao()
+        dao.pendingForTable(OutboxTarget.FLEET_VEHICLES, Int.MAX_VALUE)
+            .filter { db.vehicleDao().getByMac(it.payload) == null }
+            .forEach { dao.delete(it.id) }
+    }
 
-    /** What the Cars screen and the sync report say, in words; null when nothing is queued. */
-    fun waitingLine(waiting: Int, stuck: Int): String? {
+    /** What the Cars screen says, in words; null when no car change is queued or stuck. */
+    suspend fun statusLine(context: Context): String? {
+        val db = CarDatabase.getDatabase(context)
+        pruneDeleted(db)
+        val entries = db.outboxDao().pendingForTable(OutboxTarget.FLEET_VEHICLES, Int.MAX_VALUE)
+        val names = entries.associate { it.payload to (db.vehicleDao().getByMac(it.payload)?.name) }
+        return describe(entries) { mac -> names[mac]?.ifBlank { null } ?: "a car" }
+    }
+
+    /** The words for [entries]; [nameOf] maps a marker's car id to what the person calls it. */
+    internal fun describe(entries: List<OutboxEntry>, nameOf: (String) -> String): String? {
         val parts = buildList {
+            val waiting = entries.count { it.operation == OutboxOperation.UPSERT || it.operation == RETRYING }
             if (waiting > 0) {
                 add(
                     "${carsWord(waiting)} changed on this phone ${if (waiting == 1) "is" else "are"} " +
                         "waiting to sync to the engine. They are sent when it can be reached.",
                 )
             }
-            if (stuck > 0) {
-                add("${carsWord(stuck)} the engine refused and will not be re-sent.")
+            for (e in entries) {
+                val name = nameOf(e.payload)
+                val why = e.lastError?.trim()?.take(REASON_CHARS).orEmpty()
+                when (e.operation) {
+                    SIGN_IN -> add("$name is waiting to sync: $why")
+                    REFUSED -> add("The engine refused the change to $name and it will not be re-sent: $why")
+                    GAVE_UP -> add("Couldn't sync $name after ${e.attempts} tries: $why")
+                }
             }
         }
         return parts.joinToString(" ").ifEmpty { null }
@@ -106,6 +151,7 @@ object FleetOutbox {
     private fun carsWord(n: Int) = if (n == 1) "1 car" else "$n cars"
 
     private const val SERVER_ERROR = 500
+    private const val REASON_CHARS = 160
 }
 
 /** Re-sends queued car changes. Run before the fleet pull so the pull sees the car it just created. */
@@ -115,24 +161,21 @@ object FleetOutboxDrain {
     suspend fun drain(context: Context): DrainReport {
         val db = CarDatabase.getDatabase(context)
         val dao = db.outboxDao()
+        FleetOutbox.pruneDeleted(db)
         var succeeded = 0
         var waiting = 0
         var stuck = 0
         for (entry in dao.pendingForTable(OutboxTarget.FLEET_VEHICLES, EventsOutboxDrain.MAX_ATTEMPTS)) {
             val failure = FleetEngineStore.pushVehicle(context, entry.payload).exceptionOrNull()
-            when {
-                failure == null -> {
-                    dao.delete(entry.id)
-                    succeeded++
-                }
-                FleetOutbox.isTransient(failure) -> {
-                    dao.recordAttempt(entry.id, entry.attempts, failure.message)
-                    waiting++
-                }
-                else -> {
-                    dao.recordAttempt(entry.id, EventsOutboxDrain.MAX_ATTEMPTS, failure.message)
-                    stuck++
-                }
+            if (failure == null) {
+                dao.delete(entry.id)
+                succeeded++
+            } else if (FleetOutbox.recordFailure(db, entry.payload, failure).attempts >=
+                EventsOutboxDrain.MAX_ATTEMPTS
+            ) {
+                stuck++
+            } else {
+                waiting++
             }
         }
         return DrainReport(succeeded, waiting, stuck)
