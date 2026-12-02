@@ -27,7 +27,9 @@ Stage 3. The engine answers turns. The phone keeps its own loop for mail turns u
 ## Verification (gates)
 - [ ] Every suite runs against BOTH brains on the same cases, and the engine is at or above the phone on each.
 - [ ] On-phone smoke: 10 fixed invented turns through the phone's test-turn path over adb. All answer, the relay works, and first sentence comes within today's median + 0.5 s.
-- [ ] The flag flips back from Settings and from the server default.
+- [ ] The flag flips back from Settings (the member's own choice) and from the server: the orchestrator rolls traffic
+      back or sets `LEGION_AGENTS_TURN=off`. A server default (`LEGION_AGENTS_BRAIN_DEFAULT`) cannot beat a stored
+      member choice, so "flips back from the server default" is not a test of anything.
 - [ ] A locked phone: each screen-needing relay tool fails in words. This was not determined from code, so check it on the device.
 
 ## E1 debts for E2 (2026-11-19, from the blind review of E1 at 6f4ce58f)
