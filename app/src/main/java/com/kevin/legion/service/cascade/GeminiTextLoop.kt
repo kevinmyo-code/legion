@@ -163,6 +163,8 @@ class GeminiTextLoop(
         val saidDropped: Int = 0,
         /** The closing round's text was not spoken: it followed confirmed writes alone ([ClosingRound]). */
         val closingDropped: Boolean = false,
+        /** Model sentences not spoken because they claimed an outcome after a failed write ([UndoneClaimFilter]). */
+        val undoneDropped: Int = 0,
     )
 
     @Volatile private var searchRejected = false
@@ -192,6 +194,10 @@ class GeminiTextLoop(
         /** What the last code line named ([ScriptedLines.namesIn]), for the next round only; sentences dropped. */
         val saidNames = mutableListOf<String>()
         var saidDropped = 0
+
+        /** Write kinds that failed and have not since succeeded this turn ([UndoneClaimFilter]), and sentences dropped. */
+        val undoneWrites = mutableSetOf<String>()
+        var undoneDropped = 0
 
         /** The next round's text is held: the round before was confirmed writes alone ([ClosingRound]). */
         var closingMayDrop = false
@@ -285,9 +291,12 @@ class GeminiTextLoop(
             // Only the round right after a code line (review round 2 A1), then the names are spent.
             val said = if (state.saidNames.isEmpty()) null else SaidFilter(state.saidNames.toList())
             state.saidNames.clear()
+            // A failed write nothing has redone since: no sentence of the model's claims the outcome (issue 554).
+            val undone = if (state.undoneWrites.isEmpty()) null else UndoneClaimFilter()
             fun filtered(t: String): String {
                 val m = money?.feed(t) ?: t
-                return said?.feed(m) ?: m
+                val s = said?.feed(m) ?: m
+                return undone?.feed(s) ?: s
             }
             // Ruling D-prime: after a round of confirmed writes alone, this round's text is held to its
             // end and spoken only if the round also calls a tool ([ClosingRound]).
@@ -338,12 +347,18 @@ class GeminiTextLoop(
             first?.end(calls = turn.calls.isNotEmpty() && !force)?.let { pass(it) }
             money?.let {
                 val m = it.flush()
-                out(trail.feed(said?.feed(m) ?: m))
+                val s = said?.feed(m) ?: m
+                out(trail.feed(undone?.feed(s) ?: s))
                 if (it is DiagFilter) state.diagDropped += it.dropped else state.moneyDropped += it.dropped
             }
             said?.let {
-                out(trail.feed(it.flush()))
+                val rest = it.flush()
+                out(trail.feed(undone?.feed(rest) ?: rest))
                 state.saidDropped += it.dropped
+            }
+            undone?.let {
+                out(trail.feed(it.flush()))
+                state.undoneDropped += it.dropped
             }
             out(trail.flush())
             state.trailingFillerDropped += trail.dropped
@@ -471,12 +486,21 @@ class GeminiTextLoop(
                     }
                     !confirmed -> state.writesUnconfirmed.add(call.name)
                 }
+                // A later success of the same kind lifts the hold on outcome words ([UndoneClaimFilter]).
+                val kind = writeKind(call)
+                if (writeDone) state.undoneWrites.remove(kind) else state.undoneWrites.add(kind)
             }
+        }
+        if (write && !writeDone && !response.has("not_done")) {
+            response.put("not_done", UndoneClaimFilter.NOT_DONE_NOTE)
         }
         listener.onToolResult(call.name, call.args, response, now() - started, writeDone)
         val fact = factOf(call, response, write, writeDone, confirmed, listener)
         Ran(AgentProtocol.ToolResult(call.name, call.id, response), fact)
     }
+
+    /** A write's kind for [UndoneClaimFilter]: the tool and its action, never the item (a failed add may have none). */
+    private fun writeKind(call: AgentProtocol.FunctionCall) = call.name + "/" + call.args.optString("action")
 
     /** The write's facts, told to [listener]; null for a read or when the loop says no writes. */
     @Suppress("LongParameterList")
@@ -564,6 +588,7 @@ class GeminiTextLoop(
         codeLines = state.codeLines,
         saidDropped = state.saidDropped,
         closingDropped = state.closingDropped,
+        undoneDropped = state.undoneDropped,
     )
 
     private fun fail(failure: TextFailure, state: TurnState) = Result(
@@ -583,6 +608,7 @@ class GeminiTextLoop(
         codeLines = state.codeLines,
         saidDropped = state.saidDropped,
         closingDropped = state.closingDropped,
+        undoneDropped = state.undoneDropped,
     )
 
     /**
