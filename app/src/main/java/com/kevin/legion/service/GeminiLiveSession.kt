@@ -623,7 +623,7 @@ class GeminiLiveSession(
     @Volatile private var readThroughCarry = false
 
     // #558: the person's turn number on the shared ReadThroughLedger, taken when a turn starts and
-    // handed back when it is answered, so this door and the typed and cascade doors share one carry.
+    // handed back when it is answered, so this door and every other door share one carry.
     // Never ahead of the ledger: a stale number answers nothing (fails closed).
     @Volatile private var ledgerTurn = ReadThroughLedger.shared.current()
 

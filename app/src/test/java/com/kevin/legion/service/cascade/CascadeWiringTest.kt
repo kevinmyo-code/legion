@@ -573,7 +573,11 @@ class CascadeWiringTest {
         // Logged under the called name with its args; LiveAudit redacts on the resolved call (LiveAuditTest).
         assertTrue(exec.contains("audit.toolCall(id, name, false, args.toString())"))
         assertTrue(bodyOf(s, "runDated").contains("readThrough || record.startMarked,"))
-        assertTrue(bodyOf(s, "recordTurn").contains("if (fromUser && said.isNotBlank()) readThroughCarry.answered()"))
+        val recorded = bodyOf(s, "recordTurn")
+        assertTrue(recorded.contains("if (fromUser && said.isNotBlank()) {"))
+        assertTrue(recorded.contains("readThroughCarry.answered()"))
+        // #558: his answered turn also advances the one ledger, by the number it took at its start.
+        assertTrue(recorded.contains("ReadThroughLedger.shared.answered(turn?.ledgerTurn"))
         val answer = bodyOf(s, "answerTurn")
         val carryAt = answer.indexOf("readThroughCarry.startTurn(record.fromUser, record.startMarked)")
         assertTrue("the carry is taken as a turn starts", carryAt >= 0)
