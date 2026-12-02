@@ -14,7 +14,8 @@ import pytest
 
 from assistant.write_intent import asks_for_change
 
-_CASES = Path(__file__).resolve().parents[2] / "app" / "src" / "test" / "resources" / "write-intent-cases.json"
+_RESOURCES = Path(__file__).resolve().parents[2] / "app" / "src" / "test" / "resources"
+_CASES = _RESOURCES / "write-intent-cases.json"
 _LIST = json.loads(_CASES.read_text(encoding="utf-8"))["cases"]
 
 
