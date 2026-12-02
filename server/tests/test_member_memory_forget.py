@@ -23,6 +23,11 @@ WORDS = "The locker code is blue"
 
 
 @pytest.fixture
+def mcp_on(settings):
+    settings.LEGION_MCP = True
+
+
+@pytest.fixture
 def mia_client(household_a):
     return _client_for(_member(household_a, "mia@example.com"))
 
@@ -150,7 +155,7 @@ def test_a_short_memory_deletes_only_a_line_that_is_exactly_it(auth_client, hous
     assert _details(household_a) == {"Blue is a colour"}
 
 
-def test_forget_deletes_the_review_changes_that_name_it_and_the_replayed_answer(
+def test_forget_blanks_the_words_of_review_changes_that_name_it_and_the_replayed_answer(
     auth_client, household_a, household_user
 ):
     mine = MemberMemory.objects.get(pk=_save(auth_client, WORDS)["id"])
@@ -181,14 +186,18 @@ def test_forget_deletes_the_review_changes_that_name_it_and_the_replayed_answer(
             targets=[str(target.pk)],
             targets_updated_at=[],
             proposed={"text": text},
+            reason=text,
         )
 
-    change(run, mine, WORDS + " and tall")
+    gone = change(run, mine, WORDS + " and tall")
     kept = change(quiet, other, "Kevin parks on level 4")
 
     assert auth_client.delete(f"{URL}{mine.pk}").status_code == 204
 
-    assert list(MemoryReviewChange.objects.values_list("pk", flat=True)) == [kept.pk]
+    gone.refresh_from_db()
+    kept.refresh_from_db()
+    assert (gone.status, gone.proposed, gone.reason) == ("stale", {}, "")
+    assert (kept.status, kept.proposed["text"]) == ("pending", "Kevin parks on level 4")
     run.refresh_from_db()
     quiet.refresh_from_db()
     assert run.answer == {}
@@ -221,7 +230,7 @@ def test_another_members_private_memory_is_untouched(auth_client, mia_client, ho
     assert _details(household_a) == {"Noted: Mia keeps her badge in the red tin."}
 
 
-def test_the_forget_tool_does_not_repeat_the_words_it_deleted(household_user):
+def test_the_forget_tool_does_not_repeat_the_words_it_deleted(household_user, mcp_on):
     claude = client_with(household_user)
     _, _, structured = call(claude, "remember", {"text": WORDS})
     is_error, text, _ = call(claude, "forget_memory", {"id": structured["memory"]["id"]})
