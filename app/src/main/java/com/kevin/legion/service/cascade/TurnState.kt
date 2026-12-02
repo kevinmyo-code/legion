@@ -31,6 +31,17 @@ internal class TurnState {
     val undone = UndoneWrites()
     var undoneDropped = 0
 
+    /** Files one write's result under done, unconfirmed or failed; true when it went through. */
+    fun noteWrite(tool: String, args: org.json.JSONObject, response: org.json.JSONObject, confirmed: Boolean): Boolean {
+        val done = confirmed && response.optBoolean("success", false)
+        when {
+            done -> writesDone.add(tool)
+            !confirmed -> writesUnconfirmed.add(tool)
+        }
+        undone.record(tool, args, done, confirmed)
+        return done
+    }
+
     /** The next round's text is held: the round before was confirmed writes alone ([ClosingRound]). */
     var closingMayDrop = false
 

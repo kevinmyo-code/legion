@@ -445,20 +445,10 @@ class GeminiTextLoop(
             synchronized(state) { state.readThrough = true }
             listener.onReadThrough(READ_THROUGH_FLEET_WEB)
         }
-        var writeDone = false
         val write = isMutating(call.name, call.args)
-        synchronized(state) {
+        val writeDone = synchronized(state) {
             state.toolsRan.add(call.name)
-            if (write) {
-                when {
-                    confirmed && response.optBoolean("success", false) -> {
-                        state.writesDone.add(call.name)
-                        writeDone = true
-                    }
-                    !confirmed -> state.writesUnconfirmed.add(call.name)
-                }
-                state.undone.record(call.name, call.args, writeDone, confirmed)
-            }
+            write && state.noteWrite(call.name, call.args, response, confirmed)
         }
         if (write && !writeDone && !response.has("not_done")) {
             val note = if (confirmed) UndoneClaimFilter.NOT_DONE_NOTE else UndoneClaimFilter.UNCONFIRMED_NOTE
