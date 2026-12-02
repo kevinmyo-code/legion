@@ -112,6 +112,12 @@ question); it keeps existing hooks, writes `settings.json.bak-<stamp>`, and is s
 - **Cancel and the 30 minute cap** send `[cancel N]` / `[stop N]` asking the main session to
   `TaskStop` that one helper, and finish the task in words (`cancelled` or `failed`). Kill and `--resume` only when
   the main session does not answer for 10 minutes.
+- **Worker-update procedure: a tree move or a prompt change forces a new session.** The worker stores a
+  hash of the main prompt (and this folder's path) in `state.json`; a restart resumes only when it matches,
+  else the log says `main session started (new: prompt changed)`. A resumed session keeps the prompt it
+  was created with, and the hook trusts `report.py` only at its own folder, so a stale prompt means every
+  report is refused (#557). After an update, check that log line. State from before this change has no
+  hash and starts one new session.
 - **Restart:** the worker resumes the same session id the same day; tasks running at the restart
   are finished `failed` (helpers die with the process). Not re-sent: a re-run could repeat a send.
 - **Rotation:** a new session id each day, at the first idle moment. Follow-ups carry the parent

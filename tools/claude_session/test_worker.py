@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -705,6 +706,34 @@ class TestRestart(WorkerCase):
                 if p.poll() is None:
                     p.kill()
                     p.wait()
+
+    def test_changed_prompt_or_tree_forces_a_new_session(self):
+        # #557: a resumed session keeps its old system prompt (and the old report.py path in it)
+        self.engine.queue(id=92, request=fake(sleep=0.1))
+        w = self.start()
+        self.wait(lambda: self.engine.finished(92), what="task 92")
+        old = w.state["session_id"]
+        self.stop_last()
+        with mock.patch.object(W.Worker, "system_prompt", lambda self: "another tree"):
+            self.start()
+            self.wait(lambda: len(self.starts()) == 2, what="second start")
+        argv = self.starts()[1]["argv"]
+        self.assertNotIn("--resume", argv)
+        self.assertNotEqual(argv[argv.index("--session-id") + 1], old)
+        log = (self.paths.logs / "worker.log").read_text(encoding="utf-8")
+        self.assertIn("(new: prompt changed)", log)
+
+    def test_old_state_without_a_prompt_hash_starts_new_once(self):
+        self.engine.queue(id=93, request=fake(sleep=0.1))
+        w = self.start()
+        self.wait(lambda: self.engine.finished(93), what="task 93")
+        self.stop_last()
+        st = json.loads(self.paths.state.read_text(encoding="utf-8"))
+        st.pop("prompt_hash", None)
+        write_json_atomic(self.paths.state, st)
+        self.start()
+        self.wait(lambda: len(self.starts()) == 2, what="second start")
+        self.assertNotIn("--resume", self.starts()[1]["argv"])
 
     def test_daily_rotation_starts_a_new_session_when_idle(self):
         self.engine.queue(id=95, request=fake(sleep=0.1))

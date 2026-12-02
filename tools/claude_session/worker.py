@@ -48,6 +48,7 @@ import argparse
 import collections
 import ctypes
 import datetime
+import hashlib
 import json
 import logging
 import logging.handlers
@@ -353,7 +354,8 @@ class Worker:
                       "session_started": bool(st.get("session_started")),
                       "tasks": st.get("tasks", {}), "outbox": st.get("outbox", []),
                       "agents": st.get("agents", {}), "subagents": st.get("subagents", {}),
-                      "last_work_prune": st.get("last_work_prune")}
+                      "last_work_prune": st.get("last_work_prune"),
+                      "prompt_hash": st.get("prompt_hash")}
         self.dirty = False
         self.session: MainSession | None = None
         self.session_started_at = 0.0
@@ -527,16 +529,28 @@ class Worker:
             return
         self.start_session(now)
 
+    def prompt_hash(self, prompt: str) -> str:
+        """Hash of the prompt AND the folder it was rendered from. The prompt names this tree's own
+        report.py and the hook trusts only that path, but a resumed session keeps the prompt it was
+        created with: after the tree moved (2026-12-01) every report line was refused (#557)."""
+        return hashlib.sha256((str(HERE) + "|" + prompt).encode("utf-8")).hexdigest()
+
     def start_session(self, now: float, fresh: bool = False) -> None:
         today = self.today()
+        prompt = self.system_prompt()
+        phash = self.prompt_hash(prompt)
         resume = (not fresh and self.state["session_id"] and self.state["session_started"]
                   and self.state["session_date"] == today and self.resume_failures < 2)
+        changed = bool(resume) and self.state.get("prompt_hash") != phash  # no stored hash counts
+        if changed:
+            resume = False
         if not resume:
             self.state.update(session_id=str(uuid.uuid4()), session_date=today, session_started=False)
             self.resume_failures = 0
             self.dirty = True
+        self.state["prompt_hash"] = phash
         cmd = build_command(self.cfg["claude_cmd"], settings=self.paths.settings,
-                            prompt=self.system_prompt(), session_id=self.state["session_id"],
+                            prompt=prompt, session_id=self.state["session_id"],
                             resume=bool(resume), scope=self.scope, add_dirs=self.add_dirs())
         self.session = MainSession(cmd, self.paths.work, child_env(self.base_env, self.paths.root))
         try:
@@ -550,7 +564,8 @@ class Worker:
             return
         self.session_started_at = now
         write_json_atomic(self.paths.pid, {"pid": pid, "session": self.state["session_id"]})
-        log.info("main session started (%s) pid=%s", "resume" if resume else "new", pid)
+        log.info("main session started (%s) pid=%s",
+                 "resume" if resume else "new: prompt changed" if changed else "new", pid)
         self.save()
 
     def stop_session(self, kill: bool = False) -> None:
