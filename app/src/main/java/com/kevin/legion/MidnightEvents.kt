@@ -296,15 +296,6 @@ object MidnightEvents {
         Log.w(TAG, "voice_notes_backfill_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
-    /** [com.kevin.legion.backend.FleetReconcile.maybeAutoRun] stood down on a device whose `fleet`
-     * transport still resolves to Supabase - it used to upload there and fail on every foreground
-     * pass (`household_id` NOT NULL, ADR 0045). [pinned] = an explicit `engine_transport` row says
-     * SUPABASE; [fallingBack] = the Django default fell back because no engine token is held. Both
-     * false cannot happen today. Rate-limited by that object's own floor. */
-    fun fleetAutoReconcileStoodDown(pinned: Boolean, fallingBack: Boolean) = safe {
-        Log.i(TAG, "fleet_auto_reconcile_stood_down transport=SUPABASE pinned=$pinned fallingBack=$fallingBack")
-    }
-
     /** A foreground [com.kevin.legion.backend.BodySync.maybeAutoPull] pass completed across all
      * eight body tables - same "only evidence this ran" role as [eventsAutoPullSucceeded] plays
      * for events. Body-supabase ticket. */
@@ -568,24 +559,6 @@ object MidnightEvents {
      * line, same posture as [ledgerConfigAutoPullFailed]. */
     fun fleetAutoPullFailed(e: Throwable) = safe {
         Log.w(TAG, "fleet_auto_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** [com.kevin.legion.backend.FleetRealtime]'s channel subscribe attempt failed - same posture as
-     * [ledgerConfigRealtimeSubscribeFailed]. */
-    fun fleetRealtimeSubscribeFailed(e: Throwable) = safe {
-        Log.w(TAG, "fleet_realtime_subscribe_failed ${e.javaClass.simpleName}: ${e.message}", e)
-    }
-
-    /** A [com.kevin.legion.backend.FleetRealtime]-triggered [com.kevin.legion.backend.FleetSync.pull]
-     * completed - same role as [ledgerConfigRealtimePullSucceeded]. */
-    fun fleetRealtimePullSucceeded(inserted: Int, updated: Int, tombstoned: Int) = safe {
-        Log.d(TAG, "fleet_realtime_pull inserted=$inserted updated=$updated tombstoned=$tombstoned")
-    }
-
-    /** A realtime-triggered fleet pull failed - degraded to this log line, same posture as
-     * [ledgerConfigRealtimePullFailed]. */
-    fun fleetRealtimePullFailed(e: Throwable) = safe {
-        Log.w(TAG, "fleet_realtime_pull_failed ${e.javaClass.simpleName}: ${e.message}", e)
     }
 
     /** A foreground [com.kevin.legion.backend.LedgerTransactionsSync.mirror] pass on the Django

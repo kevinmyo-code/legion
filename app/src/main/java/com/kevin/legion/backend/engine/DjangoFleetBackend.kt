@@ -107,10 +107,12 @@ private fun fleetJsonOrNull(text: String?): JsonElement = text?.let { fleetJson(
  * the other would mean either minting an `origin_guid` for a live-created car (the column means
  * "migration provenance" - see [com.kevin.legion.backend.RemoteVehicle.originGuid] - and is null on
  * every server-created row) or looking one up and finding null. **That is a decision about what
- * `origin_guid` means, not a transport detail, so it is refused rather than guessed at.** Fleet
- * still defaults to [Transport.SUPABASE], so nothing changes for any install today; the two
- * migration uploads ([uploadMigratedVehicle], [uploadMigratedServiceHistory]) DO carry an
- * `origin_guid` and work.
+ * `origin_guid` means, not a transport detail, so it is refused rather than guessed at.** This
+ * paragraph used to say fleet still defaulted to [Transport.SUPABASE] so nothing changed for any
+ * install; since #515 the engine is the ONLY fleet path, so a car or service record created on
+ * the phone stays in Room until that decision is made (the homes backfill pushes service
+ * records, see `HomesSync`). The two migration uploads ([uploadMigratedVehicle],
+ * [uploadMigratedServiceHistory]) DO carry an `origin_guid` and work.
  */
 // FleetBackend declares 37 functions - eleven tables x (fetch active, upsert, fetch changed) plus
 // obd_samples' three - so any class implementing it has 37 too, and detekt's TooManyFunctions

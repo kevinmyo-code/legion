@@ -3,11 +3,8 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.engine.fleet.FleetRecordBridge
-import io.github.jan.supabase.SupabaseClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -310,62 +307,15 @@ object ObdSampleReconcile {
      *  [LedgerReconcile]'s own floor guards against. */
     private const val AUTO_RUN_MIN_INTERVAL_MS = 5 * 60 * 1000L
 
-    /** The throttle half of [autoRunGate], pulled out as a pure predicate so
-     *  [ObdSampleReconcileTest] can exercise the floor's own arithmetic directly against
-     *  [setLastAutoRunAtForTest] - constructing a real [SupabaseClient] to drive [autoRunGate]
-     *  itself fails outright under Robolectric (`SettingsSessionManager` needs a platform Settings
-     *  implementation the JVM test sandbox does not provide - confirmed by the
-     *  `IllegalStateException` an earlier version of this test threw), the same reason
-     *  [com.kevin.legion.backend.BodyOutboxDrainTest]'s own `SupabaseClientProvider.get` call is
-     *  only ever exercised unconfigured. */
+    /** The throttle floor as a pure predicate, so [ObdSampleReconcileTest] can exercise its
+     *  arithmetic directly against [setLastAutoRunAtForTest]. */
     internal fun isThrottled(now: Long): Boolean = now - lastAutoRunAt < AUTO_RUN_MIN_INTERVAL_MS
 
-    /** Test-only escape hatch for [isThrottled]'s own test - never called from [autoRunGate] or
-     *  [maybeAutoRun]. Same "reset the process-static field a test cannot otherwise reach" idiom
+    /** Test-only escape hatch for [isThrottled]'s own test - never called from [maybeAutoRun].
+     *  Same "reset the process-static field a test cannot otherwise reach" idiom
      *  [com.kevin.legion.testutil.RoomTestReset] uses for [CarDatabase]'s singleton. */
     internal fun setLastAutoRunAtForTest(atMs: Long) {
         lastAutoRunAt = atMs
-    }
-
-    /**
-     * The synchronous half of [maybeAutoRun] - the throttle floor ([isThrottled]) and the "is
-     * Supabase even configured" check, extracted so [ObdSampleReconcileTest] can assert on this
-     * gate's own return value directly, without a live Supabase project or a background coroutine
-     * to await. [lastAutoRunAt] is reserved here, before [maybeAutoRun] ever launches anything
-     * async - the "reserved before any awaiting" property that makes a cold start immediately
-     * followed by a foreground resume one run, not two.
-     */
-    internal fun autoRunGate(context: Context, now: Long = System.currentTimeMillis()): SupabaseClient? {
-        if (isThrottled(now)) return null
-        val app = context.applicationContext
-        val client = SupabaseClientProvider.get(app) ?: return null
-        lastAutoRunAt = now
-        return client
-    }
-
-    /**
-     * The async half of [maybeAutoRun] - resolves who is signed in via
-     * [SupabaseAuth.resolveSignedInUserId] (never the raw `currentUserId() == null` guard; see
-     * that method's own 2026-09-02 doc comment for the cold-start race it replaced) and, if anyone
-     * is, runs [run] and reports the result via [MidnightEvents]. Extracted from [maybeAutoRun]
-     * (rather than inlined in the launched coroutine, the way [LedgerReconcile.maybeAutoRun] does
-     * it) purely so [ObdSampleReconcileTest] can drive "signed out" and "signed in" directly
-     * against a fake [SupabaseAuth] gatewayProvider - the seam [SupabaseAuth]'s own class doc
-     * already names for exactly this. Fails to a logged [MidnightEvents] event, never a crash or a
-     * dialog, matching every sibling `maybeAutoRun`'s posture.
-     */
-    internal suspend fun runIfSignedIn(context: Context, backend: FleetBackend, auth: SupabaseAuth) {
-        try {
-            if (auth.resolveSignedInUserId() == null) return
-            val report = run(context, backend).getOrThrow()
-            MidnightEvents.obdSampleAutoReconcileSucceeded(
-                report.uploaded,
-                report.skippedUnresolvedVehicle.size + report.skippedPermanentlyUnexportableSampleCount,
-                report.serverCountAfter,
-            )
-        } catch (e: Exception) {
-            MidnightEvents.obdSampleAutoReconcileFailed(e)
-        }
     }
 
     /**
@@ -373,30 +323,16 @@ object ObdSampleReconcile {
      * reconcile's only production caller before this ticket was a Settings row nobody had wired up
      * to run automatically (see this object's own class doc for the ticket-30 backlog those rows
      * came from). No-ops silently, with a logged breadcrumb rather than a dialog or a crash, when
-     * neither transport is configured or (on Supabase) nobody is signed in.
+     * this device has no usable engine.
      *
-     * **Transport switch (django-engine Phase 5). Unlike [FleetReconcile]/[PantryReconcile]/
-     * [LedgerReconcile]/[PlacesReconcile], this object does NOT decline on Django**: those four
-     * read the frozen, Supabase-era `engine` RecordStore snapshot (a one-time migration with
-     * nowhere else to write), but this object reads the LIVE `obd_samples` table
-     * ([com.kevin.legion.obd.TelemetryRecorder] writes it continuously while a car is driving),
-     * and [FleetBackend.uploadObdSampleBatch] has exactly ONE caller in this codebase - [run],
-     * called from here. Declining would mean a phone's own OBD telemetry never reaches a
-     * Django-backed server AT ALL, the "silent no-op" defect CLAUDE.md's own feature-add checklist
-     * exists to catch. [run]'s own [BATCH_SIZE] (500) already sits well under
+     * **The engine is the only path (#515).** This used to carry a Supabase branch (`autoRunGate`
+     * resolving a Supabase client, `runIfSignedIn` waiting on a Supabase session); both are deleted
+     * with `SupabaseFleetBackend`. [FleetBackend.uploadObdSampleBatch] has exactly ONE caller in
+     * this codebase - [run], called from here - so a phone's own OBD telemetry reaches the server
+     * only through this function. [run]'s own [BATCH_SIZE] (500) sits well under
      * [com.kevin.legion.backend.engine.DjangoFleetBackend]'s `OBD_BATCH_MAX` (1000, see that
-     * class's own "Shape 6: obd_samples" comment) - confirmed by reading, not assumed - so this
-     * function needed no new batching to be safe on the Django branch.
-     *
-     * **No longer routes through [autoRunGate]/[runIfSignedIn] here** - both stay exactly as
-     * written, and [ObdSampleReconcileTest] still drives each directly, but [autoRunGate] answers
-     * only for the Supabase branch (it resolves a [SupabaseClient], which a Django-configured
-     * device does not have) and folding a second, Django-shaped gate into it would have meant
-     * choosing between a nullable-union return type or a third return path past detekt's ceiling.
-     * The throttle floor ([isThrottled]/[lastAutoRunAt]) is reserved exactly once per call, shared
-     * across both transports, matching every rewritten sibling `maybeAutoRun` in this ticket
-     * (e.g. [FleetSync.maybeAutoPull]). The Supabase session resolve is SKIPPED on the Django
-     * branch - see [com.kevin.legion.backend.BodySync.maybeAutoPull]'s own doc comment for why.
+     * class's own "Shape 6: obd_samples" comment). The throttle floor ([isThrottled]/
+     * [lastAutoRunAt]) is reserved once per call, before anything is launched.
      */
     fun maybeAutoRun(context: Context) {
         val now = System.currentTimeMillis()
@@ -404,10 +340,8 @@ object ObdSampleReconcile {
         val app = context.applicationContext
         val backends = EngineBackends(app)
         if (!backends.isConfiguredFor(EngineBackends.ASPECT_FLEET)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_FLEET) == Transport.DJANGO
         lastAutoRunAt = now
         autoRunScope.launch {
-            if (!onDjango && SupabaseAuth(app).resolveSignedInUserId() == null) return@launch
             try {
                 val backend = backends.fleetBackend() ?: return@launch
                 val report = run(app, backend).getOrThrow()

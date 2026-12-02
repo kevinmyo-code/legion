@@ -1002,7 +1002,7 @@ interface FleetBackend {
         Result.failure(FleetBackendException("This backend cannot list OBD samples by arrival."))
 }
 
-/** Thrown (wrapped in [Result.failure]) by [SupabaseFleetBackend] for every failure branch - owned
- * by this package, never a raw supabase-kt/Ktor exception, same posture as [PlacesBackendException]/
- * [EventsBackendException]. */
+/** Thrown (wrapped in [Result.failure]) by the fleet backends for every failure branch (the
+ * Supabase one was deleted in #515) - owned by this package, never a raw Ktor exception, same
+ * posture as [PlacesBackendException]/[EventsBackendException]. */
 class FleetBackendException(message: String) : Exception(message)

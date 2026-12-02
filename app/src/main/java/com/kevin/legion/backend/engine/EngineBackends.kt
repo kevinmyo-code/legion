@@ -12,7 +12,6 @@ import com.kevin.legion.backend.PantryBackend
 import com.kevin.legion.backend.PlacesBackend
 import com.kevin.legion.backend.SupabaseAuth
 import com.kevin.legion.backend.SupabaseClientProvider
-import com.kevin.legion.backend.SupabaseFleetBackend
 import com.kevin.legion.backend.VoiceNotesBackend
 
 /**
@@ -68,8 +67,8 @@ class EngineBackends(
      * move inside the launch).
      */
     fun isConfiguredFor(aspect: String): Boolean = when {
-        // Engine-only aspects have no transport row to consult (#508, #514): usable engine or nothing.
-        aspect == ASPECT_EVENTS || aspect == ASPECT_CHECKLISTS || aspect == ASPECT_PANTRY ->
+        // Engine-only aspects have no transport row to consult (#508, #514, #515): usable engine or nothing.
+        aspect == ASPECT_EVENTS || aspect == ASPECT_CHECKLISTS || aspect == ASPECT_PANTRY || aspect == ASPECT_FLEET ->
             engineHttp().isUsable()
         else -> when (transport.transportFor(aspect)) {
             Transport.SUPABASE -> SupabaseClientProvider.get(app) != null
@@ -182,14 +181,13 @@ class EngineBackends(
     fun pantryBackend(): PantryBackend? =
         engineHttp().takeIf { it.isUsable() }?.let { DjangoPantryBackend(it) }
 
-    /** The fleet backend for whatever transport `fleet` is set to, or null. Same "Now" semantics as
-     * [bodyBackend]. **[DjangoFleetBackend] refuses two of the interface's 37 functions in words** -
-     * see its own class doc, "THE ONE GAP" - so this returning a non-null Django backend does not
-     * mean every fleet write is available on that transport. */
-    fun fleetBackend(): FleetBackend? = when (transport.transportFor(ASPECT_FLEET)) {
-        Transport.SUPABASE -> SupabaseClientProvider.get(app)?.let { SupabaseFleetBackend(it) }
-        Transport.DJANGO -> engineHttp().takeIf { it.isUsable() }?.let { DjangoFleetBackend(it) }
-    }
+    /** The fleet backend: the engine's, or null when this device has no usable engine (address plus
+     * token). **There is no other path (#515):** the Supabase backend is gone, so the `fleet`
+     * transport row is not consulted and a stored SUPABASE value from an old build is ignored.
+     * **[DjangoFleetBackend] refuses an INSERT of a live-created car in words** - see its own class
+     * doc, "THE ONE GAP" - so a non-null backend does not mean every fleet write is available. */
+    fun fleetBackend(): FleetBackend? =
+        engineHttp().takeIf { it.isUsable() }?.let { DjangoFleetBackend(it) }
 
     /** Built per call rather than held - [EngineHttp] is a thin wrapper around a lazily-created
      * Ktor client and holds no per-request state, and building one is cheaper than reasoning about

@@ -403,13 +403,9 @@ class MainActivity : ComponentActivity() {
         // PlaceController has no outbox and VoiceNoteController.syncToBackend only ever fires on a
         // fresh transcription or a rename. Both no-op silently off Django.
         lifecycleScope.launch { syncPlacesAndRecordings() }
-        // FleetReconcile uploads nothing any more (2026-11-09): on Django it stands down as it has
-        // since 09-08, and its Supabase upload failed on every pass (`household_id` NOT NULL, ADR
-        // 0045), so it now only logs a rate-limited breadcrumb when `fleet` still resolves to
-        // Supabase. It no longer wipes `vehicles_replica`, so the 2026-09-03 A25 race with
-        // FleetSync's insert (UNIQUE constraint failed: vehicles_replica.serverId) that made these
-        // two share one coroutine cannot happen; FleetSync's pull is the bare call just below.
-        com.kevin.legion.backend.FleetReconcile.maybeAutoRun(applicationContext)
+        // FleetReconcile's foreground hook is deleted (#515): it had uploaded nothing since
+        // 2026-11-09 and only logged a stand-down line when `fleet` still resolved to Supabase,
+        // which can no longer happen. FleetSync's pull is the bare call just below.
         // Fleet's live pull (live-sync ticket "the missing half of fleet sync"): vehicles first
         // (reconstructing a wiped phone's legacy row + sidecar from the last_obd_mac hint where
         // possible), then the nine tables that gap blocked, then the windowed obd_samples pull. No

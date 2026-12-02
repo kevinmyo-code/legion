@@ -6,8 +6,6 @@ import com.kevin.legion.backend.engine.DjangoHomesBackend
 import com.kevin.legion.backend.engine.EngineBackends
 import com.kevin.legion.backend.engine.EngineConfig
 import com.kevin.legion.backend.engine.EngineHttp
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.ServiceRecord
 import kotlinx.coroutines.flow.first
@@ -170,11 +168,10 @@ object HomesSync {
         }
     }
 
-    /** The fleet backend only when `fleet` is on the engine: the Supabase transport cannot write. */
-    private fun fleetBackend(context: Context): FleetBackend? = runCatching {
-        val onEngine = EngineTransport(context).transportFor(EngineBackends.ASPECT_FLEET) == Transport.DJANGO
-        if (onEngine) EngineBackends(context).fleetBackend() else null
-    }.getOrNull()
+    /** The fleet backend, which is the engine's and null with no usable engine (#515: the Supabase
+     * transport that could not write is gone). */
+    private fun fleetBackend(context: Context): FleetBackend? =
+        runCatching { EngineBackends(context).fleetBackend() }.getOrNull()
 
     /**
      * The service-record push the Django transport used to refuse (ticket 03). Every local record

@@ -11,6 +11,7 @@ import com.kevin.legion.backend.PlacesSync
 import com.kevin.legion.backend.VoiceNotesBackfill
 import com.kevin.legion.backend.VoiceNotesSync
 import com.kevin.legion.backend.bodySyncNowLine
+import com.kevin.legion.backend.fleetSyncNowLine
 import com.kevin.legion.backend.ledgerSyncNowLine
 import com.kevin.legion.backend.pantrySyncNowLine
 
@@ -46,6 +47,7 @@ class EngineSyncNow(
         lines += bodySyncNowLine(app, backends.bodyBackend())
         lines += ledgerSyncNowLine(app, backends.ledgerBackend())
         lines += pantrySyncNowLine(app, backends.pantryBackend())
+        lines += fleetSyncNowLine(app, backends.fleetBackend())
         return lines.joinToString("\n")
     }
 

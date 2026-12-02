@@ -144,13 +144,16 @@ class EngineTransport(
          * it has no transport to choose. Its stored row, if any, is ignored
          * ([EngineBackends.pantryBackend] never reads it).
          *
+         * **`fleet` left this set and [KNOWN_ASPECTS] in #515**: its Supabase client is deleted, so it
+         * has no transport to choose. Its stored row, if any, is ignored
+         * ([EngineBackends.fleetBackend] never reads it).
+         *
          * Still conditional on the engine being usable (see [defaultFor]): an install with no
          * engine or no token falls back to Supabase for everything, exactly as before.
          */
         val DJANGO_BY_DEFAULT: Set<String> = setOf(
             "body",
             "ledger",
-            "fleet",
         )
 
         /**
@@ -159,8 +162,6 @@ class EngineTransport(
          * here does not build it; it only gives the debug UI something to list before its backend
          * exists, matching [transportFor]'s "any unknown aspect defaults to Supabase" contract.
          */
-        val KNOWN_ASPECTS: List<String> = listOf(
-            "fleet",
-        )
+        val KNOWN_ASPECTS: List<String> = emptyList()
     }
 }

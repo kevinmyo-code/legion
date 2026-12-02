@@ -3795,9 +3795,6 @@
     <ID>MaxLineLength:SubAgent.kt:SubAgent$val body = buildAskBody(context, question, imageBytes, imageMimeType, fileUri = fileUri, fileMimeType = fileMimeType)</ID>
     <ID>MaxLineLength:SupabaseAuthTest.kt:SupabaseAuthTest$fun</ID>
     <ID>MaxLineLength:SupabaseBodyBackend.kt:SupabaseBodyBackend$override suspend</ID>
-    <ID>MaxLineLength:SupabaseFleetBackend.kt:SupabaseFleetBackend$override suspend</ID>
-    <ID>MaxLineLength:SupabaseFleetBackend.kt:private</ID>
-    <ID>MaxLineLength:SupabaseFleetBackend.kt:private fun parseDateOrNull(s: String?): Long?</ID>
     <ID>MaxLineLength:SyncCodecTest.kt:SyncCodecTest$/** Writes raw (unescaped) NDJSON lines through gzip, bypassing [SyncCodec.gzipNdjson], to test malformed input shapes directly. */</ID>
     <ID>MaxLineLength:SyncEngine.kt:SyncEngine$MidnightEvents.recordError("sync_conflict_exhausted_$fileName", IllegalStateException("still conflicting after $attempt attempts"))</ID>
     <ID>MaxLineLength:SyncEngine.kt:SyncEngine$db.execSQL("UPDATE `$table` SET `syncId`=? WHERE `id`=?", arrayOf&lt;Any?&gt;(UUID.randomUUID().toString(), id))</ID>
@@ -4343,7 +4340,6 @@
     <ID>ReturnCount:ObdResponseParser.kt:ObdResponseParser$fun speedKmh(response: String): Int?</ID>
     <ID>ReturnCount:ObdResponseParser.kt:ObdResponseParser$fun supportedPids(response: String, base: Int): Set&lt;Int&gt;?</ID>
     <ID>ReturnCount:ObdResponseParser.kt:ObdResponseParser$fun vin(response: String): String?</ID>
-    <ID>ReturnCount:ObdSampleReconcile.kt:ObdSampleReconcile$internal fun autoRunGate(context: Context, now: Long = System.currentTimeMillis()): SupabaseClient?</ID>
     <ID>ReturnCount:ObdSampleReconcile.kt:ObdSampleReconcile$suspend fun run(context: Context, backend: FleetBackend): Result&lt;Report&gt;</ID>
     <ID>ReturnCount:OpenerCalendarBriefing.kt:OpenerCalendarBriefing$fun forOpener( events: List&lt;BriefingEvent&gt;, nowMs: Long, zone: ZoneId, hasPermission: Boolean, ): String</ID>
     <ID>ReturnCount:PantryController.kt:PantryController$private fun backend(context: Context): PantryBackend?</ID>
@@ -4478,7 +4474,6 @@
     <ID>SwallowedException:SupabaseAuth.kt:SupabaseAuth$e: Exception</ID>
     <ID>SwallowedException:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: IOException</ID>
-    <ID>SwallowedException:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: IOException</ID>
     <ID>SwallowedException:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: IOException</ID>
     <ID>SwallowedException:SupabaseSession.kt:SupabaseSession$e: SerializationException</ID>
     <ID>SwallowedException:SupabaseSessionTest.kt:SupabaseSessionTest$e: NoSupabaseSessionException</ID>
@@ -4517,7 +4512,6 @@
     <ID>TooGenericExceptionCaught:EngineToolbox.kt:EngineToolbox$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EventsOutbox.kt:EventsOutboxDrain$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EventsSync.kt:EventsSync$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:FleetRealtime.kt:FleetRealtime$e: Exception</ID>
     <ID>TooGenericExceptionCaught:FleetReconcile.kt:FleetReconcile$e: Exception</ID>
     <ID>TooGenericExceptionCaught:FleetSync.kt:FleetSync$e: Exception</ID>
     <ID>TooGenericExceptionCaught:GeminiKeyValidator.kt:GeminiKeyValidator$e: Exception</ID>
@@ -4573,7 +4567,6 @@
     <ID>TooGenericExceptionCaught:SupabaseAuth.kt:SupabaseAuth$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseBodyBackend.kt:SupabaseBodyBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseConversationAuditBackend.kt:SupabaseConversationAuditBackend$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:SupabaseFleetBackend.kt:SupabaseFleetBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabasePlacesBackend.kt:SupabasePlacesBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SupabaseVoiceNotesBackend.kt:SupabaseVoiceNotesBackend$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SyncEngine.kt:SyncEngine$e: Exception</ID>
@@ -4658,7 +4651,6 @@
     <ID>TooManyFunctions:SpotifyWebApi.kt:SpotifyWebApi</ID>
     <ID>TooManyFunctions:SubAgent.kt:SubAgent</ID>
     <ID>TooManyFunctions:SupabaseBodyBackend.kt:SupabaseBodyBackend : BodyBackend</ID>
-    <ID>TooManyFunctions:SupabaseFleetBackend.kt:SupabaseFleetBackend : FleetBackend</ID>
     <ID>TooManyFunctions:SyncEngine.kt:SyncEngine</ID>
     <ID>TooManyFunctions:TelemetryRecorder.kt:TelemetryRecorder</ID>
     <ID>TooManyFunctions:TelemetryRows.kt:com.kevin.legion.ui.fleet.TelemetryRows.kt</ID>

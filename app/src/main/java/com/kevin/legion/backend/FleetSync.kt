@@ -3,8 +3,6 @@ package com.kevin.legion.backend
 import android.content.Context
 import com.kevin.legion.MidnightEvents
 import com.kevin.legion.backend.engine.EngineBackends
-import com.kevin.legion.backend.engine.EngineTransport
-import com.kevin.legion.backend.engine.Transport
 import com.kevin.legion.data.local.BuildEntry
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.CodeClearEvent
@@ -885,17 +883,10 @@ object FleetSync {
     @Volatile private var lastAutoPullAt = 0L
 
     private const val AUTO_PULL_MIN_INTERVAL_MS = 5 * 60 * 1000L
-    private const val AUTO_PULL_RETRY_DELAY_MS = 1_000L
 
-    /** Thin delegation to [SupabaseAuth.resolveSignedInUserId], same shape as
-     * [LedgerConfigSync.resolveUserIdForAutoPull] - `internal` so a test can drive it directly. */
-    internal suspend fun resolveUserIdForAutoPull(
-        auth: SupabaseAuth,
-        retryDelayMs: Long = AUTO_PULL_RETRY_DELAY_MS,
-    ): String? = auth.resolveSignedInUserId(retryDelayMs)
-
-    /** `MainActivity.onResume`'s hook. No-ops silently when Supabase is not configured or nobody is
-     * signed in. Fleet has no outbox to drain first - every write reaches the server synchronously
+    /** `MainActivity.onResume`'s hook. No-ops silently when this device has no usable engine (#515:
+     * there is no Supabase transport to fall back to). Fleet has no outbox to drain first - every
+     * write reaches the server synchronously
      * through [com.kevin.legion.vehicle.FleetEngineStore]'s own tri-write or [FleetReconcile]/
      * [ObdSampleReconcile]/[MaintenanceScheduleReconcile]'s batch uploads, never queued, so there is
      * nothing this pull needs to wait on the way [EventsOutboxDrain]/[LedgerConfigOutboxDrain] make
@@ -904,19 +895,12 @@ object FleetSync {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
         val app = context.applicationContext
-        // Transport switch (django-engine Phase 5). The gate is EngineBackends.isConfiguredFor
-        // rather than a raw SupabaseClientProvider read, so a device whose `fleet` row is flipped
-        // to Django is not turned away for having no Supabase project - same substitution
-        // BodySync.maybeAutoPull's own doc comment records for `body`.
+        // The gate is EngineBackends.isConfiguredFor: a usable engine, or nothing (#515).
         val backends = EngineBackends(app)
         if (!backends.isConfiguredFor(EngineBackends.ASPECT_FLEET)) return
-        val onDjango = EngineTransport(app).transportFor(EngineBackends.ASPECT_FLEET) == Transport.DJANGO
         lastAutoPullAt = now
         autoPullScope.launch {
             try {
-                // The Supabase session resolve is SKIPPED on the Django branch - see
-                // BodySync.maybeAutoPull's own doc comment for why.
-                if (!onDjango && resolveUserIdForAutoPull(SupabaseAuth(app)) == null) return@launch
                 val backend = backends.fleetBackend() ?: return@launch
                 val report = pull(app, backend)
                 val total = report.total

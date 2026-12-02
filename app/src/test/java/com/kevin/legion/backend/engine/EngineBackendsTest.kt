@@ -187,9 +187,9 @@ class EngineBackendsTest {
     }
 
     @Test
-    fun `ledger and fleet are on Django by default and follow their own row`() {
+    fun `ledger is on Django by default and an old stored row is ignored`() {
         // **Reversed 2026-09-10 with the four above**, and built from the same signedInConfig for
-        // the same reason (see that test's note): ledger and fleet are in
+        // the same reason (see that test's note): ledger is in
         // EngineTransport.DJANGO_BY_DEFAULT now, so each resolves to Django with no row set.
         // `ledger` still answers TWO backends - the gated read-only half and the writable config
         // half - and both must move together, which is the property the ledger pair pins in
@@ -199,23 +199,32 @@ class EngineBackendsTest {
             .edit().clear().apply()
 
         assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_LEDGER))
-        assertEquals(Transport.DJANGO, transport.transportFor(EngineBackends.ASPECT_FLEET))
 
         assertTrue(backends().ledgerBackend() is DjangoLedgerBackend)
         assertTrue(backends().ledgerConfigBackend() is DjangoLedgerConfigBackend)
-        assertTrue(backends().fleetBackend() is DjangoFleetBackend)
-        assertTrue(!backends().isFallingBackToSupabase(EngineBackends.ASPECT_FLEET))
 
-        // Both ledger halves move together when the single `ledger` row is flipped by hand, and
-        // fleet follows its own row the same way.
+        // Both ledger halves stay together when the single `ledger` row is flipped by hand.
         transport.setTransport(EngineBackends.ASPECT_LEDGER, Transport.SUPABASE)
-        transport.setTransport(EngineBackends.ASPECT_FLEET, Transport.SUPABASE)
 
         // #513: ledger has no Supabase path left, so an old stored SUPABASE row is ignored and
         // both halves stay on the engine together.
         assertTrue(backends().ledgerBackend() is DjangoLedgerBackend)
         assertTrue(backends().ledgerConfigBackend() is DjangoLedgerConfigBackend)
-        assertTrue(backends().fleetBackend() !is DjangoFleetBackend)
+    }
+
+    @Test
+    fun `fleet resolves to the engine whatever an old stored transport row says`() {
+        // #515: the Supabase fleet backend is deleted, so there is no transport to choose. This is
+        // the duplicate-cars root cause: that backend read `vehicles` with no household filter
+        // under a membership-only RLS policy, so a pin (or the no-engine fallback) pulled every
+        // household's cars onto the phone. A row pinned to Supabase (a debug pin, or a restored
+        // backup of one) is ignored, and with an engine the fleet backend is the engine's.
+        EngineTransport(context).setTransport(EngineBackends.ASPECT_FLEET, Transport.SUPABASE)
+
+        assertTrue(backends().fleetBackend() is DjangoFleetBackend)
+        assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_FLEET))
+        assertTrue(EngineBackends.ASPECT_FLEET !in EngineTransport.KNOWN_ASPECTS)
+        assertTrue(EngineBackends.ASPECT_FLEET !in EngineTransport.DJANGO_BY_DEFAULT)
     }
 
     @Test
@@ -234,10 +243,9 @@ class EngineBackendsTest {
     fun `ledger, pantry and fleet with no engine token resolve to nothing`() {
         // Same guard, same reason as the Phase 5 case below: an explicit flip is honoured verbatim
         // even with no token, so a write fails loudly rather than being re-pointed at Supabase.
-        // Pantry needs no flip (#514): with no engine it has nothing to resolve to.
+        // Pantry and fleet need no flip (#514, #515): with no engine they have nothing to resolve to.
         val transport = EngineTransport(context)
         transport.setTransport(EngineBackends.ASPECT_LEDGER, Transport.DJANGO)
-        transport.setTransport(EngineBackends.ASPECT_FLEET, Transport.DJANGO)
         val signedOut = EngineConfig(
             context = context,
             encrypt = { plain -> "ENC($plain)" },
@@ -280,10 +288,10 @@ class EngineBackendsTest {
     fun `isConfiguredFor still answers for the aspect's OWN transport for the aspects that have one`() {
         EngineTransport(context).setTransport(EngineBackends.ASPECT_BODY, Transport.DJANGO)
 
-        // body is on Django and this device has an address and a token, so it is configured;
-        // fleet is still pinned to Supabase, which is not configured in this environment.
+        // body is on Django and this device has an address and a token, so it is configured; fleet
+        // is engine-only (#515) and follows the same address and token.
         assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_BODY))
-        assertTrue(!backends().isConfiguredFor(EngineBackends.ASPECT_FLEET))
+        assertTrue(backends().isConfiguredFor(EngineBackends.ASPECT_FLEET))
     }
 
     @Test

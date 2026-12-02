@@ -23,8 +23,10 @@ import org.robolectric.RuntimeEnvironment
  *
  * **#508 took `events` and `checklists` out of both sets** (their Supabase client is deleted, so
  * they have no transport to choose); the cases below that used them as the example now use
- * `ledger` and `fleet` (`pantry` left both sets in #514), and one case pins that an old stored row
- * for them is tolerated.
+ * `ledger` and `body` (`pantry` left both sets in #514, `fleet` in #515), and one case pins that an
+ * old stored row for them is tolerated. **`body` and `ledger` are still listed in
+ * [EngineTransport.DJANGO_BY_DEFAULT] although their Supabase clients are deleted (#511, #513)**;
+ * they stay as the examples here only because the set is what this class pins, not a backend.
  */
 @RunWith(RobolectricTestRunner::class)
 class EngineTransportTest {
@@ -57,11 +59,11 @@ class EngineTransportTest {
     // ------------------------------------------------------------------ the guard: no engine
 
     @Test
-    fun `with no engine on this device, ledger and fleet still default to SUPABASE`() {
+    fun `with no engine on this device, ledger and body still default to SUPABASE`() {
         val transport = signedOut()
 
         assertEquals(Transport.SUPABASE, transport.transportFor("ledger"))
-        assertEquals(Transport.SUPABASE, transport.transportFor("fleet"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("body"))
     }
 
     @Test
@@ -69,7 +71,7 @@ class EngineTransportTest {
         val transport = signedOut()
 
         assertTrue(transport.isFallingBackToSupabase("ledger"))
-        assertTrue(transport.isFallingBackToSupabase("fleet"))
+        assertTrue(transport.isFallingBackToSupabase("body"))
         // **Every KNOWN aspect reports it now**, `ledger` included. This line used to read
         // `assertFalse(...isFallingBackToSupabase("ledger"))` with the comment "never on an aspect
         // whose default was Supabase all along - there is nothing to report", and that was correct
@@ -87,13 +89,13 @@ class EngineTransportTest {
     // ------------------------------------------------------------------ the flip: engine present
 
     @Test
-    fun `signed in to an engine, ledger and fleet default to DJANGO`() {
+    fun `signed in to an engine, ledger and body default to DJANGO`() {
         val transport = signedIn()
 
         assertEquals(Transport.DJANGO, transport.transportFor("ledger"))
-        assertEquals(Transport.DJANGO, transport.transportFor("fleet"))
+        assertEquals(Transport.DJANGO, transport.transportFor("body"))
         assertFalse(transport.isFallingBackToSupabase("ledger"))
-        assertFalse(transport.isFallingBackToSupabase("fleet"))
+        assertFalse(transport.isFallingBackToSupabase("body"))
     }
 
     @Test
@@ -139,7 +141,7 @@ class EngineTransportTest {
         transport.setTransport("ledger", Transport.SUPABASE)
 
         assertEquals(Transport.SUPABASE, transport.transportFor("ledger"))
-        assertEquals("only the flipped row moves", Transport.DJANGO, transport.transportFor("fleet"))
+        assertEquals("only the flipped row moves", Transport.DJANGO, transport.transportFor("body"))
     }
 
     @Test
@@ -158,16 +160,16 @@ class EngineTransportTest {
         transport.setTransport("ledger", Transport.DJANGO)
 
         assertEquals(Transport.DJANGO, transport.transportFor("ledger"))
-        assertEquals(Transport.SUPABASE, transport.transportFor("fleet"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("body"))
     }
 
     @Test
     fun `setTransport back to SUPABASE round-trips`() {
         val transport = signedOut()
-        transport.setTransport("fleet", Transport.DJANGO)
-        transport.setTransport("fleet", Transport.SUPABASE)
+        transport.setTransport("body", Transport.DJANGO)
+        transport.setTransport("body", Transport.SUPABASE)
 
-        assertEquals(Transport.SUPABASE, transport.transportFor("fleet"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("body"))
     }
 
     @Test
@@ -186,10 +188,10 @@ class EngineTransportTest {
     @Test
     fun `an explicit SUPABASE on a signed-in device is honoured over the Django default`() {
         val transport = signedIn()
-        transport.setTransport("fleet", Transport.SUPABASE)
+        transport.setTransport("body", Transport.SUPABASE)
 
-        assertEquals(Transport.SUPABASE, transport.transportFor("fleet"))
+        assertEquals(Transport.SUPABASE, transport.transportFor("body"))
         // Explicit, not a fallback - so there is nothing for SYNC NOW to explain.
-        assertFalse(transport.isFallingBackToSupabase("fleet"))
+        assertFalse(transport.isFallingBackToSupabase("body"))
     }
 }

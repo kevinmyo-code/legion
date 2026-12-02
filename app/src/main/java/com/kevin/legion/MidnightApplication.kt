@@ -639,12 +639,8 @@ class MidnightApplication : Application() {
             // refreshes through LedgerConfigSync/LedgerTransactionsSync on resume only; EnginePoll does not
             // cover ledger.
 
-            // Fleet Realtime (live-sync ticket "the missing half of fleet sync") - same shape and
-            // reasoning as the retired ledger config Realtime; see FleetRealtime's own class doc for the
-            // full lifecycle contract and why obd_samples/chassis_quirks are deliberately excluded.
-            runCatching { com.kevin.legion.backend.FleetRealtime.bind(this@MidnightApplication) }
-                .onFailure { MidnightEvents.appStartWorkFailed("bind_fleet_realtime", it) }
-
+            // Fleet Realtime is no longer bound (#515): it was Supabase's postgres_changes socket and
+            // the Supabase fleet path is deleted. Fleet refreshes through FleetSync on resume.
 
             // The Django engine's 60 s foreground poll (django-engine ticket 09) - the same
             // ProcessLifecycleOwner-driven shape as every Realtime binder above, and deliberately
