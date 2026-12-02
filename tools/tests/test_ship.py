@@ -253,11 +253,8 @@ def test_a_differing_bootstrap_id_in_the_secret_is_a_conflict_by_name_only():
 
 
 PINNED = (
-    "server/memory/migrations/0004_a.py abc
-"
-    "server/memory/migrations/0005_memory_embeddings.py def
-web/x.js g
-"
+    "server/memory/migrations/0004_a.py abc\n"
+    "server/memory/migrations/0005_memory_embeddings.py def\nweb/x.js g\n"
 )
 
 
@@ -268,10 +265,7 @@ def test_unconfirmed_migrations_waits_for_every_pinned_name():
     full = partial + " [X] 0005_memory_embeddings\n"
     assert _common.unconfirmed_migrations(PINNED, full) == []
     # An unapplied box and a longer name sharing the prefix are not confirmation.
-    mixed = " [ ] 0004_a
- [X] 0004_a_more
- [X] 0005_memory_embeddings
-"
+    mixed = " [ ] 0004_a\n [X] 0004_a_more\n [X] 0005_memory_embeddings\n"
     assert _common.unconfirmed_migrations(PINNED, mixed) == ["0004_a"]
     assert _common.unconfirmed_migrations("web/x.js g\n", "") == []
 
