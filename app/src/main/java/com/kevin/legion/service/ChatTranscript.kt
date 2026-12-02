@@ -62,8 +62,8 @@ data class ChatTranscript(
     /**
      * A spoken turn has called a read-through tool and has not finished: its panel line (which carries
      * the mark) only lands at [turnComplete], so a typed message sent meanwhile would find nothing to
-     * carry. Set BEFORE the tool runs (`copy(voiceReadInFlight = true)`, not a function: detekt TooManyFunctions); cleared when that turn lands or a typed
-     * turn is answered.
+     * carry. Set BEFORE the tool runs (by `copy`, not a function: detekt TooManyFunctions); cleared
+     * when that turn lands or a typed turn is answered.
      */
     val voiceReadInFlight: Boolean = false,
     /** The active companion's name, stamped onto each ASSISTANT line as it is added. Null until known. */
