@@ -307,7 +307,7 @@ class DatabaseSnapshotRestoreTest {
         writeSyntheticDatabase(scratch, markerValue = "in-main")
         android.database.sqlite.SQLiteDatabase.openDatabase(scratch.path, null, 0).use { db ->
             db.enableWriteAheadLogging()
-            db.execSQL("PRAGMA wal_autocheckpoint = 0")
+            db.rawQuery("PRAGMA wal_autocheckpoint = 0", null).use { it.moveToFirst() }
             db.execSQL("INSERT INTO probe (value) VALUES ('in-wal-only')")
             // Copied while open, as a failed WAL fold leaves it: main file plus the log beside it.
             scratch.copyTo(copy, overwrite = true)
