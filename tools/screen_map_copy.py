@@ -95,8 +95,6 @@ ROUTES = {
                           parent="home", reach=[("text", "More"), ("text", "Money")]),
     "money/pantry": dict(name="Pantry", what="Groceries and pantry stock, under Money.",
                          parent="money", reach=[("text", "Groceries")], voice=[]),
-    "money/pantry/import": dict(name="Pantry import", what="Import a grocery receipt.",
-                                parent="money/pantry", reach=[("text", "Import")], voice=["import_receipt"]),
     "body": dict(name="Body", what="Sleep, meals, workouts, weight.",
                  parent="home", reach=[("text", "More"), ("text", "Body")]),
     "fleet": dict(

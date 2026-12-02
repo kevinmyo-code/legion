@@ -3,12 +3,12 @@ map: wake-word
 ticket: "03"
 title: "What always-on Vosk actually costs the A25 in a day"
 type: task
-status: resolved
+status: open
 status-detail: ""
 blockers: ["02"]
 blocked-by: ["[[02-the-settings-toggle]]"]
 open-blockers: 0
-ready: false
+ready: true
 tags: [ticket]
 ---
 # What always-on Vosk actually costs the A25 in a day
@@ -37,7 +37,3 @@ exact window, the starting and ending battery percentage, and whether the phone 
 
 Assumptions ledger required, per `CLAUDE.md` sec 8: tag every claim `built` / `tested` / `traced` /
 `reasoned` / `on-device`.
-
-## Dropped (2026-12-01)
-
-Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.

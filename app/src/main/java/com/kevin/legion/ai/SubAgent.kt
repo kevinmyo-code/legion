@@ -116,7 +116,7 @@ class SubAgent internal constructor(
      *
      * [imageBytes], when set, attaches an inline image part alongside the text
      * (Gemini's `generateContent` accepts `inlineData` and `text` parts in the
-     * same turn) - added for [com.kevin.legion.pantry.PantryReceiptAgent],
+     * same turn) - added for removed PantryReceiptAgent,
      * which needs vision to read a photographed receipt. No other caller uses
      * this yet; kept optional and off by default so nothing else changes shape.
      *

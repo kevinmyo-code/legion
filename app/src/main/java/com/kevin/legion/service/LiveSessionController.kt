@@ -1944,10 +1944,6 @@ class LiveSessionController(context: Context) {
                     .put("success", true)
                     .put("instruction", END_CONVERSATION_INSTRUCTION)
             }
-            "import_receipt" -> {
-                openPantryImport()
-                JSONObject().put("success", true)
-            }
             // ADR 0084: the same controller as the Fleet screen's Show button (ADR 0035). Success
             // only once a frame actually went out; typed chat never reaches here (VOICE_SESSION_TOOLS).
             LookRules.TOOL_NAME -> LookController.openForVoice(appContext)
@@ -2047,16 +2043,9 @@ class LiveSessionController(context: Context) {
     // openLedgerImport() deleted - backend-erp ticket 25 ("statement ingestion leaves the phone
     // entirely"). The `import_statement` voice tool it backed is gone with it.
 
-    private fun openPantryImport() {
-        val intent = Intent(appContext, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_ROUTE, LegionRoute.MONEY_PANTRY_IMPORT)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        appContext.startActivity(intent)
-    }
-
     /**
      * Foregrounds [MainActivity] with NO [MainActivity.EXTRA_ROUTE] - unlike [openSavedPlaces]/
-     * [openLedgerImport]/[openPantryImport], a voice-called modal does not navigate anywhere; it
+     * [openSavedPlaces], a voice-called modal does not navigate anywhere; it
      * paints over whatever destination is already showing (see [VoiceModalHost]). The actual
      * modal state was already set by the direct [VoiceModalController.show] call at the tool-call
      * site above - this only handles the case where the app was backgrounded and needs bringing

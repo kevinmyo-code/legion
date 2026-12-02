@@ -44,8 +44,8 @@ internal object PantryReceiptsPullCursor {
  *
  * **Identity, in the absence of a local `serverId` column.** [PantryReceipt] already carries a
  * `syncId` that DOUBLES as the server id for any receipt committed through the live
- * [PantryBackend.commitReceipt] path -
- * [com.kevin.legion.pantry.PantryController.commitReceiptRemote] sets `syncId = outcome.receiptId`
+ * removed PantryBackend.commitReceipt path -
+ * removed PantryController.commitReceiptRemote sets `syncId = outcome.receiptId`
  * on every successful commit (`PantryController.kt:373`). A migrated (pre-cutover) receipt instead
  * carries its ENGINE guid as `syncId`, matching `remote.originGuid`
  * (the Supabase-era migration upload's direction, deleted in #514). So the same two-way match
@@ -185,7 +185,7 @@ object PantryReceiptsSync {
 
     /** `MainActivity.onResume`'s hook. The engine is the only path (#514): with no usable engine this
      * no-ops (SYNC NOW says so in words). No outbox to drain first - [PantryController]'s live write
-     * path ([PantryBackend.commitReceipt]) is synchronous, never queued, matching
+     * path (removed PantryBackend.commitReceipt) is synchronous, never queued, matching
      * [FleetSync.maybeAutoPull]'s own "nothing this pull needs to wait on" reasoning. */
     fun maybeAutoPull(context: Context) {
         val now = System.currentTimeMillis()

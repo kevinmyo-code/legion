@@ -1,14 +1,7 @@
 package com.kevin.legion.ui
 
 import com.kevin.legion.ui.common.DeckScreenHeader
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,11 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.kevin.legion.data.PantryPhotoStore
 import com.kevin.legion.data.local.LedgerCurrency
 import com.kevin.legion.data.local.PantryCurrencyTotal
 import com.kevin.legion.data.local.PantryLineItem
@@ -42,7 +32,6 @@ import com.kevin.legion.pantry.PantryController
 import com.kevin.legion.ui.pantry.PantryOpsStatusRow
 import com.kevin.legion.ui.pantry.PantryReceiptSection
 import com.kevin.legion.ui.pantry.PantrySpendPanel
-import com.kevin.legion.ui.common.DrilldownHeader
 import com.kevin.legion.ui.theme.soft.AreaAccent
 import com.kevin.legion.ui.theme.soft.AreaChip
 import com.kevin.legion.ui.theme.soft.SoftTheme
@@ -54,9 +43,8 @@ import com.kevin.legion.ui.theme.LocalLegionSemantics
  * recent receipts, each rendered by [PantryReceiptSection] - the receipt's
  * own line-item prices under `ON THE RECEIPT`, LLM-estimated macros
  * physically separated under `ESTIMATED, NOT ON THE RECEIPT`. This ticket
- * settles no receipt-capture flow or spend aggregation (CLAUDE.md §10) -
- * [onOpenImport] is the one existing action, unchanged from the pre-ticket-09
- * placeholder.
+ * settles no spend aggregation (CLAUDE.md §10). Read only: the receipt-photo import
+ * action was removed with the capture path (ADR 0089).
  *
  * Split per the repo's vendored `compose-state-holder-ui-split` skill, same
  * shape as [LedgerScreen]/[FleetScreen]: [PantryScreen] is the state holder
@@ -67,7 +55,6 @@ import com.kevin.legion.ui.theme.LocalLegionSemantics
  * Reskinned under cyberdeck-ui ticket 19 (ticket 10 answer #1: "inherit the panels, skip the
  * charts"): [PantryOpsStatusRow] reads [PantryUiState.receipts] - already loaded, no new query -
  * and every receipt below renders through [PantryReceiptSection]'s own [com.kevin.legion.ui.common.DeckPane].
- * [onOpenImport] is unchanged - the only tap this screen offers, same as pre-ticket-19.
  */
 data class PantryUiState(
     val loading: Boolean = true,
@@ -83,7 +70,7 @@ data class PantryUiState(
 )
 
 @Composable
-fun PantryScreen(onOpenImport: () -> Unit, onBack: () -> Unit = {}) {
+fun PantryScreen(onBack: () -> Unit = {}) {
     val context = LocalContext.current
     var state by remember { mutableStateOf(PantryUiState()) }
     // Backend-erp phase 3, item 5: this screen had NO reload path at all before this - the single
@@ -124,23 +111,18 @@ fun PantryScreen(onOpenImport: () -> Unit, onBack: () -> Unit = {}) {
 
     // Soft Material (ADR 0051): wrapped here, not inside PantryContent, because that function reads
     // LocalLegionSemantics before its first Surface.
-    SoftTheme { PantryContent(state = state, onOpenImport = onOpenImport, onBack = onBack) }
+    SoftTheme { PantryContent(state = state, onBack = onBack) }
 }
 
 /** Plain UI: [state] plus callbacks, no controller reference - see the file doc comment. */
 @Composable
-fun PantryContent(state: PantryUiState, onOpenImport: () -> Unit, onBack: () -> Unit = {}) {
+fun PantryContent(state: PantryUiState, onBack: () -> Unit = {}) {
     val sem = LocalLegionSemantics.current
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            // Back arrow + chip + title like every soft drill-down; Import (the hands path to
-            // adding a receipt) keeps its place on its own row beneath.
+            // Back arrow + chip + title like every soft drill-down. No import row: receipt photos
+            // are retired (ADR 0089), this screen only reads what is stored.
             DeckScreenHeader(title = "Pantry", onBack = onBack, accent = AreaAccent.MONEY)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onOpenImport) {
-                    Text("Import", style = LegionType.stamp, color = MaterialTheme.colorScheme.primary)
-                }
-            }
           // Side padding: the panels below were flush with the screen edge.
           Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             // Backend-erp phase 3: stale/failed-read notice, right under the title, never below
@@ -165,7 +147,7 @@ fun PantryContent(state: PantryUiState, onOpenImport: () -> Unit, onBack: () -> 
                     Text("No receipts yet", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Import a photo of a grocery receipt to get started.",
+                        "Receipts you logged earlier show up here.",
                         style = MaterialTheme.typography.bodySmall,
                         color = sem.faint,
                     )
@@ -182,70 +164,18 @@ fun PantryContent(state: PantryUiState, onOpenImport: () -> Unit, onBack: () -> 
     }
 }
 
-/**
- * `pantry/import` - absorbed from the deleted `PantryImportActivity`.
- * Content unchanged (take or pick a photo, [PantryPhotoStore] saves it,
- * [PantryController] extracts and reconciles it); only the hosting changed.
- * `decodeUri` moved from an Activity method (needed `contentResolver`) to a
- * private top-level function taking `Context`, since there is no Activity
- * instance here to hang it off. Untouched by ticket 09 - out of scope per
- * its resolution.
- */
-@Composable
-fun PantryImportScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    var status by remember { mutableStateOf("Take or pick a photo of a grocery receipt.") }
-    var pendingBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { pendingBitmap = decodePantryUri(context, it) }
-    }
-    val cameraLauncher = rememberCameraCaptureLauncher(context) { pendingBitmap = it }
-
-    LaunchedEffect(pendingBitmap) {
-        val current = pendingBitmap ?: return@LaunchedEffect
-        status = "Importing..."
-        val file = PantryPhotoStore.save(context, current)
-        status = PantryController.importReceipt(context, file).message
-        pendingBitmap = null
-    }
-
-    SoftTheme {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                DrilldownHeader("Import receipt", onBack = onBack, accent = AreaAccent.MONEY)
-                Text(status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
-                if (hasCamera(context)) {
-                    Button(onClick = cameraLauncher) {
-                        Text("Take photo")
-                    }
-                }
-                Button(onClick = { pickImage.launch("image/*") }) {
-                    Text("Pick from gallery")
-                }
-            }
-        }
-    }
-}
-
-private fun decodePantryUri(context: android.content.Context, uri: Uri): Bitmap? = try {
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-} catch (e: Exception) {
-    null
-}
-
 // ------------------------------------------------------------------------ previews
 
 @Preview(name = "Pantry: loading", widthDp = 360, heightDp = 720)
 @Composable
 private fun PreviewPantryLoading() = SoftTheme {
-    PantryContent(PantryUiState(loading = true), onOpenImport = {})
+    PantryContent(PantryUiState(loading = true))
 }
 
 @Preview(name = "Pantry: empty, no receipts yet", widthDp = 360, heightDp = 720)
 @Composable
 private fun PreviewPantryEmpty() = SoftTheme {
-    PantryContent(PantryUiState(loading = false), onOpenImport = {})
+    PantryContent(PantryUiState(loading = false))
 }
 
 @Preview(name = "Pantry: one receipt, segregated macros", widthDp = 360, heightDp = 1200)
@@ -272,6 +202,5 @@ private fun PreviewPantryPopulated() = SoftTheme {
     )
     PantryContent(
         PantryUiState(loading = false, receipts = listOf(receipt to lineItems)),
-        onOpenImport = {},
     )
 }

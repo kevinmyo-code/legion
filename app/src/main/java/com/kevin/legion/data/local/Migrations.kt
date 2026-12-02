@@ -1680,7 +1680,7 @@ val MIGRATION_42_43 = object : Migration(42, 43) {
  * **Why this exists at all**: [com.kevin.legion.engine.pantry.PantryAspectSeeder] added these three fields to the ENGINE schema
  * at cutover 2 so the reconciliation gate's own inputs could be re-checked post-hoc, but the
  * legacy [PantryReceipt] entity this migration touches never carried them. Engine retirement step
- * 1/2 repoints [com.kevin.legion.pantry.PantryController.writeReceipt] off the engine and onto
+ * 1/2 repoints removed PantryController.writeReceipt off the engine and onto
  * this table - without this migration, that repoint would have started discarding the gate's
  * inputs for every NEW receipt an unconfigured install writes, which is exactly the "new ingestion
  * path" CLAUDE.md section 4 rule 7's amendment (ticket 08) refuses to license. Ticket 08 covers
@@ -1726,7 +1726,7 @@ val MIGRATION_44_45 = object : Migration(44, 45) {
  * `receipts.photo_object_path` column that pantry's cutover (v44's doc comment) deliberately left
  * unused. Null on every existing row (nothing has ever written it yet, on either the configured or
  * unconfigured path) and stays null on an unconfigured install going forward - only
- * [com.kevin.legion.pantry.PantryController.commitReceiptRemote]'s CONFIGURED path, on a
+ * removed PantryController.commitReceiptRemote's CONFIGURED path, on a
  * successful [com.kevin.legion.backend.SupabasePhotoBackend] upload, ever sets it. See
  * [com.kevin.legion.data.local.PantryReceipt]'s own class doc for why this needs to exist at all:
  * without it, [com.kevin.legion.ui.generated.PhotoFieldResolver] cannot tell "the photo is gone and

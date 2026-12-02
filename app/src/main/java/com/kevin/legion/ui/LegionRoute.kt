@@ -62,7 +62,6 @@ package com.kevin.legion.ui
  * dashboard/   <- the widget pager; opt-in, reached from a Settings row
  * money/       + money/import        <- was ledger/import
  *              + money/pantry        <- was the `pantry` tab (PantryScreen), now a sub-route
- *              + money/pantry/import <- was pantry/import
  * body/
  * fleet/       + fleet/places        <- was SavedPlacesActivity
  *              + fleet/cars          <- the car roster / active-car picker
@@ -269,8 +268,6 @@ object LegionRoute {
     // the phone entirely"). Bank statements are ingested by the web app now.
     /** Was the standalone `pantry` tab - a grocery receipt is a purchase, so it now lives under Money (2026-08-07 brief). Still [PantryScreen] unchanged, only the route and its tab moved. */
     const val MONEY_PANTRY = "money/pantry"
-    /** Was `pantry/import`. */
-    const val MONEY_PANTRY_IMPORT = "money/pantry/import"
 
     /**
      * The ticket-20 driving-mode glance screen (`.scratch/cyberdeck-ui/issues/11-driving-mode.md`'s
@@ -537,6 +534,9 @@ object LegionRoute {
         // road, and it needs no stale notification to arrive - just a backgrounded app and a
         // sideload.
         "meters" to HOME,
+        // The receipt-photo import screen, retired with the capture path (ADR 0089). Saved back
+        // stacks and old intents may still name it; it lands on the Groceries list it opened from.
+        "money/pantry/import" to MONEY_PANTRY,
     )
 
     /**

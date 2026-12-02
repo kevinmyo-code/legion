@@ -10,7 +10,7 @@ import com.kevin.legion.data.local.RecordProvenance
  * "quarantine, provenance tagging, and the rule-7 provisional path live in the engine."
  *
  * **This ticket rehomes the CONTRACT, not the ledger/pantry implementations.** `LedgerStatementAgent`
- * and `PantryReceiptAgent` are not rewired onto this interface here - that is migration-wave work
+ * and `PantryReceiptAgent` (removed) are not rewired onto this interface here - that is migration-wave work
  * (ticket 16's brief, explicit: "do NOT rewire ledger/pantry onto it yet"). A future ingestion
  * plugin implements [ReconciliationGate] and hands its [GateResult] to [RecordStore] the same way
  * ticket 03's answer already assumes every write goes through one door.

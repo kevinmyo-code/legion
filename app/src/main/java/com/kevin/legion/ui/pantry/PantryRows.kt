@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
  * [PantryLineItem.caloriesKcal]/`proteinG`/`carbsG`/`fatG` are LLM guesses
  * from the product name, never printed on the receipt and never reconciled
  * against anything - unlike [PantryLineItem.totalPriceCents], which the
- * reconciliation gate (`PantryReceiptAgent`) DOES verify against the
+ * reconciliation gate (`PantryReceiptAgent` (removed)) DOES verify against the
  * receipt's own stated total before anything is written. This file's entire
  * job is making sure those two kinds of number are never visually
  * interchangeable: real prices live under `ON THE RECEIPT`, estimated macros
@@ -88,7 +88,7 @@ private fun PantryDashedHairline() {
  * queries"). Null while [com.kevin.legion.ui.PantryUiState.loading] is true.
  *
  * There is no cheap quarantined-count to sit beside it: CLAUDE.md §4 rule two means a quarantined
- * receipt is written NOWHERE (`PantryController.importReceipt`'s `Quarantined` branch never touches
+ * receipt is written NOWHERE (`PantryController.importReceipt` (removed)'s `Quarantined` branch never touches
  * Room), so there is no row to count without adding a new ingest-attempt log the ticket explicitly
  * says not to build. Said in words rather than a silently dropped field or an invented zero -
  * CLAUDE.md §4's "said in words on every surface" discipline applied to an absent number, not just
@@ -120,7 +120,7 @@ fun PantryOpsStatusRow(receiptCount: Int?) {
  *   to point at (a single-currency driver never reads "other currencies" about a set that doesn't
  *   exist).
  *
- * Receipt totals are gate-passed facts ([com.kevin.legion.pantry.PantryReceiptAgent] reconciles
+ * Receipt totals are gate-passed facts (removed PantryReceiptAgent reconciles
  * every line item against the receipt's own printed total before anything is written), so nothing
  * here carries an estimate label - that stays exclusively on the macro rows in
  * [PantryReceiptSection], which this panel never touches.

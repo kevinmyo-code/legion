@@ -65,7 +65,7 @@ from legacy.models.ingest import IngestedFile
 from tests.test_assistant import _tool
 from tests.test_fleet_api import TABLES as FLEET_TABLES
 from tests.test_fleet_api import Fleet, a_vehicle
-from tests.test_ingest_api import RECEIPT_URL, STATEMENT_URL, a_receipt, a_statement
+from tests.test_ingest_api import STATEMENT_URL, a_receipt, a_statement, post_receipt
 from tests.test_synced_contract import TABLES as SYNCED_TABLES
 from tests.test_synced_contract import ident
 
@@ -140,14 +140,12 @@ def _kevin_rows(client) -> None:
 
     # Pantry: one receipt that ties out, and one the gate quarantines.
     _ok(
-        client.post(
-            RECEIPT_URL,
-            a_receipt(store=f"{MARK.upper()} MART", content_sha256=f"sha-{MARK}-ok"),
-            format="json",
+        post_receipt(
+            client, a_receipt(store=f"{MARK.upper()} MART", content_sha256=f"sha-{MARK}-ok")
         )
     )
     bad = a_receipt(store=f"{MARK.upper()} BAD", content_sha256=f"sha-{MARK}-bad", total_cents=9999)
-    client.post(RECEIPT_URL, bad, format="json")
+    post_receipt(client, bad)
     assert IngestedFile.objects.filter(content_sha256=f"sha-{MARK}-bad").exists()
 
     # Notes and dates.

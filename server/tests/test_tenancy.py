@@ -71,7 +71,7 @@ from household.tenancy import (
 from household.tenancy_sql import household_unique_name
 from tests.test_fleet_api import TABLES as FLEET_TABLES
 from tests.test_fleet_api import a_vehicle
-from tests.test_ingest_api import a_receipt, a_statement
+from tests.test_ingest_api import a_receipt, a_statement, post_receipt
 from tests.test_synced_contract import TABLES as SYNCED_TABLES
 from tests.test_synced_contract import ident
 
@@ -399,13 +399,13 @@ def test_the_gate_writes_its_five_tables_into_the_calling_household(token_a, tok
     assert token_a.post(
         "/api/ingest/statement", a_statement(), format="json"
     ).status_code == 201
-    assert token_a.post("/api/ingest/receipt", a_receipt(), format="json").status_code == 201
+    assert post_receipt(token_a, a_receipt()).status_code == 201
 
     # B ingesting the SAME bytes must commit its own rows, not be told
     # "already committed" about a document it has never seen.
     b_statement = token_b.post("/api/ingest/statement", a_statement(), format="json")
     assert b_statement.status_code == 201, b_statement.data
-    b_receipt = token_b.post("/api/ingest/receipt", a_receipt(), format="json")
+    b_receipt = post_receipt(token_b, a_receipt())
     assert b_receipt.status_code == 201, b_receipt.data
 
     for client in (token_a, token_b):
@@ -1562,10 +1562,8 @@ def _mcp_seed(client, tag: str) -> dict:
     item = client.post(
         f"/api/checklists/{checklist['id']}/items", {"text": f"{tag}-item"}, format="json"
     ).data
-    receipt = client.post(
-        "/api/ingest/receipt",
-        a_receipt(store=f"{tag.upper()}-STORE", content_sha256=f"sha-{tag}"),
-        format="json",
+    receipt = post_receipt(
+        client, a_receipt(store=f"{tag.upper()}-STORE", content_sha256=f"sha-{tag}")
     )
     assert receipt.status_code == 201, receipt.data
     purchase = client.post(

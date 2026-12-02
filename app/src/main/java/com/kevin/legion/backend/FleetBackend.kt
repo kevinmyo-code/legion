@@ -745,7 +745,7 @@ data class MaintenanceScheduleUpload(
  * **The identity split that makes this interface interesting.** `vehicles` and `service_history`
  * are engine records (`FleetAspectSeeder` defines Vehicle, ServiceHistory, MaintenanceSchedule), so
  * they upload keyed on `origin_guid` from `records.guid`, exactly like [EventsBackend.uploadMigratedEvent]/
- * [PantryBackend.uploadMigratedReceipt]. `drives`, `code_events`, `code_clear_events`,
+ * the removed pantry `uploadMigratedReceipt`. `drives`, `code_events`, `code_clear_events`,
  * `oil_analyses`, `build_entries` and `drive_reassignments` are NOT engine records - each already
  * carried its own portable `syncId` before any of this existed (confirmed against
  * `sync/SyncEngine.kt`'s registry and each `@Entity`), so all six upsert by that natural key instead,

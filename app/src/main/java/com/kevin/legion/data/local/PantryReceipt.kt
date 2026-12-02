@@ -12,7 +12,7 @@ import androidx.room.PrimaryKey
  * rather than a column nobody reads.
  *
  * [totalCents] is the receipt's OWN printed total - the reconciliation gate
- * ([com.kevin.legion.pantry.PantryReceiptAgent]) requires the sum of this
+ * (removed PantryReceiptAgent) requires the sum of this
  * receipt's [PantryLineItem]s to equal it exactly before anything is written.
  * `Long` cents, not `Double`, for the same exactness reason as
  * [LedgerTransaction.amountCents].
@@ -22,7 +22,7 @@ import androidx.room.PrimaryKey
  * - null on every ordinary receipt. Non-null means this receipt charged more than its captured
  * lines explain and could never be re-verified (the source photo is gone); it is what the old
  * class comment above still calls "LLM-extracted by construction", now split into two provenance
- * shapes rather than one. **Never fed back into [PantryReceiptAgent]'s reconciliation arithmetic**
+ * shapes rather than one. **Never fed back into removed PantryReceiptAgent's reconciliation arithmetic**
  * - it is the residual the gate could not explain, not a new anchor. [provenance] carries the
  * server's own value (`"LLM_RECONCILED"` or `"UNRECONCILED"`) so a UI surface never has to
  * re-derive it from nullability alone. Every surface rendering a receipt with a non-null
@@ -33,14 +33,14 @@ import androidx.room.PrimaryKey
  * [subtotalCents]/[taxCents]/[otherChargesCents] mirror the three ENGINE-only fields cutover 2 added
  * to [com.kevin.legion.engine.pantry.PantryAspectSeeder] (`FIELD_SUBTOTAL`/`FIELD_TAX`/
  * `FIELD_OTHER_CHARGES`, "the gate invariant is re-checkable post-hoc") but that this entity never
- * carried - repointing [com.kevin.legion.pantry.PantryController.writeReceipt] onto this table
+ * carried - repointing removed PantryController.writeReceipt onto this table
  * without them would have silently discarded the reconciliation gate's own inputs for every
  * receipt an unconfigured install writes from now on, which is precisely the "new ingestion path"
  * CLAUDE.md section 4 rule 7's 2026-08-26 amendment (ticket 08) refuses to license - that amendment
  * covers rows already stored with no anchors, never a path that keeps producing more of them. All
  * three are nullable `MONEY_CENTS`-shaped `Long` for the identical reason the engine fields are
  * optional: a receipt legitimately prints no subtotal/tax line (the tax-inclusive-basket branch in
- * [com.kevin.legion.pantry.PantryReceiptAgent]'s own reconciliation), and a pre-v44 row genuinely
+ * removed PantryReceiptAgent's own reconciliation), and a pre-v44 row genuinely
  * has none at all (null here means "not printed" or "predates this column," never "not checked" -
  * the gate itself already ran either way).
  *

@@ -191,14 +191,17 @@ class LiveSurfaceTest {
         private const val TAB = '\t'
         private const val NEWLINE = '\n'
 
-        /** The 93 top-level declarations on be8b7dbf (dev d3991d4f + voice-audit + alfred-email). */
+        /**
+         * The top-level declarations on be8b7dbf (dev d3991d4f + voice-audit + alfred-email), less
+         * `import_receipt`, retired with the receipt-photo path (ADR 0089).
+         */
         val BEFORE_DIET = listOf(
             "get_current_time", "clear_codes", "control_music", "control_volume", "end_conversation",
             "navigate", "change_trip", "trip_status", "end_trip", "play_music", "browse_my_music",
             "get_music_queue", "show_app", "set_reminder", "tag_place", "rename_place", "forget_place",
             "show_saved_places", "start_voice_note", "stop_voice_note", "read_voice_note",
             "list_voice_notes", "categorize_transactions", "set_category", "log_pending_transaction",
-            "clear_pending_transaction", "import_receipt", "log_workout_set", "log_bodyweight",
+            "clear_pending_transaction", "log_workout_set", "log_bodyweight",
             "log_meal", "set_meal_target", "set_budget", "list_budget_categories", "log_sleep",
             "set_sleep_target", "undo_last_log", "set_odometer", "log_service", "log_past_service",
             "set_maintenance_interval", "register_vehicle", "manage_item", "manage_checklist",

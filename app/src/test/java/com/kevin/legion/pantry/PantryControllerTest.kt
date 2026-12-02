@@ -14,7 +14,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,11 +32,8 @@ import org.robolectric.RuntimeEnvironment
  * still mid-soak) from being silently dropped the moment the read flips. [PantryControllerBackendTest]
  * covers the CONFIGURED path and is untouched by this ticket.
  *
- * **Network-free throughout** - every test drives [PantryController.writeReceipt] directly (the
- * network-free half of [PantryController.importReceipt] - see that function's own doc comment) or
- * [PantryReceiptAgent.parseAndReconcile] directly (already network-free - [PantryReceiptAgentTest]
- * covers its own arithmetic; this file only reuses it to produce a real [PantryIngestResult] to
- * hand to [PantryController.writeReceipt], never to re-test the gate's math itself).
+ * **Network-free throughout** - receipts are seeded straight through the DAOs, since the import
+ * path that used to write them was retired (ADR 0089).
  */
 @RunWith(RobolectricTestRunner::class)
 class PantryControllerTest {
@@ -49,30 +45,32 @@ class PantryControllerTest {
         RoomTestReset.resetCarDatabaseSingleton()
     }
 
-    private fun success(
+    /** A receipt and its lines, stored through the DAOs the way the retired import path left them. */
+    private data class Seed(val receipt: PantryReceipt, val items: List<PantryLineItem>)
+
+    private fun seedOf(
         store: String = "Trader Joe's",
         purchaseDate: Long = System.currentTimeMillis(),
         currency: LedgerCurrency = LedgerCurrency.USD,
         totalCents: Long = 1000L,
-        subtotalCents: Long? = null,
-        taxCents: Long? = null,
-        otherChargesCents: Long? = null,
         items: List<PantryLineItem> = listOf(PantryLineItem(receiptId = 0, name = "milk", totalPriceCents = 1000L)),
-    ): PantryIngestResult.Success = PantryIngestResult.Success(
-        receipt = PantryReceipt(
+    ) = Seed(
+        PantryReceipt(
             store = store, purchaseDate = purchaseDate, currency = currency,
             totalCents = totalCents, sourceImagePath = "/data/pantry_receipts/1.jpg",
         ),
-        items = items,
-        subtotalCents = subtotalCents,
-        taxCents = taxCents,
-        otherChargesCents = otherChargesCents,
+        items,
     )
+
+    private suspend fun seed(seed: Seed) {
+        val id = db.pantryReceiptDao().insert(seed.receipt)
+        db.pantryLineItemDao().insertAll(seed.items.map { it.copy(receiptId = id) })
+    }
 
     /** Writes a Receipt (and its LineItems) directly through the engine, bypassing
      * [PantryController] entirely - simulates a receipt imported before engine retirement step 2's
      * repoint (or on an install still mid-soak), which only [EnginePantryRetirementCopy] should
-     * ever be able to see and copy forward. Mirrors [PantryController.writeReceipt]'s OLD
+     * ever be able to see and copy forward. Mirrors the OLD
      * (pre-repoint) engine write shape, kept here only as a test fixture now that production code
      * no longer does this. */
     private suspend fun createEngineReceipt(
@@ -123,93 +121,7 @@ class PantryControllerTest {
         RoomTestReset.drainArchDiskIoPool()
     }
 
-    // ------------------------------------------------------------------------------- writeReceipt
-
-    @Test
-    fun `writeReceipt on a Success result writes the receipt then its line items into the legacy tables, referencing intact, provenance LLM_RECONCILED`() = runBlocking {
-        val result = success(
-            store = "Walmart", totalCents = 12886L,
-            items = listOf(
-                PantryLineItem(receiptId = 0, name = "Paper towels", totalPriceCents = 6000L),
-                PantryLineItem(receiptId = 0, name = "Chicken thighs", totalPriceCents = 4084L),
-                PantryLineItem(receiptId = 0, name = "Laundry detergent", totalPriceCents = 2000L),
-            ),
-        )
-
-        val outcome = PantryController.writeReceipt(context, result)
-
-        assertTrue(outcome.success)
-        assertEquals(3, outcome.itemCount)
-        assertTrue(outcome.message.contains("Walmart"))
-        // #514: this is the no-engine writer, so it says the receipt does not sync.
-        assertTrue(outcome.message.endsWith(PantryController.NO_ENGINE_NOTE))
-
-        val receiptRow = db.pantryReceiptDao().getAll().single()
-        val itemRows = db.pantryLineItemDao().getAll()
-        assertEquals(3, itemRows.size)
-        assertEquals("LLM_RECONCILED", receiptRow.provenance)
-        for (item in itemRows) {
-            assertEquals(receiptRow.id, item.receiptId)
-        }
-        assertEquals(12886L, receiptRow.totalCents)
-    }
-
-    @Test
-    fun `Quarantined results are never handed to writeReceipt, and nothing is written`() = runBlocking {
-        // A real quarantine from the actual gate - the mismatched-total shape PantryReceiptAgentTest
-        // already covers the arithmetic for. Reused here only to prove the CONTROLLER side of the
-        // boundary: importReceipt's `when` has no branch from Quarantined to writeReceipt at all, so
-        // nothing must exist in either legacy table, with nothing further to call.
-        val raw = """
-            {"store": "NTUC FairPrice", "purchaseDate": "2026-07-20", "currency": "SGD",
-             "total": "99.99",
-             "items": [{"name": "Milk", "totalPrice": "4.50"}]}
-        """.trimIndent()
-        val quarantined = PantryReceiptAgent.parseAndReconcile(raw, "/tmp/receipt.jpg")
-        assertTrue(quarantined is PantryIngestResult.Quarantined)
-
-        assertEquals(0, db.pantryReceiptDao().getAll().size)
-        assertEquals(0, db.pantryLineItemDao().getAll().size)
-    }
-
     // ---------------------------------------------------------- anchor persistence (v44)
-
-    @Test
-    fun `writeReceipt persists subtotal, tax, and other charges on the legacy row so the gate invariant is re-checkable post-hoc`() = runBlocking {
-        // v44 (`MIGRATION_43_44`) added these three columns to PantryReceipt specifically so this
-        // repoint would not recreate ticket 08's defect - a receipt whose gate passed in memory but
-        // whose anchors were then discarded, leaving nothing to re-verify against later. THIS is
-        // the assertion whose absence WAS ticket 08's whole defect - see the mutation-check test
-        // below for proof it is load-bearing.
-        val result = success(totalCents = 12936L, subtotalCents = 12084L, taxCents = 802L, otherChargesCents = 50L)
-
-        val outcome = PantryController.writeReceipt(context, result)
-
-        assertTrue("the receipt still writes successfully - the gate already passed", outcome.success)
-        val receiptRow = db.pantryReceiptDao().getAll().single()
-        assertEquals(12936L, receiptRow.totalCents)
-        assertEquals(12084L, receiptRow.subtotalCents)
-        assertEquals(802L, receiptRow.taxCents)
-        assertEquals(50L, receiptRow.otherChargesCents)
-
-        // The gate invariant, re-checked post-hoc off the persisted anchors alone - subtotal + tax
-        // + otherCharges == total, exactly what PantryReceiptAgent verified before this row existed.
-        assertEquals(12936L, receiptRow.subtotalCents!! + receiptRow.taxCents!! + receiptRow.otherChargesCents!!)
-    }
-
-    @Test
-    fun `a receipt with no printed subtotal or tax persists the anchors as absent, not zero`() = runBlocking {
-        // Singapore GST-inclusive receipts print no subtotal/tax line at all - PantryReceiptAgent's
-        // own tax-free branch. Null here must mean "not printed," never zero.
-        val result = success(totalCents = 1250L, subtotalCents = null, taxCents = null, otherChargesCents = null)
-
-        PantryController.writeReceipt(context, result)
-
-        val receiptRow = db.pantryReceiptDao().getAll().single()
-        assertEquals(null, receiptRow.subtotalCents)
-        assertEquals(null, receiptRow.taxCents)
-        assertEquals(null, receiptRow.otherChargesCents)
-    }
 
     @Test
     fun `the copy carries subtotal, tax, and otherCharges through from an engine record that has them`() = runBlocking {
@@ -239,52 +151,18 @@ class PantryControllerTest {
         assertEquals(0L, row.otherChargesCents)
     }
 
-    // ----------------------------------------------------------------------------- worded failure
-
-    @Test
-    fun `a genuine write failure rolls back the WHOLE transaction, including the already-inserted receipt, and reports a worded failure, never a raw throw`() = runBlocking {
-        // Forces a real Room PRIMARY KEY collision on the line-item insert, after the receipt's own
-        // insert has already landed inside the same withTransaction block - occupies id 1 first,
-        // then hands writeReceipt an item explicitly claiming that same id. Same forcing shape as
-        // the pre-repoint RecordStore version of this test, aimed at Room's own constraint instead
-        // of RecordStore.WriteResult.Failure, since that type no longer exists on this path.
-        //
-        // Unlike PlaceController.tagPlace's unconfigured write (safe to let throw because its
-        // VOICE caller, LiveSessionController's dispatch, already wraps every tool call in a
-        // catch-all), writeReceipt's only production caller - PantryImportScreen's bare
-        // LaunchedEffect - has no try/catch at all, so a raw throw here would crash the screen
-        // instead of showing a worded failure. writeReceipt catches it itself for exactly that
-        // reason - see this function's own doc comment.
-        db.pantryLineItemDao().insertAll(listOf(PantryLineItem(id = 1L, receiptId = 999L, name = "occupant", totalPriceCents = 1L)))
-
-        val result = success(
-            store = "Doomed receipt", totalCents = 500L,
-            items = listOf(PantryLineItem(id = 1L, receiptId = 0, name = "colliding id", totalPriceCents = 500L)),
-        )
-
-        val outcome = PantryController.writeReceipt(context, result)
-
-        assertFalse("a failed write must never report success", outcome.success)
-        assertTrue(
-            "the failure must be worded, not silent - the exact contract PantryImportScreen reads .message off of",
-            outcome.message.contains("checked out") && outcome.message.contains("couldn't save"),
-        )
-        assertEquals(0, outcome.itemCount)
-
-        // The receipt insert happened INSIDE the same transaction as the colliding line item -
-        // the whole point of this test is that it is rolled back too, never left behind orphaned.
-        assertEquals("no receipt must survive a rolled-back transaction", 0, db.pantryReceiptDao().getAll().size)
-        assertEquals("only the pre-existing occupant row survives, not the colliding one", 1, db.pantryLineItemDao().getAll().size)
-    }
-
     // -------------------------------------------------------------------------------------- reads
 
     @Test
     fun `recentReceiptsWithItems groups items under their own receipt, newest purchase first`() = runBlocking {
-        val old = success(store = "Old Store", purchaseDate = 1_000L, totalCents = 100L, items = listOf(PantryLineItem(receiptId = 0, name = "a", totalPriceCents = 100L)))
-        val new = success(store = "New Store", purchaseDate = 2_000L, totalCents = 200L, items = listOf(PantryLineItem(receiptId = 0, name = "b", totalPriceCents = 200L)))
-        PantryController.writeReceipt(context, old)
-        PantryController.writeReceipt(context, new)
+        val old = seedOf(store = "Old Store", purchaseDate = 1_000L, totalCents = 100L,
+            items = listOf(PantryLineItem(receiptId = 0, name = "a", totalPriceCents = 100L)),
+        )
+        val new = seedOf(store = "New Store", purchaseDate = 2_000L, totalCents = 200L,
+            items = listOf(PantryLineItem(receiptId = 0, name = "b", totalPriceCents = 200L)),
+        )
+        seed(old)
+        seed(new)
 
         val receipts = PantryController.recentReceiptsWithItems(context, limitReceipts = 10)
 
@@ -297,16 +175,16 @@ class PantryControllerTest {
 
     @Test
     fun `recentLineItemsWithCurrency tags every item with its OWN receipt's currency`() = runBlocking {
-        val sgd = success(
+        val sgd = seedOf(
             store = "NTUC", currency = LedgerCurrency.SGD, purchaseDate = 2_000L, totalCents = 450L,
             items = listOf(PantryLineItem(receiptId = 0, name = "Milk SGD", totalPriceCents = 450L)),
         )
-        val usd = success(
+        val usd = seedOf(
             store = "Walmart", currency = LedgerCurrency.USD, purchaseDate = 1_000L, totalCents = 300L,
             items = listOf(PantryLineItem(receiptId = 0, name = "Milk USD", totalPriceCents = 300L)),
         )
-        PantryController.writeReceipt(context, sgd)
-        PantryController.writeReceipt(context, usd)
+        seed(sgd)
+        seed(usd)
 
         val items = PantryController.recentLineItemsWithCurrency(context, limit = 20)
 
@@ -319,9 +197,9 @@ class PantryControllerTest {
 
     @Test
     fun `totalSpendCentsByCurrency never combines currencies`() = runBlocking {
-        PantryController.writeReceipt(context, success(currency = LedgerCurrency.SGD, totalCents = 500L))
-        PantryController.writeReceipt(context, success(currency = LedgerCurrency.SGD, totalCents = 300L))
-        PantryController.writeReceipt(context, success(currency = LedgerCurrency.USD, totalCents = 700L))
+        seed(seedOf(currency = LedgerCurrency.SGD, totalCents = 500L))
+        seed(seedOf(currency = LedgerCurrency.SGD, totalCents = 300L))
+        seed(seedOf(currency = LedgerCurrency.USD, totalCents = 700L))
 
         val totals = PantryController.totalSpendCentsByCurrency(context).associate { it.currency to it.totalCents }
 
@@ -331,8 +209,8 @@ class PantryControllerTest {
 
     @Test
     fun `allReceiptSummaries returns every receipt's date, total, and currency`() = runBlocking {
-        PantryController.writeReceipt(context, success(store = "A", totalCents = 100L, purchaseDate = 1L))
-        PantryController.writeReceipt(context, success(store = "B", totalCents = 200L, purchaseDate = 2L))
+        seed(seedOf(store = "A", totalCents = 100L, purchaseDate = 1L))
+        seed(seedOf(store = "B", totalCents = 200L, purchaseDate = 2L))
 
         val summaries = PantryController.allReceiptSummaries(context)
 
@@ -342,10 +220,14 @@ class PantryControllerTest {
 
     @Test
     fun `recentLineItems respects the limit, newest receipt first`() = runBlocking {
-        val older = success(purchaseDate = 1L, totalCents = 100L, items = listOf(PantryLineItem(receiptId = 0, name = "old item", totalPriceCents = 100L)))
-        val newer = success(purchaseDate = 2L, totalCents = 200L, items = listOf(PantryLineItem(receiptId = 0, name = "new item", totalPriceCents = 200L)))
-        PantryController.writeReceipt(context, older)
-        PantryController.writeReceipt(context, newer)
+        val older = seedOf(purchaseDate = 1L, totalCents = 100L,
+            items = listOf(PantryLineItem(receiptId = 0, name = "old item", totalPriceCents = 100L)),
+        )
+        val newer = seedOf(purchaseDate = 2L, totalCents = 200L,
+            items = listOf(PantryLineItem(receiptId = 0, name = "new item", totalPriceCents = 200L)),
+        )
+        seed(older)
+        seed(newer)
 
         val items = PantryController.recentLineItems(context, limit = 1)
 
@@ -420,7 +302,7 @@ class PantryControllerTest {
 
     @Test
     fun `unconfigured reads return engine-only receipts and line items after the repoint`() = runBlocking {
-        // Nothing ever calls PantryController.writeReceipt here - this receipt exists ONLY in the
+        // Nothing ever seeds the legacy tables here - this receipt exists ONLY in the
         // engine, simulating data imported before engine retirement step 2's repoint landed.
         // allReceipts/allLineItems (via recentReceiptsWithItems) must still surface it.
         createEngineReceipt(store = "Whole Foods", totalCents = 4500L, itemNames = listOf("Kombucha"))
@@ -453,7 +335,7 @@ class PantryControllerTest {
 
         val row = db.pantryReceiptDao().getAll().single()
         assertEquals(
-            "every engine Receipt is unconditionally LLM_RECONCILED - PantryController.writeReceipt " +
+            "every engine Receipt is unconditionally LLM_RECONCILED - the retired import path " +
                 "hardcodes it and there is no other engine write path for this record type",
             "LLM_RECONCILED",
             row.provenance,

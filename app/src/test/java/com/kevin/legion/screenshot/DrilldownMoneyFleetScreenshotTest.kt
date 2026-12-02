@@ -60,7 +60,6 @@ class DrilldownMoneyFleetScreenshotTest {
                             PantryReceiptSummary(now, 2_443, LedgerCurrency.USD),
                         ),
                     ),
-                    onOpenImport = {},
                 )
             }
         }

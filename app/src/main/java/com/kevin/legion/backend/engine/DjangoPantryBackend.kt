@@ -1,7 +1,5 @@
 package com.kevin.legion.backend.engine
 
-import com.kevin.legion.backend.CommitOutcome
-import com.kevin.legion.backend.MigratedReceipt
 import com.kevin.legion.backend.PantryBackend
 import com.kevin.legion.backend.RemoteReceipt
 import com.kevin.legion.backend.RemoteReceiptLine
@@ -10,7 +8,6 @@ import kotlinx.serialization.Serializable
 
 private const val RECEIPTS_PATH = "/api/pantry/receipts/"
 private const val LINE_ITEMS_PATH = "/api/pantry/line-items/"
-private const val INGEST_RECEIPT_PATH = "/api/ingest/receipt"
 
 /**
  * One `public.receipts` header as `server/api/pantry.py`'s `ReceiptSerializer` renders it, read off
@@ -92,45 +89,12 @@ private data class DjangoReceiptLineRow(
 }
 
 /**
- * `POST /api/ingest/receipt`'s response, both statuses.
- *
- * **One DTO for a 201 and a 200 because the shapes agree on the four keys this reads.**
- * `ReceiptCommitted` (201) carries `outcome`/`receipt_id`/`inserted` plus `anchors` and `estimates`;
- * `IngestOutcome` (200) carries `outcome`/`inserted` plus `content_sha256`/`note`/`reason`. The
- * extras on either side are dropped by [engineSyncedJson]'s `ignoreUnknownKeys`, and the caller
- * branches on `outcome`, exactly as the contract instructs ("a client branches on `outcome`, not on
- * the shape").
- *
- * **This is field-for-field `SupabasePantryBackend`'s own `CommitReceiptResponseDto`**, which
- * decoded `public.commit_receipt(payload jsonb)`'s single jsonb result. The RPC moved into Django
- * unchanged, so the response did too - the transport swapped and the DTO did not.
- */
-@Serializable
-private data class DjangoReceiptCommitResponse(
-    val outcome: String,
-    @SerialName("receipt_id") val receiptId: String? = null,
-    val inserted: Int = 0,
-    val reason: String? = null,
-)
-
-/**
  * [PantryBackend] over the household Django engine - the phone's only pantry backend since #514
  * deleted `SupabasePantryBackend` (the history notes below compare against it).
  *
- * **The two write paths stay exactly as far apart as [PantryBackend]'s own doc comment demands, and
- * on this transport the server enforces the distance rather than this class promising it.**
- * `receipts` and `receipt_line_items` are `GatedReadViewSet` tables: their detail routes carry `get`
- * and nothing else, so a PUT or DELETE is answered with the gate's own address. A NEW receipt goes
- * to `POST /api/ingest/receipt`, which is `public.commit_receipt(payload jsonb)` moved into Django
- * and runs CLAUDE.md section 4's gate server-side exactly once. There is no route at all for
- * [uploadMigratedReceipt]'s direct insert - see that function for what it does instead.
- *
- * **A quarantine is a 200, never a failure.** The contract is explicit that the gate refusing is a
- * VERDICT and not a transport problem, which is the same distinction [CommitOutcome]'s own doc
- * comment draws between [CommitOutcome.Quarantined] and a `Result.failure`. A 400 IS a failure here
- * and means something different again: the gate could not RUN (a missing `content_sha256`, money
- * that is not an integer number of cents, an `UNRECONCILED` provenance on a path that has no
- * provisional branch), so nothing was written and no quarantine was recorded either.
+ * **Read only (ADR 0089, receipt photos retired).** `receipts` and `receipt_line_items` are
+ * `GatedReadViewSet` tables: their detail routes carry `get` and nothing else. The commit call to
+ * `POST /api/ingest/receipt` and the refused migration upload were removed with the capture path.
  */
 class DjangoPantryBackend(private val http: EngineHttp) : PantryBackend {
 
@@ -182,61 +146,6 @@ class DjangoPantryBackend(private val http: EngineHttp) : PantryBackend {
                 lineItems.fetchChangedSince(null),
             )
         }
-
-    /**
-     * `POST /api/ingest/receipt` with [payload] as the body, unchanged.
-     *
-     * **Unwrapped, unlike the Supabase transport.** `SupabasePantryBackend` had to re-wrap the same
-     * string as `{"payload": <payload>}` because the RPC's one SQL parameter is named `payload`;
-     * the HTTP endpoint takes the payload as the whole body, so this sends what the caller built and
-     * nothing around it. [payload] is still parsed on the way in, so a caller that handed over
-     * something that is not a JSON object fails here rather than at the server.
-     */
-    override suspend fun commitReceipt(payload: String): Result<CommitOutcome> =
-        translatingEngineCall("commit this receipt") {
-            // Parsed and re-rendered rather than forwarded verbatim, purely so a payload that is not
-            // a JSON object is caught before it is sent - the same guard SupabasePantryBackend had,
-            // where it also served to build the RPC envelope.
-            val parsed = kotlinx.serialization.json.Json.parseToJsonElement(payload)
-            val response = http.post(INGEST_RECEIPT_PATH, parsed.toString()).getOrThrow()
-            val decoded = engineSyncedJson.decodeFromString(
-                DjangoReceiptCommitResponse.serializer(),
-                response.body,
-            )
-            when (decoded.outcome) {
-                "COMMITTED" -> CommitOutcome.Committed(
-                    receiptId = decoded.receiptId
-                        ?: error("the engine reported COMMITTED with no receipt_id"),
-                    insertedLines = decoded.inserted,
-                )
-                "ALREADY_COMMITTED" -> CommitOutcome.AlreadyCommitted
-                "QUARANTINED" -> CommitOutcome.Quarantined(
-                    reason = decoded.reason ?: "This receipt's numbers didn't reconcile.",
-                )
-                else -> error("the engine returned an unrecognised outcome: ${decoded.outcome}")
-            }
-        }
-
-    /**
-     * **Refused without sending anything, because there is no route to send it to** - the same
-     * shape and the same reasoning as [DjangoLedgerBackend.uploadMigratedTransaction].
-     *
-     * `receipts` and `receipt_line_items` are gated: `POST /api/ingest/receipt` is the only way a row
-     * reaches either, and it runs the gate. A direct insert keyed on `origin_guid` is precisely what
-     * the gate exists to prevent on this transport, so the honest answer is that nothing was sent -
-     * not a silently skipped upload, and not a call that pretends the migration ran.
-     */
-    override suspend fun uploadMigratedReceipt(receipt: MigratedReceipt): Result<Boolean> =
-        Result.failure(
-            EngineHttpException(
-                EngineFailure.Refused(
-                    status = HTTP_NOT_FOUND,
-                    body = "The engine takes no direct upload into receipts - that table is behind " +
-                        "the section 4 gate and only POST /api/ingest/receipt writes it. Nothing " +
-                        "was sent and nothing was migrated.",
-                ),
-            ),
-        )
 
     private fun joinReceipts(
         headers: List<DjangoReceiptRow>,

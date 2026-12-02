@@ -385,14 +385,13 @@ def test_grocery_spend_keeps_currencies_apart_and_names_the_unverified(
 ):
     from django.db.models.functions import Now
 
-    from tests.test_ingest_api import a_receipt
+    from tests.test_ingest_api import a_receipt, post_receipt
 
-    _ok(auth_client.post("/api/ingest/receipt", a_receipt(), format="json"))  # SGD 12.42
+    _ok(post_receipt(auth_client, a_receipt()))  # SGD 12.42
     _ok(
-        auth_client.post(
-            "/api/ingest/receipt",
+        post_receipt(
+            auth_client,
             a_receipt(content_sha256="sha-usd", currency="USD", purchase_date="2026-08-01"),
-            format="json",
         )
     )
     Receipt.objects.create(

@@ -75,8 +75,6 @@ from api.synced import (
 )
 from legacy.models.pantry import GroceryStaple, Receipt, ReceiptLineItem
 
-RECEIPT_ENDPOINT = "POST /api/ingest/receipt"
-
 ESTIMATE_HELP = (
     "An estimate, not a measurement: the model's guess from the product name. A receipt never "
     "prints this. Excluded from every reconciliation check and never a gated figure (CLAUDE.md "
@@ -268,7 +266,6 @@ class _GatedPantryViewSet(GatedReadViewSet):
 class ReceiptViewSet(_GatedPantryViewSet):
     table = "receipts"
     serializer_class = ReceiptSerializer
-    gate_endpoint = RECEIPT_ENDPOINT
 
 
 class ReceiptLineItemViewSet(_GatedPantryViewSet):
@@ -277,7 +274,6 @@ class ReceiptLineItemViewSet(_GatedPantryViewSet):
     # stays `receipt_line_items`.
     url_segment = "line-items"
     serializer_class = ReceiptLineItemSerializer
-    gate_endpoint = RECEIPT_ENDPOINT
 
 
 PANTRY_VIEWSETS = [

@@ -167,7 +167,7 @@ object LiveToolbox {
      * `register_vehicle`/`set_odometer`/`set_maintenance_interval` (identity/config the maintenance
      * math reads back), `activate_garage` (acts on the physical world), `set_goal`/`close_goal`/
      * `accept_proposal` (lifecycle plus an explicit-consent protocol), `set_meal_target`/
-     * `set_sleep_target` (config the meters read), `import_receipt`/
+     * `set_sleep_target` (config the meters read),
      * `show_saved_places`/`show_agenda_modal` (UI-scoped -
      * [dispatch] returns null for these, and a sub-agent has no screen to hand them to, so
      * dispatching one from inside an investigate loop would be a silent no-op; `show_list_modal`
@@ -1124,7 +1124,6 @@ object LiveToolbox {
             // Session-scoped tools the owning controller handles (it has the live
             // session / capture controller / activity), so dispatch returns null:
             "show_saved_places" -> null // caller launches the saved-places screen and replies
-            "import_receipt" -> null // caller launches the receipt-import screen and replies
             "show_agenda_modal" -> null // caller shows the voice-called modal and replies
             // "show_list_modal" retired one-today ticket 10 slice C, 2026-09-05 - named explicitly
             // for the same reason "manage_grocery" (above) and "show_groceries_modal" (below) are:
@@ -1176,7 +1175,7 @@ object LiveToolbox {
      * listed - a dispatcher is a router, not a write; whether ONE PARTICULAR call into it wrote
      * anything is exactly what [agentToolsFor]'s `mutatingToolNames` argument (built by intersecting
      * this set with a domain's own [DISPATCHED] list) tells [SubAgent.investigate] to track.
-     * `show_saved_places`/`import_receipt` are UI-scoped hand-offs - [dispatch]
+     * `show_saved_places` is a UI-scoped hand-off - [dispatch]
      * itself writes nothing for them, the screen it launches does, downstream of this file entirely.
      */
     /** Whether [name] writes (see [MUTATING_TOOLS]): a cancelled call's outcome must then be told. */

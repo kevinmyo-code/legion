@@ -30,7 +30,7 @@ from engine_mcp.tools import (
 )
 from engine_mcp.views import McpTokenThrottle
 from household.models import DeviceToken
-from tests.test_ingest_api import a_receipt
+from tests.test_ingest_api import a_receipt, post_receipt
 
 pytestmark = pytest.mark.django_db
 
@@ -232,7 +232,7 @@ def test_read_records_reads_through_the_rest_shape(mcp_read, auth_client):
 
 
 def test_a_gated_read_says_provenance_and_estimates_in_words(mcp_read, auth_client):
-    assert auth_client.post("/api/ingest/receipt", a_receipt(), format="json").status_code == 201
+    assert post_receipt(auth_client, a_receipt()).status_code == 201
     is_error, text, structured = call(mcp_read, "read_records", {"table": "receipt_line_items"})
     assert not is_error, text
     milk = next(row for row in structured["rows"] if row["name"] == "MILK")

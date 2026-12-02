@@ -197,7 +197,7 @@ data class EventFields(
 /**
  * One already-gated... no - **events are AUTHORED, not gated** (the migration's own header
  * comment: "freely editable... the immutability trigger does not apply here"), so unlike
- * [MigratedReceipt] this is not "already verified, just transfer it" - it is the same [EventFields]
+ * the removed `MigratedReceipt` this is not "already verified, just transfer it" - it is the same [EventFields]
  * shape plus the phase-4 migration-provenance key. [originGuid] is the engine record's own
  * `records.guid` ([com.kevin.legion.data.local.EngineRecord.guid]) - the same idempotency key
  * every other Phase 4 aspect uses (`supabase/migrations/20260826000100_origin_guid.sql`).

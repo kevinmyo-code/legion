@@ -29,17 +29,17 @@ import org.json.JSONObject
  * `receipt.syncId`/`item.syncId` **verbatim** (`guid = receiptGuid` / `guid = itemGuid` in that
  * object), so a forward-copied engine record's guid IS the legacy row's `syncId`, letter for
  * letter. And every row written the OTHER way -
- * [com.kevin.legion.pantry.PantryController.writeReceipt], the unconfigured import path - passes
+ * removed PantryController.writeReceipt, the unconfigured import path - passes
  * `guid = result.receipt.syncId` / `guid = item.syncId` too, where [PantryReceipt.syncId] /
  * [PantryLineItem.syncId] mint their own random UUID at construction and that mint happens exactly
- * once, in [com.kevin.legion.pantry.PantryReceiptAgent]'s result object, before the engine write.
+ * once, in removed PantryReceiptAgent's result object, before the engine write.
  * So an engine Receipt/LineItem's guid is always, in both directions, the SAME string its legacy
  * counterpart would carry as `syncId` - there is no second identity to reconcile against a first.
  * That is also why `supabase/migrations/20260826000100_origin_guid.sql`'s header says receipts
  * have "no natural key even in principle": the guid is not a semantic key derived from the data
  * (store name, date, total) the way `places.label` is - it is simply the row's own identity,
  * carried faithfully through every copy this codebase has ever done to it. Traced through both
- * [EngineDataMigrationWave2] and [com.kevin.legion.pantry.PantryController.writeReceipt], not
+ * [EngineDataMigrationWave2] and removed PantryController.writeReceipt, not
  * assumed from the SQL comment alone.
  *
  * **Reconcile-and-repoint, never blind-switch (ticket 05's rule): this only ever fills gaps.** A
@@ -52,7 +52,7 @@ import org.json.JSONObject
  *
  * **Provenance and `unaccountedCents` are not carried through the payload - they are asserted.**
  * Every engine `Receipt` is unconditionally [RecordProvenance.LLM_RECONCILED]
- * ([com.kevin.legion.pantry.PantryController.writeReceipt] hardcodes it, and there is no other
+ * (removed PantryController.writeReceipt hardcodes it, and there is no other
  * engine write path for this record type), and [PantryAspectSeeder] has no field at all for
  * `unaccountedCents` - CLAUDE.md section 4 rule 7's `UNRECONCILED`/`unaccountedCents` state exists
  * only on pre-engine legacy rows that predate this table having a `records.guid` to be reached
@@ -68,7 +68,7 @@ import org.json.JSONObject
  *
  * **The subtotal/tax/otherCharges anchors are carried through, not asserted (v44, the
  * coordinator-authorised follow-up to this ticket).** Unlike provenance/`unaccountedCents` above,
- * these three fields have a real, per-receipt value on the engine record - `PantryReceiptAgent`'s
+ * these three fields have a real, per-receipt value on the engine record - `PantryReceiptAgent` (removed)'s
  * gate read them off THIS receipt's own print. Asserting a fixed value would be wrong here in the
  * exact opposite way asserting a fixed provenance would be right: dropping them (writing `null`
  * regardless of what the engine held) would silently discard the gate's own inputs for a receipt
@@ -82,7 +82,7 @@ import org.json.JSONObject
  * without its line items, or lines without their header, is worse than neither." Each receipt (and
  * whichever of its line items still need copying) is written inside one
  * [androidx.room.withTransaction] block - the same discipline
- * [com.kevin.legion.pantry.PantryController.writeReceipt] already uses for the forward write, for
+ * removed PantryController.writeReceipt already uses for the forward write, for
  * the identical reason.
  *
  * **Deletes nothing.** The engine's Receipt/LineItem records are read here and never trashed,

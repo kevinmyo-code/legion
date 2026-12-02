@@ -3,7 +3,7 @@ map: wake-word
 ticket: "12"
 title: "Deaf in the Jeep, fine outside it"
 type: task
-status: resolved
+status: built
 status-detail: "Built 2026-08-20 together with ticket 08. The engine now opens VOICE_COMMUNICATION with hardware effects, confirmed in logcat on the A25. UNVERIFIED in the actual Jeep - that needs a drive."
 blockers: []
 blocked-by: []
@@ -100,7 +100,3 @@ The change is `on-device` in that the right microphone demonstrably opens. **Whe
 triggers in the Jeep at road speed is untested**, and that is the only test that matters for this
 ticket. If it still fails there, the next suspect is gain rather than source, and `peakLevel` now
 exists to say whether the microphone heard anything at all.
-
-## Dropped (2026-12-01)
-
-Dropped from the backlog by the owner as not a priority. The code stays as built and is still UNVERIFIED: the phone runs and checks this ticket owed were never done, and are dropped with it, not passed.

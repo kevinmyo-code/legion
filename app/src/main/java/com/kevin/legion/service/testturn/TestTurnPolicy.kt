@@ -35,7 +35,7 @@ object TestTurnPolicy {
         "start_voice_note", "stop_voice_note", "answer_call", "decline_call", "place_call", "email",
         "control_music", "control_volume", "play_music", "navigate", "change_trip", "end_trip",
         "show_app", "show_agenda_modal", "show_saved_places", "show_generated_view", "show_vault_item",
-        "import_receipt", "look", "browser", "create_record", "update_record", "delete_record",
+        "look", "browser", "create_record", "update_record", "delete_record",
         "aspect_clerk", "create_aspect", "update_aspect", "ask_engine",
         // Its "check" can arm a watch; every other action sends or changes something.
         "claude_session",

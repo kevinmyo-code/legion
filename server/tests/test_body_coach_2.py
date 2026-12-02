@@ -16,7 +16,7 @@ from body_coach import suggest
 from body_coach.models import ProgrammeProposal, SavedMeal, TrainingProgramme
 from legacy.models.pantry import MealLog, ReceiptLineItem
 from tests.test_body_coach import eat, target, today
-from tests.test_ingest_api import RECEIPT_URL, a_receipt
+from tests.test_ingest_api import a_receipt, post_receipt
 
 WORKOUT = "/api/body/coach/workout"
 MEALS = "/api/body/coach/meal-options"
@@ -419,7 +419,7 @@ def _groceries(client, days_ago=2, sha="sha-coach2"):
              "estimated_calories_kcal": 120, "estimated_protein_g": 26},
         ],
     )
-    r = client.post(RECEIPT_URL, payload, format="json")
+    r = post_receipt(client, payload)
     assert r.status_code == 201, r.data
 
 

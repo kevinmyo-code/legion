@@ -4441,27 +4441,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/ingest/receipt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description `public.commit_receipt(payload jsonb)`, moved into Django.
-         *
-         *     The request body IS that RPC's `payload`, unchanged, and is a free-form JSON object on purpose (see this module's source for why it is not a serializer). Keys read: `content_sha256` (required), `provenance` (defaults to `LLM_RECONCILED`), `items` (array of `{name, quantity?, unit_price_cents?, total_price_cents, estimated_calories_kcal?, estimated_protein_g?, estimated_carbs_g?, estimated_fat_g?}`), the anchors `total_cents` / `subtotal_cents?` / `tax_cents?` / `other_charges_cents?`, `store`, `purchase_date`, `currency`, `photo_object_path?`, and the file facts `source_file_id?` / `display_name?` / `size_bytes?`. Money is an integer number of cents. **The four `estimated_*` fields are estimates and are excluded from the reconciliation arithmetic** (CLAUDE.md section 4 rule 5).
-         */
-        post: operations["api_ingest_receipt_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/ingest/sessions": {
         parameters: {
             query?: never;
@@ -11366,33 +11345,6 @@ export interface components {
              * @description Null on every healthy receipt. Non-null means the total is MORE than the captured lines explain and the difference could not be re-verified (CLAUDE.md section 4 rule 7's 2026-08-26 amendment). `provenance` reads UNRECONCILED on exactly those rows, by check constraint, so the two always agree. **Never add this into a total or any other anchor** - it is the residual the arithmetic could not explain, not a figure to reconcile against - and any surface showing such a receipt must say in words that it is unverified.
              */
             readonly unaccounted_cents: number | null;
-        };
-        ReceiptAnchors: {
-            total_cents: number;
-            subtotal_cents: number | null;
-            tax_cents: number | null;
-            other_charges_cents: number | null;
-            note: string;
-        };
-        /** @description The 201 body: line items were written. */
-        ReceiptCommitted: {
-            /** @description Always `COMMITTED` on a 201. */
-            outcome: string;
-            /** Format: uuid */
-            receipt_id: string;
-            /** @description Line items written. */
-            inserted: number;
-            anchors: components["schemas"]["ReceiptAnchors"];
-            estimates: components["schemas"]["ReceiptEstimates"];
-        };
-        /**
-         * @description Section 4 rule 5 as a response a caller cannot miss: anything the
-         *     document does not state is an estimate and is labelled one.
-         */
-        ReceiptEstimates: {
-            fields: string[];
-            items_carrying_an_estimate: number;
-            note: string;
         };
         /**
          * @description One `public.receipt_line_items` row: what the receipt printed, plus four
@@ -22960,56 +22912,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    api_ingest_receipt_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-                "application/x-www-form-urlencoded": {
-                    [key: string]: unknown;
-                };
-                "multipart/form-data": {
-                    [key: string]: unknown;
-                };
-            };
-        };
-        responses: {
-            /** @description Nothing was written, and that is a normal answer. Either this exact receipt was already committed, or the gate refused it and the refusal is now on record with its reason. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IngestOutcome"];
-                };
-            };
-            /** @description The gate passed and line items were written. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReceiptCommitted"];
-                };
-            };
-            /** @description The gate could not RUN - a missing `content_sha256`, a money field that is not an integer number of cents, a bad date, an `UNRECONCILED` provenance (there is no provisional path here), or a database constraint the payload tripped. Nothing was written, and no quarantine row was recorded either, because this is not a verdict about a document: it is a payload nothing could evaluate. Distinct from a quarantine, which is a 200. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Detail"];
-                };
             };
         };
     };

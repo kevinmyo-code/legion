@@ -99,7 +99,7 @@ internal fun pullCursorTarget(newestSeenMs: Long, sinceMs: Long, oldestRefusedAt
  * migrated row is already "present" the moment its `syncId` appears in that set. A row this pull
  * inserts for the first time - one this device has NEVER seen, whether server-native or migrated
  * from another device - gets `syncId = remote.serverId` (mirroring
- * [com.kevin.legion.pantry.PantryController.commitReceiptRemote]'s own "the server's own id becomes
+ * removed PantryController.commitReceiptRemote's own "the server's own id becomes
  * the local syncId" convention for a freshly-committed row), so a re-fetch of the same remote row on
  * a later pull is recognised by `remote.serverId` being in that same set - no second column needed.
  *

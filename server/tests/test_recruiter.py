@@ -400,7 +400,6 @@ def test_the_named_outside_account_and_body_routes_are_denied():
         "/api/ingest/plaid/sync",
         "/api/ingest/sessions",
         "/api/ingest/statement",
-        "/api/ingest/receipt",
         "/api/ingest/files/",
         "/api/device-logs/",
         "/api/auth/devices",

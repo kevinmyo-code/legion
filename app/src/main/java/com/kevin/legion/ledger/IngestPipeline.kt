@@ -15,7 +15,7 @@ import java.security.MessageDigest
  * `ledger/parsers/`.
  *
  * [sha256] is the one function this object still has a real caller for -
- * [com.kevin.legion.pantry.PantryController.writeReceipt] hashes a receipt photo's bytes with the
+ * removed PantryController.writeReceipt hashes a receipt photo's bytes with the
  * exact same algorithm the (now-deleted) statement ingestion path used, for the same reason: a
  * stable content identity independent of a filename or a Drive document id. Kept under this
  * object's original name/package rather than moved, so pantry's own import line and doc references

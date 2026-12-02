@@ -36,7 +36,7 @@ object ReadThroughWriteGuard {
         "clock",
         "control_music", "play_music", "control_volume", "books",
         "show_app", "show_agenda_modal", "show_saved_places", "show_generated_view", "show_vault_item",
-        "import_receipt", "look",
+        "look",
         // Answering or declining a call that is already ringing places nothing.
         "answer_call", "decline_call",
     )

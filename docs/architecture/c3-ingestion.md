@@ -39,7 +39,8 @@ of 2026-10-14:
 against `public.commit_statement`, a Postgres RPC implementing the same rules in SQL. Since
 [[0044-django-is-the-engine]] rule 2 ("the gate moves language, not posture") the arithmetic lives in
 `server/ingest/gate.py` - deliberately pure functions with no ORM and no Django imports - behind
-`POST /api/ingest/statement` and `POST /api/ingest/receipt` in `server/ingest/views.py`. The rules
+`POST /api/ingest/statement` in `server/ingest/views.py` (the receipt route was removed with
+receipt photos, ADR 0089; `commit_receipt` stays in-process for the demo seed). The rules
 below are unchanged; only the language they are written in moved. The RPC name still appears in
 Kotlin KDoc as history, so finding it in a comment is not evidence it is still the path.
 
@@ -81,7 +82,7 @@ exactly the same shape of check, and the same blind spot is possible in principl
 ## Pantry
 
 Pantry has **no deterministic path at all**. Receipts are photographed, not born-digital, so there
-is no layout to recognise. `pantry/PantryReceiptAgent.kt` runs LLM vision as the primary and only
+is no layout to recognise. `PantryReceiptAgent` (removed, ADR 0089) runs LLM vision as the primary and only
 extractor, via `ai/SubAgent.kt`'s inline image part.
 
 That is a necessity, not a preference, and the gate still applies unchanged: line items must sum to

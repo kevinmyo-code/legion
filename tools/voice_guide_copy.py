@@ -37,7 +37,7 @@ GROUP_BLURBS = {
     "The cars": "Diagnostics, maintenance and history. Most of it needs the OBD dongle plugged in.",
     "Driving": "Things that only make sense while you are actually out.",
     "Money": "Bank feed, statements, budgets and spending. Figures come from your linked bank's own feed or your imported statements.",
-    "Food and shopping": "Groceries, receipts and meals.",
+    "Food and shopping": "Groceries and meals.",
     "Training and sleep": "Workouts, bodyweight and rest.",
     "Goals and advice": "Longer-term things, and the per-aspect advisors.",
     "Music": "Spotify, mostly. Needs it connected in Setup.",
@@ -143,7 +143,6 @@ COPY = {
     "clear_pending_transaction": ("That petrol one has gone through", "Clears a pending spend once the bank catches up.", "Money tab, a pending row's clear action."),
 
     # --- Food and shopping ---
-    "import_receipt": ("Scan this receipt", "Opens the camera to photograph a grocery receipt.", "Money > Pantry sub-route, scan flow."),
     "list_recent_groceries": ("What did I buy last shop?", "Recent grocery purchases.", "Money > Pantry sub-route."),
     "get_grocery_spend": ("How much on groceries this month?", "Grocery spending.", "Money > Pantry sub-route, spend panel."),
     "log_meal": ("Log my usual breakfast", "Logs a meal. Name a saved meal and its saved estimate is logged; otherwise calories and macros are estimates from the description, not measurements.", "Body tab, log-a-meal dialog; saved meals on the web Body page."),
@@ -241,7 +240,10 @@ GROUPS = {
     "The cars": ["get_codes", "diagnose_codes", "clear_codes", "get_code_history", "triage_symptom", "check_readiness", "check_cold_start", "get_vehicle_data", "read_vehicle_sensor", "get_health", "get_mpg", "get_trend", "get_specs", "lookup_vin", "check_recalls", "get_next_service", "ask_maintenance", "log_service", "log_past_service", "set_maintenance_interval", "set_odometer", "log_build_entry", "list_build_history", "get_spend", "register_car", "register_vehicle", "manage_vehicle", "list_vehicles", "ask_fleet"],
     "Driving": ["navigate", "change_trip", "trip_status", "end_trip", "activate_garage", "control_volume"],
     "Money": ["get_balance", "get_monthly_spend", "list_recent_transactions", "categorize_transactions", "set_category", "set_budget", "list_budget_categories", "log_pending_transaction", "list_pending_transactions", "clear_pending_transaction", "ask_money"],
-    "Food and shopping": ["bought_log", "import_receipt", "list_recent_groceries", "get_grocery_spend", "log_meal", "list_recent_meals", "get_meal_gap", "set_meal_target", "ask_pantry"],
+    "Food and shopping": [
+        "bought_log", "list_recent_groceries", "get_grocery_spend", "log_meal",
+        "list_recent_meals", "get_meal_gap", "set_meal_target", "ask_pantry",
+    ],
     "Training and sleep": ["log_workout_set", "list_recent_workouts", "get_workout_gap", "get_todays_workout", "get_workout_programme", "get_exercise_alternatives", "suggest_meal", "log_bodyweight", "log_sleep", "list_recent_sleep", "get_sleep_gap", "set_sleep_target", "get_energy_estimate", "get_weight_trend", "list_saved_meals", "ask_body"],
     "Goals and advice": ["set_goal", "list_goals", "close_goal", "ask_goals", "ask_advisor", "accept_proposal", "generate_goal_plan", "accept_goal_plan", "undo_last_log"],
     "Music": ["play_music", "control_music", "get_music_queue", "browse_my_music"],

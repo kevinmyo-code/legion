@@ -16,13 +16,13 @@ data class MealEstimate(
 /**
  * D25/D28: "A meal is logged by voice OR photo... Macros come from the LLM, labelled as
  * estimates." Same [SubAgent] one-shot vision shape
- * [com.kevin.legion.pantry.PantryReceiptAgent] already established for a photographed grocery
+ * removed PantryReceiptAgent already established for a photographed grocery
  * receipt - followed here per the build brief's explicit instruction to use it as the working
  * precedent - but WITHOUT that agent's reconciliation gate: a plate of food never prints a total
  * to check line items against, so there is nothing to reconcile, ever, not even provisionally
  * (see [com.kevin.legion.data.local.MealLog]'s doc comment). Every number this object returns is
  * an estimate and must be phrased as one everywhere it surfaces (CLAUDE.md §4 rule 5), never
- * accepted or rejected by a gate the way [PantryReceiptAgent] would.
+ * accepted or rejected by a gate the way removed PantryReceiptAgent would.
  *
  * [estimateFromDescription] is what the voice tool (`log_meal` in
  * [com.kevin.legion.service.LiveToolbox]) calls. [estimateFromPhoto] exists for a future

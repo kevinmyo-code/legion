@@ -670,10 +670,10 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- FileProvider for CameraCapture's camera-app handoff URI (pantry
-             receipt photos). Authority = packageName + ".provider". Not
-             exported; the OS broker grants read-URI permission to the
-             receiving camera app for the duration of the capture only. -->
+        <!-- FileProvider for the Claude session's delivered files (ADR 0080; it also served
+             the receipt camera's handoff URI until ADR 0089). Authority = packageName +
+             ".provider". Not exported; the OS broker grants read-URI permission to the
+             receiving app one file at a time. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"

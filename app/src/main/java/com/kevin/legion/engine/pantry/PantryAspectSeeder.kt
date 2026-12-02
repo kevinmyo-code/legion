@@ -18,7 +18,7 @@ import com.kevin.legion.engine.FieldConfig
  *
  * **The carve, in full, is `docs/architecture/wave2-carve-2026-08-23.md`.** Its headline finding:
  * unlike Wave 1's notes/places, there is no quarantine state anywhere in the legacy pantry schema
- * to worry about - [com.kevin.legion.pantry.PantryReceiptAgent]'s reconciliation gate runs entirely
+ * to worry about - removed PantryReceiptAgent's reconciliation gate runs entirely
  * BEFORE a row ever reaches Room, so every [com.kevin.legion.data.local.PantryReceipt]/
  * [com.kevin.legion.data.local.PantryLineItem] this seeder's schema will ever hold is, by
  * construction, gate-reconciled - provenance for a migrated row is unconditionally
@@ -46,14 +46,14 @@ object PantryAspectSeeder {
 
     /** Cutover 2 (`docs/architecture/cutover2-2026-08-24.md`), the wave-2-carve-owed follow-up
      * (`.scratch/aspect-engine/issues/22-cutover-per-aspect.md` open question 2: "persist
-     * subtotal/tax/other so the gate invariant is re-checkable post-hoc"). [PantryReceiptAgent]
+     * subtotal/tax/other so the gate invariant is re-checkable post-hoc"). removed PantryReceiptAgent
      * already reads these three off the receipt's own print and reconciles against them
      * (`sum(items) == subtotal`, `subtotal + tax + otherCharges == total`) - before this addition
      * the gate's WORK was verified but its INPUTS were thrown away the moment the receipt was
      * written, so nothing later could re-derive "did this actually tie out" without re-running the
      * whole extraction. All three are optional MONEY_CENTS - not required/locked, since a receipt
      * legitimately prints no subtotal/tax line (the tax-free-basket branch in
-     * [PantryReceiptAgent]'s own reconciliation) and a migrated pre-cutover row has none at all
+     * removed PantryReceiptAgent's own reconciliation) and a migrated pre-cutover row has none at all
      * (the legacy [com.kevin.legion.data.local.PantryReceipt] entity never carried these columns -
      * see [com.kevin.legion.engine.migration.EngineDataMigrationWave2]'s own doc comment: historical
      * rows are correctly anchor-less, never backfilled with a fabricated figure). Added via the

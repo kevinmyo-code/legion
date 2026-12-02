@@ -3,11 +3,11 @@ map: wake-word
 ticket: "04"
 title: "What drain is acceptable, and what happens when it is not met?"
 type: grilling
-status: resolved
+status: open
 status-detail: ""
 blockers: ["03"]
 blocked-by: ["[[03-measure-the-battery-cost]]"]
-open-blockers: 0
+open-blockers: 1
 ready: false
 tags: [ticket]
 ---
@@ -32,7 +32,3 @@ The forks, to be put to him one at a time:
    to forbid on the speaking side.
 
 Do not pre-answer these. The measurement may make several of them moot.
-
-## Dropped (2026-12-01)
-
-Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.

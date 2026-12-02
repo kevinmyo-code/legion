@@ -292,7 +292,6 @@ RECRUITER_DENIED: dict[str, str] = {
         "the document-ingestion ledger is not part of the demo"
     ),
     "ingest.views.StatementIngestView": _UPLOAD,
-    "ingest.views.ReceiptIngestView": _UPLOAD,
     "ingest.sessions.SessionListView": "a feed's login reaches an outside account",
     "ingest.sessions.SessionDetailView": "a feed's login reaches an outside account",
     "ingest.plaid_views.BankStatusView": _BANK,

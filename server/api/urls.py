@@ -81,7 +81,7 @@ gate endpoint. They are also the five tables with no `updated_at` and no
 holds the full reasoning.
 
 **`/api/ingest/files/` is generated here even though `/api/ingest/statement`
-and `/api/ingest/receipt` come from `ingest/urls.py`.** `legion/urls.py`
+comes from `ingest/urls.py`.** `legion/urls.py`
 mounts `api.urls` first and Django's resolver falls through a non-matching
 `include`, so both work; `api/ingest_files.py`'s own doc comment says why the
 route stays with the registry rather than moving to the tidier prefix.

@@ -199,7 +199,7 @@ object VoiceNoteAgent {
     /**
      * Network-free: the model's raw text plus [truncated] (from [AgentResult.Success.truncated])
      * in, a [Result] out. Unit-tested directly, same pattern as
-     * [com.kevin.legion.pantry.PantryReceiptAgent.parseAndReconcile].
+     * removed PantryReceiptAgent.parseAndReconcile.
      *
      * The ordinary path is a clean [JSONObject] parse. When [truncated] is true AND that clean
      * parse fails - the expected shape when the model's own output cap cut it off mid-transcript -

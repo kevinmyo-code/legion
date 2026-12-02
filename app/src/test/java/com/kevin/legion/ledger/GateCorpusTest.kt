@@ -85,7 +85,7 @@ class GateCorpusTest {
 
     /**
      * The pantry gate. Two anchors that collapse into one when no subtotal is printed. Mirrors
-     * `PantryReceiptAgent.kt:236-278`.
+     * `PantryReceiptAgent.kt:236-278` (removed, ADR 0089).
      *
      * The macro estimates are not read at all here, and that is the point of section 4 rule 5
      * rather than an omission: a receipt never prints calories, so they can never be gated.

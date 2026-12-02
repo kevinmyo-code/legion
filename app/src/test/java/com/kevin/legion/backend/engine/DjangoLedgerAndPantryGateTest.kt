@@ -1,13 +1,8 @@
 package com.kevin.legion.backend.engine
 
-import com.kevin.legion.backend.CommitOutcome
 import com.kevin.legion.data.local.IngestMethod
 import com.kevin.legion.backend.MigratedLedgerTransaction
-import com.kevin.legion.backend.MigratedReceipt
 import com.kevin.legion.backend.engine.EngineTestSupport.json
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.TextContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -202,74 +197,5 @@ class DjangoLedgerAndPantryGateTest {
             "neither gated feed may narrow with ?active=1",
             engine.requests.all { it.url.parameters["active"] == null },
         )
-    }
-
-    @Test
-    fun `commitReceipt posts the payload unchanged to the gate endpoint`() = runBlocking {
-        val engine = EngineTestSupport.RecordingEngine {
-            json(
-                """{"outcome":"COMMITTED","receipt_id":"aa1f0a2c-0000-4000-8000-000000000001",
-                   "inserted":7,"anchors":{},"estimates":{}}""".trimIndent(),
-                HttpStatusCode.Created,
-            )
-        }
-
-        val outcome = DjangoPantryBackend(http(engine))
-            .commitReceipt("""{"content_sha256":"abc","store":"HEB","total_cents":8347}""")
-            .getOrThrow()
-
-        assertTrue(outcome is CommitOutcome.Committed)
-        assertEquals(7, (outcome as CommitOutcome.Committed).insertedLines)
-
-        val request = engine.requests.single()
-        assertEquals(HttpMethod.Post, request.method)
-        assertEquals("/api/ingest/receipt", request.url.encodedPath)
-        // The body IS the RPC payload, not `{"payload": ...}` - the envelope the Supabase transport
-        // had to build exists only because the SQL function's one parameter was named `payload`.
-        val body = (request.body as TextContent).text
-        assertTrue("no envelope was added around it: $body", body.contains("\"content_sha256\":\"abc\""))
-        assertTrue("and no wrapper key: $body", !body.contains("\"payload\""))
-    }
-
-    @Test
-    fun `a quarantine is a success carrying the gate's verdict, never a transport failure`() = runBlocking {
-        val engine = EngineTestSupport.RecordingEngine {
-            json("""{"outcome":"QUARANTINED","inserted":0,"reason":"lines sum to 8200, total says 8347."}""")
-        }
-
-        val outcome = DjangoPantryBackend(http(engine)).commitReceipt("""{"content_sha256":"abc"}""").getOrThrow()
-
-        // Section 4 doing its job is a VERDICT. Reporting it as a failure would invite a blind
-        // retry of a document the gate has already judged - see CommitOutcome's own doc comment.
-        assertTrue(outcome is CommitOutcome.Quarantined)
-        assertEquals(
-            "lines sum to 8200, total says 8347.",
-            (outcome as CommitOutcome.Quarantined).reason,
-        )
-    }
-
-    @Test
-    fun `a migrated receipt upload sends NOTHING and says the gate owns that table`() = runBlocking {
-        val engine = EngineTestSupport.RecordingEngine { json("{}") }
-
-        val result = DjangoPantryBackend(http(engine)).uploadMigratedReceipt(
-            MigratedReceipt(
-                originGuid = "0f8f0000-0000-4000-8000-00000000000b",
-                store = "HEB",
-                purchaseDateEpochMs = 1_785_801_600_000L,
-                currency = "USD",
-                totalCents = 8347,
-                subtotalCents = 7712,
-                taxCents = 635,
-                otherChargesCents = null,
-                unaccountedCents = null,
-                lines = emptyList(),
-            ),
-        )
-
-        assertTrue(result.isFailure)
-        assertTrue("no request at all: ${engine.requests}", engine.requests.isEmpty())
-        val sentence = (result.exceptionOrNull() as EngineHttpException).failure.sentence
-        assertTrue("the gate's own endpoint is named: $sentence", sentence.contains("/api/ingest/receipt"))
     }
 }

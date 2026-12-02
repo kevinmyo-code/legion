@@ -425,7 +425,8 @@ def _list_tables(request, args) -> ToolResult:
             if table not in DELETABLE:
                 mode += ", no delete"
         elif table in GATED_TABLES:
-            mode = f"read only: written by the reconciliation gate alone ({viewset.gate_endpoint})"
+            door = viewset.gate_endpoint or "no route writes it now"
+            mode = f"read only: written by the reconciliation gate alone ({door})"
         else:
             mode = "read only over MCP"
         lines.append(f"- {table} [{viewset.aspect}]: {mode}")

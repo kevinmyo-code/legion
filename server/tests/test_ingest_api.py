@@ -1,5 +1,6 @@
-"""`POST /api/ingest/statement` and `POST /api/ingest/receipt` - django-engine
-ticket 03.
+"""`POST /api/ingest/statement` and the in-process receipt commit - django-engine
+ticket 03. `POST /api/ingest/receipt` was removed with the receipt-photo path (ADR 0089);
+`post_receipt` below drives the same `commit_receipt` the demo seed calls.
 
 The corpus (`test_gate_corpus.py`) pins the arithmetic against the SQL the port
 replaces. This file pins everything the corpus does not: that a refusal writes
@@ -23,7 +24,6 @@ from legacy.models.pantry import Receipt, ReceiptLineItem
 
 pytestmark = pytest.mark.django_db
 
-RECEIPT_URL = "/api/ingest/receipt"
 STATEMENT_URL = "/api/ingest/statement"
 
 
@@ -53,6 +53,28 @@ def a_receipt(**overrides):
     }
     payload.update(overrides)
     return payload
+
+
+def post_receipt(client, payload):
+    """The in-process stand-in for the removed `POST /api/ingest/receipt`: resolves the
+    household the way the route did (the client's own device token), runs `commit_receipt`,
+    and maps a payload the gate cannot run on to the same 400 the route gave. Returns the
+    verdict as a DRF `Response`, so `.status_code` and `.data` read as they did."""
+    from rest_framework.request import Request
+    from rest_framework.response import Response
+    from rest_framework.test import APIRequestFactory
+
+    from household.authentication import DeviceTokenAuthentication
+    from household.tenancy import household_of
+    from ingest import gate
+    from ingest.views import commit_receipt
+
+    raw = APIRequestFactory().post("/", **client._credentials)
+    request = Request(raw, authenticators=[DeviceTokenAuthentication()])
+    try:
+        return commit_receipt(payload, household_of(request)).response()
+    except (gate.GateInputError, DatabaseError) as exc:
+        return Response({"detail": str(exc).strip()}, status=400)
 
 
 def a_statement(**overrides):
@@ -99,7 +121,7 @@ def a_statement(**overrides):
 
 
 def test_a_receipt_that_ties_out_commits(auth_client):
-    response = auth_client.post(RECEIPT_URL, a_receipt(), format="json")
+    response = post_receipt(auth_client, a_receipt())
 
     assert response.status_code == 201, response.data
     assert response.data["outcome"] == "COMMITTED"
@@ -131,7 +153,7 @@ def test_a_receipt_off_by_one_cent_quarantines_and_writes_nothing(auth_client):
     One cent, because the gate is exact equality and a tolerance is the whole
     difference between a gate and a suggestion.
     """
-    response = auth_client.post(RECEIPT_URL, a_receipt(total_cents=1243), format="json")
+    response = post_receipt(auth_client, a_receipt(total_cents=1243))
 
     assert response.status_code == 200
     assert response.data["outcome"] == "QUARANTINED"
@@ -154,7 +176,7 @@ def test_a_receipt_off_by_one_cent_quarantines_and_writes_nothing(auth_client):
 
 
 def test_a_receipt_whose_items_miss_the_subtotal_quarantines(auth_client):
-    response = auth_client.post(RECEIPT_URL, a_receipt(subtotal_cents=1300), format="json")
+    response = post_receipt(auth_client, a_receipt(subtotal_cents=1300))
 
     assert response.data["outcome"] == "QUARANTINED"
     assert response.data["reason"] == (
@@ -282,7 +304,7 @@ def test_the_receipt_anchors_are_readable_back_from_storage(auth_client):
     reproduced from storage. Read back from the database, not from the response,
     because storage is what rule 8 is about.
     """
-    response = auth_client.post(RECEIPT_URL, a_receipt(), format="json")
+    response = post_receipt(auth_client, a_receipt())
 
     stored = Receipt.objects.get(id=response.data["receipt_id"])
     assert stored.total_cents == 1242
@@ -303,10 +325,8 @@ def test_an_absent_tax_is_stored_null_and_never_synthesised(auth_client):
     for the total. Both columns must come back NULL, not 0: a stored 0 would
     claim the receipt printed a zero tax line, which it did not.
     """
-    response = auth_client.post(
-        RECEIPT_URL,
-        a_receipt(total_cents=1150, subtotal_cents=None, tax_cents=None),
-        format="json",
+    response = post_receipt(
+        auth_client, a_receipt(total_cents=1150, subtotal_cents=None, tax_cents=None)
     )
 
     assert response.data["outcome"] == "COMMITTED", response.data
@@ -350,7 +370,7 @@ def test_the_macro_estimates_are_stored_and_labelled_an_estimate(auth_client):
     """Section 4 rule 5. A receipt never prints calories, so the macros cannot be
     gated and must never read as fact. They are stored (they are useful) and the
     response says in words what they are."""
-    response = auth_client.post(RECEIPT_URL, a_receipt(), format="json")
+    response = post_receipt(auth_client, a_receipt())
 
     assert "estimate" in response.data["estimates"]["note"]
     assert response.data["estimates"]["note"] == ESTIMATE_NOTE
@@ -369,7 +389,7 @@ def test_absurd_macro_estimates_cannot_change_the_verdict(auth_client):
     payload["items"][0]["estimated_calories_kcal"] = 999999
     payload["items"][1]["estimated_calories_kcal"] = -1
 
-    response = auth_client.post(RECEIPT_URL, payload, format="json")
+    response = post_receipt(auth_client, payload)
 
     assert response.data["outcome"] == "COMMITTED", response.data
 
@@ -385,10 +405,10 @@ def test_posting_the_same_receipt_twice_writes_nothing_the_second_time(auth_clie
     the phone unable to tell success from failure - and the honesty clause is
     binary, with no vocabulary for "unknown". A repeat call being a successful
     no-op lets the phone retry until it gets a definite answer."""
-    first = auth_client.post(RECEIPT_URL, a_receipt(), format="json")
+    first = post_receipt(auth_client, a_receipt())
     assert first.data["outcome"] == "COMMITTED"
 
-    second = auth_client.post(RECEIPT_URL, a_receipt(), format="json")
+    second = post_receipt(auth_client, a_receipt())
 
     assert second.status_code == 200
     assert second.data["outcome"] == "ALREADY_COMMITTED"
@@ -406,6 +426,13 @@ def test_posting_the_same_statement_twice_writes_nothing_the_second_time(auth_cl
     assert LedgerTransaction.objects.count() == 3
 
 
+def test_ingest_requires_a_household_token(client):
+    """The endpoint's own guard. `security invoker` has no analogue here, so the
+    household token is what stands in its place."""
+    response = client.post(STATEMENT_URL, a_statement(), content_type="application/json")
+    assert response.status_code == 401
+
+
 def test_a_committed_row_cannot_be_edited(auth_client):
     """What makes a committed row immutable is `private.forbid_mutation_of_facts`,
     a trigger, not this view - ADR 0044 decision 1 keeps that rule in SQL
@@ -416,7 +443,7 @@ def test_a_committed_row_cannot_be_edited(auth_client):
     transaction on any statement error, so without it every assertion after this
     one would fail with "current transaction is aborted".
     """
-    response = auth_client.post(RECEIPT_URL, a_receipt(), format="json")
+    response = post_receipt(auth_client, a_receipt())
 
     with pytest.raises(DatabaseError) as caught:
         with transaction.atomic():
@@ -424,12 +451,6 @@ def test_a_committed_row_cannot_be_edited(auth_client):
 
     assert "immutable" in str(caught.value)
     assert Receipt.objects.get(id=response.data["receipt_id"]).store == "COLD STORAGE"
-
-
-def test_ingest_requires_a_household_token(client):
-    """The endpoint's own guard. `security invoker` has no analogue here, so the
-    household token is what stands in its place."""
-    assert client.post(RECEIPT_URL, a_receipt(), content_type="application/json").status_code == 401
 
 
 # ---------------------------------------------------------------------------

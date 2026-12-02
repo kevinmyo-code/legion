@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
         // live-sync ticket "give LEGION's pantry and ledger transactions a pull": both tables
         // measured at zero rows restored on a wiped phone despite the server holding 7 and 3
         // respectively. Neither has a live write path this pull needs to wait on - ledger has none
-        // at all (CLAUDE.md §4 keeps it that way) and pantry's own commitReceipt is synchronous,
+        // at all (CLAUDE.md §4 keeps it that way) and the removed pantry commitReceipt was synchronous,
         // never queued - so, like the two batch uploads just above, each is a self-contained
         // fire-and-forget call with its own throttle and its own "not configured / not signed in"
         // guard, no ordering dependency on anything else in this method.
@@ -478,8 +478,9 @@ class MainActivity : ComponentActivity() {
          * Intent extra a caller with no Compose nav graph of its own can set to
          * land the shell directly on a sub-route, e.g. [LegionRoute.FLEET_PLACES].
          * The only caller today is [com.kevin.legion.service.LiveSessionController]'s
-         * `show_saved_places` / `import_receipt` voice tools (`import_statement` was a third such
-         * tool, deleted along with phone-side statement ingestion - backend-erp ticket 25) - they
+         * `show_saved_places` voice tool (`import_statement` and `import_receipt` were two more,
+         * deleted with phone-side statement ingestion, backend-erp ticket 25, and the receipt-photo
+         * path, ADR 0089) - they
          * used to `startActivity` orphan Activities a prior ticket deleted; now they start this
          * Activity with a route instead.
          */
@@ -1118,13 +1119,7 @@ private fun LegionShell(
             // now; the phone only ever shows `ledger_transactions`, never writes to it from a file.
 
             composable(LegionRoute.MONEY_PANTRY) {
-                PantryScreen(
-                    onOpenImport = { navController.navigate(LegionRoute.MONEY_PANTRY_IMPORT) },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable(LegionRoute.MONEY_PANTRY_IMPORT) {
-                PantryImportScreen(onBack = { navController.popBackStack() })
+                PantryScreen(onBack = { navController.popBackStack() })
             }
 
             composable(LegionRoute.SETTINGS) {

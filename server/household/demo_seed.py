@@ -15,8 +15,9 @@ real household.
 - **Ledger, unverified:** the last thirty days of a card through
   `ingest.provisional.commit_provisional`, section 4 rule 7's path. Every row is
   `UNRECONCILED`, and every surface says "unverified" in words.
-- **Pantry:** receipts through `ingest.views.commit_receipt`, the same function
-  `POST /api/ingest/receipt` calls, so `gate.check_receipt` judges each one.
+- **Pantry:** receipts through `ingest.views.commit_receipt` (the in-process commit; its HTTP
+  route was removed, ADR 0089), the same function the old route called, so
+  `gate.check_receipt` judges each one.
   Line items carry macro ESTIMATES (section 4 rule 5). One receipt's items do
   not add up to its printed subtotal, and the engine quarantines it - the seed
   never writes a quarantined row itself.
