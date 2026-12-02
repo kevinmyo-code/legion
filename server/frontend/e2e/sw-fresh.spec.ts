@@ -9,7 +9,7 @@ import { expect, test } from '@playwright/test'
 /**
  * A deploy reaches a returning browser on its next load (#548).
  *
- *     npm run sw-fresh
+ *     npx playwright test -c playwright.sw-fresh.config.ts
  *
  * Builds the real bundle once (build A), derives build B from it the way a deploy
  * differs (the entry bundle renamed and marked, `index.html` and the worker's
