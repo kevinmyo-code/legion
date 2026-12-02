@@ -885,12 +885,12 @@ object FleetSync {
     private const val AUTO_PULL_MIN_INTERVAL_MS = 5 * 60 * 1000L
 
     /** `MainActivity.onResume`'s hook. No-ops silently when this device has no usable engine (#515:
-     * there is no Supabase transport to fall back to). Fleet has no outbox to drain first - every
-     * write reaches the server synchronously
-     * through [com.kevin.legion.vehicle.FleetEngineStore]'s own tri-write or [FleetReconcile]/
-     * [ObdSampleReconcile]/[MaintenanceScheduleReconcile]'s batch uploads, never queued, so there is
-     * nothing this pull needs to wait on the way [EventsOutboxDrain]/[LedgerConfigOutboxDrain] make
-     * their own aspects' pulls wait. */
+     * there is no Supabase transport to fall back to). **#556: this used to say fleet has no outbox
+     * to drain first.** Car adds and edits that could not reach the engine are queued
+     * ([FleetOutbox]) and [FleetOutboxDrain] runs before the pull, the way [EventsOutboxDrain] does
+     * for events. The other fleet tables still reach the server synchronously through
+     * [com.kevin.legion.vehicle.FleetEngineStore] or the batch uploads of [ObdSampleReconcile] and
+     * [MaintenanceScheduleReconcile], never queued. The 5-minute throttle below also delays a drain. */
     fun maybeAutoPull(context: Context) {
         val now = System.currentTimeMillis()
         if (now - lastAutoPullAt < AUTO_PULL_MIN_INTERVAL_MS) return
@@ -902,6 +902,9 @@ object FleetSync {
         autoPullScope.launch {
             try {
                 val backend = backends.fleetBackend() ?: return@launch
+                // #556: queued car changes go first, so the pull below finds a car this phone made
+                // already on the engine (otherwise it could mint a second local copy of it).
+                FleetOutboxDrain.maybeDrain(app)
                 val report = pull(app, backend)
                 val total = report.total
                 MidnightEvents.fleetAutoPullSucceeded(

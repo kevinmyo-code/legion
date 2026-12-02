@@ -234,6 +234,19 @@ def test_fleet_list_never_shows_another_households_rows(token_a, token_b, table)
         assert not (a_ids & b_ids), (table.name, a_ids, b_ids)
 
 
+def test_a_phone_minted_vehicle_guid_is_per_household_and_idempotent(token_a, token_b):
+    """#556. Two households whose phones derive the same car guid get one car each, and a
+    resend from A is still one row in A."""
+    guid = "5b1c2f0e-6d0a-5c77-9a3e-2f4f1d6b7c11"
+    for client in (token_a, token_a, token_b):
+        assert client.put(f"/api/fleet/vehicles/{guid}/", a_vehicle(0), format="json").status_code == 200
+    url = f"/api/fleet/vehicles/?since={EPOCH}"
+    a_rows = [r for r in token_a.get(url).data["results"] if r["origin_guid"] == guid]
+    b_rows = [r for r in token_b.get(url).data["results"] if r["origin_guid"] == guid]
+    assert len(a_rows) == 1 and len(b_rows) == 1
+    assert a_rows[0]["id"] != b_rows[0]["id"]
+
+
 def test_a_vehicle_from_another_household_cannot_be_named_in_a_write(token_a, token_b):
     """The vector `HouseholdScopedPrimaryKeyRelatedField` exists to close.
 

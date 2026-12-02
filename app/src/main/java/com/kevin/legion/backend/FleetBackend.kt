@@ -131,6 +131,15 @@ data class VehicleUpload(
     val odometerBaselineAtMs: Long?,
     val archived: Boolean,
     val lastObdMac: String?,
+    /**
+     * #556: the engine `origin_guid` a car with NO [serverId] yet is created under
+     * (`FleetRecordBridge.vehicleGuid(obdMac)`, the guid its local record already carries). The
+     * engine's `PUT fleet/vehicles/<origin_guid>/` creates on an unknown guid and updates on a known
+     * one, so a retry after an unacknowledged create is one row. Ignored when [serverId] is set: an
+     * existing car is always addressed by the guid the engine handed back, never a derived one.
+     * Null with a null [serverId] is still refused (nothing to name the row by).
+     */
+    val originGuid: String? = null,
 )
 
 /**

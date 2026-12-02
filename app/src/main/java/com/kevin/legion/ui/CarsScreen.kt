@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.kevin.legion.backend.FleetOutbox
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.ui.common.Hairline
 import com.kevin.legion.ui.common.SectionHeader
@@ -78,6 +79,8 @@ import com.kevin.legion.ui.theme.soft.AreaAccent
  */
 data class CarsUiState(
     val loading: Boolean = true,
+    /** #556: in words, when a car added or changed here is queued for the engine (or refused); null otherwise. */
+    val syncLine: String? = null,
     val rows: List<CarRowView> = emptyList(),
     /** True when no explicit choice is stored - [ActiveVehicle.current] follows the dongle. */
     val isAuto: Boolean = true,
@@ -161,6 +164,7 @@ fun CarsScreen(onBack: () -> Unit) {
             allLabels = vehicles.map { carLabel(it) },
             dongleQuestions = dongleQuestions(context, dongleCar),
             dongleMessage = dongleMessage,
+            syncLine = FleetOutbox.waitingLine(FleetOutbox.waitingCount(context), FleetOutbox.stuckCount(context)),
             replaceOffer = conflict?.let { it.subjectId to it.carId },
         )
     }
@@ -297,6 +301,11 @@ fun CarsContent(
             }
 
             LazyColumn(Modifier.fillMaxSize()) {
+                state.syncLine?.let { line ->
+                    item(key = "sync-line") {
+                        Text(line, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                    }
+                }
                 dongleItems(state, onDongleAnswer, onDongleNewCar, onDongleReplace)
                 item(key = "auto-header") { SectionHeader("Selection", if (state.isAuto) "Auto" else "Pinned") }
                 item(key = "auto-row") {

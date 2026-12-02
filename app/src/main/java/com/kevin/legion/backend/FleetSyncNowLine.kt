@@ -6,13 +6,15 @@ import com.kevin.legion.backend.engine.guardingForeground
 /**
  * #515: with no engine address and sign-in there is no other place the car side syncs to (the
  * Supabase fleet client is deleted), so the line says what did NOT happen. Cars, service history,
- * drives and OBD readings stay on this phone, and nothing is pulled. It does not say "queued":
- * fleet has no outbox, so a row written with no engine is not re-sent by any retry.
+ * drives and OBD readings stay on this phone, and nothing is pulled. **#556: car adds and edits ARE
+ * queued now** ([FleetOutbox]) and sent once an engine is reachable; the line used to say fleet had
+ * no outbox. Service history, drives and OBD readings are still not queued by this path.
  */
 internal const val FLEET_NO_ENGINE =
     "Fleet: not synced. This phone has no engine address and sign-in, and the engine is the " +
         "only place cars, service history, drives and OBD readings sync to. They stay on this " +
-        "phone, and none are pulled."
+        "phone, and none are pulled. A car added or changed meanwhile is queued and sent once an " +
+        "engine is set up."
 
 /**
  * Fleet's line in the debug Setup screen's SYNC NOW report: the pull `MainActivity.onResume` runs
@@ -24,9 +26,11 @@ internal suspend fun fleetSyncNowLine(app: Context, backend: FleetBackend?): Str
     backend ?: return FLEET_NO_ENGINE
     var failed: String? = null
     val line = guardingForeground(onFailure = { failed = it.message ?: "failed, with no message." }) {
+        val sent = FleetOutboxDrain.drain(app)
         val r = FleetSync.pull(app, backend)
         val t = r.total
-        "Fleet: pulled ${t.inserted} new, ${t.updated} updated, ${t.tombstoned} removed " +
+        "Fleet: sent ${sent.succeeded} queued car changes, ${sent.stillWaiting} still waiting, " +
+            "${sent.stuck} refused; pulled ${t.inserted} new, ${t.updated} updated, ${t.tombstoned} removed " +
             "(${r.vehiclesReconstructed} cars new to this phone); ${r.obdSamplesPulled} OBD readings " +
             "downloaded of ${r.obdSamplesServerTotal} on the engine."
     }

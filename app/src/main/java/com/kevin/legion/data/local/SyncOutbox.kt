@@ -95,6 +95,12 @@ object OutboxTarget {
      * [OutboxEntry.localId] is the local transaction's id. */
     const val LEDGER_TRANSACTION_CATEGORIES = "ledger_transaction_categories"
 
+    /** #556: a car added or edited while the engine could not be reached. [OutboxEntry.payload] is
+     * the car's local `obdMac` ONLY, never a snapshot of its fields: the drain re-reads the Room row
+     * and pushes whatever it holds then, so a replay can never overwrite a newer edit with an
+     * older one (the engine's PUT is whole-row). See [com.kevin.legion.backend.FleetOutbox]. */
+    const val FLEET_VEHICLES = "fleet_vehicles"
+
     // `goals` is retired (sprint 3a, #507): goals sync only through HomesSync. A `sync_outbox` row
     // still naming target "goals" (a Supabase push that failed before this build) is never drained
     // and sits inert; HomesSync's reconcile re-sends every live goal from Room, so nothing is lost.

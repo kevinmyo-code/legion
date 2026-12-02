@@ -9,6 +9,8 @@ import com.kevin.legion.backend.BuildEntryUpload
 import com.kevin.legion.backend.DriveReassignmentUpload
 import com.kevin.legion.backend.DriveUpload
 import com.kevin.legion.backend.FleetBackend
+import com.kevin.legion.backend.FleetNoEngineException
+import com.kevin.legion.backend.FleetOutbox
 import com.kevin.legion.backend.ServiceHistoryUpload
 import com.kevin.legion.backend.VehicleSpecUpload
 import com.kevin.legion.backend.VehicleUpload
@@ -328,8 +330,11 @@ object FleetEngineStore {
      * on, in words (its own class doc, "THE ONE GAP").** That refusal comes back as an ordinary
      * [Result.failure], and both callers catch it with `.getOrElse { Log.w(...); return }` rather
      * than claiming success, because this is a best-effort THIRD write that must never fail loudly
-     * over a local write that already committed. **With no engine the write stays in Room only and
-     * nothing re-sends it later: this facade has no outbox.** That is stated, not hidden. */
+     * over a local write that already committed. **#556: a vehicle write that fails for a reason a
+     * later try can fix (no engine, unreachable, a dead token, a 5xx) is queued in
+     * [FleetOutbox] and re-sent by [com.kevin.legion.backend.FleetOutboxDrain]; this comment used to
+     * say "this facade has no outbox". Only vehicles queue: the other fleet writes below still stay
+     * in Room with nothing re-sending them.** That is stated, not hidden. */
     private fun backend(context: Context): FleetBackend? {
         backendOverride?.let { return it }
         return EngineBackends(context).fleetBackend()
@@ -429,9 +434,25 @@ object FleetEngineStore {
      * rule 5.
      */
     private suspend fun syncVehicleToServer(context: Context, mac: String) {
-        val backend = backend(context) ?: return
+        val failure = pushVehicle(context, mac).exceptionOrNull() ?: return
+        Log.w("FleetEngineStore", "Engine vehicle sync failed for $mac: ${failure.message}")
+        // #556: a failure a later try can fix is queued for the drain; a refusal is not (see FleetOutbox).
+        if (FleetOutbox.isTransient(failure)) {
+            FleetOutbox.enqueueVehicle(CarDatabase.getDatabase(context), mac, failure.message)
+        }
+    }
+
+    /**
+     * One send of the car's CURRENT Room row to the engine: [syncVehicleToServer]'s body, split out
+     * (#556) so [com.kevin.legion.backend.FleetOutboxDrain] can re-send a queued marker. A car with
+     * no sidecar yet is created under its own `origin_guid` ([FleetRecordBridge.vehicleGuid]), which
+     * the engine accepts idempotently; one with a sidecar goes by the guid the engine handed back.
+     * No row (the car was deleted meanwhile) is a success with nothing to send.
+     */
+    internal suspend fun pushVehicle(context: Context, mac: String): Result<Unit> {
+        val backend = backend(context) ?: return Result.failure(FleetNoEngineException())
         val db = CarDatabase.getDatabase(context)
-        val vehicle = db.vehicleDao().getByMac(mac) ?: return
+        val vehicle = db.vehicleDao().getByMac(mac) ?: return Result.success(Unit)
         val existingSidecar = db.vehicleSidecarDao().getByMac(mac)
         val odometerAtMs = vehicle.odometerBaselineAt.takeIf { it != 0L }
 
@@ -453,11 +474,9 @@ object FleetEngineStore {
                 // every sync so it always reflects the car's CURRENT dongle, never the one that
                 // happened to be plugged in the first time this car synced.
                 lastObdMac = mac,
+                originGuid = if (existingSidecar == null) FleetRecordBridge.vehicleGuid(mac) else null,
             ),
-        ).getOrElse {
-            Log.w("FleetEngineStore", "Engine vehicle sync failed for $mac: ${it.message}")
-            return
-        }
+        ).getOrElse { return Result.failure(it) }
 
         db.vehicleReplicaDao().upsert(
             VehicleReplica(
@@ -489,6 +508,8 @@ object FleetEngineStore {
                 tripMilesSinceBaseline = vehicle.tripMilesSinceBaseline,
             ),
         )
+        FleetOutbox.clearVehicle(db, mac)
+        return Result.success(Unit)
     }
 
     /**

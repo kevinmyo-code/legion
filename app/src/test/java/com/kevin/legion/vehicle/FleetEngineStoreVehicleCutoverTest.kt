@@ -57,28 +57,44 @@ class FleetEngineStoreVehicleCutoverTest {
     private val db get() = CarDatabase.getDatabase(context)
 
     /** Fails any call this ticket must not make - every fleet table besides `vehicles`. */
-    private class FakeVehicleBackend : FleetBackend {
+    internal class FakeVehicleBackend : FleetBackend {
         val vehicles = mutableMapOf<String, RemoteVehicle>()
         private var counter = 0
         var clock = 1_000L
         var nextUpsertFails = false
+
+        /** #556: every call fails the way an unreachable engine does (a transient failure). */
+        var unreachable = false
+        var upsertCalls = 0
 
         override suspend fun fetchActiveVehicles(): Result<List<RemoteVehicle>> = Result.success(vehicles.values.toList())
         override suspend fun uploadMigratedVehicle(vehicle: MigratedVehicle): Result<Boolean> =
             error("out of scope for this ticket")
 
         override suspend fun upsertVehicle(vehicle: VehicleUpload): Result<RemoteVehicle> {
+            upsertCalls++
+            if (unreachable) {
+                return Result.failure(
+                    com.kevin.legion.backend.engine.EngineHttpException(
+                        com.kevin.legion.backend.engine.EngineFailure.Unreachable("engine.test", "no route"),
+                    ),
+                )
+            }
             if (nextUpsertFails) {
                 nextUpsertFails = false
                 return Result.failure(FleetBackendException("simulated network failure"))
             }
-            val row = if (vehicle.serverId == null) {
+            // The engine's PUT-by-guid: a known guid updates the row, an unknown one creates it.
+            val byGuid = vehicle.originGuid?.let { g -> vehicles.values.firstOrNull { it.originGuid == g } }
+            val row = if (vehicle.serverId == null && byGuid != null) {
+                byGuid.copy(name = vehicle.name, updatedAtMs = ++clock, archived = vehicle.archived)
+            } else if (vehicle.serverId == null) {
                 RemoteVehicle(
                     serverId = "vehicle-${++counter}",
                     name = vehicle.name, make = vehicle.make, model = vehicle.model, year = vehicle.year,
                     trim = vehicle.trim, engine = vehicle.engine, confirmed = vehicle.confirmed,
                     odometerBaseline = vehicle.odometerBaseline, odometerBaselineAtMs = vehicle.odometerBaselineAtMs,
-                    updatedAtMs = ++clock, deleted = false, originGuid = null, archived = vehicle.archived,
+                    updatedAtMs = ++clock, deleted = false, originGuid = vehicle.originGuid, archived = vehicle.archived,
                 )
             } else {
                 val existing = vehicles[vehicle.serverId] ?: return Result.failure(FleetBackendException("no such row"))

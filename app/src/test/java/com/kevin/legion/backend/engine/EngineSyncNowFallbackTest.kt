@@ -51,7 +51,9 @@ class EngineSyncNowFallbackTest {
 
         assertTrue(report, report.lines().contains(FLEET_NO_ENGINE))
         assertTrue(FLEET_NO_ENGINE.contains("stay on this phone"))
-        assertTrue(!FLEET_NO_ENGINE.contains("queued"))
+        // #556: a car added or changed with no engine is queued now, so the line says so. It used to
+        // assert the opposite (fleet had no outbox); only cars queue, hence the "A car" wording.
+        assertTrue(FLEET_NO_ENGINE.contains("A car added or changed meanwhile is queued"))
     }
 
     @Test
