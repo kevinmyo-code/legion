@@ -98,7 +98,10 @@ object OutboxTarget {
     /** #556: a car added or edited while the engine could not be reached. [OutboxEntry.payload] is
      * the car's local `obdMac` ONLY, never a snapshot of its fields: the drain re-reads the Room row
      * and pushes whatever it holds then, so a replay can never overwrite a newer edit with an
-     * older one (the engine's PUT is whole-row). See [com.kevin.legion.backend.FleetOutbox]. */
+     * older one (the engine's PUT is whole-row). **For this target [OutboxEntry.operation] holds the
+     * marker's state** (waiting, sign in, retrying, refused, gave up), not a write kind: the only
+     * write a car marker ever stands for is an upsert of the current row. See
+     * [com.kevin.legion.backend.FleetOutbox]. */
     const val FLEET_VEHICLES = "fleet_vehicles"
 
     // `goals` is retired (sprint 3a, #507): goals sync only through HomesSync. A `sync_outbox` row

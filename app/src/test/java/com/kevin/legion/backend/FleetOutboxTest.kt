@@ -255,6 +255,34 @@ class FleetOutboxTest {
     }
 
     @Test
+    fun `quick edits during a server error are changes, not retries, so nothing gives up`() = runBlocking {
+        val backend = FakeVehicleBackend().also { it.failWith = EngineFailure.Refused(503, "blip") }
+        FleetEngineStore.backendOverride = backend
+        FleetEngineStore.createVehicle(context, car())
+
+        repeat(EventsOutboxDrain.MAX_ATTEMPTS + 2) { i ->
+            FleetEngineStore.setEngine(context, mac, "engine $i", System.currentTimeMillis())
+        }
+
+        val line = lines()!!
+        assertTrue(line, line.contains("waiting"))
+        assertEquals(0, pending().single().attempts)
+    }
+
+    @Test
+    fun `a tombstone with a matching guid is not adopted`() = runBlocking {
+        val backend = FakeVehicleBackend()
+        backend.vehicles["srv-a"] =
+            serverRow("srv-a", "Gone", FleetRecordBridge.vehicleGuid(mac)).copy(deleted = true)
+        FleetEngineStore.createVehicle(context, car("Local"))
+
+        FleetSync.pull(context, backend)
+
+        assertNull(db.vehicleSidecarDao().getByMac(mac))
+        assertEquals("Local", db.vehicleDao().getByMac(mac)?.name)
+    }
+
+    @Test
     fun `a dead token says to sign in and is never counted`() = runBlocking {
         val backend = FakeVehicleBackend().also {
             it.failWith = EngineFailure.Unauthorized("The engine no longer accepts this token. Sign in again.")

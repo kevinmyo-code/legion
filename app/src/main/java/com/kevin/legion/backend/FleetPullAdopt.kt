@@ -16,23 +16,27 @@ import com.kevin.legion.engine.fleet.FleetRecordBridge
 internal object FleetPullAdopt {
     /**
      * The sidecar tying [r] to a local car whose own guid is [RemoteVehicle.originGuid], written now;
-     * null when no local car matches, or the match already points at a different server car (that
-     * mapping is never rewritten from here).
+     * null when no local car matches, the server row is a tombstone, or the match already
+     * points at a different server car (that mapping is never rewritten from here).
      */
     suspend fun byOriginGuid(db: CarDatabase, r: RemoteVehicle): VehicleSidecar? {
-        val guid = r.originGuid ?: return null
-        val car = db.vehicleDao().getAllIncludingArchived()
-            .firstOrNull { FleetRecordBridge.vehicleGuid(it.obdMac) == guid }
-            ?: return null
-        if (db.vehicleSidecarDao().getByMac(car.obdMac) != null) return null
-        val sidecar = VehicleSidecar(
-            serverId = r.serverId,
-            obdMac = car.obdMac,
-            onboarded = car.onboarded,
-            lastOdometerPromptAt = car.lastOdometerPromptAt,
-            tripMilesSinceBaseline = car.tripMilesSinceBaseline,
-        )
-        db.vehicleSidecarDao().upsert(sidecar)
-        return sidecar
+        // A tombstone is never adopted: it would archive a car this phone made and may still be
+        // sending, and a queued edit would then PUT to a deleted engine row.
+        val guid = r.originGuid?.takeIf { !r.deleted }
+        val car = guid?.let { g ->
+            db.vehicleDao().getAllIncludingArchived().firstOrNull { FleetRecordBridge.vehicleGuid(it.obdMac) == g }
+        }
+        val free = car != null && db.vehicleSidecarDao().getByMac(car.obdMac) == null
+        return if (car != null && free) {
+            VehicleSidecar(
+                serverId = r.serverId,
+                obdMac = car.obdMac,
+                onboarded = car.onboarded,
+                lastOdometerPromptAt = car.lastOdometerPromptAt,
+                tripMilesSinceBaseline = car.tripMilesSinceBaseline,
+            ).also { db.vehicleSidecarDao().upsert(it) }
+        } else {
+            null
+        }
     }
 }

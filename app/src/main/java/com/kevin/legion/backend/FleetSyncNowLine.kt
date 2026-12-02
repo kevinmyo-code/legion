@@ -30,7 +30,8 @@ internal suspend fun fleetSyncNowLine(app: Context, backend: FleetBackend?): Str
         val r = FleetSync.pull(app, backend)
         val t = r.total
         "Fleet: sent ${sent.succeeded} queued car changes, ${sent.stillWaiting} still waiting, " +
-            "${sent.stuck} refused; pulled ${t.inserted} new, ${t.updated} updated, ${t.tombstoned} removed " +
+            "${sent.stuck} stuck (refused or gave up); pulled ${t.inserted} new, ${t.updated} updated, " +
+            "${t.tombstoned} removed " +
             "(${r.vehiclesReconstructed} cars new to this phone); ${r.obdSamplesPulled} OBD readings " +
             "downloaded of ${r.obdSamplesServerTotal} on the engine."
     }

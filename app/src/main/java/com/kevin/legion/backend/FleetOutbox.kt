@@ -33,6 +33,16 @@ class FleetNoEngineException : Exception(
  * - refused: the engine said no (a 4xx). Stored at once at the attempt cap, so the drain skips it.
  * Refused and gave-up entries are stuck: not re-sent until the car is edited again, and that edit
  * REPLACES the stuck marker (a dead marker must never swallow a later change).
+ *
+ * **Back-off.** Only a DRAIN's failed try counts toward the cap, never a live edit's: five quick
+ * edits during a 5xx blip are five changes, not five retries. The drain runs from
+ * `FleetSync.maybeAutoPull` (at most every five minutes) or the manual Sync Now, so reaching the cap
+ * takes several throttled foreground runs. There is no wall-clock cap: that would need a column the
+ * outbox lacks.
+ *
+ * **What this KDoc used to claim**, replaced in the #556 review: a 4xx was "never queued" (it is
+ * now queued as a visible refused marker) and only a drain-time refusal could poison an entry
+ * (now a live refusal does too, and a 5xx or non-engine error gives up after the cap).
  */
 object FleetOutbox {
     /** What a failure means for the car's marker. */
@@ -59,8 +69,14 @@ object FleetOutbox {
     /**
      * Record that sending [mac] just failed with [failure] and return the new entry. Replaces
      * whatever marker the car had, stuck or not, so the newest change is always the one retried.
+     * [counted] is true only for a drain's retry: it alone moves a 5xx toward the give-up cap.
      */
-    internal suspend fun recordFailure(db: CarDatabase, mac: String, failure: Throwable): OutboxEntry {
+    internal suspend fun recordFailure(
+        db: CarDatabase,
+        mac: String,
+        failure: Throwable,
+        counted: Boolean = false,
+    ): OutboxEntry {
         val dao = db.outboxDao()
         val prior = dao.pendingForTable(OutboxTarget.FLEET_VEHICLES, Int.MAX_VALUE).filter { it.payload == mac }
         // Counted tries carry over only from a marker still retrying, never from a stuck one.
@@ -68,7 +84,7 @@ object FleetOutbox {
         val outcome = classify(failure)
         val attempts = when (outcome) {
             Outcome.REFUSED -> EventsOutboxDrain.MAX_ATTEMPTS
-            Outcome.RETRY -> priorAttempts + 1
+            Outcome.RETRY -> priorAttempts + if (counted) 1 else 0
             else -> priorAttempts
         }
         val state = when {
@@ -156,6 +172,7 @@ object FleetOutbox {
 
 /** Re-sends queued car changes. Run before the fleet pull so the pull sees the car it just created. */
 object FleetOutboxDrain {
+    /** [stuck] counts entries left refused or given up on, not only refusals. */
     data class DrainReport(val succeeded: Int, val stillWaiting: Int, val stuck: Int)
 
     suspend fun drain(context: Context): DrainReport {
@@ -170,7 +187,7 @@ object FleetOutboxDrain {
             if (failure == null) {
                 dao.delete(entry.id)
                 succeeded++
-            } else if (FleetOutbox.recordFailure(db, entry.payload, failure).attempts >=
+            } else if (FleetOutbox.recordFailure(db, entry.payload, failure, counted = true).attempts >=
                 EventsOutboxDrain.MAX_ATTEMPTS
             ) {
                 stuck++

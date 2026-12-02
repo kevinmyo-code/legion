@@ -426,7 +426,8 @@ object FleetEngineStore {
      * this function loudly would be reporting a LOCAL success as a total failure, the mirror image
      * of the false-success problem CLAUDE.md section 7 forbids. Logged instead, same posture
      * [createVehicle]'s own `EngineWriteFailedException` catch block already uses for the engine
-     * half of this same tri-write.
+     * half of this same tri-write. **#556: a failure also leaves a [FleetOutbox] marker** (waiting,
+     * sign in, retrying, refused or gave up) that the Cars screen says in words.
      *
      * [odometerBaseline]/[odometerBaselineAtMs] are sent null-paired when the driver has never
      * actually stated a reading (`odometerBaselineAt == 0L`, the legacy "never set" sentinel) -
