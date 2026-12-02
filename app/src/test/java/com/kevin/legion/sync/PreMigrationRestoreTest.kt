@@ -32,10 +32,16 @@ class PreMigrationRestoreTest {
         File(context.filesDir, "pre_restore_backups").deleteRecursively()
         File(liveDb.path + ".replaced-by-restore").delete()
         DatabaseSnapshot.installRenameOverride = null
+        // The real restart ends the JVM; record the request instead.
+        restarts = 0
+        AppRestart.requester = { restarts++ }
     }
+
+    private var restarts = 0
 
     @After
     fun drain() {
+        AppRestart.requester = AppRestart.defaultRequester
         RoomTestReset.drainArchDiskIoPool()
     }
 
@@ -83,6 +89,7 @@ class PreMigrationRestoreTest {
         val result = PreMigrationRestore.restore(context, backup)
 
         assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+        assertEquals("the app restart is requested once, right after the install", 1, restarts)
         assertEquals("from-the-copy", probe(liveDb))
         val safety = File(context.filesDir, "pre_restore_backups").listFiles().orEmpty()
         assertEquals("the database it replaced is kept for Recover locally", 1, safety.size)
@@ -116,6 +123,7 @@ class PreMigrationRestoreTest {
         )
 
         assertTrue(result is DatabaseSnapshot.RestoreResult.Refused)
+        assertEquals("a refusal restarts nothing", 0, restarts)
         assertTrue(liveDb.exists())
     }
 

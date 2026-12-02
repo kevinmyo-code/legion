@@ -1,7 +1,6 @@
 package com.kevin.legion.ui
 
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +31,7 @@ import com.kevin.legion.MidnightEvents
 import com.kevin.legion.ai.CompanionProfile
 import com.kevin.legion.data.local.CarDatabase
 import com.kevin.legion.data.local.PreMigrationBackup
+import com.kevin.legion.sync.AppRestart
 import com.kevin.legion.sync.DatabaseSnapshot
 import com.kevin.legion.sync.DriveAuth
 import com.kevin.legion.sync.PreMigrationRestore
@@ -362,13 +362,14 @@ fun DriveSyncScreen(onBack: () -> Unit) {
                 Text("Restore complete", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Your database was replaced with the restored backup. Legion must restart to " +
-                        "finish - nothing else in the app can be trusted to reflect it until then.",
+                    "Your database was replaced with the restored backup. Legion restarts by itself " +
+                        "to finish; if it has not, tap below. Nothing else in the app can be trusted " +
+                        "to reflect it until then.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = sem.faint,
                 )
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = { restartApp(context) }) {
+                Button(onClick = { AppRestart.now(context) }) {
                     Text("RESTART NOW")
                 }
             }
@@ -593,19 +594,3 @@ fun DriveSyncScreen(onBack: () -> Unit) {
     }
 }
 
-/**
- * Fully restarts the app process - relaunches the launcher Activity fresh, then kills this
- * process. This is the ONLY way to guarantee every in-memory cache/controller in the
- * process re-reads from the just-restored database rather than serving stale state read
- * before [DatabaseSnapshot.restore] ran - see that function's doc comment, step 6.
- * [Runtime.exit] rather than [System.exit] for the same reason the rest of this codebase
- * uses `Runtime.getRuntime()` call sites elsewhere: it is the one guaranteed to actually
- * terminate the JVM without running finalizers that could touch the now-replaced database.
- */
-private fun restartApp(context: Context) {
-    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        context.startActivity(intent)
-    }
-    Runtime.getRuntime().exit(0)
-}

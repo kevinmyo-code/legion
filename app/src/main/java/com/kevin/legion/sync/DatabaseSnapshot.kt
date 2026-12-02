@@ -128,14 +128,15 @@ import org.json.JSONObject
  *     exception OR a plain `false` return from the install rename (Ravi's review, BLOCKING
  *     finding 1 - `File.renameTo` is documented to throw `SecurityException`), roll back
  *     from the STEP-4 safety snapshot, never from the moved-aside raw file (ALSO-FIX 4).
- *  6. Returns [RestoreResult.Ok], which the UI must treat as "the app must fully restart
- *     before anything touches Room again" - [CarDatabase.getDatabase] would otherwise happily
+ *  6. Calls [AppRestart.now] still inside the lock (#480 review 2; it used to leave the restart to
+ *     the screen, which left a window where `getDatabase` could reopen Room), so the process ends
+ *     before anything can touch Room. [RestoreResult.Ok] is therefore only ever seen where the
+ *     restart was swapped out. Why a restart: [CarDatabase.getDatabase] would otherwise happily
  *     open a brand new connection pool against the restored file mid-session, which is
  *     fine in isolation, but every OTHER in-memory cache/controller in the process (much of
  *     `ai/`, `ledger/`, `pantry/`, `vehicle/`) still holds state read from the database that
  *     no longer exists. A full process relaunch is the only way to guarantee nothing reads
- *     stale in-memory state after a restore; this file does not attempt to restart the
- *     process itself (that's an Activity-level concern - see `ui/DriveSyncScreen.kt`).
+ *     stale in-memory state after a restore.
  */
 object DatabaseSnapshot {
     private const val TAG = "DatabaseSnapshot"
@@ -572,8 +573,11 @@ object DatabaseSnapshot {
             // Ravi's review, BLOCKING finding 1: File.renameTo is documented to be able to
             // throw (SecurityException), not just return false - both outcomes must trigger
             // rollback, not just the boolean path the previous version handled.
+            // A source that kept sidecars (a safety copy whose WAL fold failed) carries data in them:
+            // copy first, so a failed main rename loses nothing, and drop the originals only on success.
             val installed = try {
-                (installRenameOverride ?: File::renameTo)(sourceFile, liveDb)
+                copySidecars(sourceFile, liveDb) &&
+                    (installRenameOverride ?: File::renameTo)(sourceFile, liveDb)
             } catch (t: Throwable) {
                 Log.w(TAG, "install rename threw", t)
                 false
@@ -583,7 +587,9 @@ object DatabaseSnapshot {
                 return@withDatabaseLock rollbackTo(preRestoreFile, movedAside, liveDb)
             }
 
+            INSTALL_SIDECARS.forEach { File(sourceFile.path + it).delete() }
             movedAside.delete()
+            AppRestart.now(context)
             RestoreResult.Ok
         }
     }
@@ -613,6 +619,22 @@ object DatabaseSnapshot {
     }
 
     private val RAW_SIDECARS = listOf("-wal", "-shm", "-journal")
+    /** Sidecars an install carries with the main file; the -shm is an index SQLite rebuilds. */
+    private val INSTALL_SIDECARS = listOf("-wal", "-journal")
+
+    /** Copies [source]'s non-empty sidecars next to [liveDb]. False when one could not be copied. */
+    private fun copySidecars(source: File, liveDb: File): Boolean {
+        for (suffix in INSTALL_SIDECARS) {
+            val side = File(source.path + suffix)
+            if (!side.exists() || side.length() == 0L) continue
+            val out = File(liveDb.path + suffix)
+            if (runCatching { side.copyTo(out, overwrite = true); fsync(out) }.isFailure) {
+                INSTALL_SIDECARS.forEach { File(liveDb.path + it).delete() }
+                return false
+            }
+        }
+        return true
+    }
 
     /**
      * Room-free copy of the live database: the main file AND its sidecars, because commits not yet
@@ -668,6 +690,8 @@ object DatabaseSnapshot {
      * also fails. ALSO-FIX 4: this is the "belt and braces" the task brief asked for.
      */
     private fun rollbackTo(preRestoreFile: File, movedAside: File, liveDb: File): RestoreResult {
+        // Sidecars copied in for the failed install belong to the source, not to the file restored below.
+        INSTALL_SIDECARS.forEach { File(liveDb.path + it).delete() }
         val copiedBack = runCatching { preRestoreFile.copyTo(liveDb, overwrite = true) }.isSuccess
         return if (copiedBack) {
             movedAside.delete()
@@ -728,6 +752,7 @@ object DatabaseSnapshot {
                         "deleted - it's still available in \"Recover locally\".",
                 )
             }
+            AppRestart.now(context)
             RestoreResult.Ok
         }
     }

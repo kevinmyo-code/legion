@@ -49,7 +49,19 @@ class DatabaseSnapshotRestoreTest {
         // Same belt-and-braces for the test-only rename seam: a test that threw before its own
         // `finally` reset it would otherwise leave every subsequent test forcing failed installs.
         DatabaseSnapshot.installRenameOverride = null
+        // The real restart ends the JVM; record the request instead.
+        restarts.clear()
+        AppRestart.requester = { restarts.add(runCatching { probeValue(File(liveDbPath())) }.getOrNull()) }
     }
+
+    @After
+    fun restoreRestart() {
+        AppRestart.requester = AppRestart.defaultRequester
+    }
+
+    private val restarts = mutableListOf<String?>()
+
+    private fun liveDbPath() = context.getDatabasePath(CarDatabase.DATABASE_FILE_NAME).path
 
     /** Writes a real, independently-openable SQLite file with a `probe` table holding one
      * marker row, at [dest] - a synthetic-but-valid "backup" distinguishable from whatever
@@ -110,6 +122,11 @@ class DatabaseSnapshotRestoreTest {
         val result = DatabaseSnapshot.restoreFromLocal(context, recovery)
 
         assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+        assertEquals(
+            "the app restart is requested once, straight after the swap, with the restored file in place",
+            listOf<String?>("restored-marker"),
+            restarts,
+        )
 
         val liveDb = context.getDatabasePath(CarDatabase.DATABASE_FILE_NAME)
         assertTrue("live db file should exist after a successful restore", liveDb.exists())
@@ -279,5 +296,47 @@ class DatabaseSnapshotRestoreTest {
         assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
         assertEquals("recovered-original", probeValue(liveDb))
         assertFalse(leftover.exists())
+    }
+
+    @Test
+    fun `a safety copy that kept its write-ahead log restores with that log`() = runBlocking {
+        CarDatabase.getDatabase(context).categoryDao().allNames()
+        val dir = File(context.filesDir, "pre_restore_backups").apply { mkdirs() }
+        val copy = File(dir, "pre_restore_5.db")
+        val scratch = File(context.cacheDir, "wal_source.db").also { it.delete() }
+        writeSyntheticDatabase(scratch, markerValue = "in-main")
+        android.database.sqlite.SQLiteDatabase.openDatabase(scratch.path, null, 0).use { db ->
+            db.enableWriteAheadLogging()
+            db.execSQL("PRAGMA wal_autocheckpoint = 0")
+            db.execSQL("INSERT INTO probe (value) VALUES ('in-wal-only')")
+            // Copied while open, as a failed WAL fold leaves it: main file plus the log beside it.
+            scratch.copyTo(copy, overwrite = true)
+            File(scratch.path + "-wal").copyTo(File(copy.path + "-wal"), overwrite = true)
+        }
+        assertTrue("the fixture must really have a log", File(copy.path + "-wal").length() > 0)
+
+        val result = DatabaseSnapshot.restoreFromLocal(
+            context,
+            DatabaseSnapshot.LocalRecovery(copy, 5L, DatabaseSnapshot.LocalRecoveryKind.PRE_RESTORE_COPY, "t"),
+        )
+
+        assertEquals(DatabaseSnapshot.RestoreResult.Ok, result)
+        val rows = android.database.sqlite.SQLiteDatabase.openDatabase(liveDbPath(), null, 0).use { db ->
+            db.rawQuery("SELECT value FROM probe ORDER BY rowid", null).use { c ->
+                generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList()
+            }
+        }
+        assertEquals(listOf("in-main", "in-wal-only"), rows)
+        assertFalse("the source's own sidecar is not left behind", File(copy.path + "-wal").exists())
+    }
+
+    @Test
+    fun `a refused or failed restore does not restart the app`() = runBlocking {
+        val missing = File(context.filesDir, "pre_restore_backups/pre_restore_9.db")
+        DatabaseSnapshot.restoreFromLocal(
+            context,
+            DatabaseSnapshot.LocalRecovery(missing, 9L, DatabaseSnapshot.LocalRecoveryKind.PRE_RESTORE_COPY, "t"),
+        )
+        assertTrue(restarts.isEmpty())
     }
 }
