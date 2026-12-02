@@ -100,7 +100,8 @@ object OutboxTarget {
      * and pushes whatever it holds then, so a replay can never overwrite a newer edit with an
      * older one (the engine's PUT is whole-row). **For this target [OutboxEntry.operation] holds the
      * marker's state** (waiting, sign in, retrying, refused, gave up), not a write kind: the only
-     * write a car marker ever stands for is an upsert of the current row. See
+     * write a car marker ever stands for is an upsert of the current row, and [OutboxEntry.createdAt]
+     * is the time of its latest failure (the drain backs off from it), not of its creation. See
      * [com.kevin.legion.backend.FleetOutbox]. */
     const val FLEET_VEHICLES = "fleet_vehicles"
 

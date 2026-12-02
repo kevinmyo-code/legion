@@ -56,7 +56,8 @@ class FleetEngineStoreVehicleCutoverTest {
     private val context = RuntimeEnvironment.getApplication()
     private val db get() = CarDatabase.getDatabase(context)
 
-    /** Fails any call this ticket must not make - every fleet table besides `vehicles`. */
+    /** Fails any call this ticket must not make - every fleet table besides `vehicles`. (Two harmless
+     * reads answer for the pull: `fetchChangedVehiclesSince` and `countObdSamples`.) */
     internal class FakeVehicleBackend : FleetBackend {
         val vehicles = mutableMapOf<String, RemoteVehicle>()
         private var counter = 0

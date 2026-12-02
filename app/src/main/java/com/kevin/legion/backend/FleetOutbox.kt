@@ -38,8 +38,8 @@ class FleetNoEngineException : Exception(
  * edits during a 5xx blip are five changes, not five retries. A retrying marker is also spaced:
  * [OutboxEntry.createdAt] holds the time of the latest failure, and the drain skips the marker until
  * [BACKOFF_MS] times its counted tries have passed since then, however often the drain is called
- * (an app restart or the manual Sync Now included). The cap is therefore reached after about
- * ten minutes of retrying at the least, not five back-to-back calls.
+ * (an app restart or the manual Sync Now included). The cap is therefore reached after at
+ * least 5 + 10 + 15 + 20 = 50 minutes of retrying, not five back-to-back calls.
  *
  * **What this KDoc used to claim**, replaced in the #556 review: a 4xx was "never queued" (it is
  * now queued as a visible refused marker) and only a drain-time refusal could poison an entry
