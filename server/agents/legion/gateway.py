@@ -28,6 +28,7 @@ import time
 from datetime import date
 from datetime import time as clock_time
 
+from agents.graph.state import write_key
 from agents.legion import day_words, guards, hold, redact, relay
 from agents.legion.client_facts import TEST_MODE_WORDS
 from agents.legion.end_conversation import END_DECLARATION, END_INSTRUCTION, END_TOOL
@@ -123,6 +124,8 @@ class LegionGateway:
         self.end_requested = False
         # Date-taking calls so far in this stream (`day_words.corrected` fixes only the first).
         self._date_calls = 0
+        # `write_key`s of limb writes sent this stream whose results have not come back.
+        self._asked: set[str] = set()
 
     def limb_tools(self) -> dict[str, relay.LimbTool]:
         """The relayable tools of the limb that made this turn (none without one, no query)."""
@@ -219,6 +222,9 @@ class LegionGateway:
             return self._done(
                 state, call, tool, False, verdict.words, "refused", verdict.guard, started
             )
+        again = guards.repeat_refusal(state, call.name, call.args, tool)
+        if again is not None:
+            return self._done(state, call, tool, False, again, "refused", "not_allowed", started)
         if self._acts(tool, call.name):
             if state.client_facts.get("test_mode") and self._writes(tool, call.name):
                 words = TEST_MODE_WORDS.format(name=call.name)
@@ -312,9 +318,20 @@ class LegionGateway:
         if decision.verdict is not None:
             v = decision.verdict
             return self._done(state, call, tool, False, v.words, "refused", v.guard, started, where)
+        again = guards.repeat_refusal(state, call.name, call.args, tool)
+        key = write_key(call.name, call.args)
+        if again is None and tool.writes and key in self._asked:
+            # Asked in this stream and not answered yet (the same round's twin call).
+            again = guards.REPEATED.format(name=call.name)
+        if again is not None:
+            return self._done(
+                state, call, tool, False, again, "refused", "not_allowed", started, where
+            )
         held = self._held(state, call, tool, started, where)
         if held is not None:
             return held
+        if tool.writes:
+            self._asked.add(key)
         if decision.after_turn:
             # K1: run by the limb once the reply ends, with a call id and a result post like any
             # relayed call; its trace row is written when that result comes (`relay_turn.py`).

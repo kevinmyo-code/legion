@@ -56,6 +56,12 @@ NEEDS_CONFIRM = (
 )
 
 
+REPEATED = (
+    "Not done again: {name} already did exactly this earlier in this turn, so nothing changed "
+    "this time. Do not say it was done twice."
+)
+
+
 @dataclass(frozen=True)
 class Verdict:
     allow: bool
@@ -90,6 +96,16 @@ def check_call(state, spec, name: str, args: dict, tool, user) -> Verdict:
     if tool.writes and (tool.destructive or name in spec.confirm or flagged):
         return hold_for_yes(state, name, args)
     return ALLOW
+
+
+def repeat_refusal(state, name: str, args: dict, tool) -> str | None:
+    """Words when `tool` is a write that already succeeded this turn with the same arguments
+    (a small model calling "add milk" four times), else None. Refused with the guard
+    `not_allowed`: a new guard value would be a schema change for a note this small. A different
+    argument, a later turn, or a first try that failed all run normally."""
+    if tool is not None and tool.writes and state.did_write(name, args):
+        return REPEATED.format(name=name)
+    return None
 
 
 def tainted_refusal(state, name: str, destructive: bool = False) -> str:

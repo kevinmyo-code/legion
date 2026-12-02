@@ -225,6 +225,8 @@ def run_loop(
         calls_made.append(
             {"name": call.name, "args": call.args, "ok": outcome.ok, "guard": outcome.guard}
         )
+        if outcome.writes and outcome.ok:
+            state.note_write(call.name, call.args)
         state.actions.append(
             {
                 "name": call.name,

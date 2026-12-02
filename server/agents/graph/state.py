@@ -18,6 +18,8 @@ for a limb (the text would be saved with the pause). `pending_relay` is the paus
 from __future__ import annotations
 
 import dataclasses
+import hashlib
+import json
 from dataclasses import dataclass, field
 
 from agents.runtime.budget import BudgetUsed
@@ -26,6 +28,25 @@ from agents.runtime.budget import BudgetUsed
 # "blank them" ruling for the phone's copies, 7328e9c7): the live answer is spoken; nothing of it
 # is stored.
 OUTSIDE_REPLY_STUB = "[reply after an outside read: not kept]"
+
+
+def _normal(value):
+    """Arguments with the noise that does not change the request taken out: text trimmed, its
+    spaces collapsed and case folded, so "Milk " and "milk" are one item."""
+    if isinstance(value, str):
+        return " ".join(value.split()).casefold()
+    if isinstance(value, dict):
+        return {k: _normal(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_normal(v) for v in value]
+    return value
+
+
+def write_key(name: str, args: dict | None) -> str:
+    """One write's identity within a turn: tool name plus normalized arguments, hashed so the
+    turn state keeps no argument text (arguments may carry outside words)."""
+    canonical = json.dumps({"tool": name, "args": _normal(args or {})}, sort_keys=True, default=str)
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 @dataclass
@@ -54,6 +75,17 @@ class TurnState:
     outside: list[str] = field(default_factory=list)
     pending_relay: dict | None = None
     after_turn: list[dict] = field(default_factory=list)
+    # `write_key`s of the writes that SUCCEEDED this turn: an identical call again is a no-op
+    # (`guards.repeat_refusal`). A refused or failed write is not here, so it may be tried again.
+    done_writes: list[str] = field(default_factory=list)
+
+    def note_write(self, name: str, args: dict | None) -> None:
+        key = write_key(name, args)
+        if key not in self.done_writes:
+            self.done_writes.append(key)
+
+    def did_write(self, name: str, args: dict | None) -> bool:
+        return write_key(name, args) in self.done_writes
 
     @property
     def tainted(self) -> bool:

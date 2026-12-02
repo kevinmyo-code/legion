@@ -310,6 +310,37 @@ def test_a_destructive_write_waits_for_a_yes_in_a_later_turn(seeded):
     assert state2.writes_ran and not state2.honesty_flag
 
 
+def test_the_same_write_twice_in_one_turn_runs_once_and_says_so(seeded):
+    from legacy.models.dates import Event
+
+    add = {"fields": {"title": "Buy stamps", "starts_at": "tomorrow", "all_day": True}}
+    model = m.FakeModel([m.call("add_event", add), m.call("add_event", add), m.say("Added it.")])
+    _, state, _ = _turn(seeded, "add buy stamps", model)
+    assert Event.objects.filter(title="Buy stamps", deleted_at=None).count() == 1
+    ok = [a["ok"] for a in state.actions if a["name"] == "add_event"]
+    assert ok == [True, False]
+    assert "Not done again" in json.dumps(model.requests[2].contents[-1])
+
+
+def test_a_repeat_matches_normalized_arguments_and_a_later_turn_starts_clean(seeded):
+    spec = specs.spec("generalist")
+    gateway = LegionGateway(member_request(seeded))
+    state = _gateway_state(seeded)
+
+    def args(title):
+        return {"fields": {"title": title, "starts_at": "tomorrow", "all_day": True}}
+
+    def add(st, title):
+        return gateway.call(st, spec, ToolCall("1", "add_event", args(title)), 6)
+
+    assert add(state, "Water plants").ok
+    state.note_write("add_event", args("Water plants"))  # what the loop does after an outcome
+    again = add(state, "  water  PLANTS ")
+    assert not again.ok and again.response["message"].startswith("Not done again")
+    assert add(state, "Feed cat").ok
+    assert add(_gateway_state(seeded, seq=2), "Water plants").ok
+
+
 def test_a_yes_does_not_release_a_different_write(seeded):
     from legacy.models.dates import Event
 
