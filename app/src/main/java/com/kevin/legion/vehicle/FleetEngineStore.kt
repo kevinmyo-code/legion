@@ -452,7 +452,17 @@ object FleetEngineStore {
     internal suspend fun pushVehicle(context: Context, mac: String): Result<Unit> {
         val backend = backend(context) ?: return Result.failure(FleetNoEngineException())
         val db = CarDatabase.getDatabase(context)
-        val vehicle = db.vehicleDao().getByMac(mac) ?: return Result.success(Unit)
+        val vehicle = db.vehicleDao().getByMac(mac)
+        return if (vehicle == null) Result.success(Unit) else sendVehicle(db, backend, vehicle, mac)
+    }
+
+    /** The send half of [pushVehicle], split only to keep each function's return count in bounds. */
+    private suspend fun sendVehicle(
+        db: CarDatabase,
+        backend: FleetBackend,
+        vehicle: Vehicle,
+        mac: String,
+    ): Result<Unit> {
         val existingSidecar = db.vehicleSidecarDao().getByMac(mac)
         val odometerAtMs = vehicle.odometerBaselineAt.takeIf { it != 0L }
 

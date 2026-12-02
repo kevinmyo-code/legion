@@ -141,6 +141,7 @@ object FleetOutboxDrain {
     private const val TAG = "FleetOutbox"
 
     /** `FleetSync.maybeAutoPull`'s hook. Never throws: a failed drain only means "still waiting". */
+    @Suppress("TooGenericExceptionCaught") // a drain failure (Room, engine) must never reach the pull's caller
     suspend fun maybeDrain(context: Context) {
         try {
             val report = drain(context)
