@@ -31,10 +31,11 @@ OUTSIDE_REPLY_STUB = "[reply after an outside read: not kept]"
 
 
 def _normal(value):
-    """Arguments with the noise that does not change the request taken out: text trimmed, its
-    spaces collapsed and case folded, so "Milk " and "milk" are one item."""
+    """Arguments with the noise that does not change the request taken out: text trimmed and its
+    spaces collapsed. Case is NOT folded: ids and codes that differ only in case are different
+    targets, and refusing a different record as a repeat is worse than missing "Milk" vs "milk"."""
     if isinstance(value, str):
-        return " ".join(value.split()).casefold()
+        return " ".join(value.split())
     if isinstance(value, dict):
         return {k: _normal(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
@@ -75,14 +76,14 @@ class TurnState:
     outside: list[str] = field(default_factory=list)
     pending_relay: dict | None = None
     after_turn: list[dict] = field(default_factory=list)
-    # `write_key`s of the writes that SUCCEEDED this turn: an identical call again is a no-op
-    # (`guards.repeat_refusal`). A refused or failed write is not here, so it may be tried again.
+    # Holds ONE `write_key`: the LAST write that succeeded this turn. An identical call right
+    # after it is a no-op (`guards.repeat_refusal`); once a different write lands the earlier key
+    # is gone, so add X, remove X, add X (or set 5, set 8, set 5) all run. A refused or failed
+    # write is not here, so it may be tried again. A list so old checkpoints still load.
     done_writes: list[str] = field(default_factory=list)
 
     def note_write(self, name: str, args: dict | None) -> None:
-        key = write_key(name, args)
-        if key not in self.done_writes:
-            self.done_writes.append(key)
+        self.done_writes = [write_key(name, args)]
 
     def did_write(self, name: str, args: dict | None) -> bool:
         return write_key(name, args) in self.done_writes

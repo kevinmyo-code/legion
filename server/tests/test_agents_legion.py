@@ -332,7 +332,7 @@ def test_a_repeat_matches_normalized_arguments_and_different_arguments_run(seede
     model = m.FakeModel(
         [
             m.call("add_event", _add("Water plants")),
-            m.call("add_event", _add("  water  PLANTS ")),
+            m.call("add_event", _add("  Water   plants ")),
             m.call("add_event", _add("Feed cat")),
             m.say("Added both."),
         ]
@@ -341,6 +341,48 @@ def test_a_repeat_matches_normalized_arguments_and_different_arguments_run(seede
     assert [a["ok"] for a in state.actions if a["name"] == "add_event"] == [True, False, True]
     titles = ["Water plants", "Feed cat"]
     assert Event.objects.filter(title__in=titles, deleted_at=None).count() == 2
+
+
+def test_a_repeat_after_a_different_write_runs_again(seeded):
+    from legacy.models.dates import Event
+
+    a, b = _add("Call mum"), _add("Pay rent")
+    model = m.FakeModel(
+        [
+            m.call("add_event", a),
+            m.call("add_event", b),
+            m.call("add_event", a),
+            m.call("add_event", a),
+            m.say("Done."),
+        ]
+    )
+    _, state, _ = _turn(seeded, "add things", model)
+    # A, B, A runs all three; the immediate A again is the repeat.
+    assert [x["ok"] for x in state.actions if x["name"] == "add_event"] == [True, True, True, False]
+    assert Event.objects.filter(title="Call mum", deleted_at=None).count() == 2
+
+
+def test_arguments_differing_only_in_case_are_different_writes(seeded):
+    from legacy.models.dates import Event
+
+    model = m.FakeModel(
+        [m.call("add_event", _add("Code AbC")), m.call("add_event", _add("Code abc")), m.say("Ok.")]
+    )
+    _, state, _ = _turn(seeded, "add two", model)
+    assert [x["ok"] for x in state.actions if x["name"] == "add_event"] == [True, True]
+    assert Event.objects.filter(title__in=["Code AbC", "Code abc"], deleted_at=None).count() == 2
+
+
+def test_set_5_then_8_then_5_runs_all_three_but_5_5_refuses():
+    from agents.graph.state import TurnState
+
+    st = TurnState("t", "c", 1, "h", "m", "phone", "x")
+    seq = []
+    for value in (5, 8, 5, 5):
+        seq.append(st.did_write("set_value", {"v": value}))
+        if not seq[-1]:
+            st.note_write("set_value", {"v": value})
+    assert seq == [False, False, False, True]
 
 
 def test_a_later_turn_may_make_the_same_write_again(seeded):
