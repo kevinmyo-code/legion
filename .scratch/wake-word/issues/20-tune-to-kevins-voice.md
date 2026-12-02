@@ -3,12 +3,12 @@ map: wake-word
 ticket: 20
 title: "Tune the wake word to Kevin's own voice"
 type: build
-status: open
+status: resolved
 status-detail: "Steps 1-3 built 2026-10-30. Sweep run 2026-11-03 on 20 positives, 0 negatives (research/20-sweep-2026-11-03.md). INTERIM point shipped 2026-11-03 (Kevin: agreed on all 3): gain 4, keywordsThreshold 0.10, keywordsScore 5.0; chosen without negatives, false accepts unmeasured. Owed: Kevin records the 2-minute negative (neg_ambient_01) on the A25, then the sweep re-runs with it and the point is confirmed or moved."
 blockers: []
 blocked-by: []
 open-blockers: 0
-ready: true
+ready: false
 tags: [ticket]
 ---
 # Tune the wake word to Kevin's own voice
@@ -115,3 +115,7 @@ row, 13/20 recall):
 - On the A25: enrollment files appear under the path above and `adb pull` reads them. Owed to Kevin's
   run.
 - Eval numbers against the target above. Owed.
+
+## Dropped (2026-12-01)
+
+Dropped from the backlog by the owner as not a priority. Code already built stays as it is; nothing more is owed here.

@@ -7,7 +7,7 @@ status: resolved
 status-detail: "RESOLVED 2026-08-20, verified by voice on the A25 including the guardrail: dismissal ends the chat and an ordinary no does not."
 blockers: ["13"]
 blocked-by: ["[[13-weak-pickup-on-a-drive]]"]
-open-blockers: 1
+open-blockers: 0
 ready: false
 tags: [ticket]
 ---
