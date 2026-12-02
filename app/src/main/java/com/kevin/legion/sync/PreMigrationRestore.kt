@@ -50,7 +50,7 @@ object PreMigrationRestore {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) { // any failure must come back as words
                 // Any failure, not only IOException: this runs in a launched coroutine on a screen, where an
                 // escape is a crash with no words (#480 review).
                 Log.e(TAG, "restore of ${backup.dir.name} failed", e)
