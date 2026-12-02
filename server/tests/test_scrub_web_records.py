@@ -11,11 +11,12 @@ from io import StringIO
 from types import SimpleNamespace
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 
 from assistant import context as turn_context
 from assistant.models import TurnContext
 from devicelogs import web_conversation as wc
+from devicelogs.management.commands import scrub_web_records as scrub
 from devicelogs.management.commands.scrub_web_records import scrub_body
 from devicelogs.models import DeviceLog
 from tests.test_assistant import _start, browser, google  # noqa: F401 - fixture
@@ -117,6 +118,84 @@ def test_the_household_flag_limits_the_run(household_user):
     assert PAGE in _text(old)
     assert "rewrote 1 records" in _run("--apply", "--household", str(old.household_id))
     assert PAGE not in _text(old)
+
+
+def test_echo_lines_are_dropped_and_redacted_or_capped_replies_say_chars_zero():
+    echo = HEAD.format(n=1) + "assistant_echo print=ab12cd34,ef56ab78"
+    redacted = HEAD.format(n=2) + 'assistant text="[redacted: third-party content]"'
+    capped = HEAD.format(n=3) + "assistant text=" + json.dumps("x" * wc.CAP_TURN + "...")
+    exact = HEAD.format(n=4) + "assistant text=" + json.dumps("y" * wc.CAP_TURN)
+    body, changed = scrub_body(chr(10).join([echo, redacted, capped, exact]) + chr(10))
+    assert changed == 4
+    assert body.splitlines() == [
+        HEAD.format(n=2) + "assistant kept=false chars=0",
+        HEAD.format(n=3) + "assistant kept=false chars=0",
+        HEAD.format(n=4) + f"assistant kept=false chars={wc.CAP_TURN}",
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("google")
+def test_apply_prints_the_backups_notice(household_user):
+    _store(DeviceLog.objects.get(batch_id=_mint(browser(household_user))), OLD)
+    assert scrub.BACKUP_NOTICE in _run("--apply")
+    assert scrub.BACKUP_NOTICE in _run()
+
+
+def _three_records(household_user):
+    """First: corrupt body. Second and third: old shape. Ordered by received_at."""
+    rows = [DeviceLog.objects.get(batch_id=_mint(browser(household_user))) for _ in range(3)]
+    for n, row in enumerate(rows):
+        day = datetime(2026, 11, 1 + n, tzinfo=UTC)
+        DeviceLog.objects.filter(pk=row.pk).update(received_at=day)
+    DeviceLog.objects.filter(pk=rows[0].pk).update(body_gz=b"not gzip at all")
+    _store(rows[1], OLD)
+    _store(rows[2], OLD)
+    return rows
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("google")
+def test_a_corrupt_record_is_skipped_counted_and_the_newer_ones_are_still_scrubbed(household_user):
+    rows = _three_records(household_user)
+    out = StringIO()
+    with pytest.raises(CommandError, match="skipped 1"):
+        call_command("scrub_web_records", "--apply", stdout=out)
+    printed = out.getvalue()
+    expected = f"household {rows[1].household_id}: 3 scanned, rewrote 2 records (8 lines)."
+    assert expected + " skipped 1." in printed
+    assert "not gzip" not in printed
+    assert PAGE not in _text(rows[1]) and PAGE not in _text(rows[2])
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("google")
+def test_a_dry_run_counts_every_record_and_also_fails_on_a_corrupt_one(household_user):
+    rows = _three_records(household_user)
+    out = StringIO()
+    with pytest.raises(CommandError, match="skipped 1"):
+        call_command("scrub_web_records", stdout=out)
+    assert "3 scanned, would rewrite 2 records (8 lines). skipped 1." in out.getvalue()
+    assert PAGE in _text(rows[2])
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("google")
+def test_a_record_deleted_mid_run_is_skipped(household_user, monkeypatch):
+    rows = _three_records(household_user)
+    real = scrub._scrub_row
+
+    def vanish(pk, apply):
+        if pk == rows[1].pk:
+            DeviceLog.objects.filter(pk=pk).delete()  # the hourly visitor prune, mid-run
+        return real(pk, apply)
+
+    monkeypatch.setattr(scrub, "_scrub_row", vanish)
+    out = StringIO()
+    with pytest.raises(CommandError, match="skipped 2"):  # the corrupt one and the vanished one
+        call_command("scrub_web_records", "--apply", stdout=out)
+    assert "rewrote 1 records" in out.getvalue()
+    assert PAGE not in _text(rows[2])
 
 
 # ---- the hang-up end marker ---------------------------------------------------------------------
