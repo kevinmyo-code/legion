@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The controller's half of [TestTurns.Host]: which open conversation is a test one, opening one,
@@ -141,12 +142,24 @@ internal class TestTurnDriver(
      */
     private fun <T> onMain(fallback: T, block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) return block()
-        return runCatching {
-            runBlocking { withTimeoutOrNull(MAIN_TIMEOUT_MS) { withContext(Dispatchers.Main) { block() } } }
-        }.getOrNull() ?: fallback
+        return runBounded(fallback, Dispatchers.Main, block)
     }
 
-    private companion object {
+    internal companion object {
+        /**
+         * Runs [block] on [context], bounded; [fallback] only when it did not finish in time or the
+         * controller is gone. A block that RETURNS null (a taken turn does) is a result, not a
+         * timeout: the result is boxed so null and "no answer" stay apart (issue #553).
+         */
+        fun <T> runBounded(fallback: T, context: CoroutineContext, block: () -> T): T {
+            val done = runCatching {
+                runBlocking { withTimeoutOrNull(MAIN_TIMEOUT_MS) { Box(withContext(context) { block() }) } }
+            }.getOrNull()
+            return if (done == null) fallback else done.value
+        }
+
+        private class Box<T>(val value: T)
+
         const val WATCHDOG_MS = 5_000L
         const val MAIN_TIMEOUT_MS = 3_000L
         const val BYTES_PER_MS = 32
