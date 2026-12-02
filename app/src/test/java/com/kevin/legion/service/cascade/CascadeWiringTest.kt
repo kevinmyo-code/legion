@@ -485,6 +485,21 @@ class CascadeWiringTest {
     }
 
     @Test
+    fun `speech over a first half still being transcribed holds its words for the next turn`() {
+        val s = session()
+        // Marked where his speech starts with no turn record, noted where a turn ends, cleared however it ends.
+        assertTrue(s.substring(s.indexOf("private fun onUserTurnStart()")).take(3_000).contains("holdFirstHalf(pending)"))
+        assertTrue(bodyOf(s, "holdFirstHalf").contains("firstHalf.speechStarted()"))
+        assertTrue(bodyOf(s, "onTurnEnd").contains("firstHalf.turnEnded(u)"))
+        assertTrue(bodyOf(s, "onTurnEnd").contains("firstHalf.end(u)"))
+        // Decided once the words are in, before the turn is recorded and answered; a crisis is not held.
+        val run = bodyOf(s, "runTurn")
+        val at = run.indexOf("firstHalf.textIn(u)")
+        assertTrue(at in 0 until run.indexOf("val record = TurnRecord("))
+        assertTrue(run.contains("!CrisisDetector.detect(words)"))
+    }
+
+    @Test
     fun `speech before a tool turn's reply is merged or interrupted, never queued behind it`() {
         val s = session()
         assertTrue(s.contains("CascadeRules.newSpeech("))

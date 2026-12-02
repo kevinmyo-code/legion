@@ -390,6 +390,9 @@ internal class CascadeSession(
     private var carry = ""
     private val readThroughCarry = ReadThroughCarry()
     private var turn: TurnRecord? = null
+
+    /** The utterance whose transcript is awaited, and whether he resumed over it ([FirstHalfHold]). */
+    private val firstHalf = FirstHalfHold()
     private var dismissAfterReply = false
     private var answeredOnce = false
     private val turnSeq = AtomicLong(0)
@@ -1345,6 +1348,7 @@ internal class CascadeSession(
         // with no tool or only reads is dropped and his words carry into this one, so a pause never
         // splits one request in two; a turn that called a write is stopped as a barge-in stops it.
         val pending = turn?.takeIf { it.fromUser }
+        holdFirstHalf(pending)
         val tools = pending?.let { synchronized(it) { it.toolsRan.size } } ?: 0
         val action = CascadeRules.newSpeech(
             turnRunning = turnJob?.isActive == true,
@@ -1367,6 +1371,16 @@ internal class CascadeSession(
             CascadeRules.NewSpeech.INTERRUPT -> interrupt("speech_during_tools")
             CascadeRules.NewSpeech.NONE -> Unit
         }
+    }
+
+    /**
+     * No turn record yet because the first half's transcript is still being made: its words will
+     * carry into this turn (runTurn), so it is never answered alone ([FirstHalfHold]). Nothing to
+     * hold while a reply is audible (the barge-in gate's call) or no turn is running.
+     */
+    private fun holdFirstHalf(pending: TurnRecord?) {
+        if (pending != null || speaking || turnJob?.isActive != true) return
+        if (firstHalf.speechStarted()) LiveLatency.log("LIVE_TURN", "turn_held reason=speech_before_text")
     }
 
     /**
@@ -1443,11 +1457,13 @@ internal class CascadeSession(
         // A turn queued behind one still running is decided as soon as its words are in, not when
         // the queue reaches it: the engine's 5 s hold would not wait that long (review R2, round 3).
         u.engine?.takeIf { previous?.isActive == true }?.let { e -> scope.launch(loop) { decideEarly(u, e) } }
+        firstHalf.turnEnded(u)
         turnJob = scope.launch(loop) {
             previous?.join()
             try {
                 runTurn(u, eotAtMs)
             } finally {
+                firstHalf.end(u)
                 // Not answered by the engine (a stop, noise, the phone loop took it): its turn is cancelled.
                 u.engine?.release()
             }
@@ -1877,6 +1893,14 @@ internal class CascadeSession(
                     }
                 }
             }
+        }
+        // He spoke again before these words landed: they join his next turn, never answered alone. Not
+        // when they are a crisis: that is answered as soon as it is heard.
+        if (firstHalf.textIn(u) && words.isNotBlank() && !CrisisDetector.detect(words)) {
+            carry = (carry + " " + words).trim()
+            discardDraftOf(u, "resumed")
+            LiveLatency.log("LIVE_TURN", "turn_merged reason=speech_before_text")
+            return
         }
         val heard = (carry + " " + words).trim()
         if (heard.isNotBlank()) {
