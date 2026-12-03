@@ -233,8 +233,10 @@ FAMILIES: tuple[Family, ...] = (
             "feature request",
             "ticket",
             "tickets",
-            "lab",
-            "the lab",
+            # Never a bare "lab": a student's "physics lab due tomorrow" or "chem lab report" is
+            # coursework, and the word would take it from the day specialist (LAB-517 T2 review).
+            # Only a phrase no class says names the workbench Lab.
+            "lab status",
         ),
         "add an idea to the backlog",
     ),
