@@ -8,12 +8,12 @@
     "version": 2
   },
   "fleet": {
-    "sha256": "e42bb4e517cf2812100aa8d66e340d76948e9b36281deb864dacd922edfc2bb8",
-    "version": 2
+    "sha256": "23019b81d159df7bc7fbcb9f0f9503c47e96b7cd4086864c7d49d5273564a7e2",
+    "version": 3
   },
   "generalist": {
-    "sha256": "e5744afaccf59d133f08624160f8de7895a89161698c69ba66657c870a605a27",
-    "version": 13
+    "sha256": "d30b5a297dd551987e0e9886a7c558a1709391494ad7cdc1fe2010d57300fe15",
+    "version": 14
   },
   "mail": {
     "sha256": "ab0e21ea0a29d028a0b0e0b76df37a103f727e13555f34c8a3b3a9b84808875e",

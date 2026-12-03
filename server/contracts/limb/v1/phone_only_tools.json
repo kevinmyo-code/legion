@@ -4,8 +4,8 @@
   "tools": [
     {"name": "answer_call", "tool_class": "device", "confirm": "limb", "writes": false, "actuates": true, "read_through": false, "needs": []},
     {"name": "decline_call", "tool_class": "device", "confirm": "limb", "writes": false, "actuates": true, "read_through": false, "needs": []},
-    {"name": "place_call", "tool_class": "device", "confirm": "limb", "writes": true, "actuates": false, "read_through": false, "needs": []},
-    {"name": "activate_garage", "tool_class": "device", "confirm": "limb", "writes": true, "actuates": false, "read_through": false, "needs": []},
+    {"name": "place_call", "tool_class": "device", "confirm": "engine", "writes": true, "actuates": false, "read_through": false, "needs": []},
+    {"name": "activate_garage", "tool_class": "device", "confirm": "engine", "writes": true, "actuates": false, "read_through": false, "needs": []},
     {"name": "set_reminder", "tool_class": "device", "confirm": "limb", "writes": true, "actuates": false, "read_through": false, "needs": []},
     {"name": "start_voice_note", "tool_class": "device", "confirm": "limb", "writes": true, "actuates": false, "read_through": false, "needs": []},
     {"name": "stop_voice_note", "tool_class": "device", "confirm": "limb", "writes": true, "actuates": false, "read_through": false, "needs": []},
@@ -15,7 +15,7 @@
   ],
   "engine_tools": ["list_watches", "set_watch", "pause_watch", "remove_watch"],
   "not_relayed": {
-    "look": "streams camera frames into a Live session; the engine has no frame path and the phone's cascade already refuses it (Kevin's call: retire the voice look, or build a frame path)",
+    "look": "streams camera frames into a Live session; the engine has no frame path and the phone's cascade already refuses it (ruled 2026-12-02: the voice look is dropped; the hands path stays, Fleet's Show button)",
     "watch": "watches live on the engine; the engine tools list_watches, set_watch, pause_watch and remove_watch replace it (agents/legion/watch_twins.py)"
   }
 }

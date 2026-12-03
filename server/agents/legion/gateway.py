@@ -348,6 +348,7 @@ class LegionGateway:
         """A limb tool's call: refused here in words, kept as a device action for after the reply
         (K1), or handed to the limb (`ToolOutcome.relay`; the loop pauses)."""
         where = str(self._limb.pk)
+        call = ToolCall(call.id, call.name, relay.held_args(call.name, call.args))
         decision = relay.decide(state, spec, tool, call.args, frozenset(self._asked))
         if decision.verdict is not None:
             v = decision.verdict

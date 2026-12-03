@@ -154,6 +154,20 @@ def leaves_engine(name: str) -> bool:
 # covers the empty set and {timer, music, volume}.
 AFTER_OUTSIDE_TEXT: frozenset[str] = frozenset()
 
+# Limb tools whose own two-step (`confirmed=false` reads back, `confirmed=true` acts) is replaced by
+# the engine's hold (Kevin, 2026-12-02): a call to someone or the garage door runs only after a
+# spoken read-back and his yes in a LATER turn (`guards.hold_for_yes`), so the gate is code and
+# not the model's `confirmed` flag. The call is held and sent with `confirmed=true` set HERE, so
+# the held digest, the released call and the limb's act are one set of arguments (held on the
+# model's own flag, the preview and the dial would be two argument sets and he would be asked
+# twice). The phone's own first step is never reached from the engine.
+HELD_TWO_STEP = frozenset({"place_call", "activate_garage"})
+
+
+def held_args(name: str, args: dict) -> dict:
+    """`args` as the engine holds and sends them: `confirmed=true` for a `HELD_TWO_STEP` tool."""
+    return {**(args or {}), "confirmed": True} if name in HELD_TWO_STEP else args
+
 # The engine waits this long past a call's deadline before it calls the call timed out.
 GRACE_MS = 5_000
 # Pauses one turn may make. The loop's rounds already bound it (4 rounds, the last tool-free: at

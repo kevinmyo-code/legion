@@ -105,6 +105,10 @@ def test_a_clean_turn_sends_each_limb_confirmed_call_and_each_read_at_once(name)
     t = tool(name)
     args = {"confirmed": True} if "confirmed" in PARAMS[name] else {}
     decision = relay.decide(fresh_state(), SPEC, t, args)
+    if t.confirm == "engine" and (t.writes or t.actuates):
+        # Held for his yes (the call and the garage): nothing goes the first time.
+        assert not decision.go and decision.verdict.guard == "needs_confirm", name
+        return
     assert decision.go, (name, decision.verdict)
     assert t.confirm == ROWS[name]["confirm"]
 
@@ -125,15 +129,44 @@ def test_a_voice_note_read_is_not_refused_after_outside_text(name):
     assert relay.decide(fresh_state(taint=["web_search"]), SPEC, tool(name), {}).go
 
 
-def test_a_confirm_engine_write_would_be_held_so_limb_is_what_keeps_the_two_step_whole():
-    """Why `place_call` and `activate_garage` are `confirm: limb`: held on the engine, the preview
-    (confirmed=false) and the dial (confirmed=true) are two different argument sets, each a write,
-    so he would be asked twice. This pins that the hold is by exact arguments."""
-    held = LimbTool.from_manifest({**manifest_row("place_call"), "confirm": "engine"})
-    first = relay.decide(fresh_state(), SPEC, held, {"contact": "Sam", "confirmed": False})
-    assert not first.go and first.verdict.guard == "needs_confirm"
-    second = relay.decide(fresh_state(), SPEC, held, {"contact": "Sam", "confirmed": True})
-    assert not second.go and second.verdict.guard == "needs_confirm"
+HELD = ("place_call", "activate_garage")
+
+
+def test_the_call_and_the_garage_are_held_for_his_yes_by_the_engine_not_the_models_flag():
+    """Kevin, 2026-12-02: the gate is code. Both rows are `confirm: engine`, so `relay.decide`
+    holds them whatever `confirmed` the model sent, and `held_args` makes the held call, the
+    released call and the dial one set of arguments (no second ask)."""
+    for name in HELD:
+        assert ROWS[name]["confirm"] == "engine" and name in relay.HELD_TWO_STEP
+        t = tool(name)
+        digests = set()
+        for sent in ({}, {"confirmed": False}, {"confirmed": True}):
+            state = fresh_state()
+            args = relay.held_args(name, {"contact": "Sam", **sent})
+            assert args["confirmed"] is True
+            decision = relay.decide(state, SPEC, t, args)
+            assert not decision.go and decision.verdict.guard == "needs_confirm", (name, sent)
+            digests.add(state.pending_confirm["args_sha256"])
+        assert len(digests) == 1, name
+    # Nothing else is rewritten: a tool outside the set keeps the model's own arguments.
+    assert relay.held_args("set_reminder", {"text": "x"}) == {"text": "x"}
+
+
+@pytest.mark.parametrize("name", HELD)
+def test_a_yes_in_a_later_turn_releases_exactly_the_held_call_and_no_other(name):
+    t = tool(name)
+    args = relay.held_args(name, {"contact": "Sam", "door": "left"})
+    first = fresh_state()
+    assert not relay.decide(first, SPEC, t, args).go
+    # The next turn: `confirm_reply_node` copies a heard yes to `state.confirmed`.
+    later = fresh_state()
+    later.confirmed = first.pending_confirm["args_sha256"]
+    assert relay.decide(later, SPEC, t, args).go
+    # A different target is a different call: held again, the yes is not carried over.
+    other = fresh_state()
+    other.confirmed = first.pending_confirm["args_sha256"]
+    changed = relay.held_args(name, {"contact": "Someone Else", "door": "right"})
+    assert not relay.decide(other, SPEC, t, changed).go
 
 
 def test_a_look_declared_as_a_plain_tool_is_dropped_so_it_cannot_be_offered_by_mistake():
@@ -178,44 +211,73 @@ def test_a_ringing_call_is_answered_through_the_relay(auth_client, limb, engine)
     assert rest[-1][1]["status"] == "done"
 
 
-def test_place_call_is_two_relayed_calls_and_neither_is_held_for_a_yes(auth_client, limb, engine):
-    first, turn_id, requests = paused(
-        engine,
-        auth_client,
-        m.call("place_call", {"contact": "Sam Test", "confirmed": False}),
-        text="call Sam",
-    )
-    preview = requests[0]
+def test_place_call_waits_for_a_spoken_read_back_and_a_yes_in_the_next_turn(
+    auth_client, limb, engine
+):
+    # The model calls it at once, with the flag set (it must not matter): held, nothing sent.
+    engine.rounds = [
+        m.call("place_call", {"contact": "Sam Test", "confirmed": True}),
+        m.say("Call Sam Test?"),
+    ]
+    first = say_turn(auth_client, "call Sam Test")
+    assert not of(first, "tool_request")
+    assert of(first, "tool")[0]["guard"] == "needs_confirm"
+    assert first[-1][1]["pending_confirm"] is True
     conversation = first[0][1]["conversation_id"]
-    assert preview["confirm"] == "limb" and preview["writes"] is True
-    engine.rounds = [m.say("Call Sam Test?")]
-    said = events_of(
-        post_result(
-            auth_client,
-            turn_id,
-            preview["call_id"],
-            outcome="ok",
-            words="Before I dial, say Sam Test back and get a yes.",
-        )
-    )
-    assert said[-1][1]["status"] == "done"
-    engine.rounds = [m.call("place_call", {"contact": "Sam Test", "confirmed": True})]
-    events = say_turn(auth_client, "yes", conversation_id=conversation)
-    dial = of(events, "tool_request")
-    assert [r["name"] for r in dial] == ["place_call"] and dial[0]["args"]["confirmed"] is True
-    assert not any(t.get("guard") == "needs_confirm" for t in of(events, "tool"))
+    # His yes, a later turn: the call goes out, with `confirmed=true` set by the engine even when
+    # the model sent no flag; the phone's own first step is never reached.
+    engine.rounds = [m.call("place_call", {"contact": "Sam Test"})]
+    dial = of(say_turn(auth_client, "yes", conversation_id=conversation), "tool_request")
+    assert [r["name"] for r in dial] == ["place_call"]
+    assert dial[0]["args"] == {"contact": "Sam Test", "confirmed": True}
+    assert dial[0]["confirm"] == "engine" and dial[0]["writes"] is True
 
 
-def test_the_garage_and_a_voice_note_start_are_relayed_as_writes(auth_client, limb, engine):
-    _e, _t, requests = paused(
-        engine, auth_client, m.call("activate_garage", {"confirmed": True}), text="hit the door"
-    )
-    assert requests[0]["writes"] is True and requests[0]["confirm"] == "limb"
+def test_a_yes_in_the_same_turn_as_the_call_does_not_release_it(auth_client, limb, engine):
+    """"Call Sam, yes" is one turn: the hold is set by the call and released only by a yes at the
+    START of a later turn, so words in the same message as the request never run it."""
+    engine.rounds = [
+        m.call("place_call", {"contact": "Sam Test", "confirmed": True}),
+        m.call("place_call", {"contact": "Sam Test", "confirmed": True}),
+        m.say("Call Sam Test?"),
+    ]
+    events = say_turn(auth_client, "call Sam Test, yes do it")
+    assert not of(events, "tool_request")
+    assert [t["guard"] for t in of(events, "tool")][0] == "needs_confirm"
+    assert events[-1][1]["pending_confirm"] is True
+
+
+def test_the_garage_is_held_the_same_way_and_a_bare_yes_without_a_hold_runs_nothing(
+    auth_client, limb, engine
+):
+    engine.rounds = [m.call("activate_garage", {"door": "left"}), m.say("Open the left door?")]
+    first = say_turn(auth_client, "hit the garage door")
+    assert not of(first, "tool_request") and of(first, "tool")[0]["guard"] == "needs_confirm"
+    conversation = first[0][1]["conversation_id"]
+    engine.rounds = [m.call("activate_garage", {"door": "left", "confirmed": False})]
+    go = of(say_turn(auth_client, "yes", conversation_id=conversation), "tool_request")
+    assert go[0]["args"] == {"door": "left", "confirmed": True}
+    # A yes with nothing waiting releases nothing: a fresh conversation, a call, still held.
     cache.clear()
+    engine.rounds = [m.call("activate_garage", {"door": "left"}), m.say("Open it?")]
+    bare = say_turn(auth_client, "yes")
+    assert not of(bare, "tool_request") and of(bare, "tool")[0]["guard"] == "needs_confirm"
+
+
+def test_a_voice_note_start_and_a_reminder_stay_limb_confirmed_with_no_hold(
+    auth_client, limb, engine
+):
     _e, _t, requests = paused(
         engine, auth_client, m.call("start_voice_note", {"kind": "meeting"}), text="record this"
     )
     assert requests[0]["name"] == "start_voice_note" and requests[0]["writes"] is True
+    assert requests[0]["confirm"] == "limb"
+    cache.clear()
+    _e, _t, requests = paused(
+        engine, auth_client, m.call("set_reminder", {"text": "milk", "place": "Home"}),
+        text="remind me",
+    )
+    assert requests[0]["confirm"] == "limb"
 
 
 def test_a_voice_note_read_and_a_book_are_offered_and_relayed(auth_client, limb, engine):

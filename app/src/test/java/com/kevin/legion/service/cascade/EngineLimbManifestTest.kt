@@ -90,9 +90,6 @@ class EngineLimbManifestTest {
     private val limbConfirmed = mapOf(
         // The phone runs its own gate.
         "clear_codes" to "its own read-back and his heard yes (ClearCodesVoiceGate)",
-        "place_call" to "its own two-step: confirmed=false reads the name or digits back, confirmed=true dials; " +
-            "the flag is the model's, not a heard yes (the phone's own loop trusts it the same way)",
-        "activate_garage" to "its own two-step, the same model-flag shape as place_call",
         // A moment's action he asked for in the same breath, no state that lasts.
         "clock" to "moment", "control_music" to "moment", "play_music" to "moment",
         "control_volume" to "moment", "show_app" to "moment", "show_agenda_modal" to "moment",
@@ -111,7 +108,8 @@ class EngineLimbManifestTest {
     fun `a write or action the phone does not gate itself waits for his yes on the engine`() {
         for ((name, t) in byName) {
             val acts = t.getBoolean("writes") || t.getBoolean("actuates")
-            if (acts) assertTrue("$name acts: confirm limb only with a reason on record", name in limbConfirmed)
+            val held = t.getString("confirm") == "engine"
+            if (acts && !held) assertTrue("$name acts: confirm limb only with a reason on record", name in limbConfirmed)
             val limb = t.getString("confirm") == "limb"
             if (limb) assertTrue("$name is limb-confirmed with no reason on record", name in limbConfirmed)
         }
