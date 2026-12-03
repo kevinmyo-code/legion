@@ -15,6 +15,10 @@
     "sha256": "19c54850819b264ab6edf886a8c26b9084a1a38cf04c1fd3f0ad4bc4c0cf71df",
     "version": 13
   },
+  "mail": {
+    "sha256": "171e7891af5136304c3df7344dfeac341737f1cb0b4151e15ac3bd2c6afcf0f4",
+    "version": 1
+  },
   "money": {
     "sha256": "71cb51db7c2bc1c50887d4c4fc01f4e4dee42dcc135d345fd5a96b0561171480",
     "version": 2

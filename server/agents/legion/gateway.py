@@ -32,6 +32,8 @@ from agents.graph.state import write_key
 from agents.legion import day_words, guards, hold, redact, relay
 from agents.legion.client_facts import TEST_MODE_WORDS
 from agents.legion.end_conversation import END_DECLARATION, END_INSTRUCTION, END_TOOL
+from agents.legion.mail import fences as mail_fences
+from agents.legion.mail import tools as mail_tools
 from agents.legion.speech_rules import _verbatim
 from agents.legion.spoken import TurnCall, is_spoken
 from agents.legion.twins import TWINS
@@ -156,7 +158,13 @@ class LegionGateway:
         engine (`relay.leaves_engine`: a web search, a weather or recall service, GitHub)."""
         if tool is None:
             return False
-        return tool.writes or name == PROCEDURE_TOOL or relay.leaves_engine(name)
+        # A mail call sends his query to Gmail: held like a web search (ADR 0099).
+        return (
+            tool.writes
+            or name == PROCEDURE_TOOL
+            or relay.leaves_engine(name)
+            or redact.is_mail_tool(name)
+        )
 
     def _writes(self, tool, name: str) -> bool:
         return bool(tool is not None and (tool.writes or name == PROCEDURE_TOOL))
@@ -173,6 +181,9 @@ class LegionGateway:
         if self._tools is None:
             by_name = {t.name: t for t in tools_for(self.user)}
             by_name.update(TWINS)
+            # The mail specialist's tools: offered only to a spec that names them, and refused
+            # to everyone but his phone (`mail/fences.py`).
+            by_name.update(mail_tools.REGISTRY)
             if headunit_scope.is_headunit(self.request):
                 # T3b: a turn made with a head unit's token is offered, and may call, only the
                 # unit's own tools; any other name is then "not one of this agent's tools".
@@ -225,6 +236,16 @@ class LegionGateway:
             words = self.limit(state, call)
             if words is not None:
                 return self._done(state, call, tool, False, words, "refused", "budget", started)
+        if redact.is_mail_tool(call.name) and tool is not None:
+            words = mail_fences.refusal(state, spec, self.request, call.name)
+            if words is not None:
+                return self._done(
+                    state, call, tool, False, words, "refused", "not_allowed", started
+                )
+            ctx = getattr(self.request, "legion_mail", None)
+            if ctx is None:
+                ctx = self.request.legion_mail = mail_tools.MailContext()
+            ctx.state = state
         verdict = guards.check_call(state, spec, call.name, call.args, tool, self.user)
         if not verdict.allow:
             return self._done(

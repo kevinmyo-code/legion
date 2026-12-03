@@ -4,6 +4,11 @@ read code runs for it before the model's first round (ADR 0097).
 `decide` is plain code on the person's words, never a model:
 - a turn that answers a write waiting for his yes keeps the spec that asked (`pending_confirm`);
 - a head unit's turn is never routed (it keeps to its own tools, `headunit_scope`);
+- **mail (ADR 0099, sprint 3b T4), only with LEGION_MAIL on:** a mail word (`mail.yaml`
+  `router.terms`) anywhere in the words routes to the `mail` specialist ALONE, before the lexicon
+  and before the guard, never merged; so does a bare "send" while the conversation holds a fresh
+  draft (`mail_draft_live`: the gate decides whether it sends). No router read: mail text must
+  never be fetched by code ahead of the model (ADR 0097 reads are the person's own data);
 - one or two of the built domains (day, money, fleet) named by the lexicon route there, in that
   order: `day+money` is the two specialists merged (`spec_for`); three or more, or none, is the
   generalist, which holds every tool. **A domain hit alone is not enough (fix round 1):** a word
@@ -34,7 +39,7 @@ import re
 from dataclasses import dataclass, field
 from functools import cache
 
-from agents.legion import router_guard
+from agents.legion import flags, router_guard
 from agents.legion.router_reads import READS
 from agents.legion.specs import load_specs
 from agents.runtime import events as ev
@@ -44,6 +49,8 @@ from agents.runtime.spec import AgentSpec
 from agents.runtime.tools import ToolCall
 
 GENERALIST = "generalist"
+# The mail specialist is routed alone and is not one of the merge-able DOMAINS below.
+MAIL = "mail"
 # The built domains, and the order their names join in: `day+money`, never `money+day`.
 DOMAINS = ("day", "money", "fleet")
 CALL_PREFIX = "router-"
@@ -82,6 +89,8 @@ _BARE_ANSWER = re.compile(
 # `RouteDecision.reason`.
 LEXICON = "lexicon"
 STICKY = "sticky"
+MAIL_WORDS = "mail_words"
+MAIL_SEND = "mail_send"
 PENDING_CONFIRM = "pending_confirm"
 GENERALIST_MISS = "generalist_miss"
 TOO_MANY = "too_many_domains"
@@ -146,6 +155,22 @@ def domains_of(transcript: str) -> tuple[str, ...]:
     return tuple(name for name in DOMAINS if name in found)
 
 
+@cache
+def _mail_pattern() -> re.Pattern | None:
+    terms = load_specs()[MAIL].router_terms if MAIL in load_specs() else ()
+    if not terms:
+        return None
+    return re.compile(r"\b(" + "|".join(re.escape(t.lower()) for t in terms) + r")\b")
+
+
+_SEND = re.compile(r"\bsend\b")
+
+
+def mail_words(transcript: str) -> bool:
+    pattern = _mail_pattern()
+    return bool(pattern and pattern.search(_calm(transcript)))
+
+
 def _follow_up(words: str) -> bool:
     """Clearly anaphoric only: opens "and", "what about" or "how about", or is a bare amount or a
     yes or no. Never a self-contained question, and never one that asks for a generalist-only tool
@@ -196,9 +221,11 @@ def decide(
     pending_confirm: bool = False,
     is_headunit: bool = False,
     local_day: str = "",
+    mail_draft_live: bool = False,
 ) -> RouteDecision:
     """Where this spoken turn goes. `previous`: the last turn's routed name (`generalist` when
     none); `local_day`: the turn's own day, ISO, for a read's dates (none: no read is picked).
+    `mail_draft_live`: the conversation holds a fresh mail draft (`turn.py`).
     Never raises and asks nobody: it reads his words and its arguments only."""
     if is_headunit:
         return RouteDecision(reason=HEADUNIT)
@@ -207,6 +234,11 @@ def decide(
         # or that write's tool is not in the spec that sees his answer.
         kept = tuple(previous.split("+")) if previous != GENERALIST else ()
         return RouteDecision((previous,), PENDING_CONFIRM, kept)
+    if flags.mail_enabled():
+        if mail_words(transcript):
+            return RouteDecision((MAIL,), MAIL_WORDS, (MAIL,))
+        if mail_draft_live and _SEND.search(_calm(transcript)):
+            return RouteDecision((MAIL,), MAIL_SEND, (MAIL,))
     found = domains_of(transcript)
     if 1 <= len(found) <= 2:
         return RouteDecision(

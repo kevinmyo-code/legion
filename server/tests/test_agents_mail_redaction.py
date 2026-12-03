@@ -27,6 +27,7 @@ from agents.evals.runner import member_request
 from agents.graph.state import TurnState
 from agents.legion import carry, guards, redact, router
 from agents.legion.gateway import LegionGateway
+from agents.legion.mail import fences as mail_fences
 from agents.models import AgentCheckpoint, AgentToolCall, AgentTurn
 from agents.runtime import model as m
 from engine_mcp.tools import EngineTool, ok
@@ -81,6 +82,9 @@ def fake_mail(monkeypatch):
         return out
 
     monkeypatch.setattr(LegionGateway, "tools", tools)
+    # These tests are about what the gateway stores and says; who may call is
+    # `test_agents_mail_tools`.
+    monkeypatch.setattr(mail_fences, "refusal", lambda *args, **kwargs: None)
     real_spec = router.spec_for
 
     def spec_for(name):

@@ -30,6 +30,8 @@ from engine_mcp.tools import ENDS_TURN, FOR_MODEL, REPLAY_AS, SPEAK_EXACT, SPEAK
 # `board_status`: the factory board, spoken by code; the model never sees a card (`board/tool.py`).
 # `add_backlog_idea`: the idea's read-back and its saved or dropped line, spoken by code; the
 # read-back ends the turn, so his yes is his next turn (`board/tool.py`).
+# `draft_mail`: the draft's read-back (recipient, subject, gist), spoken by code; the turn ends
+# there, so his "send" is a later turn (`mail/tools.py`, ADR 0099).
 # `show_part`: where a Jeep fastener is and its checked torque (garage, 2026-11-20).
 # The store-rep demo's switch, read-back, placed order and hand-off (`demo/shop/tools.py`).
 VERBATIM_TOOLS: frozenset[str] = frozenset(
@@ -38,6 +40,7 @@ VERBATIM_TOOLS: frozenset[str] = frozenset(
         "about_kevin",
         "board_status",
         "add_backlog_idea",
+        "draft_mail",
         "show_part",
         "start_store_demo",
         "leave_store_demo",

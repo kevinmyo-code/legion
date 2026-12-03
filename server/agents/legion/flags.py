@@ -64,3 +64,15 @@ PREEMPT_ENV = "LEGION_AGENTS_PREEMPT"
 
 def preempt_enabled() -> bool:
     return os.environ.get(PREEMPT_ENV, "").strip().lower() == "on"
+
+
+# Mail on the engine (ADR 0099, sprint 3b T4): Alfred reads, drafts and sends the member's Gmail.
+# Off unless `on`: with it off the mail tools refuse in words (`mail/fences.py`), the router never
+# picks the mail specialist (`router.py`), the OAuth routes answer 404 (`mail/views.py`) and the
+# phone's attach says `mail: phone` so its own mail path answers. Dark in `deploy/cloudrun/
+# flags.yaml` until Kevin has made the Google client and connected (README "Mail").
+MAIL_ENV = "LEGION_MAIL"
+
+
+def mail_enabled() -> bool:
+    return os.environ.get(MAIL_ENV, "").strip().lower() == "on"

@@ -36,6 +36,7 @@ from agents.legion import carry, guards, late, relay_turn, router
 from agents.legion import client_facts as facts_of
 from agents.legion.gateway import LegionGateway
 from agents.legion.hold import TurnHold
+from agents.legion.mail.send_gate import TTL_S
 from agents.legion.retention import prune
 from agents.legion.spoken import spoken_turn
 from agents.legion.store import TurnStore
@@ -163,6 +164,13 @@ def _route_of(request, agent: str, decision: router.RouteDecision | None) -> dic
     return {"agents": [agent], "reason": "single_spec"}
 
 
+def mail_draft_live(conversation) -> bool:
+    """The conversation holds a mail draft still sendable (15 minutes, `mail/send_gate.TTL_S`): a
+    bare "send" then routes to the mail specialist (`router.decide`)."""
+    draft = conversation.mail_draft or {}
+    return bool(draft.get("draft_id")) and time.time() - float(draft.get("at") or 0) <= TTL_S
+
+
 def previous_route(conversation, before_seq: int | None = None) -> str:
     """The spec name the conversation's last turn was routed to (`generalist` when none, or the
     turn was refused or answered by code): what a follow-up or a yes keeps (`router.decide`)."""
@@ -274,7 +282,7 @@ def run_turn(
     history: list[dict] = []
     for earlier in conversation.turns.filter(seq__lt=seq).order_by("seq"):
         history.extend(earlier.history or [])
-    conversation.refresh_from_db(fields=["pending_confirm"])
+    conversation.refresh_from_db(fields=["pending_confirm", "mail_draft"])
     pending = conversation.pending_confirm
     if pending and int(pending.get("until_seq", 0)) < seq:
         pending = None
@@ -396,6 +404,7 @@ def run_turn(
             bool(pending),
             headunit_scope.is_headunit(request),
             state.client_facts["local"]["day"],
+            mail_draft_live(conversation),
         )
         if facts.get("test_mode"):
             # A test-mode turn acts on nothing, and a read is the first thing it would do.

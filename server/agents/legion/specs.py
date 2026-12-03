@@ -1,10 +1,11 @@
 """LEGION's agent specs: one YAML file and one prompt file per agent (plan section 13.4).
 
 `load_specs()` reads `agents/specs/*.yaml`, validates each one and returns `AgentSpec`s:
-- every tool exists in `engine_mcp.tools.TOOLS_BY_NAME` or is one of the engine twins
-  (`agents/legion/twins.py`); relay tools are empty until the limb contract (stage 3);
+- every tool exists in `engine_mcp.tools.TOOLS_BY_NAME`, is one of the engine twins
+  (`agents/legion/twins.py`) or is one of the mail specialist's tools (`agents/legion/mail/`);
+  relay tools are empty until the limb contract (stage 3);
 - the aspects are among CLAUDE.md section 1's seven;
-- read-through (third-party) tools appear only in a spec with `taint_ok: true`;
+- read-through (third-party) tools, and the mail reads, appear only in a spec with `taint_ok: true`;
 - the content hash of the YAML and its prompt matches `specs.lock`, so a spec changed without a
   version bump (and a lock update) fails the suite rather than shipping unnoticed.
 
@@ -26,6 +27,8 @@ from pathlib import Path
 
 import yaml
 
+from agents.legion.mail.tools import REGISTRY as MAIL_TOOLS
+from agents.legion.redact import MAIL_READ_TOOLS
 from agents.legion.router_reads import check_router_reads
 from agents.legion.twins import TWINS
 from agents.runtime.budget import LoopLimits
@@ -68,7 +71,7 @@ def write_lock() -> dict:
 
 
 def tool_exists(name: str) -> bool:
-    return name in TOOLS_BY_NAME or name in TWINS
+    return name in TOOLS_BY_NAME or name in TWINS or name in MAIL_TOOLS
 
 
 def parse(path: Path, lock: dict | None = None) -> AgentSpec:
@@ -90,7 +93,7 @@ def parse(path: Path, lock: dict | None = None) -> AgentSpec:
     if not set(aspects) <= ASPECTS:
         raise SpecError(f"{name}: aspects must be among {sorted(ASPECTS)}")
     taint_ok = bool(raw.get("taint_ok", False))
-    third = sorted(set(engine) & THIRD_PARTY_TOOLS)
+    third = sorted(set(engine) & (THIRD_PARTY_TOOLS | MAIL_READ_TOOLS))
     if third and not taint_ok:
         raise SpecError(f"{name}: read-through tools {third} need `taint_ok: true`")
     writes = raw.get("writes")

@@ -76,7 +76,10 @@ def test_the_generalist_carries_todays_engine_surface_and_the_twins():
     # `day`, `money` and `fleet` are the code router's specialists (sprint 3b T2,
     # `test_agents_router.py`); `background` is the late-answer path's read-only spec
     # (`agents/legion/late.py`), used only by its runner.
-    assert set(specs.load_specs()) == {"generalist", "background", "day", "money", "fleet"}
+    # `mail` is the mail specialist (ADR 0099), routed alone and only with LEGION_MAIL on.
+    assert set(specs.load_specs()) == {
+        "generalist", "background", "day", "money", "fleet", "mail",
+    }
     background = specs.load_specs()["background"]
     assert not background.writes_allowed
     assert set(background.tools) <= set(WEB_TOOL_NAMES)
