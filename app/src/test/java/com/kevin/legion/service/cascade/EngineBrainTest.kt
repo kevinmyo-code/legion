@@ -34,15 +34,18 @@ class EngineBrainTest {
     private val ran = CopyOnWriteArrayList<String>()
     private val outsideMarks = CopyOnWriteArrayList<String>()
     private val open = EngineBrainRules.DeviceState(locked = false, screenOn = true)
-    private val his = EngineBrain.RouteFacts(test = false, fromUser = true, engineHeard = true)
+    private val his = EngineBrain.RouteFacts(test = false, kind = TurnKind.User, engineHeard = true)
 
     /** The phone's offer for the tests: real relayed tools, a small invented schema each. */
     private fun offer(): EngineLimbManifest.Offer {
-        val names = listOf("clock", "show_agenda_modal", "clear_codes", "get_current_location")
+        val names = listOf("clock", "show_agenda_modal", "clear_codes", "get_current_location") + REAL_SCHEMA
         val tools = names.associateWith { EngineLimbManifest.tool(it, EngineLimbManifest.RELAYED.getValue(it)) }
         val action = JSONObject().put("type", "STRING").put("enum", org.json.JSONArray(listOf("set", "left")))
         val schema = JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", action))
-        return EngineLimbManifest.Offer(JSONObject(), tools, names.associateWith { schema })
+        // The phone-only voice tools (T7) carry their own declarations, so the argument check is the real one.
+        val declared = EngineLimbManifest.offer("test")
+        val params = names.associateWith { if (it in REAL_SCHEMA) declared.params.getValue(it) else schema }
+        return EngineLimbManifest.Offer(JSONObject(), tools, params)
     }
 
     private fun brain(scope: CoroutineScope, state: EngineBrainRules.DeviceState = open) =
@@ -91,15 +94,15 @@ class EngineBrainTest {
     }
 
     @Test
-    fun `mail words go to the phone loop and the held turn is taken back`() = runBlocking {
+    fun `mail words go to the engine like any turn, the go is posted and nothing is taken back`() = runBlocking {
         wire.streamAnswers.add(heard("read my email"))
         val b = attached(brain(this))
         val u = checkNotNull(b.utterance(cloudVoice = true))
         speak(u)
-        assertNull(b.route(u, "read my email", his))
-        delay(20)
-        assertEquals("take, never go", listOf("take:${u.turnId}"), wire.decisions)
-        assertTrue(logs.any { it == "engine_route brain=phone reason=mail" })
+        assertNotNull(b.route(u, "read my email", his))
+        assertFalse(u.released)
+        assertTrue("no take was posted for a mail turn", wire.decisions.none { it.startsWith("take:") })
+        assertTrue(logs.none { it.startsWith("engine_route brain=phone") })
     }
 
     @Test
@@ -148,18 +151,34 @@ class EngineBrainTest {
     }
 
     @Test
-    fun `while the engine attaches the phone transcribes and answers, then his turns stream`() = runBlocking {
+    fun `a turn that comes while the engine attaches waits for the answer, it is not handed to the phone`() =
+        runBlocking {
+            val gate = CompletableDeferred<WireReply>()
+            val slow = object : EngineWire by wire {
+                override suspend fun attach(manifest: JSONObject): WireReply = gate.await()
+            }
+            val late = EngineBrain(slow, this, { open }, { logs.add(it) }, tail = this)
+            late.attach { offer() }
+            assertNull("the phone transcribes the audio", late.utterance(cloudVoice = true))
+            val routed = this.async { late.route(null, "what time is it", his.copy(engineHeard = false)) }
+            delay(50)
+            assertFalse("still waiting on the attach", routed.isCompleted)
+            gate.complete(json(200, """{"brain": "engine"}"""))
+            assertNotNull("posted to the engine as a transcript once it settled", routed.await())
+            assertNotNull("the engine is the brain now", late.utterance(cloudVoice = true))
+        }
+
+    @Test
+    fun `a turn that waited out an attach that failed is the phone loop's, as with the switch off`() = runBlocking {
         val gate = CompletableDeferred<WireReply>()
         val slow = object : EngineWire by wire {
             override suspend fun attach(manifest: JSONObject): WireReply = gate.await()
         }
         val late = EngineBrain(slow, this, { open }, { logs.add(it) }, tail = this)
         late.attach { offer() }
-        assertNull("the phone transcribes", late.utterance(cloudVoice = true))
-        assertNull(late.route(null, "brief me", his.copy(fromUser = false, engineHeard = false)))
-        gate.complete(json(200, """{"brain": "engine"}"""))
-        while (late.state == EngineBrain.State.ATTACHING) delay(1)
-        assertNotNull("the engine is the brain now", late.utterance(cloudVoice = true))
+        val routed = this.async { late.route(null, "what time is it", his.copy(engineHeard = false)) }
+        gate.complete(json(200, """{"brain": "phone"}"""))
+        assertNull(routed.await())
     }
 
     @Test
@@ -185,6 +204,39 @@ class EngineBrainTest {
         assertEquals(listOf("Timer set."), SentenceSplitter().feed(heardText.toString()))
         assertTrue(logs.any { it.startsWith("engine_turn route=stream") && it.contains("relayed=1") })
         assertFalse("no words in the timing line", logs.any { it.startsWith("engine_turn") && it.contains("imer") })
+    }
+
+    @Test
+    fun `a ringing call is answered through the relay on a locked phone, at once, with no screen need`() = runBlocking {
+        val locked = EngineBrainRules.DeviceState(locked = true, screenOn = false)
+        relayed("pick it up", request("k1", "answer_call", args = """{"speaker": true}"""), state = locked)
+        assertEquals(listOf("answer_call"), ran)
+        assertEquals("ok", wire.posts.single().second.getString("outcome"))
+        // A tool of the offer with an argument its own schema does not have is refused: no guessing.
+        relayed("pick it up", request("k2", "answer_call", args = """{"volume": 3}"""), state = locked)
+        assertEquals(listOf("answer_call"), ran)
+        assertEquals("refused", wire.posts.last().second.getString("outcome"))
+    }
+
+    @Test
+    fun `place_call relays both steps as the phone's own two-step, and a call without confirmed is refused`() =
+        runBlocking {
+            relayed("call Sam", request("k1", "place_call", writes = true, args = callArgs(confirmed = false)))
+            relayed("yes", request("k2", "place_call", writes = true, args = callArgs(confirmed = true)))
+            assertEquals(listOf("place_call", "place_call"), ran)
+            relayed("call Sam", request("k3", "place_call", writes = true, args = """{"contact": "Sam"}"""))
+            assertEquals("the schema requires confirmed", 2, ran.size)
+            assertEquals(listOf("ok", "ok", "refused"), wire.posts.map { it.second.getString("outcome") })
+        }
+
+    @Test
+    fun `a call or the garage in a turn that read outside text is refused on the phone`() = runBlocking {
+        val sure = callArgs(confirmed = true)
+        relayed("call Sam", request("k1", "place_call", writes = true, tainted = true, args = sure))
+        val door = """{"confirmed": true}"""
+        relayed("hit door", request("k2", "activate_garage", writes = true, tainted = true, args = door))
+        assertTrue("neither ran", ran.isEmpty())
+        assertEquals(listOf("refused", "refused"), wire.posts.map { it.second.getString("outcome") })
     }
 
     @Test
@@ -330,14 +382,34 @@ class EngineBrainTest {
     }
 
     @Test
-    fun `the developer switch is set over the adb door only, and reads back`() {
+    fun `the adb door changes the setting on the engine and the copy follows the engine`() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals(true, EngineBrainSettings.fromAdb(ctx, "on")["engine_brain"])
-        assertEquals(true, EngineBrainSettings.fromAdb(ctx, null)["engine_brain"])
-        assertEquals(false, EngineBrainSettings.fromAdb(ctx, "off")["engine_brain"])
+        val engine = FakeEngineBrainBackend()
+        val controller = EngineBrainController({ engine }) { EngineBrainSettings.setOn(ctx, it) }
+        assertEquals(true, EngineBrainSettings.fromAdb(ctx, "on", controller)["engine_brain"])
+        assertEquals("engine", engine.asked)
+        assertEquals(true, EngineBrainSettings.fromAdb(ctx, null, controller)["engine_brain"])
+        assertEquals(false, EngineBrainSettings.fromAdb(ctx, "off", controller)["engine_brain"])
+        assertEquals("phone", engine.asked)
+    }
+
+    @Test
+    fun `the adb door on a signed-out phone changes nothing and says so`() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val got = EngineBrainSettings.fromAdb(ctx, "on")
+        assertEquals(false, got["ok"])
+        assertEquals(false, got["engine_brain"])
+        assertEquals(EngineBrainController.NO_ENGINE, got["words"])
     }
 
     // --- fixtures ----------------------------------------------------------------------------------
+
+    private fun callArgs(confirmed: Boolean) = """{"contact": "Sam", "confirmed": $confirmed}"""
+
+    private companion object {
+        /** Relayed tools the offer builds with their real declarations (sprint 3b T7). */
+        val REAL_SCHEMA = listOf("answer_call", "place_call", "activate_garage")
+    }
 
     private fun executor() = TextToolExecutor { name, _, _ ->
         ran.add(name)

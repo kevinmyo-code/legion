@@ -240,7 +240,7 @@ object VoiceGuideData {
             title = "Seeing",
             blurb = "The phone camera, shown to the assistant while you are parked. Nothing it sees is kept.",
             entries = listOf(
-                Entry(name = "look", say = "Look at this", does = "Opens the phone camera so the assistant can see what you point it at, about one picture a second, until you close it. Parked only: it refuses while the car is moving, if the phone can tell. What it says about the picture is a guess, your car's stored codes come first, and it never talks you through an unsafe repair. Nothing it sees is saved or remembered.", hands = "Fleet screen, the Show button under the car panel: the same camera screen; Stop showing ends it."),
+                Entry(name = "look", say = "Look at this", does = "Screen only, not by voice: asking out loud does not open the camera, and with the engine brain on it has no way to see a picture. The Show button opens the phone camera so the assistant can see what you point it at, about one picture a second, until you close it. Parked only: it refuses while the car is moving, if the phone can tell. What it says about the picture is a guess, your car's stored codes come first, and it never talks you through an unsafe repair. Nothing it sees is saved or remembered.", hands = "Fleet screen, the Show button under the car panel: the same camera screen; Stop showing ends it."),
             ),
         ),
         Group(

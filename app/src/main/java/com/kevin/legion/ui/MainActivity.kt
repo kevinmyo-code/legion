@@ -357,6 +357,11 @@ class MainActivity : ComponentActivity() {
         // transactions and raises. The one-time backfill of what this phone holds (counts logged as
         // `homes_backfill`), then a throttled reconcile and the pull of what the engine wrote.
         lifecycleScope.launch { com.kevin.legion.backend.HomesSync.maybeAutoRun(applicationContext) }
+        // Engine-brain ticket 04: refresh this phone's copy of the member's "answer on the engine"
+        // setting, so the next conversation opens on the engine's latest word with no network call.
+        lifecycleScope.launch {
+            com.kevin.legion.service.cascade.EngineBrainController.refresh(applicationContext)
+        }
         // Checklists, over the Django engine (django-engine ticket 09) - the first sync path those
         // three tables have ever had. Same drain-then-backfill-then-pull ordering as every block
         // above, for the identical reason, and its own lifecycleScope block since it has no

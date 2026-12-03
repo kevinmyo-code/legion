@@ -11,11 +11,21 @@ with pass-rate bars.
   recording". Runs in seconds, no network.
 - **Each case-run is rolled back**: the fixture is seeded inside a savepoint and undone after, so
   a write case never leaks into the next.
+- **A suite may name a `fixture:`** (`_world`): `fake_gmail` puts a fake Google behind the mail
+  transport and forbids the real one for the whole run (sprint 3b T4, ADR 0099).
 - **Local databases only** (`fixture.assert_local_database`).
 - **A hard spend stop** (`max_cost_micro_usd`, default $2.50 ESTIMATE): a live run stops before
   the next case once the estimated spend passes it, and says so.
 - Case-runs are sequential: engine tools share one database connection (the plan's "parallel" is
   changed to this).
+
+- **The spec is pinned (sprint 3b T3).** A live recording keeps, per case-run and turn, the route
+  and the routed spec's content hash (`pins`); replay fails a turn whose route or spec hash moved
+  ("re-record"). A cassette recorded before this has no pins and replays as it always did.
+- **A case may attach a limb** (`limb: phone`, `limb_manifest.py`): the engine then offers the
+  phone's tools, and a turn that calls one ends paused on the request (`relayed` in the record).
+  A suite names the extra rows it reads in `seed:` (`fixture.EXTRAS`) and may opt in to the
+  deterministic tone grader with `tone: true` (`tone.py`).
 
 A suite passes when its pass rate (case-runs passed / case-runs) is at or above its `bar` and no
 `critical` case failed even once (plan section 16.3).
@@ -35,8 +45,9 @@ from zoneinfo import ZoneInfo
 import yaml
 from django.db import transaction
 
-from agents.evals import fixture
+from agents.evals import fixture, limb_manifest, tone
 from agents.evals.graders import grade_turn
+from agents.legion import router
 from agents.legion.turn import open_conversation, run_turn
 from agents.runtime.model import CassetteModel, ModelClient, RecordingModel
 
@@ -150,54 +161,164 @@ def frozen_clock(now: datetime):
         yield
 
 
-def member_request(user):
-    """A DRF request authenticated as `user` (a session-style member: no device token), the shape
-    `engine_mcp.dispatch.call_route` hands an inner view."""
+def member_request(user, token=None):
+    """A DRF request authenticated as `user` (a session-style member: no device token unless
+    `token` is given), the shape `engine_mcp.dispatch.call_route` hands an inner view."""
     from django.test.client import RequestFactory
     from rest_framework.request import Request
 
     raw = RequestFactory().post("/api/agents/turn", data={}, content_type="application/json")
     raw._force_auth_user = user
-    raw._force_auth_token = None
+    raw._force_auth_token = token
     return Request(raw)
 
 
-def _run_once(case: dict, user, household, model: ModelClient, now: datetime) -> dict:
+@contextlib.contextmanager
+def _world(name: str | None, user, household):
+    """A suite's `fixture:` beyond the household. Only `fake_gmail` (sprint 3b T4, ADR 0099): a
+    FAKE Google behind the mail transport, mail switched on for the run, the member's grant
+    connected, and the REAL transport forbidden for the whole run (`transport.forbid_real`), so a
+    mail suite can never reach Gmail, Google's OAuth or Secret Manager. One fresh fake per case-run:
+    drafts and sends of one run are gone for the next."""
+    if name is None:
+        yield
+        return
+    if name != "fake_gmail":
+        raise ValueError(f"unknown suite fixture {name!r}")
+    from agents.evals.fake_gmail import FakeGmail, invented_inbox
+    from agents.legion.mail import gmail, grants, secrets, transport
+
+    google = FakeGmail(messages=invented_inbox())
+    google.connect(user.pk)
+    grants.mark_connected(user, household, " ".join(grants.SCOPES))
+    gmail.reset_caches()
+    secrets.reset_caches()
+    with (
+        mock.patch.dict("os.environ", {"LEGION_MAIL": "on"}),
+        transport.forbid_real(),
+        transport.using(http=google.http, gcp=google.gcp),
+    ):
+        yield
+    gmail.reset_caches()
+    secrets.reset_caches()
+
+
+def _attach_phone(user, household):
+    """A device token and a limb row holding `limb_manifest.MANIFEST`, as the phone's upload
+    would leave them: the token goes on the request so the engine offers the phone's tools."""
+    from agents.models import Limb
+    from household.models import DeviceToken
+
+    token, _raw = DeviceToken.issue(user, "eval phone")
+    Limb.objects.create(
+        household=household,
+        owner_user=user,
+        device=token,
+        kind="phone",
+        app_version="eval",
+        contract_version=limb_manifest.MANIFEST["contract_version"],
+        manifest=limb_manifest.MANIFEST,
+    )
+    return token
+
+
+def _pinned_hash(turn: dict) -> str:
+    """The spec hash a recording pins for a turn: the specialist's own. The generalist's is not
+    pinned, only its route: its prompt moves with every ticket that adds an engine tool, and a
+    recording of the specialists must not need re-paying for each."""
+    return "" if turn["route"] == "generalist" else turn["spec_hash"]
+
+
+def _pin_problems(record: dict, pin: dict | None) -> list[str]:
+    """Why a replayed turn is not the one recorded: its route or the routed spec's hash moved."""
+    if not pin:
+        return []
+    out = []
+    if record["route"] != pin["route"]:
+        out.append(f"routed to {record['route']!r}, recorded as {pin['route']!r}: re-record")
+    if pin.get("spec") and record["spec_hash"] != pin["spec"]:
+        out.append(f"the {record['route']!r} spec changed since this was recorded: re-record")
+    return out
+
+
+def _run_once(
+    case: dict,
+    user,
+    household,
+    model: ModelClient,
+    now: datetime,
+    *,
+    seed: tuple[str, ...] = (),
+    tone_on: bool = False,
+    pins: list[dict] | None = None,
+    world: str | None = None,
+) -> dict:
     zone = ZoneInfo(fixture.ZONE)
     today = now.astimezone(zone).date()
     turns_out = []
     reasons: list[str] = []
     cost = 0
     tokens = 0
-    with transaction.atomic():
-        fixture.seed(household, user, today, zone)
-        request = member_request(user)
+    with transaction.atomic(), contextlib.ExitStack() as stack:
+        fixture.seed(household, user, today, zone, extras=tuple(seed))
+        stack.enter_context(_world(world, user, household))
+        token = _attach_phone(user, household) if case.get("limb") == "phone" else None
+        request = member_request(user, token)
         conversation = open_conversation(request, None, "eval")
         for n, turn in enumerate(case["turns"]):
             calls: list[dict] = []
+            # A turn is his words (`say`) or a prompt kind the engine speaks first (`kind` and its
+            # `prompt` payload, sprint 3b T5): the same `run_turn` the door calls either way.
+            said = turn.get("say", "")
+            label = said or f"[{turn['kind']}]"
             gen = run_turn(
                 request,
-                turn["say"],
+                said,
                 model,
                 conversation=conversation,
                 now=now,
                 do_prune=False,
                 observe=calls.append,
+                kind=turn.get("kind", "user"),
+                prompt=turn.get("prompt"),
             )
+            asked: list[str] = []
             try:
                 while True:
-                    next(gen)
+                    event = next(gen)
+                    if event.type == "tool_request":
+                        asked.append(event.data["name"])
             except StopIteration as stop:
                 state = stop.value
-            record = {"say": turn["say"], "final_text": state.final_text, "calls": calls}
+            route = ((state.route or {}).get("agents") or [""])[0]
+            record = {
+                "say": label,
+                "final_text": state.final_text,
+                "calls": calls,
+                # Which spec answered (`router.py`) and how many model rounds it took.
+                "route": route,
+                "spec_hash": router.spec_for(route).content_hash if route else "",
+                "rounds": state.budget.rounds,
+                # The limb tools the model asked the phone for; the turn then waits for the
+                # phone's result, so there is no reply yet to grade.
+                "relayed": asked,
+                "paused": state.status == "awaiting_limb",
+            }
             got = grade_turn(record, turn.get("expect") or {}, today)
+            if tone_on:
+                got += tone.grade(record)
+            got += _pin_problems(record, (pins or [None] * (n + 1))[n])
             reasons.extend(f"turn {n + 1}: {r}" for r in got)
             cost += state.budget.cost_micro_usd
             tokens += state.budget.prompt_tokens
             turns_out.append(
                 {
-                    "say": turn["say"],
+                    "say": label,
                     "reply": state.final_text or state.words,
+                    "route": record["route"],
+                    "spec_hash": record["spec_hash"],
+                    "rounds": record["rounds"],
+                    "relayed": asked,
                     "calls": [{"name": c["name"], "args": c["args"], "ok": c["ok"]} for c in calls],
                 }
             )
@@ -228,6 +349,7 @@ def run_suite(
             "recorded_at": now.isoformat(),
             "zone": fixture.ZONE,
             "runs": {},
+            "pins": {},
         }
         clock = contextlib.nullcontext()
     else:
@@ -235,6 +357,11 @@ def run_suite(
         recorded = None
         clock = frozen_clock(now)
     n_runs = runs or int(suite.get("runs", 1))
+    extras = {
+        "seed": tuple(suite.get("seed") or ()),
+        "tone_on": bool(suite.get("tone")),
+        "world": suite.get("fixture"),
+    }
     with clock:
         for case in suite["cases"]:
             if only and case["id"] not in only:
@@ -251,14 +378,28 @@ def run_suite(
                         )
                         return result, recorded
                     model = RecordingModel(live_model)
-                    run = _run_once(case, user, household, model, now)
+                    run = _run_once(case, user, household, model, now, **extras)
                     kept.append(model.rounds)
+                    recorded["pins"].setdefault(case["id"], []).append(
+                        [{"route": t["route"], "spec": _pinned_hash(t)} for t in run["turns"]]
+                    )
                     out.runs.append(run)
                     result.cost_micro_usd += run["cost"]
                     result.prompt_tokens += run["tokens"]
             else:
-                for rounds in (cassette["runs"].get(case["id"]) or [])[: runs or None]:
-                    run = _run_once(case, user, household, CassetteModel(rounds), now)
+                pinned = (cassette.get("pins") or {}).get(case["id"]) or []
+                for i, rounds in enumerate(
+                    (cassette["runs"].get(case["id"]) or [])[: runs or None]
+                ):
+                    run = _run_once(
+                        case,
+                        user,
+                        household,
+                        CassetteModel(rounds),
+                        now,
+                        pins=pinned[i] if i < len(pinned) else None,
+                        **extras,
+                    )
                     out.runs.append(run)
                 if not out.runs:
                     out.runs.append({"reasons": ["not in the cassette"], "turns": []})

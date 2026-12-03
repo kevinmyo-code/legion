@@ -62,9 +62,18 @@ internal object EngineLimbManifest {
      * - `calendar`: his agenda on screen carries invites other people wrote (outside text);
      * - `web`: map search results (a destination or the place he is at is named by a map service,
      *   text other people wrote): every call taints the turn.
+     * - the phone-only voice capabilities relayed for the engine brain (Sprint 3b T7, ruled
+     *   2026-12-02), all `device` (his own phone's state; a ringing call, his own contacts and his
+     *   own recordings are not outside text, and a `contacts` class would taint the turn and refuse
+     *   the second step of `place_call` in its own carry turn). `look` is NOT here: it streams
+     *   frames into a Live session and the engine has no frame path.
      * `confirm: limb` on every write or action the phone gates or he asked for in the same breath:
      * timers, music, volume, navigation, the screens, and clear codes (its own read-back and his
-     * voiced yes, `ClearCodesVoiceGate`).
+     * voiced yes, `ClearCodesVoiceGate`). The new write rows say which of the two each is in
+     * `EngineLimbManifestTest.limbConfirmed`. `place_call` and `activate_garage` are `confirm: ENGINE`
+     * (Kevin, 2026-12-02): the engine holds the call (`guards.hold_for_yes`) until he has heard
+     * who or what and said yes in a LATER turn, so the gate is code and not the model's `confirmed`
+     * flag; the engine sets `confirmed=true` itself on the released call (`relay.HELD_TWO_STEP`).
      */
     val RELAYED: Map<String, Relay> = linkedMapOf(
         "clock" to Relay(DEVICE, LIMB),
@@ -85,7 +94,34 @@ internal object EngineLimbManifest {
         "read_vehicle_sensor" to Relay(VEHICLE, ENGINE),
         "get_vehicle_data" to Relay(VEHICLE, ENGINE),
         "clear_codes" to Relay(VEHICLE, LIMB),
+        // Sprint 3b T7 prerequisite (Kevin, 2026-12-02): the car tools that need the LIVE OBD link
+        // are relayed; the ones that read only stored history are the engine's own twins
+        // (`server/agents/legion/car_twins.py`: get_code_history, get_trend, get_mpg,
+        // check_cold_start), so they are NOT here. A diagnosis or triage reads the link, then runs a
+        // sub-agent on the phone, so it gets a longer deadline than a plain read.
+        "get_health" to Relay(VEHICLE, ENGINE),
+        "check_readiness" to Relay(VEHICLE, ENGINE),
+        "diagnose_codes" to Relay(VEHICLE, ENGINE, deadlineMs = SUB_AGENT_DEADLINE_MS),
+        "triage_symptom" to Relay(VEHICLE, ENGINE, deadlineMs = SUB_AGENT_DEADLINE_MS),
+        // A call that is ringing now: no `needs` (a ringing phone may be locked, and an ENGINE hold
+        // would wait for a yes in a later turn, after the ringing ended). Both are in the phone's
+        // `ReadThroughWriteGuard.ALLOWED_AFTER_READ`, so both are `actuates`.
+        "answer_call" to Relay(DEVICE, LIMB),
+        "decline_call" to Relay(DEVICE, LIMB),
+        "place_call" to Relay(DEVICE, ENGINE),
+        "activate_garage" to Relay(DEVICE, ENGINE),
+        "set_reminder" to Relay(DEVICE, LIMB),
+        "start_voice_note" to Relay(DEVICE, LIMB),
+        "stop_voice_note" to Relay(DEVICE, LIMB),
+        "read_voice_note" to Relay(DEVICE, ENGINE),
+        "list_voice_notes" to Relay(DEVICE, ENGINE),
+        // `status` only reads, but the flags are derived from the name with no arguments, so the tool
+        // counts as acting; `open` and `continue` bring the reader up on the screen.
+        "books" to Relay(DEVICE, LIMB),
     )
+
+    /** A relayed tool that asks a phone sub-agent (a second model call) after reading the link. */
+    private const val SUB_AGENT_DEADLINE_MS = 60_000L
 
     /** One tool of the manifest, as the engine's `LimbToolSerializer` takes it. */
     data class Tool(
@@ -143,7 +179,8 @@ internal object EngineLimbManifest {
             .put("contract_version", EngineBrainRules.CONTRACT_VERSION)
             .put("kind", "phone")
             .put("app_version", appVersion.take(MAX_APP_VERSION_CHARS))
-            .put("brain_asked", "engine")
+            // No `brain_asked`: which brain answers is the member's setting on the engine
+            // (`/api/agents/brain`, ticket 04), never something a device asserts on upload.
             .put("tools", list)
             .put("streams", JSONArray())
         return Offer(json, sent.associateBy { it.name }, params)

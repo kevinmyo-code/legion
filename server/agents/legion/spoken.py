@@ -45,8 +45,27 @@ from garage import topic as garage_topic
 # imported from here.
 MAX_SPOKEN_SENTENCES = 12
 SPEECH_KEY = "speech"
-# The spec whose turns are spoken by these rules; the late-answer runner's `background` is not.
-SPOKEN_SPEC = "generalist"
+# The specs whose turns are spoken by these rules: the generalist and the specialists the code
+# router picks (`router.DOMAINS`, pinned by `test_agents_router.py`) and `mail` (ADR 0099, which the
+# router picks ALONE, never merged); the late-answer runner's `background` is not.
+SPOKEN_SPECS = frozenset(
+    {"generalist", "day", "money", "fleet", "places", "body", "concierge", "phone", "mail"}
+)
+
+
+def without_leading_stop(text: str) -> str:
+    """`text` without the lone full stops a sentence never starts with. A "." that opens a figure
+    (".5 percent") or an ellipsis ("...well") is the sentence's own and stays."""
+    text = text.lstrip()
+    while text.startswith(".") and not text.startswith("...") and not text[1:2].isdigit():
+        text = text[1:].lstrip()
+    return text
+
+
+def is_spoken(name: str) -> bool:
+    """Whether the speech rules cover a turn answered by `name`: a merged name (`day+money`)
+    counts when every part does."""
+    return all(part in SPOKEN_SPECS for part in name.split("+"))
 
 
 @dataclass(frozen=True)
@@ -243,6 +262,11 @@ class SpokenTurn:
             # come before the status is set again, and are checked like any.
             yield self._say(tagged)
             return
+        # A lone "." the model sometimes opens with (money recordings, 2026-12-02) arrives glued to
+        # the sentence after it (`.Based on ...`, no space for the splitter to cut at): said, it
+        # would also count as the first sentence. A sentence never starts with a full stop (but
+        # ".5 percent" and "...well" keep theirs: `without_leading_stop`).
+        tagged = without_leading_stop(tagged)
         text = speech_tags.untagged(tagged)
         m = self.memory
         verdict = self.gate.in_answer(
@@ -493,7 +517,7 @@ class AskAgain:
 def spoken_turn(state, ctx, agent: str) -> SpokenTurn:
     """The turn's speech, over the graph context `ctx` (`turn.context`). The torque guard is on
     exactly when `show_part` is offered to this turn, as on the web door."""
-    on = agent == SPOKEN_SPEC
+    on = is_spoken(agent)
     spec = ctx.spec(agent) if on else None
     offered = on and "show_part" in spec.tools and "show_part" in ctx.gateway.tools()
     words = state.transcript or ""

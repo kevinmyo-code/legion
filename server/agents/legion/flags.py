@@ -4,9 +4,15 @@ does not name it) it refuses a member with 404 right after authentication, so no
 the model. A recruiter is
 refused whatever the switch says (`household.recruiter_routes`, and the route in `turn.py`).
 
-Deliberately NOT yet in `deploy/cloudrun/_common.py`'s pass-through list, so no deploy of this
-stage can switch it on: the deploy scripts stay frozen, and a `.env` line would reach nothing.
-Turning it on is the switch's stage (ticket 04), which adds the name there with the per-member flag.
+It is on in production from sprint 3b T0 (2026-12-02): `deploy/cloudrun/_common.py` passes the name
+through and `deploy/ship_checks.py` `SWITCHED_ON` carries `on` on every ship (it used to be a dark
+switch there; before that it was deliberately not passed at all, so no deploy could turn it on).
+Rollback: `LEGION_AGENTS_BRAIN_FORCE=phone` (limbs.py) is NOT a rollback a ship can carry today: it
+is not in `OPTIONAL_PLAIN_ENV_VARS`, so no ship passes it and a hand-set value makes the next ship
+stop (it would drop a live env name). The rollback is traffic back to the previous revision, or this
+name moved from `SWITCHED_ON` back to `SWITCHES` (the ship's rollback text spells out the order).
+"On" opens the engine's door and nothing more: whose turns it answers is the member's own choice
+(`agents/legion/limbs.py`, `MemberBrain`; the phone answers until he turns it on).
 """
 
 from __future__ import annotations
@@ -41,7 +47,8 @@ def stream_stt_enabled() -> bool:
 # The late-answer path (`agents/legion/late.py`, design 2026-11-20): background tasks and the lines
 # Alfred owes at the next turn. Off unless `on`: with it off no door reads or writes a late-answer
 # row and `manage.py late_tasks` does nothing. Not in `deploy/cloudrun/flags.yaml` or `_common.py`
-# yet, like `LEGION_AGENTS_TURN`: switching it on is a reviewed deploy change.
+# yet (`LEGION_AGENTS_TURN` was the same until sprint 3b T0): switching it on is a reviewed deploy
+# change.
 LATE_ANSWERS_ENV = "LEGION_LATE_ANSWERS"
 
 
@@ -57,3 +64,15 @@ PREEMPT_ENV = "LEGION_AGENTS_PREEMPT"
 
 def preempt_enabled() -> bool:
     return os.environ.get(PREEMPT_ENV, "").strip().lower() == "on"
+
+
+# Mail on the engine (ADR 0099, sprint 3b T4): Alfred reads, drafts and sends the member's Gmail.
+# Off unless `on`: with it off the mail tools refuse in words (`mail/fences.py`), the router never
+# picks the mail specialist (`router.py`), the OAuth routes answer 404 (`mail/views.py`) and the
+# phone's attach says `mail: phone` so its own mail path answers. Dark in `deploy/cloudrun/
+# flags.yaml` until Kevin has made the Google client and connected (README "Mail").
+MAIL_ENV = "LEGION_MAIL"
+
+
+def mail_enabled() -> bool:
+    return os.environ.get(MAIL_ENV, "").strip().lower() == "on"

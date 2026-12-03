@@ -5,6 +5,7 @@
 - Late-answer tasks and owed lines (`late.py`): `TURN_RETENTION_DAYS` (30), deleted
   whole; an owed line's text and a task's answer are blanked as soon as it is said or expires,
   switch on or off (`late.blank_expired`).
+- A conversation's mail draft id (`mail_draft`, sprint 3b T4): 15 minutes, nulled by `prune`.
 - Model-call numbers: `METRIC_RETENTION_DAYS` (90). A model-call row belongs to its turn, so a
   turn past 30 days whose numbers are still inside 90 is kept as a shell: its words are blanked
   (transcript, final text, history) and its tool calls deleted, and the row itself goes at 90.
@@ -21,6 +22,7 @@ import datetime
 from django.utils import timezone
 
 from agents.legion import flags
+from agents.legion.mail import send_gate
 from agents.models import (
     CHECKPOINT_RETENTION_DAYS,
     METRIC_RETENTION_DAYS,
@@ -68,4 +70,9 @@ def prune(now: datetime.datetime | None = None) -> dict[str, int]:
     out["conversations"] = AgentConversation.objects.filter(
         last_turn_at__lt=content_cutoff, turns__isnull=True
     ).delete()[0]
+    # A mail draft id past its 15 minutes (D-M2) is dropped: nothing may send it any more, so
+    # nothing should keep it. (`mail/tools.send_mail` clears a stale one it meets too.)
+    out["mail_drafts"] = AgentConversation.objects.filter(
+        mail_draft__isnull=False, mail_draft__at__lt=now.timestamp() - send_gate.TTL_S
+    ).update(mail_draft=None)
     return out

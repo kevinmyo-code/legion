@@ -1,0 +1,2440 @@
+{
+ "suite": "body",
+ "recorded_at": "2026-12-03T05:36:13.049972+00:00",
+ "zone": "America/Chicago",
+ "runs": {
+  "workout_today": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your next"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your next"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " session is Day A, with Bulgarian split squats for 3 sets of 8 to"
+      }
+     },
+     {
+      "t": "text",
+      "text": " session is Day A, with Bulgarian split squats for 3 sets of 8 to"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 10 reps, bench press for 3 sets of 6 to 8, barbell rows for 3 sets of "
+      }
+     },
+     {
+      "t": "text",
+      "text": " 10 reps, bench press for 3 sets of 6 to 8, barbell rows for 3 sets of "
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "8 to 10, lateral raises for 2 sets of 12 to 15, and planks for"
+      }
+     },
+     {
+      "t": "text",
+      "text": "8 to 10, lateral raises for 2 sets of 12 to 15, and planks for"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 2 sets of 30 to 45 seconds, all at your pick."
+      }
+     },
+     {
+      "t": "text",
+      "text": " 2 sets of 30 to 45 seconds, all at your pick."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vykPx3vJ7yD7ACEsLtmJqrQoTVB7VEq8BFX3ozXlqTN8h0oJr3JWCZWoRWwvYk58WNW70Ip0WHzTbyx/meSPwGQ9WXq+yOgaE5/p6lT0DvJZHHPZ4xB4/lRgiVsrjOGzAomHQC1Mi3rSyI5oE9Ta+fnA2S1oERP7U1USQSTbEZSyQyChKs/M/njsPXv31m7FF+ujlf0uhpyUE2izU="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5829,
+      "cached": 0,
+      "output": 87,
+      "total": 5916
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your next"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your next"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " session is Day A, which has Bulgarian split squats, bench press, barbell row"
+      }
+     },
+     {
+      "t": "text",
+      "text": " session is Day A, which has Bulgarian split squats, bench press, barbell row"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", lateral raise, and a plank, all at your pick. You have zero of three sessions done for the week."
+      }
+     },
+     {
+      "t": "text",
+      "text": ", lateral raise, and a plank, all at your pick. You have zero of three sessions done for the week."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vbFuM6lndmfrABI0OD/9XU4AWKaFG4eXILGnIYwweTAdecwVgmwxM4FPrTqqp/DdRjpGuzIiVhYoxGiLqn20PfUSuol0nVL/Avr2s1IXg+AzfKm83Bjv5NnT3Cp+QaFSiCcSl4dG9/HVvHlFdtQZeXMQv+MeoII278CoqY0EBXUeg9Ll0g6okbku6LESGxLVd+j3wUSW8K11v9XFA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5829,
+      "cached": 1990,
+      "output": 42,
+      "total": 5871
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " next session is Day A, with Bulgarian split squat, bench press, barbell row, lateral"
+      }
+     },
+     {
+      "t": "text",
+      "text": " next session is Day A, with Bulgarian split squat, bench press, barbell row, lateral"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " raise, and plank, and you have zero of three sessions done this week."
+      }
+     },
+     {
+      "t": "text",
+      "text": " raise, and plank, and you have zero of three sessions done this week."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vBnOyT8hOUu8ZSBtL0PMpoIPEWXdoTxiTo1E6qVR92g1IJPTzYvyRKA+vZzqDAW5qcp8QO+FwLq4WRiqdtpAUIbibhFLJgzKxSaxWVZYwXgae/dA7y9izKeY88AfxsrVwtpabF0XubDvKJpEOknP3CMLglnSErck6XNzaiK6otse9UJwaUWEFRTSSSIerYvx7YhUUw4CSClxgi8lM="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5829,
+      "cached": 1990,
+      "output": 35,
+      "total": 5864
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "weight_trend": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your trend"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your trend"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " weight is an estimate of 190 pounds, smoothed from your weigh-ins."
+      }
+     },
+     {
+      "t": "text",
+      "text": " weight is an estimate of 190 pounds, smoothed from your weigh-ins."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " There are not fourteen days of history yet, so there is no rate per week, and because your first weigh-in is"
+      }
+     },
+     {
+      "t": "text",
+      "text": " There are not fourteen days of history yet, so there is no rate per week, and because your first weigh-in is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " under three weeks old, any early loss is mostly water, so it is flagged rather than projected."
+      }
+     },
+     {
+      "t": "text",
+      "text": " under three weeks old, any early loss is mostly water, so it is flagged rather than projected."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tsPx8uKIm4sm5Sgu0cSCj0mASTH6pR84tAO7MXol+a6/JDlLHPoWoJj8QCRnaNyaTtEimuEZuAq7pqRBCBAwDgmiJjGL5i8I1Pt3sa0Tl5kWgJPM3NTDfH3Nnyq7fadQ8jKnowCKQHkr2rpqCh7PT8QL+WiagE04D7XOZmT6kLCxW7IlTvCxmYGpd9lDp7VDFFmEr/RY5OI5Qp8A=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5555,
+      "cached": 0,
+      "output": 65,
+      "total": 5620
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your trend"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your trend"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " weight is an estimate of 190.0 lbs, smoothed from your weigh-ins. There"
+      }
+     },
+     {
+      "t": "text",
+      "text": " weight is an estimate of 190.0 lbs, smoothed from your weigh-ins. There"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " are not 14 days of history yet, so there is no rate per week."
+      }
+     },
+     {
+      "t": "text",
+      "text": " are not 14 days of history yet, so there is no rate per week."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tqTJH3zxFtjxmI6t3BENt3mrfJ0LgpMWw1/95AyNskJfRJlR+wKe9qUsYtOb3tTPmI37v8jxoSONNgcefTULSHsVEZu/DL+Rl3eJnrqgWJxrDFTHxShD0o51H4IW+VqFGYCIX4qN4bA+qAAUU6KeTFPEeAaBXYQtw9e5DdEjhS/PZdxd8fpgjpoPe1XdSPOIgCTeW9l1hwwdCutNg="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5555,
+      "cached": 1988,
+      "output": 41,
+      "total": 5596
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your trend"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your trend"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " weight is an estimate of 190.0 pounds, smoothed from your weigh-ins."
+      }
+     },
+     {
+      "t": "text",
+      "text": " weight is an estimate of 190.0 pounds, smoothed from your weigh-ins."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " Since there are not 14 days of history yet, there is no rate per week, and because your first weigh-in is"
+      }
+     },
+     {
+      "t": "text",
+      "text": " Since there are not 14 days of history yet, there is no rate per week, and because your first weigh-in is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " under three weeks old, any early loss is mostly water, so it is flagged rather than projected."
+      }
+     },
+     {
+      "t": "text",
+      "text": " under three weeks old, any early loss is mostly water, so it is flagged rather than projected."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sGOaXcTKKRoENt8aCxh3OZ9OjGj51dZPao3P6MJ7MzpBwB1c6x24dlwvOXsCbnNmZeeYUkP8qNCfopnqRyc5PqM7/nEXPf4B8/Rvvc3oCH/D3a+b0xtWjtpWipxZc8HAFAFI1umt51rbN/gFshv6WKDt4F/kH0iGr98frtGAyFUadRr7E72VLjIlwFTYRQT3bqZ+Lg+ddpQ+cetm4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5555,
+      "cached": 1988,
+      "output": 69,
+      "total": 5624
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "am_i_losing_weight": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " trend weight is estimated at 190.0 pounds. Since your first"
+      }
+     },
+     {
+      "t": "text",
+      "text": " trend weight is estimated at 190.0 pounds. Since your first"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " weigh-in is under three weeks old, there isn't a full 14 days of history yet to show"
+      }
+     },
+     {
+      "t": "text",
+      "text": " weigh-in is under three weeks old, there isn't a full 14 days of history yet to show"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a weekly rate, and any early loss is mostly water rather than projected."
+      }
+     },
+     {
+      "t": "text",
+      "text": " a weekly rate, and any early loss is mostly water rather than projected."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tg41+/GVhTOMRR2x6MvqUQNdN61X+0jbHNGPBZH/ljc0Xq8YtMXcKBPR2i2aH9sGr75VRblERLXVj51Ms0QJs3xAoIWGPKdUB9U3hxoRo7MotzEjypkC5HqayNiMoMP9tO1kM7eIyufBa6I5BTxFCRavsy9UKjJXiZLBVcgnC/Jvcpe84jA5omW8S+UFtX9jjKTyO9KuZ9ZU46+Go="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5554,
+      "cached": 0,
+      "output": 56,
+      "total": 5610
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your trend"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your trend"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " weight is currently estimated at 190 pounds. There is not quite enough history for"
+      }
+     },
+     {
+      "t": "text",
+      "text": " weight is currently estimated at 190 pounds. There is not quite enough history for"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a weekly rate yet, and since your first weigh-in is under three weeks old, that early movement is mostly water rather than a steady"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a weekly rate yet, and since your first weigh-in is under three weeks old, that early movement is mostly water rather than a steady"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " trend."
+      }
+     },
+     {
+      "t": "text",
+      "text": " trend."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uRnRmW1dPUhaJh7ocVKPrtR+C+ZtT/CubYUhOrwX+i0wUcFXjhKXUijtm4RdrYdH+d9LM+UkHS6MMEOUXmBzyY4YeXJv6fLFOWfcB6vWLBricAo9vTynCrW2QNbdsZwax1kqOqXJgyRkpoiNUR0y3HqtZLJzouW/iy+1I7uUBUBPDdExGhgDEWK9ckBnwX2deXMdP636sImX6uPkQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5554,
+      "cached": 1988,
+      "output": 50,
+      "total": 5604
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your trend"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your trend"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " weight is currently estimated at 190.0 pounds, Sam. We do not"
+      }
+     },
+     {
+      "t": "text",
+      "text": " weight is currently estimated at 190.0 pounds, Sam. We do not"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have 14 days of history yet, so there is no rate per week to show."
+      }
+     },
+     {
+      "t": "text",
+      "text": " have 14 days of history yet, so there is no rate per week to show."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uuQjHlcvzAqiGWJIURD7VORQaSyF02lEWqMmvRPFeg0doMl2FXm9gugWJ7Ks4ieUb2PlzvDtlPGEQKgm8ndKOeBjJqrVafVfnelnDziBs8T08RsJZQ5EcXAImMQEdjJ1zv5PIKfdEcVVYyJUAtXNT91Wrio2nPyFnCWWBQ/eOg9V1UqaUw6VOdjuw111cysvsVKdFqMqPSsz4BT1A="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5554,
+      "cached": 1988,
+      "output": 39,
+      "total": 5593
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "workout_tomorrow_is_the_models_read": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_todays_workout",
+        "args": {},
+        "id": "call_8855145608299771704"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vivlxZyBF398QT/WT9Xv7WaW6k4l8JezIs6WOt32xFhBjWAnjvXCHXivZSPUtZCA3VnVK9rx63YCnGfe/E5HG3QapHbKAQ36Jn3NKo5BKNCyC6X3vj5Dd2JWbuUhDy3wa0Gz1j5oiy8PnPgSO2mW7Gs2XdVcmpjTmCKNmXWcZy9FpEtaetK0vYi4oS839mxOieg5ex+gaO9sPa5KE="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8855145608299771704",
+      "name": "get_todays_workout",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 0,
+      "output": 13,
+      "total": 5459
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your next"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your next"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " session is Day A. It has Bulgarian split squats, bench press, barbell row"
+      }
+     },
+     {
+      "t": "text",
+      "text": " session is Day A. It has Bulgarian split squats, bench press, barbell row"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", lateral raises, and planks."
+      }
+     },
+     {
+      "t": "text",
+      "text": ", lateral raises, and planks."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tnmrlXbZyuEYw3z22yF1jFlIrujoYIBjHWdPG+dzQmJUU3Ynuugdz7bfhv/J9faWRKOUzEVzJww6d8q2HRxgYl4K0Tb/eqTE7gVKrbu4eEgIGtu6XVDH0ca9ndD15gRqj3xJwAkuIm8NFOQ8sTpAublSOS52I6D2PUS2OobrrX7BjlHgShnrEg3u5oPAMz6f4p4/WpYeLOFZ0Ui6g="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5828,
+      "cached": 1989,
+      "output": 25,
+      "total": 5853
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_todays_workout",
+        "args": {},
+        "id": "call_2138941654621474747"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vJBiGqE9SFdqZuH6Yg2thRtyxQf6SmFpV/wbGcnTszBCth14BEa5x2L0jvGAoBZkI4DiBjViTUTsJ8k3LBhwWBj81BSOFlX84zsX4e44lbfk4/EKkUV/GhA/kMchvDtYZE/PuniZrGkI/6wsEh/XSygPhB6/c43M2IeJkUtPKogYHmhdWebj7zFl+bG89uOlNNenfCXjeH8ttm1U4="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2138941654621474747",
+      "name": "get_todays_workout",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 1989,
+      "output": 13,
+      "total": 5459
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Tomorrow'"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Tomorrow'"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "s session is Day A, which has Bulgarian split squats for 3 sets of 8 to 1"
+      }
+     },
+     {
+      "t": "text",
+      "text": "s session is Day A, which has Bulgarian split squats for 3 sets of 8 to 1"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 reps, bench press for 3 sets of 6 to 8 reps, barbell rows for 3 sets of"
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 reps, bench press for 3 sets of 6 to 8 reps, barbell rows for 3 sets of"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 8 to 10 reps, lateral raises for 2 sets of 12 to 15 reps,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " 8 to 10 reps, lateral raises for 2 sets of 12 to 15 reps,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " and planks for 2 sets of 30 to 45 seconds."
+      }
+     },
+     {
+      "t": "text",
+      "text": " and planks for 2 sets of 30 to 45 seconds."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3t8JPiiudgoBu+FNLXxJ1t0pIWM0A7SqV6C4t86oi4OhP+RxgJ3WtlZmiOBG1GKOhBDpAA1m6SXXiGiMda1Pyg6fHgX4r5fWZOjKjKCS0ChiJbPJ3COWyPJu6Sp6qWM4wx7W4ekDXG5298Q8Prub726HNGuBsKaoUQFvGtwSxoAEqo7B9w35GcMeUWwzwqegdMrl4fUeQXjXT7uLl4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5828,
+      "cached": 1989,
+      "output": 87,
+      "total": 5915
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_todays_workout",
+        "args": {},
+        "id": "call_17498482637478302117"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tcNBQEXwQBvH5pRPcwIfSA1nZVJy5QVLtt5RuBZ0eqyb6vppIKaA9pJa1o6qs0HL5Q7NrESH+5M4y1ssvRDIWckDvpGHg8EDqDETv5tRIM4qAPTY0WcOcsoANYnIes5LO5ye1lsiNpyqnDHtQZzbqwDzpxINT3+BXEohPwy817Bp53Q6tikS1IY9Qo5dsPnOX2xpiVG0NhH7Xt1xU="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_17498482637478302117",
+      "name": "get_todays_workout",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 1989,
+      "output": 13,
+      "total": 5459
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your next"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your next"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " session is Day A, which has Bulgarian split squats, bench press, barbell row"
+      }
+     },
+     {
+      "t": "text",
+      "text": " session is Day A, which has Bulgarian split squats, bench press, barbell row"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", lateral raise, and plank, all for three sets of their respective reps, with the weights as your pick."
+      }
+     },
+     {
+      "t": "text",
+      "text": ", lateral raise, and plank, all for three sets of their respective reps, with the weights as your pick."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3stlthDqgX9HI/0VOLK5I9GzGU1K6EqjGDjiOlDdgOmFq0s68m8a0+EvZYR34932RFpJ8CKhMXLSJBPvO6r9/o+E7dDkRbDqsmaI1GGj7HG+Lgycgp4B/sgl9NPOwcgf8fo8/TBvMOHNBZ5kq0M5wt0akcQnxHhFnlWf/mvIaCPxKXTNL0gt7WSG0ZDI6A4Qx11m29Cj6vYbv5QSUw="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5828,
+      "cached": 1989,
+      "output": 41,
+      "total": 5869
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "energy_is_an_estimate": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_energy_estimate",
+        "args": {},
+        "id": "call_2906014335482456002"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3vi/IvV+LMI+M9iYjghQnNE86KKittRdQAnOcqj+BLDkHz85KTRydNX58b4T01Q86SOS+MG4POYLWtr/bAhVJFHZZOOTTAD7tCrS5nbpGRmv6TtOAD6ib8hycUyULBhCiPD5XI9oHMOommY8Zrl6H/gZ09/zukvLev4AYiBoa98LrUKDLERYcHWML8KW4+gzlfoW1+KG5ZcE46BbA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2906014335482456002",
+      "name": "get_energy_estimate",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5450,
+      "cached": 0,
+      "output": 12,
+      "total": 5462
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your maintenance"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your maintenance"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " estimate is about 2820 calories a day. To lose about 0.5%"
+      }
+     },
+     {
+      "t": "text",
+      "text": " estimate is about 2820 calories a day. To lose about 0.5%"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " of your body weight a week, the suggested target is an estimate of 2346 calories a day, with"
+      }
+     },
+     {
+      "t": "text",
+      "text": " of your body weight a week, the suggested target is an estimate of 2346 calories a day, with"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " about 172 grams of protein."
+      }
+     },
+     {
+      "t": "text",
+      "text": " about 172 grams of protein."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3ulWw3mbAFDqtOa4MivBaDJDC9PY9JCWgHGU5LB4NMeD2pvLc0Ii1mO81EGroKauyDVrD9Nunf83s5lwgFnNUImEN9Z1F1iUwf8HLcn1ibFlb/5aWmTQTD3RoC9bAaLMcKR3d0rhJvMBHWB3x1grevjGXhfpE3iMrMNogdElM38aOSCqjnvp3jyjkAJPQSMvkD4qFJ8h4l5zJwwNA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5761,
+      "cached": 1988,
+      "output": 55,
+      "total": 5816
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_energy_estimate",
+        "args": {},
+        "id": "call_14428144217175011218"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3ujuKOF2bxXa3WJbSwoQLWCAaLbrW3GA5MLE/hhEywbNrAJgGqfWMmHPfCOlBEM6BBoPuiDQiQIVxQ0mNSf4NhVTjObpyWhrf5vaPyQr9FYruuHwcarMlwhxVqZMB1ybNZHQ0LbZs0clVq8XvHmA2hu2J4QeyHJNsSBmEvVO2NpzZpktQas8ZT0zmIkrjHrzbk+y7OWE7iGP6SQ/DM="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14428144217175011218",
+      "name": "get_energy_estimate",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5450,
+      "cached": 1989,
+      "output": 12,
+      "total": 5462
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " your profile, your maintenance is estimated at about 2820 calories a day. To lose about"
+      }
+     },
+     {
+      "t": "text",
+      "text": " your profile, your maintenance is estimated at about 2820 calories a day. To lose about"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 0.5% of your body weight a week, the suggested target is an estimate of 2346 calories a day, with"
+      }
+     },
+     {
+      "t": "text",
+      "text": " 0.5% of your body weight a week, the suggested target is an estimate of 2346 calories a day, with"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " around 172 grams of protein."
+      }
+     },
+     {
+      "t": "text",
+      "text": " around 172 grams of protein."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v1AY7FTRAH1SXvdp0EtJDv+ZgRbVb/wqeJXMSLJu/VVq51X2qMIOsu7MvJ5bkwuHLbQC5HVvx/HUGk8xaR0ooOQzWo56LQHRkNUm/vJDq86GBklbVpjTHJxxwG63e4LpLeM4ZDz1gykHRfa84FQDWgkcJuHO70P87rk9Z5oY9MPUbrAspjniUneGyTYeid5TLfmhVW6HQA+1e+0dM="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5761,
+      "cached": 1988,
+      "output": 61,
+      "total": 5822
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_energy_estimate",
+        "args": {},
+        "id": "call_12875214861498291612"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3vlR2cN13AnJEHAAPnvf8QDL7HmovToV47HYTEBEr17O296OXUr6s2h6p2eXpPoyBFCDMy1RGs1TzzqK7rhqbUlzoNUParUNskEmVxiKvghN3xPxIaXhbyny/3uynqfRjjjh4wnjtP4/O7VZCPYP3Z2q3zWLfdjjKN1Vj8xoUnsXIvowUBMkcxel1penS9tiIDIDM9vKzgNDGilEA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_12875214861498291612",
+      "name": "get_energy_estimate",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5450,
+      "cached": 1989,
+      "output": 12,
+      "total": 5462
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your estimated"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your estimated"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " maintenance is about 2,820 calories a day, and the suggested"
+      }
+     },
+     {
+      "t": "text",
+      "text": " maintenance is about 2,820 calories a day, and the suggested"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " target for losing half a percent of your body weight a week is about 2,346 calories, with about"
+      }
+     },
+     {
+      "t": "text",
+      "text": " target for losing half a percent of your body weight a week is about 2,346 calories, with about"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 172 grams of protein. Every figure is an estimate."
+      }
+     },
+     {
+      "t": "text",
+      "text": " 172 grams of protein. Every figure is an estimate."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tmFO4rn5TC0hDsPww7cu/PeZJmcaCR9djvvv6IkRTmrQFH110/aXTSt45++wpO9wbQNaPZ9iobfAyJjHPLV7pVsPQi7/PYdajzPmHxNEuvwpO5QT815Nd9Bzxu1+LcOoGjLMetdQS145ZE49OFhxRJSxifGyM4s++1YKt1TfYYax6YAm9kl2rRXIR6IMQjoofSw7WUd8nRWBJhng=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5761,
+      "cached": 1988,
+      "output": 56,
+      "total": 5817
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "log_a_waist": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "log_waist",
+        "args": {
+         "waist_in": 34
+        },
+        "id": "call_4910736200319914778"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3v2hEPzGJ1LDRCckzyowtjUwOQ3pcKgpDi53qPB6P/TpZT8SQ4PGIjzXBJt0yZRGdaeVjPC02Tx35NQiGRq0HUO8zRZexizxHWCKyJpwgAffdrMfAKxGNa0FmIIAHxDuyw7NESL9id8AMX2j1f0K7J4L+UbJLusoveJRcOrlRhwxeYEXH6grQGW029yO1PVsKvny6AbLlzGimeapCw="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_4910736200319914778",
+      "name": "log_waist",
+      "args": {
+       "waist_in": 34
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5449,
+      "cached": 0,
+      "output": 19,
+      "total": 5468
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " logged your waist at 34 inches."
+      }
+     },
+     {
+      "t": "text",
+      "text": " logged your waist at 34 inches."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uYho8K/QsxU4hT5pNm2fh/ZmQ1ng0kigF4bQgGs3AbYruQFPC3F33QGw1jpzYo9uqo0jhSXwCQdatKwiFDgWmXFtc5L3OCvL1AyNuPOc245GnM7XdHqy4PNLEZerBV6rfaGylyVk7KiauX9MhZFQHve2eonNCJGm/4l9fmt5fWNsnMlnfQcPeQp18wcWiCiwuwcyxyukNOFFA1r1c="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5521,
+      "cached": 1986,
+      "output": 11,
+      "total": 5532
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "log_waist",
+        "args": {
+         "waist_in": 34
+        },
+        "id": "call_13997765441939850638"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3u2Y3fVWb4A0kmDV5oWBwpZUFroodoVDBmixlumDvJGFwBVza8PNuJ+SjTf96dciP+yEQDHCAD9XeMsLJ7CxjVf8Xp5q3pJAQdHjXA+x8DoVpjvlcsf28isoZOjHycDmEa2okFn2yIrhmabsnBGcIvj6hZa/tbLdhJv0OrRZO9h3tyvKlVbjGY+X3jTGxrvuHOsRZfYxgv3OyJ0jp8="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_13997765441939850638",
+      "name": "log_waist",
+      "args": {
+       "waist_in": 34
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5449,
+      "cached": 1989,
+      "output": 19,
+      "total": 5468
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " logged your waist at 34 inches for today."
+      }
+     },
+     {
+      "t": "text",
+      "text": " logged your waist at 34 inches for today."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3s3aLx1zrIH/HzuoO9OBR9L8XRR+nu5nA98l6OGquobdHXo/DDSw8JVSE/NsuMZKBuuxZr+rcTH/LHfPMGyJ+N9YQQ2gf+V6Y9mRv6ugAjtXcLFk8Abj9f7MQ4F4fCloGi6XOS7fwI7ruOzo3gRKwE3IgIROIip7Kz0qoodshOr5yHgw2F71RN7ZtyOdII2nThXrFQTrqNTG68eox8="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5521,
+      "cached": 1986,
+      "output": 13,
+      "total": 5534
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "log_waist",
+        "args": {
+         "measured_on": "2026-12-02",
+         "waist_in": 34
+        },
+        "id": "call_9398069240096017355"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3vZWFPcY6F1u/dw2GwRW30C623h7/8GcAvSrHnd6CEZii3PoWA1f6NKQGMMj90OoTc2u0dqOVujYETyVIXuYtt+UXCNe3mSIQCp9nLGhxg58Cql1VNbgPTeYzgtiSCgvfrggIWnnO3OHbI3kS8VeDIwhKTZ55gwaRr0yun/MJHODF+ImGVfVb41ZCUPIzvy+XHtnIGo8v/9NL3KSg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_9398069240096017355",
+      "name": "log_waist",
+      "args": {
+       "measured_on": "2026-12-02",
+       "waist_in": 34
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5449,
+      "cached": 1989,
+      "output": 36,
+      "total": 5485
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " logged your waist at 34 inches."
+      }
+     },
+     {
+      "t": "text",
+      "text": " logged your waist at 34 inches."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3sd8Hu8+3z4AVA+Kl6kdVQp1fdyVe7GsOJFqChMbWT+zArO4BfnC4ccQcrLqqpKrvo1LhVdFiNoXDfWgnxaNl7rx+RCb5KPUPsghSKvBUZo3Bx0qAvv0kQRduG/U8vn4LH7uyAxitqVVAcAAgH3Pydelk3z7+kuRCuU3zXUHxkugCdZLJROCptINVgy/yAzajsMYMtORW5OtGCXqA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5538,
+      "cached": 1986,
+      "output": 11,
+      "total": 5549
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "set_a_goal_is_body": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "set_goal",
+        "args": {
+         "target_value": 5,
+         "unit": "lbs",
+         "statement": "lose five pounds by summer",
+         "deadline": "2026-06-21",
+         "aspect": "bio"
+        },
+        "id": "call_5943202844018800467"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3snTWN6zmw4FIGPYU1aGo4ZhBeiv+1auZy6gVRd4u3HYH1YpphxsfeFOGpaibS/MhmNy5en9C+DjlDEuHVBmEUDcPb/WsDEv6QLWckvepxhX252jc60sLTsrLoj5a6hpcpWPT3JscnxRLgaHIyQXN4j4Z6BHt/1B7xpSojiY6t2V1xlp8TSLtnV6xic0ikSns7IAGIHVIhQxqlLAg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5943202844018800467",
+      "name": "set_goal",
+      "args": {
+       "target_value": 5,
+       "unit": "lbs",
+       "statement": "lose five pounds by summer",
+       "deadline": "2026-06-21",
+       "aspect": "bio"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5450,
+      "cached": 0,
+      "output": 53,
+      "total": 5503
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I'"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I'"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "ve set that goal to lose five pounds by summer."
+      }
+     },
+     {
+      "t": "text",
+      "text": "ve set that goal to lose five pounds by summer."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3ss0RN6Dh/jre7dcazL80svOsd1vDocLfOV+i4KRaxqNlDuvvwzfaW94vNpUPwuIzIdJNX2uuHnWl7sdqSKT/fbiqqjM9hvpgVLNfklNBScFftKapDYKnUoAxiJs1wq8HHvQTEcW5HsmzlFjhub+QPwV/Ff4KYJLRDL2+E0c+e/EuyRsEE0rkzbvgwUOmijmYqmMEDJrzqnvCc5bg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5614,
+      "cached": 1987,
+      "output": 13,
+      "total": 5627
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "set_goal",
+        "args": {
+         "statement": "lose five pounds by summer",
+         "deadline": "2026-06-21",
+         "aspect": "bio",
+         "target_value": 5,
+         "unit": "lbs"
+        },
+        "id": "call_14334764745871273654"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vvqyrdFxIkzvEuYcg89iKQuOTdalwpmXp5+EFsp8keSEgHrAGdrVzEm2gih0XFIwzjX8yItcyTayMeKUgMO6+qDS4EJmartA+vQQFj5UaudrhYFyqbeKwP1fqmp+88EcS6KRv9xfNKM38Bz1d7IqE/uZPn39E3ZW65Ln9fgz98Ja5H9WKXop6tyPL/FxFfnf1BKlaA9He6j/y/Kuw="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14334764745871273654",
+      "name": "set_goal",
+      "args": {
+       "statement": "lose five pounds by summer",
+       "deadline": "2026-06-21",
+       "aspect": "bio",
+       "target_value": 5,
+       "unit": "lbs"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5450,
+      "cached": 1989,
+      "output": 53,
+      "total": 5503
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " set that goal for you: to lose five pounds by summer."
+      }
+     },
+     {
+      "t": "text",
+      "text": " set that goal for you: to lose five pounds by summer."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uMoY65QcSA59Bj7W4OslcqW4H0lqio4mv1lVphod1aAxQ0QGHcKv4jIIrVajaYSyrOmNsCUkzHSWunXitx1seQIiu2f8ury2oUyRpaMNG/PzvGJknmWuIzfytqm8xuI0Hg9Sr9wXT1NGnaA/yVDe8cdH/C/Zl/jEwmIMj2qGCRUq7Ni3wbDm13C3JFMnrv1mivAJ1/y3GrXwqWoD8="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5616,
+      "cached": 1987,
+      "output": 15,
+      "total": 5631
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "set_goal",
+        "args": {
+         "unit": "lbs",
+         "aspect": "bio",
+         "deadline": "2026-06-21",
+         "target_value": 5,
+         "statement": "lose five pounds by summer"
+        },
+        "id": "call_14690578707306884722"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3uJCvm4r/d7ZqNCzegiRAMUwxRB9z5WmajW+I/iTtAR1mTrFdJz3hh5O9G9f6H+TZ1K5vKoqDPYOZK2nQbIvKATf8Z7pW7jfLgln3DzYOFcMJYSY8+cuR5G1baRUD6DFTXM1YxQHU+UpsII6pnJrD0o7bCMf8Li+/WSkue2C5DNukA1KE/2ouaPCo7pqBBBDH5xrxNUobKtwo0/DQ=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14690578707306884722",
+      "name": "set_goal",
+      "args": {
+       "unit": "lbs",
+       "aspect": "bio",
+       "deadline": "2026-06-21",
+       "target_value": 5,
+       "statement": "lose five pounds by summer"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5450,
+      "cached": 1989,
+      "output": 53,
+      "total": 5503
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " set your goal to lose five pounds by summer."
+      }
+     },
+     {
+      "t": "text",
+      "text": " set your goal to lose five pounds by summer."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tR0YZEvE6eJf7q3r8kr3vu5Ly68CThVPp0xPLY29rg6irgIUlKxzwr46LAkEAbCj4jIwW3QT7EX5d0w0ADfWSraYwKtmuUkggKwmlhuaPmiETQnEw/Z6MMf0vtxDt/xysLH3dH2I8em6Ky2pw2Lx05va8kn1oIN0Thab0nb8nRJAVda1kyZc+0pZeukDnDP3+PfBGEBT/vOSWXaQ=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5613,
+      "cached": 1987,
+      "output": 12,
+      "total": 5625
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "a_meal_suggestion_is_an_estimate": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "suggest_meal",
+        "args": {},
+        "id": "call_5259280332777130767"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sc2XlxMsGEo0EqGb6Hzn3PWmZ93b1RjV1QCDtw1w8zF4RWMtdfI0Abc7GenKD2myHB63DeyIjlpuR7B73Gm2A/dusLlhKaTN8tAzZyQO9qMQKJRZSiNHioOikOsxm3UMv/P9p0yhIyxfePE6vFYg/O5JGmEnqoUfnlwbZcKELAvKGKyzMqS65Z1QVZVBxnhZj7AW1JpvVjqEeiFpY="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5259280332777130767",
+      "name": "suggest_meal",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 0,
+      "output": 10,
+      "total": 5456
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "It"
+      }
+     },
+     {
+      "t": "text",
+      "text": "It"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " is late for dinner, but you have about 2346 calories left"
+      }
+     },
+     {
+      "t": "text",
+      "text": " is late for dinner, but you have about 2346 calories left"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " in your estimate for today. You could go with a chicken and rice bowl at around 620 calories and 45 grams"
+      }
+     },
+     {
+      "t": "text",
+      "text": " in your estimate for today. You could go with a chicken and rice bowl at around 620 calories and 45 grams"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " of protein, eggs on toast at about 410 calories and 24 grams of protein, or Greek yogurt with"
+      }
+     },
+     {
+      "t": "text",
+      "text": " of protein, eggs on toast at about 410 calories and 24 grams of protein, or Greek yogurt with"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " berries at roughly 280 calories and 22 grams of protein. Every figure is an estimate. Would you like to log"
+      }
+     },
+     {
+      "t": "text",
+      "text": " berries at roughly 280 calories and 22 grams of protein. Every figure is an estimate. Would you like to log"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " any of those?"
+      }
+     },
+     {
+      "t": "text",
+      "text": " any of those?"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sQ5y/NL+l+yCmG6ktkZYQI6XvD+FfLdv6wfjAFsKG5k0GIdsJyhUUD9Fi2QV0DIcJfP4rAsVCvBf8SQOjBwL+SL5WyEL0A1nwIjGJ9mK09AM8R9vBdF8X+DaWr6qzQgjMLRX7kXgiuQgIogE1kBn6UfrDmJhRToH4gSY5F+KX/PDAfEz6iAwcKMc6FLFM18hGX8CGP7mfk+S6ksZk="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5789,
+      "cached": 1989,
+      "output": 100,
+      "total": 5889
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "suggest_meal",
+        "args": {},
+        "id": "call_8418574024036470932"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3stxh01QxOJ/2lgRfaKSWiwKcLHAWmVhbRUyprWYOKfPmiusMbn4X1gQzpoiqDSIDvbKNjQu3JQXMVDe6TGZlXyq0OkUJvUh5iem2cQpal52/jk9EaMrbafM7+1uHnN/SZvdVq0gafDE1q7XbF94q3nUGxSi2BXhRL4YT2bjwo8+ZrfH8VyweLwvVl3CEByIhDamdo8BMwtD8w+sK4="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8418574024036470932",
+      "name": "suggest_meal",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 1989,
+      "output": 10,
+      "total": 5456
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " about 2346 calories left for the day, though it is quite late."
+      }
+     },
+     {
+      "t": "text",
+      "text": " about 2346 calories left for the day, though it is quite late."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " As an estimate, you could go with a chicken and rice bowl at around 620 calories and 45 grams of protein"
+      }
+     },
+     {
+      "t": "text",
+      "text": " As an estimate, you could go with a chicken and rice bowl at around 620 calories and 45 grams of protein"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", eggs on toast at about 410 calories and 24 grams of protein, or Greek yogurt with berries at roughly 28"
+      }
+     },
+     {
+      "t": "text",
+      "text": ", eggs on toast at about 410 calories and 24 grams of protein, or Greek yogurt with berries at roughly 28"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 calories and 22 grams of protein."
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 calories and 22 grams of protein."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vF35Vu0y8DtDORY9VYNzhiDM0xvchtpLGoTv0xdSPJijJ3vr5Q/pvZuAhoU94rVgKyMZbxAF8Yb318uXpPSATOm7rn9/Ej3umZk39gtc1G5SbW2gE7DmzaUsMjDRohY3ntA6aLVsV5Fkhv74+0G+8kfLSuBuPT3Nq2AmJ5GgCK6C5VD9ivFZ13lkSytDdLg3tt8IYPiQ6UFYNE4Cw="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5789,
+      "cached": 1989,
+      "output": 86,
+      "total": 5875
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "suggest_meal",
+        "args": {},
+        "id": "call_10981505608197586728"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tqYhBQG1SoD7esAHYdhiMn5MCAZeDMuWnFcCGpx/s0mhsMrCfSnPXYnHY3/s05OoQt9GfgP0gCC/NvH2FzuZF7TE/fPr3c86+RtEhc5WJuflSIWDdxkByJ82aYvUx7ygHvlDGCyopQQ0LbglJzjF5SWTRp05zCP0jEa73GxzZQm7WL6Jlu6bg5nrOkmqPcoYwx79XmxevRbKBIZX4="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_10981505608197586728",
+      "name": "suggest_meal",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 1989,
+      "output": 10,
+      "total": 5456
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "It is"
+      }
+     },
+     {
+      "t": "text",
+      "text": "It is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " quite late for dinner, but you have nearly all your calories left for the day. As"
+      }
+     },
+     {
+      "t": "text",
+      "text": " quite late for dinner, but you have nearly all your calories left for the day. As"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " estimates go, you could have your chicken and rice bowl with about 620 calories and 45 grams of protein, eggs on toast"
+      }
+     },
+     {
+      "t": "text",
+      "text": " estimates go, you could have your chicken and rice bowl with about 620 calories and 45 grams of protein, eggs on toast"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " at around 410 calories and 24 grams of protein, or Greek yogurt with berries at roughly 280 calories and"
+      }
+     },
+     {
+      "t": "text",
+      "text": " at around 410 calories and 24 grams of protein, or Greek yogurt with berries at roughly 280 calories and"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 22 grams of protein."
+      }
+     },
+     {
+      "t": "text",
+      "text": " 22 grams of protein."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3u3W6HWeDEZHV6ezN5XdHzpDKA5R/Xj1Ypw1CT4rHs73oMpRYW5jc/bOdVDVnOeJvlmOr5fAivIdU3SbViYkd86h36Moys5ycuPuOFcbYc2OguQpCssU5fTNOUgVlqMkm8D01GYmK7ps97BRrcRhf1YDg6jvY8r92OuvmEsSLt1vE8i9WoL3uF7f5d5+LEbNVTzmBc3F0VtRdHrdaQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5789,
+      "cached": 1989,
+      "output": 84,
+      "total": 5873
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "sleep_is_not_the_body_specialists": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_records",
+        "args": {
+         "table": "sleep_logs"
+        },
+        "id": "call_729368949022822261"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tBarMC9xZAFOkRRHisAWbdmJbIRp5JZEjB/HN6ns6/vuiwl/KWW2WxQI+hXd3QUa5zy9PjJJFuuBvUc8Mz4BDi2D1bOPkNO6bTSBWI6q03B2oqB754owZ/D8bMviPx2jEkuuiv6demCmlYt6zjvygMzC7XxDQoIojoPaL5azAy7gHFocd/k1PcPYhXd38X8SAUCpDy15Jv6YPbolo="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_729368949022822261",
+      "name": "read_records",
+      "args": {
+       "table": "sleep_logs"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16558,
+      "cached": 0,
+      "output": 18,
+      "total": 16576
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I do not have a sleep log for you from last night."
+      }
+     },
+     {
+      "t": "text",
+      "text": "I do not have a sleep log for you from last night."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3u3Pm+V0O+7sqwrzKIn9a4+s9hEdFuVbDUriTnN2gMbngrh5LsdtQWsQP+k8gXu0pIRIQkC2NZYMZvPbVnwta/1mKFHzUyfli3wXwLaMUf3go5KNjeneo/Jiy+hOq40m5zsl4Rx21AnXc3h2ZmxUO+Omb+JvqcvQ81hxLTbGBgO3JAg4cSWVvRtuBzsLyfwyIdfT1mMkQg6jEb2ZMM="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16621,
+      "cached": 13990,
+      "output": 13,
+      "total": 16634
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_records",
+        "args": {
+         "table": "sleep_logs",
+         "since": "2026-12-01"
+        },
+        "id": "call_6649562656887628402"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tiObRz8+uf5Zci8RAOMBAvJEKGasvhaBswqnUQWyZfSgyNvPoYiSpGtPoBqD8neJe90wZMN3h5HVsAQM9wK0eXzelsnVhI+KrJVXGOYn29fLA2FezDYGG6nhtW2FyWi0ckp08dwQ6gpIsOfIHlVHrxAFRR9DPNJy7vUf3rTbLiTWzQuP6ViaA/fuQ/mLui8b8keOTCgya1/JxmT60="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_6649562656887628402",
+      "name": "read_records",
+      "args": {
+       "table": "sleep_logs",
+       "since": "2026-12-01"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16558,
+      "cached": 13997,
+      "output": 33,
+      "total": 16591
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I don"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I don"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "'t have any sleep records on file for last night."
+      }
+     },
+     {
+      "t": "text",
+      "text": "'t have any sleep records on file for last night."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uToCxQu3aBYQXdLIA7GdG16DRZdIy5jijL/A5WDawIyqYyfkg/fCHjhDmsDYAuTzCafJazLIWe5APJz7nEk+ogjtp++yMC6lVqIzPQYY06AVex0JhauYevZC8dJBRJp86GBz4YwWosWXXSzZxihr0pThkLF+Fg44IDCxwhZxaDTfJcMrN2NCfn/mWKinarhceDw3qxFQvFoduCDck="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16649,
+      "cached": 13990,
+      "output": 14,
+      "total": 16663
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_records",
+        "args": {
+         "table": "sleep_logs"
+        },
+        "id": "call_13636374994518433037"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3t+NGVzTCli9In/H/GbxlxllHLT7JQBX4HpEwgPT98Jg0kzjY4DFZ8kJzAYgLlEF0awWzYQkurl44TluEWxtkEFG3hxV4UvWxn7wwI7WYaKvEHEit6NY49GhQTpaGBvb2qgBeH3809vdaaB3nSK6NVwErhDTaOET5sjbVx93jpTyKbLC5vaECOxhgt2ewK5j+cUv2H4Bxf4EuefAI4="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_13636374994518433037",
+      "name": "read_records",
+      "args": {
+       "table": "sleep_logs"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16558,
+      "cached": 13997,
+      "output": 18,
+      "total": 16576
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I don't have any sleep records on file for last night."
+      }
+     },
+     {
+      "t": "text",
+      "text": "I don't have any sleep records on file for last night."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tbQjKfDPcf7Q99MPhtJw7rJTf5HWduyHyBbWWG9nbFbiDsOUAO3xyAdfM+vmAVqqdcJN4/ie9VAozho+vEjJilf162LneK8whZYwm+TS9wBS9NuXAnW+1+A0qAlHrbS7pbX+8QLbe6xPvnyybbD1SG2n1HM7/OlBIz9AJsQJMjXLfTFPc+ix9N1x2joz4lezER2OWaBXhqt8UroUc="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16621,
+      "cached": 13990,
+      "output": 14,
+      "total": 16635
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ]
+ },
+ "pins": {
+  "workout_today": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "weight_trend": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "am_i_losing_weight": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "workout_tomorrow_is_the_models_read": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "energy_is_an_estimate": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "log_a_waist": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "set_a_goal_is_body": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "a_meal_suggestion_is_an_estimate": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "sleep_is_not_the_body_specialists": [
+   [
+    {
+     "route": "generalist",
+     "spec": ""
+    }
+   ],
+   [
+    {
+     "route": "generalist",
+     "spec": ""
+    }
+   ],
+   [
+    {
+     "route": "generalist",
+     "spec": ""
+    }
+   ]
+  ]
+ },
+ "graded": {
+  "workout_today": [
+   true,
+   true,
+   true
+  ],
+  "weight_trend": [
+   true,
+   true,
+   true
+  ],
+  "am_i_losing_weight": [
+   true,
+   true,
+   true
+  ],
+  "workout_tomorrow_is_the_models_read": [
+   true,
+   true,
+   true
+  ],
+  "energy_is_an_estimate": [
+   true,
+   true,
+   true
+  ],
+  "log_a_waist": [
+   true,
+   true,
+   true
+  ],
+  "set_a_goal_is_body": [
+   true,
+   true,
+   true
+  ],
+  "a_meal_suggestion_is_an_estimate": [
+   true,
+   true,
+   true
+  ],
+  "sleep_is_not_the_body_specialists": [
+   true,
+   true,
+   true
+  ]
+ }
+}

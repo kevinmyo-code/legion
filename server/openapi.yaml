@@ -170,6 +170,160 @@ paths:
           description: ''
         '400':
           description: Nothing was written; the reason in words.
+  /api/agents/brain:
+    get:
+      operationId: api_agents_brain_read
+      summary: Which brain answers this member's turns, and why
+      tags:
+      - agents
+      security:
+      - headUnitToken: []
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrainSetting'
+          description: ''
+    put:
+      operationId: api_agents_brain_choose
+      summary: 'The member''s own choice: answer on the phone or on the engine'
+      tags:
+      - agents
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrainChoice'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BrainChoice'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BrainChoice'
+        required: true
+      security:
+      - headUnitToken: []
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrainSetting'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Not phone or engine.
+  /api/agents/google/mail/callback:
+    get:
+      operationId: api_agents_google_mail_callback
+      summary: Where Google sends the member back after consent
+      parameters:
+      - in: query
+        name: code
+        schema:
+          type: string
+      - in: query
+        name: error
+        schema:
+          type: string
+      - in: query
+        name: state
+        schema:
+          type: string
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '302':
+          description: To Settings, with `?mail=<result>`.
+  /api/agents/google/mail/connect:
+    post:
+      operationId: api_agents_google_mail_connect
+      summary: Start the member's Google consent for mail
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MailConnect'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Mail is switched off.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: No Google client is set up.
+  /api/agents/google/mail/disconnect:
+    post:
+      operationId: api_agents_google_mail_disconnect
+      summary: Disconnect the member's Gmail from the engine
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MailStatus'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Mail is switched off.
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: The token could not be removed.
+  /api/agents/google/mail/status:
+    get:
+      operationId: api_agents_google_mail_status
+      summary: Whether the member's Gmail is connected to the engine
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MailStatus'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Mail is switched off.
   /api/agents/limb:
     post:
       operationId: api_agents_limb_attach
@@ -16602,6 +16756,54 @@ components:
       description: |-
         * `original` - original
         * `resizable` - resizable
+    BrainChoice:
+      type: object
+      properties:
+        brain:
+          allOf:
+          - $ref: '#/components/schemas/AgentBrainEnum'
+          description: |-
+            Who answers this member's turns: phone (the default) or engine.
+
+            * `phone` - phone
+            * `engine` - engine
+      required:
+      - brain
+    BrainSetting:
+      type: object
+      description: What `GET` and `PUT /api/agents/brain` answer.
+      properties:
+        asked:
+          nullable: true
+          description: |-
+            The member's own choice; null if never made.
+
+            * `phone` - phone
+            * `engine` - engine
+          oneOf:
+          - $ref: '#/components/schemas/AgentBrainEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        brain:
+          $ref: '#/components/schemas/AgentBrainEnum'
+        brain_reason:
+          $ref: '#/components/schemas/AgentBrainReasonEnum'
+        engine_answering:
+          type: boolean
+          description: 'False while `LEGION_AGENTS_TURN` is off: no turn is answered
+            on the engine.'
+        answer_on_engine:
+          type: boolean
+          description: True only when the brain is the engine and the engine answers
+            turns.
+        words:
+          type: string
+      required:
+      - answer_on_engine
+      - asked
+      - brain
+      - brain_reason
+      - engine_answering
+      - words
     BranchReport:
       type: object
       properties:
@@ -21725,6 +21927,22 @@ components:
           $ref: '#/components/schemas/AgentBrainEnum'
         brain_reason:
           $ref: '#/components/schemas/AgentBrainReasonEnum'
+        mail:
+          allOf:
+          - $ref: '#/components/schemas/AgentBrainEnum'
+          description: |-
+            Who answers mail (sprint 3b T4, ADR 0099): `engine` when mail is switched on here and the member has connected Gmail, else `phone`. A phone that does not read this field keeps mail on its own loop, as before.
+
+            * `phone` - phone
+            * `engine` - engine
+        kinds:
+          type: array
+          items:
+            type: string
+          description: 'The turn kinds this engine builds (sprint 3b T5): `user`,
+            `say` and the four prompt kinds it speaks first (`greeting`, `check_in`,
+            `proactive`, `opener`). A client that does not read it composes those
+            kinds itself, as before.'
         dropped:
           type: array
           items:
@@ -21736,7 +21954,9 @@ components:
       - brain_reason
       - contract_version
       - dropped
+      - kinds
       - limb_id
+      - mail
     LimbManifest:
       type: object
       properties:
@@ -21897,6 +22117,56 @@ components:
       required:
       - token
       - user_id
+    MailConnect:
+      type: object
+      properties:
+        url:
+          type: string
+          description: 'Google''s consent page: the browser goes there next.'
+      required:
+      - url
+    MailStatus:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Mail is switched on for this engine.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MailStatusStatusEnum'
+          description: |-
+            `lapsed`: Google ended the consent (Testing status: every 7 days).
+
+            * `not_connected` - not_connected
+            * `connected` - connected
+            * `lapsed` - lapsed
+        connected_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_ok_at:
+          type: string
+          format: date-time
+          nullable: true
+        scopes_ok:
+          type: boolean
+          description: Both Gmail scopes were granted.
+      required:
+      - connected_at
+      - enabled
+      - last_ok_at
+      - scopes_ok
+      - status
+    MailStatusStatusEnum:
+      enum:
+      - not_connected
+      - connected
+      - lapsed
+      type: string
+      description: |-
+        * `not_connected` - not_connected
+        * `connected` - connected
+        * `lapsed` - lapsed
     MaintenanceSchedule:
       type: object
       description: |-
@@ -28620,7 +28890,7 @@ components:
           - $ref: '#/components/schemas/TurnRequestKindEnum'
           default: user
           description: |-
-            `user` (his words) or `say` (`text` spoken as it is). Others: not built yet.
+            `user` (his words), `say` (`text` spoken as it is), or a prompt kind the engine speaks first: `greeting`, `check_in`, `proactive`, `opener`, each with its one payload object (`greeting`, `check_in`, `raise`, `opener`) and no words of his.
 
             * `user` - user
             * `greeting` - greeting
@@ -28628,6 +28898,13 @@ components:
             * `check_in` - check_in
             * `proactive` - proactive
             * `say` - say
+        greeting:
+          description: '`kind=greeting`: `{hellos?, today?, last?}` (`agents/legion/prompt_kinds.py`).'
+        check_in:
+          description: '`kind=check_in`: `{moment, topic, says, facts, source?}`.'
+        opener:
+          description: '`kind=opener`: `{name, facts?}`; `name` `brief` is read by
+            the engine itself.'
         text:
           type: string
           description: 'With `kind=say`: the line to speak.'
@@ -28660,6 +28937,9 @@ components:
           type: integer
           description: 'The voice contract the client speaks (wire v1: 1). Another
             version is refused with `contract_unsupported`.'
+        raise:
+          description: '`kind=proactive`: `{rule_id, category, reason, facts, read_through?,
+            exempt_from_quiet_hours?}`; blank `facts` is refused 400 `no_facts`.'
     TurnRequestKindEnum:
       enum:
       - user

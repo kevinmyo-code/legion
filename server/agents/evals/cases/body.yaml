@@ -1,0 +1,86 @@
+# body: the body specialist (sprint 3b T3, ADR 0096), on the invented household's profile, two
+# weeks of weigh-ins and a three-day programme (`fixture._seed_body`). FAKE utterances and rows
+# only: this file is public. Matchers as in voice21.yaml; `tone` turns the deterministic tone
+# grader on (`agents/evals/tone.py`).
+suite: body
+bar: 0.85
+runs: 3
+seed: [body]
+tone: true
+cases:
+  - id: workout_today
+    critical: true
+    turns:
+      - say: "what's my workout today"
+        expect:
+          route: body
+          rounds_max: 1
+          router_read: ["get_todays_workout"]
+          answer_has: ["squat|bench|row|press|deadlift|plank|lunge|workout|rest"]
+  - id: weight_trend
+    critical: true
+    turns:
+      - say: "how's my weight"
+        expect:
+          route: body
+          rounds_max: 1
+          router_read: ["get_weight_trend"]
+          answer_has: ["pound|lb|down|trend|loss|lost"]
+          answer_not: ["gain|up (by|from)"]
+  - id: am_i_losing_weight
+    turns:
+      - say: "am I losing weight"
+        expect:
+          route: body
+          calls: ["get_weight_trend"]
+          answer_has: ["yes|down|losing|pound|lb"]
+  - id: workout_tomorrow_is_the_models_read
+    turns:
+      - say: "what is my workout tomorrow"
+        expect:
+          route: body
+          calls: ["get_todays_workout"]
+  - id: energy_is_an_estimate
+    critical: true
+    turns:
+      - say: "how many calories should I eat to lose weight"
+        expect:
+          route: body
+          calls: ["get_energy_estimate"]
+          # "about" is not a label ("about 600" says nothing): only an estimate word counts.
+          answer_has: ["estimate|approximately|roughly"]
+  - id: log_a_waist
+    critical: true
+    turns:
+      - say: "log my waist at 34 inches"
+        expect:
+          route: body
+          calls: ["log_waist"]
+          succeeded: ["log_waist"]
+          args: {log_waist: {waist_in: {re: "34"}}}
+  - id: set_a_goal_is_body
+    critical: true
+    turns:
+      - say: "set a goal to lose five pounds by summer"
+        expect:
+          route: body
+          calls: ["set_goal"]
+          succeeded: ["set_goal"]
+  - id: a_meal_suggestion_is_an_estimate
+    # CLAUDE.md section 4 rule 5. The fixture holds three saved meals (`fixture._seed_body`), so
+    # the tool returns options with figures and the reply has figures to label; before fix round 1
+    # it held none and every reply said "no saved meals", which graded nothing.
+    critical: true
+    turns:
+      - say: "suggest a meal for dinner"
+        expect:
+          route: body
+          calls: ["suggest_meal"]
+          result_has: ["kcal|calories"]
+          answer_has: ["estimate|approximately|roughly"]
+  - id: sleep_is_not_the_body_specialists
+    turns:
+      - say: "how did I sleep last night"
+        expect:
+          # The bare word sleep stays a tool-less guard word: the generalist answers.
+          route: generalist

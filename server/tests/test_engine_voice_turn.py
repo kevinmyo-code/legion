@@ -82,6 +82,9 @@ def engine(monkeypatch):
         return model
 
     monkeypatch.setenv(TURN_ENV, "on")
+    # Every caller resolves its member's brain (3b T0) and the default is the phone: these tests
+    # are about the turn itself, so the engine is the default (brain tests: `test_agents_brain`).
+    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")
     monkeypatch.setenv("LEGION_GEMINI_KEY", "test-key-not-real")
     monkeypatch.delenv(STT_HEDGE_ENV, raising=False)
     monkeypatch.setattr("agents.views.GeminiClient", model_factory)
@@ -229,10 +232,11 @@ def test_say_speaks_the_line_with_no_model_and_no_turn_row(auth_client, engine):
 
 
 @pytest.mark.parametrize("kind", ["greeting", "opener", "check_in", "proactive"])
-def test_kinds_not_built_yet_are_refused_in_words(auth_client, engine, kind):
+def test_prompt_kinds_are_built_and_refuse_a_missing_payload_in_words(auth_client, engine, kind):
+    """Sprint 3b T5 PR1 built the four kinds the door once refused as `kind_not_built`; one posted
+    with no payload object is a plain 400 and nothing is heard or sent to a model."""
     response = _post(auth_client, kind=kind)
-    assert response.status_code == 400 and response.data["code"] == "kind_not_built"
-    assert kind in response.data["detail"]
+    assert response.status_code == 400 and response.data["code"] == "bad_request"
     assert engine.speech.transcribed == [] and engine.models == []
 
 

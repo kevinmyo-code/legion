@@ -1,0 +1,61 @@
+name: concierge
+version: 2
+# Sprint 3b T3 (ADR 0096): the memory specialist. `forget_memory` is destructive, so it always
+# needs his yes (`EngineTool.destructive`). The web, the brief, GitHub, the docs, the board and the
+# procedures stay the generalist's (Kevin's ruling, 2026-12-02), so a turn here never reads outside
+# text and `taint_ok` is false. The bare words remember, forget and forgot stay in the tool-less
+# `memory_vague` guard family.
+aspects: []
+model: gemini-3.5-flash-lite
+prompt: concierge.md
+tools:
+  engine:
+    - recall_memory
+    - search_past_chats
+    - list_memories
+    - remember
+    - forget_memory
+    - read_records
+  relay: []
+writes: allowed
+confirm: []
+taint_ok: false
+limits:
+  max_rounds: 4
+  round_timeout_s: 12.0
+  turn_timeout_s: 30.0
+  max_input_tokens: 160000
+  max_cost_micro_usd: 60000
+router:
+  terms:
+    - remember that
+    - remember my
+    - remember i
+    - remember we
+    - do you remember
+    - what do you remember
+    - you remember
+    - forget that
+    - forget what
+    - forget about
+    - forget my
+    - memory
+    - memories
+    - recall what
+    - do you recall
+    - can you recall
+    - you recall
+    - told you
+    - i told
+    - did i tell
+    - what do you know about
+    - we talk
+    - we talked
+    - we were talking
+    - we discuss
+    - we discussed
+    - we spoke
+    - last time we
+    - past chats
+    - our chat
+    - our conversation

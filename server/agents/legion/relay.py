@@ -11,7 +11,8 @@ rebuilt request have no limb, so they are offered none and nothing here queries 
   wrote: web pages, notifications, contacts' free text, clipboard, text on a screen, a camera
   look). No class, or one not listed (`mail`, `messages`, anything new), and it is dropped;
 - it is not mail-like by name (`_MAIL_NAME`: mail, sms, messages, chat, ...), whatever it declares:
-  mail is never relayed by the engine until ticket 05;
+  mail is never relayed by the engine (it was "until ticket 05"; since sprint 3b T4 the engine
+  reads mail itself, `agents/legion/mail/`; a phone mail tool in a manifest is still dropped);
 - a name that sounds like outside text (`_OUTSIDE_NAME`) carries an outside class: a tool whose
   NAME gives it away and whose class says otherwise is refused;
 - no engine tool has its name (the engine's own tool wins).
@@ -42,6 +43,8 @@ names); the manifest's flags can only add taint.
    (`client_facts.test_mode`): refused;
 5. a write or an actuating call in a turn marked tainted (ADR 0090, ADR 0098): refused, unless the
    owner's ruling K1 names the tool in `AFTER_OUTSIDE_TEXT` (open: empty, the strict default);
+5b. a write that already succeeded this turn with the same arguments, or was sent this stream with
+   no result yet (`guards.repeat_refusal`): refused in words, before the hold in 6;
 6. a write or an actuating call whose manifest says `confirm: engine` (the default): held for his
    yes in a later turn (`guards.hold_for_yes`). Only `confirm: limb` (the limb runs its own gate)
    skips this, so no limb write goes out unconfirmed by someone;
@@ -150,6 +153,20 @@ def leaves_engine(name: str) -> bool:
 # call), never mid-turn. His ruling is a change to this one line; `tests/test_agents_relay_api.py`
 # covers the empty set and {timer, music, volume}.
 AFTER_OUTSIDE_TEXT: frozenset[str] = frozenset()
+
+# Limb tools whose own two-step (`confirmed=false` reads back, `confirmed=true` acts) is replaced by
+# the engine's hold (Kevin, 2026-12-02): a call to someone or the garage door runs only after a
+# spoken read-back and his yes in a LATER turn (`guards.hold_for_yes`), so the gate is code and
+# not the model's `confirmed` flag. The call is held and sent with `confirmed=true` set HERE, so
+# the held digest, the released call and the limb's act are one set of arguments (held on the
+# model's own flag, the preview and the dial would be two argument sets and he would be asked
+# twice). The phone's own first step is never reached from the engine.
+HELD_TWO_STEP = frozenset({"place_call", "activate_garage"})
+
+
+def held_args(name: str, args: dict) -> dict:
+    """`args` as the engine holds and sends them: `confirmed=true` for a `HELD_TWO_STEP` tool."""
+    return {**(args or {}), "confirmed": True} if name in HELD_TWO_STEP else args
 
 # The engine waits this long past a call's deadline before it calls the call timed out.
 GRACE_MS = 5_000
@@ -349,7 +366,7 @@ def _refused(words: str, guard: str) -> Decision:
     return Decision(verdict=Verdict(False, words, guard))
 
 
-def decide(state, spec, tool: LimbTool, args: dict) -> Decision:
+def decide(state, spec, tool: LimbTool, args: dict, asked: frozenset = frozenset()) -> Decision:
     """The module docstring's order. `state` is the turn's `TurnState`."""
     name = tool.name
     if is_mail_class(tool, args) or not relayable(tool):
@@ -369,7 +386,12 @@ def decide(state, spec, tool: LimbTool, args: dict) -> Decision:
     ruled = name in AFTER_OUTSIDE_TEXT
     if acts and state.tainted and not ruled:
         return _refused(guards.tainted_refusal(state, name), "tainted")
-    if acts and tool.confirm != "limb":
+    again = guards.repeat_refusal(state, name, args, tool, asked)
+    if again is not None:
+        return _refused(again, "not_allowed")
+    # A `HELD_TWO_STEP` name is held whatever its manifest declares: `held_args` already forced
+    # `confirmed=true`, so a limb that said `confirm: limb` would otherwise get no hold at all.
+    if acts and (tool.confirm != "limb" or name in HELD_TWO_STEP):
         held = guards.hold_for_yes(state, name, args)
         if not held.allow:
             return Decision(verdict=held)

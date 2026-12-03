@@ -55,10 +55,18 @@ SWITCHES = (
     "LEGION_BOARD_ACTIONS",
     "LEGION_JEEP_ASSISTANT",
     "LEGION_LATE_ANSWERS",
-    "LEGION_AGENTS_TURN",
     "LEGION_AGENTS_STREAM_STT",
     "LEGION_AGENTS_STT_HEDGE",
 )
+# The switches this repo turns ON for every ship, by name and value (sprint 3b T0, 2026-12-02):
+# the engine brain answers turns, for a member only once HE chooses it (`MemberBrain`, default the
+# phone), so `on` here costs nothing for anyone who has not. LEGION_AGENTS_TURN used to sit in
+# SWITCHES, which a ship had to find absent; it moved here because a value committed in the repo
+# is reviewed and survives a redeploy, where a hand `gcloud` flip drifts from the next ship. The
+# ship script appends these to the run's `.env`, refuses a CLOUDRUN_ENV secret that names one with
+# another value, and confirms them on the new revision. Turning one back off is a commit that
+# removes it from this table (or `gcloud run services update --remove-env-vars` as the stopgap).
+SWITCHED_ON = {"LEGION_AGENTS_TURN": "on"}
 # Also unset on every ship (not switches: settings this deploy path must never carry).
 ALSO_UNSET = ("LEGION_SKIP_MIGRATE", "LEGION_WEB_EARLY_TRANSCRIPTS", "LEGION_WEB_AUDIO_FIRST_ROUND")
 # The live surfaces a ship must leave identical to the live code (review D1): the /try demo, the web app,
@@ -206,6 +214,8 @@ def switch_names(extra: str) -> list[str]:
     for n in extra.replace(",", " ").split():
         if not NAME.match(n):
             raise ValueError(f"not an env name: {n!r}")
+        if n in SWITCHED_ON:
+            raise ValueError(f"{n} is switched on by this repo (SWITCHED_ON), not a dark switch")
         if n not in names:
             names.append(n)
     return names
@@ -510,6 +520,7 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "plan":
             add = parse_add_checks(a.add_checks)
             print("switches=" + " ".join(switch_names(" ".join(add["unset"])) + list(ALSO_UNSET)))
+            print("switch_on=" + " ".join(f"{k}={v}" for k, v in SWITCHED_ON.items()))
             print("probes=" + ";".join(f"{m} {p} {','.join(c)}" for m, p, c in add["probes"]))
             return 0
         if a.cmd == "bridge":

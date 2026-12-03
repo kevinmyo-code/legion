@@ -393,7 +393,7 @@ otherwise.
 | Live stays one more OTA on the head unit as rollback | plan "What changes in HU-1" | ADR 0104, ticket 14 |
 | Migration order, web alignment onto the agents door, the phone's own loop retiring last | plan "Order and sizes" | ADR 0104 Decision |
 | `voice/` allowed and forbidden dependencies | plan "Shared Android module" | ADR 0104 |
-| `check_in` and `proactive` turns made on the engine; the `say` kind | plan "Turn kinds" | wire section 6 |
+| `check_in` and `proactive` turns made on the engine; the `say` kind. Built on the engine in sprint 3b T5 PR1 (with `greeting` and `opener`); the phone still composes them itself until PR2 | plan "Turn kinds" | wire section 6, 6a |
 | No new Moose text-to-speech path besides navigation cues | plan "Do NOT build again" | ADR 0104 |
 | Audio-first parked on the phone and on hold on the engine | the orchestrator's call on 2026-11-20 under Kevin's delegation (*"just ship once u thin its ok"*), not his ruling; his words (*"audio first earlier . together with the speed branch."*, *"audio first default at ship"*) could not be met safely | ADR 0104 |
 | The phone has no model speed limit | chosen here, from its measured Smart Turn times | section 2 |

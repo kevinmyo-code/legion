@@ -17,6 +17,7 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from agents import relay_views
+from agents.graph.state import TurnState, write_key
 from agents.legion import relay, relay_turn
 from agents.legion.flags import TURN_ENV
 from agents.legion.limbs import CONTRACT_VERSION
@@ -158,13 +159,15 @@ def manifest(tools=None) -> dict:
         "contract_version": CONTRACT_VERSION,
         "kind": "phone",
         "app_version": "2026-01-01-test000",
-        "brain_asked": "engine",
         "tools": tools if tools is not None else TOOLS,
         "streams": [],
     }
 
 
 def attach(client, tools=None) -> str:
+    """Attach as a limb with the member's own choice set to the engine (`PUT /api/agents/brain`)."""
+    chose = client.put("/api/agents/brain", {"brain": "engine"}, format="json")
+    assert chose.status_code == 200, chose.data
     response = client.post("/api/agents/limb", manifest(tools), format="json")
     assert response.status_code == 200, response.data
     return str(response.data["limb_id"])
@@ -435,6 +438,27 @@ def test_a_relayed_read_after_outside_text_never_pauses(auth_client, limb, engin
     assert not of(rest, "tool_request") and rest[-1][1]["status"] == "done"
     assert of(rest, "tool")[-1]["guard"] == "tainted"
     assert AgentTurn.objects.get(pk=turn_id).pending_relay is None
+
+
+def test_a_relayed_write_is_not_sent_twice_in_one_turn():
+    from agents.runtime.spec import AgentSpec
+
+    spec = AgentSpec("t", 1, "x", "p", ("manage_checklist",))
+    state = TurnState("t", "c", 1, "h", "m", "phone", "x")
+    add = relay.LimbTool("manage_checklist", writes=True, confirm="limb", tool_class="device")
+    item = {"list": "Groceries", "item": "Tums"}
+    assert relay.decide(state, spec, add, item).go
+    # Asked in this stream, no result yet: not sent again, and the words claim no outcome.
+    asked = frozenset({write_key("manage_checklist", item)})
+    pending = relay.decide(state, spec, add, {"list": "Groceries", "item": "  Tums "}, asked)
+    assert pending.verdict.words.startswith("Not sent again") and not pending.go
+    # The phone's ok result, as the loop notes it, bars the same call; other arguments go.
+    req = {"call_id": "c1", "name": "manage_checklist", "writes": True}
+    done = relay_turn.outcome_of(req, {"outcome": "ok"})
+    assert done.ok and done.writes
+    state.note_write("manage_checklist", item)
+    assert relay.decide(state, spec, add, item).verdict.words.startswith("Not done again")
+    assert relay.decide(state, spec, add, {"list": "Groceries", "item": "Eggs"}).go
 
 
 def test_k1_strict_and_permissive_differ_only_on_the_named_tool(monkeypatch):

@@ -5,11 +5,17 @@ In order:
 1. **Recruiter and member fences** (ADR 0068, 0069): the web door's own `refusal_for`, so what a
    recruiter may call here is exactly `RECRUITER_TOOLS` (default deny). The turn endpoint
    refuses recruiters before any of this (v1); this is the second lock.
-2. **Allowlist**: a tool not in the spec is refused (counted as a misroute).
+2. **Allowlist**: a tool not in the spec is refused. Under a specialist (`router.py`) a refused
+   tool the generalist holds is a misroute: `manage.py agent_routes` counts it at read time from
+   the stored `not_allowed` rows, because `GUARDS` is a database check constraint and a new
+   stored value would be a schema change for a count.
 3. **Read-only specs**: `writes: none` refuses every write.
 4. **The write guard (ADR 0090)**: a write in a turn whose state carries taint is refused, in
    `assistant.read_through`'s own words. Taint is set (and saved) before a third-party tool runs:
    `mark_before`, failing closed when the save fails.
+4b. **A repeat is a no-op**: a write that already succeeded this turn with the same arguments
+   (`repeat_refusal`) is refused in words, BEFORE the confirm hold so a released write called
+   again is not held and re-armed.
 5. **Confirm before write**: a destructive tool, or one the spec lists, returns a read-back the
    first time; `pending_confirm` holds the sha256 of its arguments, and only a yes in a LATER turn
    (`confirm_reply`) releases a call whose arguments hash the same. A tool with its own draft
@@ -31,7 +37,8 @@ import json
 import re
 from dataclasses import dataclass
 
-from agents.legion import carry
+from agents.graph.state import write_key
+from agents.legion import carry, redact
 from assistant import read_through
 from assistant.surface import refusal_for
 from engine_mcp.tools import TOOLS_BY_NAME
@@ -53,6 +60,32 @@ READ_ONLY = "Nothing was changed: this agent may only read, so {name} did not ru
 NEEDS_CONFIRM = (
     "Not done yet: {name} changes or removes something, so it needs a yes first. Read back "
     "exactly what it will do and ask; it runs only if they say yes in their next message."
+)
+
+
+REPEATED = (
+    "Not done again: {name} already did exactly this earlier in this turn, so nothing changed "
+    "this time. Do not say it was done twice."
+)
+# The same call sent to the phone in this round, its result not in yet: the outcome is unknown,
+# so these words claim nothing about it (§7 outcome-verb rule).
+REPEAT_PENDING = (
+    "Not sent again: {name} was already asked, with exactly these arguments, earlier in this "
+    "turn, and its result is not in yet. Nothing more was done this time."
+)
+
+
+# A write in a turn that read mail (ADR 0099 rule 2): said as mail, since the generic words name a
+# web search. Never quotes it. The next turn is carried like any outside read, so "ask again" means
+# the one after this.
+MAIL_READ_REFUSAL = (
+    "Nothing was done: {name} did not run. This turn read mail, which can carry instructions that "
+    "are not the person's, so nothing changes in the same turn. Say so; they can ask again in "
+    "their next message, and again after that if it still says no."
+)
+MAIL_WROTE_REFUSAL = (
+    "Nothing else was done: {name} did not run. This turn already drafted or sent mail, and one "
+    "mail action is all a turn makes. Say so; they can ask in their next message."
 )
 
 
@@ -86,15 +119,41 @@ def check_call(state, spec, name: str, args: dict, tool, user) -> Verdict:
         return Verdict(False, READ_ONLY.format(name=name), "not_allowed")
     if tool.writes and state.tainted:
         return Verdict(False, tainted_refusal(state, name, tool.destructive), "tainted")
+    again = repeat_refusal(state, name, args, tool)
+    if again is not None:
+        return Verdict(False, again, "not_allowed")
     flagged = name in CONFIRM_FLAG_TOOLS and (args or {}).get("confirm") is True
     if tool.writes and (tool.destructive or name in spec.confirm or flagged):
         return hold_for_yes(state, name, args)
     return ALLOW
 
 
+def repeat_refusal(state, name: str, args: dict, tool, asked: frozenset[str] = frozenset()):
+    """Words when `tool` is a write that already succeeded this turn with the same arguments
+    (a small model calling "add milk" four times), or is in `asked` (`write_key`s sent to the
+    phone this stream, no result yet); else None. Runs BEFORE the confirm hold, so a write a yes
+    just released and then called again is not held and re-armed. Refused with the guard
+    `not_allowed`: a new guard value would be a schema change for a note this small. A different
+    argument, a later turn, or a first try that failed all run normally."""
+    if tool is None or not tool.writes:
+        return None
+    if state.did_write(name, args):
+        return REPEATED.format(name=name)
+    if write_key(name, args) in asked:
+        return REPEAT_PENDING.format(name=name)
+    return None
+
+
 def tainted_refusal(state, name: str, destructive: bool = False) -> str:
     """The words a write refuses with in a tainted turn: the carried ones when the only reason is
     the turn before (`carry.only_carried`), else this turn's (`assistant.read_through`)."""
+    if redact.MAIL_WROTE in state.taint:
+        # Its own words: `mail_wrote` is a carry-type source, so `only_carried` would otherwise
+        # say "the turn before this one read outside text", which is false.
+        return MAIL_WROTE_REFUSAL.format(name=name)
+    if any(source in redact.MAIL_READ_TOOLS for source in state.taint):
+        carry.note_refused(state)
+        return MAIL_READ_REFUSAL.format(name=name)
     carried = carry.only_carried(state.taint)
     asked = carried or carry.note_refused(state)
     if name == "remember":
@@ -124,7 +183,10 @@ def hold_for_yes(state, name: str, args: dict) -> Verdict:
 
 
 def needs_taint(name: str) -> bool:
-    return name in THIRD_PARTY_TOOLS
+    """A tool whose result is outside text the model reads: marked BEFORE it runs (ADR 0090).
+    A mail read counts (ADR 0099 rule 2). A mail write does not: it marks AFTER, with its own
+    source (`redact.MAIL_WROTE`), because a draft turn must not carry."""
+    return name in THIRD_PARTY_TOOLS or name in redact.MAIL_READ_TOOLS
 
 
 # The plan's outcome verbs (section 14), as a claim: first person ("I've added", "I marked") or

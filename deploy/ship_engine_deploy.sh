@@ -5,6 +5,7 @@
 # workspace checkout of FIX (= the dev tip the run was dispatched on).
 #
 # Environment (set by the workflow): FIX LIVE_CODE EXPECT_LIVE_REV SWITCHES (names that must stay unset)
+# SWITCH_ON ("NAME=value ..." from ship_checks.py SWITCHED_ON: names this ship turns on)
 # MIGRATIONS (file of '<path> <blob>' lines, may be empty) DRY (true = checks and plan only) PROJECT REGION
 # SERVICE JOB ENGINE_URL, and LEGION_ENGINE_TOKEN (the owner token, for two signed-in dark reads).
 # deploy/cloudrun/.env must already be written (the CLOUDRUN_ENV secret).
@@ -12,8 +13,9 @@
 # Order (each a stop):
 #  1. dev = main = FIX now (after the approval wait); the live revision is EXPECT_LIVE_REV with 100% of the
 #     traffic (review S1); the switches are absent from .env, the deploy plan, the live service (names only)
-#     and the job; the deploy keeps every live env name and adds none; the runtime (max instances,
-#     timeout, concurrency) is unchanged. Rollback facts printed before anything changes.
+#     and the job; the SWITCH_ON names go into this run's .env (a secret that names one with another value
+#     stops the ship); the deploy keeps every live env name and adds none but those; the runtime (max
+#     instances, timeout, concurrency) is unchanged. Rollback facts printed before anything changes.
 #  2. DRY: stop here, plan printed.
 #  3. the deploy window: starts only by :22 or after :45 (the :40 consolidate cron); waits up to 25 min.
 #  4. dev, main and the live revision re-checked right before the deploy (a laptop ship in between stops it).
@@ -21,13 +23,16 @@
 #     start); only after that succeeds, deploy_job.py --ci moves the job to the same image (review S7: a
 #     failed schema step leaves traffic and the job on the old code).
 #  6. confirm: a NEW revision with 100% of the traffic, every live env name kept, the switches absent on the
-#     revision (names only) and the job, the runtime unchanged.
+#     revision (names only) and the job, each SWITCH_ON name set to its value on both, the runtime unchanged.
 #  7. each pinned schema file confirmed applied (showmigrations through the job, read only).
 #  8. post_deploy_probes.sh: health, /try, the service worker, the no-session probes, the signed-in dark reads,
 #     0 error-level log lines on the new revision. Then the rollback text again.
 set -euo pipefail
 : "${FIX:?}" "${LIVE_CODE:?}" "${EXPECT_LIVE_REV:?}" "${SWITCHES:?}" "${PROJECT:?}" "${REGION:?}" "${SERVICE:?}" "${JOB:?}" "${ENGINE_URL:?}"
 MIGRATIONS=${MIGRATIONS:-}
+# SWITCH_ON may be empty: no switch is on (ship_checks.py SWITCHED_ON emptied to turn the last one off). A
+# required-variable expansion here would abort every ship at that commit, the one commit a rollback needs.
+SWITCH_ON=${SWITCH_ON:-}
 MIGRATION_FAIL=""
 DRY=${DRY:-true}
 ENV_FILE=deploy/cloudrun/.env
@@ -76,6 +81,21 @@ echo "live code: $LIVE_PROOF"
 [ -f "$ENV_FILE" ] || stop "no $ENV_FILE (the CLOUDRUN_ENV secret)"
 for n in $SWITCHES; do
   ! grep -qE "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$ENV_FILE" || stop "$ENV_FILE names $n; it must be absent"
+done
+# The switches this repo turns on (ship_checks.py SWITCHED_ON): the run's .env gets each, so the deploy
+# plan carries it. The CLOUDRUN_ENV secret may name one only with the same value; a different value
+# there would be a second, unreviewed source for a switch that is committed here.
+ON_NAMES=""
+for kv in $SWITCH_ON; do
+  n=${kv%%=*}; v=${kv#*=}
+  [[ "$n" =~ ^[A-Z][A-Z0-9_]*$ ]] && [ -n "$v" ] && [[ "$v" =~ ^[A-Za-z0-9_.-]+$ ]] || stop "SWITCH_ON entry is not NAME=value: $kv"
+  have=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$ENV_FILE" | tail -1 | tr -d '\r' | sed -E "s/^[^=]*=[[:space:]]*//; s/^['\"]//; s/['\"]$//" || true)
+  if [ -z "$have" ]; then
+    printf '%s=%s\n' "$n" "$v" >> "$ENV_FILE"
+  elif [ "$have" != "$v" ]; then
+    stop "$ENV_FILE sets $n to a value other than the committed $v; remove it from the CLOUDRUN_ENV secret (the switch is committed in ship_checks.py)"
+  fi
+  ON_NAMES="$ON_NAMES $n"
 done
 # Carry forward (_common.py JOB_ONLY_PLAIN_ENV_VARS): a job-only value that must never change and
 # that the secret leaves unset or blank is copied from the live JOB into this run's .env, masked
@@ -147,14 +167,21 @@ for n in $JOB_ONLY; do case " $SVC_NAMES " in *" $n "*) stop "the live service c
 for n in $SWITCHES; do case " $WILL " in *" $n "*) stop "the deploy plan would set $n";; esac; done
 LOST=""; for n in $SVC_NAMES $JOB_NAMES; do case " $WILL " in *" $n "*) ;; *) LOST="$LOST $n";; esac; done
 [ -z "$LOST" ] || stop "the deploy would drop live env:$LOST"
-ADDS=""; for n in $WILL; do case " $SVC_NAMES $JOB_NAMES " in *" $n "*) ;; *) ADDS="$ADDS $n";; esac; done
-[ -z "$ADDS" ] || stop "the deploy would add env$ADDS (not live today); a ship through this workflow adds none"
+ADDS=""
+for n in $WILL; do
+  case " $SVC_NAMES $JOB_NAMES " in *" $n "*) continue;; esac
+  case " $ON_NAMES " in *" $n "*) continue;; esac  # a committed SWITCHED_ON name is the one addition allowed
+  ADDS="$ADDS $n"
+done
+[ -z "$ADDS" ] || stop "the deploy would add env$ADDS (not live today); a ship through this workflow adds none but SWITCH_ON ($SWITCH_ON)"
+for n in $ON_NAMES; do case " $WILL " in *" $n "*) ;; *) stop "the deploy plan does not carry $n although SWITCH_ON turns it on (is it in _common.py?)";; esac; done
 LIVE_RUNTIME=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json | python3 -c "import json,sys
 t = json.load(sys.stdin)['spec']['template']
 print(t['metadata'].get('annotations', {}).get('autoscaling.knative.dev/maxScale', ''), t['spec'].get('timeoutSeconds', ''), t['spec'].get('containerConcurrency', ''))")
 [ "$PLAN_RUNTIME" = "$LIVE_RUNTIME" ] || stop "the deploy would change the runtime (live $LIVE_RUNTIME, plan $PLAN_RUNTIME)"
 echo "switches absent (.env, plan, service, job): $SWITCHES"
-echo "env: every live name kept, none added; runtime unchanged ($LIVE_RUNTIME)"
+echo "switched on by this ship (.env, plan): $SWITCH_ON"
+echo "env: every live name kept, none added but the switched-on; runtime unchanged ($LIVE_RUNTIME)"
 PREV_DIGEST=$(gcloud run revisions describe "$EXPECT_LIVE_REV" "${G[@]}" --format='value(status.imageDigest)' | tr -d '\r')
 PREV_JOB_IMAGE=$(gcloud run jobs describe "$JOB" "${G[@]}" --format='value(spec.template.spec.template.spec.containers[0].image)' | tr -d '\r')
 [ -n "$PREV_DIGEST" ] && [ -n "$PREV_JOB_IMAGE" ] || stop "could not record the rollback facts"
@@ -164,6 +191,16 @@ ROLLBACK="ROLLBACK (recorded before anything changed):
             (job image before: $PREV_JOB_IMAGE; roll back by digest, :latest moves with the deploy)
   schema:   added schema files stay applied; the rehearsal proved ${LIVE_CODE:0:8} serves on them
   switches: $SWITCHES stay unset on any rollback
+  switched on: this ship sets $SWITCH_ON on the new revision and on the job. Traffic back to $EXPECT_LIVE_REV serves
+            its old env (before the first ship that carries a switch-on: engine brain OFF, every turn answered on
+            the phone). The schema step is additive (agents_member_brain stays, unused), so the old code serves
+            on it. A job image rollback keeps the job's env: remove the name with gcloud run jobs update
+            --remove-env-vars. Without a rollback: gcloud run services update --remove-env-vars <NAME> (service
+            and job), then in deploy/ship_checks.py remove the name from SWITCHED_ON and put it back in SWITCHES
+            (an empty SWITCHED_ON is allowed), or the next ship sets it again. Remove it from the live env first:
+            a ship whose live env still carries a SWITCHES name stops.
+            LEGION_AGENTS_BRAIN_FORCE cannot be carried by a ship (not in OPTIONAL_PLAIN_ENV_VARS), so it is no
+            rollback: the rollback is traffic back to the previous revision, or TURN out of SWITCHED_ON as above.
   dev/main: were at ${FIX:0:8} before this run (this workflow pushes nothing); undo with one new commit
             whose tree is the old one, never a force push"
 echo "$ROLLBACK"
@@ -225,6 +262,20 @@ for n in $SWITCHES; do
 done
 for n in $JOB_ONLY; do
   case " $REV_NAMES " in *" $n "*) echo "::error::job-only $n is on $NEW_REV"; echo "$REST"; exit 1;; esac
+done
+# Each switched-on name carries its committed value on the new revision and on the job (plain values,
+# not secrets: names and `on`).
+for kv in $SWITCH_ON; do
+  n=${kv%%=*}; v=${kv#*=}
+  REV_VAL=$(gcloud run revisions describe "$NEW_REV" "${G[@]}" --format=json | N="$n" python3 -c "import json,os,sys
+env = json.load(sys.stdin)['spec']['containers'][0].get('env', [])
+print(next((e.get('value', '') for e in env if e['name'] == os.environ['N']), ''))")
+  JOB_VAL=$(gcloud run jobs describe "$JOB" "${G[@]}" --format=json | N="$n" python3 -c "import json,os,sys
+env = json.load(sys.stdin)['spec']['template']['spec']['template']['spec']['containers'][0].get('env', [])
+print(next((e.get('value', '') for e in env if e['name'] == os.environ['N']), ''))")
+  [ "$REV_VAL" = "$v" ] || { echo "::error::$n is '$REV_VAL' on $NEW_REV, not the committed $v"; echo "$REST"; exit 1; }
+  [ "$JOB_VAL" = "$v" ] || { echo "::error::$n is '$JOB_VAL' on the job, not the committed $v"; echo "$REST"; exit 1; }
+  echo "$n=$v on $NEW_REV and on the job"
 done
 NEW_RUNTIME=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json | python3 -c "import json,sys
 t = json.load(sys.stdin)['spec']['template']

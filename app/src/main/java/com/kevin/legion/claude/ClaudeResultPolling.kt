@@ -157,6 +157,8 @@ object ClaudeResultPolling {
             category = ProactiveCategory.CLAUDE_TASKS,
             reason = text,
             facts = text,
+            // A Claude session's result is model text over web pages: kept out of the engine's reason slot.
+            reasonHoldsOutsideText = true,
             prompt = "$what The " +
                 "facts, and the only things you may say about it: $text Tell the user in one short " +
                 "sentence. Mention no other subject.",
@@ -252,6 +254,8 @@ object ClaudeResultPolling {
             category = ProactiveCategory.CLAUDE_TASKS,
             reason = text,
             facts = text,
+            // A Claude session's result is model text over web pages: kept out of the engine's reason slot.
+            reasonHoldsOutsideText = true,
             prompt = prompt(text, hint, scheduled),
             // A question opens the mic for the yes; the follow-up window closes it (no ring to end).
             listensForReply = asks,

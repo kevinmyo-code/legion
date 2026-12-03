@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class EngineHandoverTest {
     private val wire = FakeEngineWire()
-    private val his = EngineBrain.RouteFacts(test = false, fromUser = true, engineHeard = true)
+    private val his = EngineBrain.RouteFacts(test = false, kind = TurnKind.User, engineHeard = true)
     private val open = EngineBrainRules.DeviceState(locked = false, screenOn = true)
 
     private suspend fun brain(scope: CoroutineScope): EngineBrain {
@@ -54,77 +54,53 @@ class EngineHandoverTest {
         u.result(1_000)
     }
 
-    // --- R1: the phone's own question --------------------------------------------------------------
+    // --- R1: his answer to the phone's own question goes to the engine (sprint 3b T5) ----------------
 
     @Test
-    fun `each kind of phone state keeps his answer on the phone, punctuation and the greeting never do`() {
-        // (checkIn, toolAsked, mailExchange): state the phone holds, whatever its line ended with.
-        assertEquals("check_in", EngineBrainRules.phoneAwaits(true, false, false))
-        assertEquals("phone_confirm", EngineBrainRules.phoneAwaits(false, true, false))
-        assertEquals("mail_follow_up", EngineBrainRules.phoneAwaits(false, false, true))
-        assertNull(EngineBrainRules.phoneAwaits(false, false, false))
-        val waiting = EngineBrainRules.Facts(test = false, fromUser = true, awaits = "phone_confirm")
-        assertEquals("phone_confirm", EngineBrainRules.phoneKeeps("yes send it", waiting))
-    }
-
-    @Test
-    fun `an opener or a reply ending in a question holds no state, so his answer goes to the engine`() =
-        runBlocking {
-            val b = brain(this)
-            b.context.greeted("Morning. Anything I can do?")
-            b.context.recorded("", "Want a look at today?", readThrough = false, fromUser = false)
-            b.context.recorded("what's the weather", "Sunny. Anything else?", readThrough = false, fromUser = true)
-            assertFalse(b.context.mailExchange)
-            val awaits = EngineBrainRules.phoneAwaits(false, false, b.context.mailExchange)
-            assertNull(awaits)
-            assertNotNull("his answer streams to the engine", b.utterance(cloudVoice = true, awaits = awaits))
-            assertEquals("Sunny. Anything else?", b.context.facts().getString("prior_line"))
-        }
-
-    @Test
-    fun `the mail exchange does not chain, a follow-up that leaves no state ends it`() = runBlocking {
+    fun `his answer to a phone line goes to the engine, the line rides as prior_line`() = runBlocking {
         val b = brain(this)
-        assertNull(b.route(null, "any new email", his))
-        b.context.recorded("any new email", "Two new ones.", readThrough = true, fromUser = true)
-        assertTrue("a mail turn opens the exchange", b.context.mailExchange)
-        // "read the first": kept only because the exchange is open, and it leaves no state behind.
-        assertNull(b.route(null, "read the first", his.copy(awaits = "mail_follow_up")))
-        b.context.recorded("read the first", "It says the meeting moved.", readThrough = true, fromUser = true)
-        assertFalse("ended: the next turn may go to the engine", b.context.mailExchange)
-        assertNull(EngineBrainRules.phoneAwaits(false, false, b.context.mailExchange))
+        b.context.greeted("Morning. Anything I can do?")
+        b.context.recorded("", "Want a look at today?", readThrough = false, fromUser = false)
+        b.context.recorded("what's the weather", "Sunny. Anything else?", readThrough = false, fromUser = true)
+        assertNotNull("his answer streams to the engine", b.utterance(cloudVoice = true))
+        assertEquals("Sunny. Anything else?", b.context.facts().getString("prior_line"))
     }
 
     @Test
-    fun `a send confirm inside the mail exchange reaches the engine only as the placeholder`() = runBlocking {
-        val b = brain(this)
-        assertNull(b.route(null, "email the plumber that I'm late", his))
-        b.context.recorded("email the plumber that I'm late", "Draft ready. Send it?", false, true)
-        // "yes, send it": no mail word; kept by the phone's draft state, private by the open exchange.
-        assertNull(b.route(null, "yes, send it", his.copy(awaits = "phone_confirm")))
-        b.context.recorded("yes, send it", "Sent your reply to the plumber.", readThrough = false, fromUser = true)
-        val turns = b.context.facts().getJSONArray("phone_turns")
-        for (i in 0 until turns.length()) {
-            assertEquals(EnginePhoneContext.KEPT_PRIVATE, turns.getJSONObject(i).getString("said"))
-            assertEquals("", turns.getJSONObject(i).getString("answer"))
-        }
-        assertFalse(b.context.facts().toString().contains("plumber"))
-        assertTrue("the send's state kept the exchange open", b.context.mailExchange)
-    }
-
-    @Test
-    fun `while the phone waits on his answer nothing starts on the engine and the laptop's words stay too`() =
+    fun `a yes to a relayed needs_confirmation stays on the engine, held for its own confirm window`() =
         runBlocking {
+            wire.streamAnswers.add(heard("yes"))
             val b = brain(this)
-            assertNull(b.utterance(cloudVoice = true, awaits = "phone_confirm"))
-            assertNull(b.route(null, "yes", his.copy(awaits = "phone_confirm")))
-            assertTrue(wire.texts.isEmpty())
-            assertNotNull("then his turns stream again", b.utterance(cloudVoice = true))
+            // The phone's relayed tool asked him something and holds the question (needs_confirmation).
+            b.context.recorded("email the plumber", "Send it to the plumber?", readThrough = false, fromUser = true)
+            val u = checkNotNull(b.utterance(cloudVoice = true))
+            speak(u)
+            assertNotNull("his yes goes to the engine", b.route(u, "yes", his))
+            assertFalse(u.released)
+            assertTrue("never taken back for the phone", wire.decisions.none { it.startsWith("take:") })
         }
+
+    @Test
+    fun `a check-in reply goes to the engine as a user turn, the state machine stays with the session`() =
+        runBlocking {
+            wire.attachAnswer = json(200, """{"brain": "engine", "kinds": ["user","greeting","check_in"]}""")
+            wire.textAnswers.add(stream("""{"status": "done"}"""))
+            val b = brain(this)
+            // The check-in line was the engine's own turn; his answer is an ordinary user turn.
+            val start = checkNotNull(b.route(null, "pretty good, thanks", his.copy(engineHeard = false)))
+            start()
+            val sent = wire.texts.single()
+            assertEquals("user", sent.getString("kind"))
+            assertEquals("pretty good, thanks", sent.getString("transcript"))
+            assertFalse("no go on a transcript: it means go", sent.has("check_in"))
+        }
+
+    private fun stream(done: String) = sse(listOf(event("done", done)).joinToString("\n"))
 
     // --- R2: a turn queued behind another -----------------------------------------------------------
 
     @Test
-    fun `a turn queued behind a slow one is taken back as soon as its words are in, never a late go`() =
+    fun `a turn queued behind a slow one is taken back, then posted again as a transcript under a new turn id`() =
         runBlocking {
             wire.streamAnswers.add(heard("and the weather"))
             val b = brain(this)
@@ -134,10 +110,15 @@ class EngineHandoverTest {
             val words = u.result(0) as SttResult.Text
             u.release()
             delay(SLOW_PREVIOUS_MS)
-            // The slow previous turn is done; this turn is routed only now, and stays on the phone.
-            assertNull(b.route(u, words.text, his))
+            // The slow previous turn is done; this turn is routed only now: the engine answers it, as a
+            // fresh transcript turn (T5), never a go arriving after the engine's hold ran out.
+            val start = checkNotNull(b.route(u, words.text, his))
             assertEquals("and the weather", words.text)
             assertEquals(listOf("take:${u.turnId}"), wire.decisions)
+            start()
+            val posted = wire.texts.single()
+            assertEquals("and the weather", posted.getString("transcript"))
+            assertTrue("a new turn id: the taken turn acted on nothing", posted.getString("turn_id") != u.turnId)
         }
 
     @Test
@@ -163,7 +144,7 @@ class EngineHandoverTest {
             assertTrue(u.goPosted)
             delay(SLOW_PREVIOUS_MS)
             // The previous reply ended; this turn is reached now. The go is final and not posted again.
-            val start = checkNotNull(b.route(u, "and the weather", his.copy(awaits = "phone_confirm")))
+            val start = checkNotNull(b.route(u, "and the weather", his))
             val said = StringBuilder()
             val listener = object : GeminiTextLoop.Listener {
                 override fun onText(delta: String) {
@@ -204,7 +185,10 @@ class EngineHandoverTest {
         assertEquals(listOf(u.turnId), closed)
         assertTrue("the turn says nothing at all", u.cancelled)
         assertTrue(b.earlyTurns.isEmpty())
+        // A turn cancelled AFTER its go may already have acted: it is never posted again (only a take is).
+        // Not reached by the session (a stop ends the conversation); the phone loop's if it ever were.
         assertNull("routed later, it is not answered by the engine", b.route(u, "add milk to the list", his))
+        assertTrue("and nothing was posted for it", wire.texts.isEmpty())
     }
 
     @Test
@@ -224,20 +208,17 @@ class EngineHandoverTest {
     // --- R3 and R5: what the engine is told of phone turns ------------------------------------------
 
     @Test
-    fun `a turn kept for mail goes blanked, an ordinary phone turn keeps its words`() = runBlocking {
+    fun `an ordinary phone turn keeps its words, a read-through one is blanked`() = runBlocking {
         val b = brain(this)
-        assertNull(b.route(null, "read my email", his.copy(engineHeard = false)))
-        assertNull(b.route(null, "read my email", his))
-        b.context.recorded("read my email from the landlord", "You have one from the landlord.", false, true)
-        assertNull(b.route(null, "hold on", his.copy(engineHeard = false)))
+        b.context.recorded("read the page", "It says the meeting moved.", true, true)
         b.context.recorded("hold on", "Sure.", readThrough = false, fromUser = true)
         val turns = b.context.facts().getJSONArray("phone_turns")
-        val mail = turns.getJSONObject(0)
-        assertEquals(EnginePhoneContext.KEPT_PRIVATE, mail.getString("said"))
-        assertEquals("", mail.getString("answer"))
-        assertTrue(mail.getBoolean("tainted"))
+        val first = turns.getJSONObject(0)
+        assertEquals("read the page", first.getString("said"))
+        assertEquals("", first.getString("answer"))
+        assertTrue(first.getBoolean("tainted"))
         assertEquals("hold on", turns.getJSONObject(1).getString("said"))
-        assertFalse("no prior line from a mail turn", b.context.facts().optString("prior_line").contains("landlord"))
+        assertEquals("Sure.", turns.getJSONObject(1).getString("answer"))
     }
 
     @Test
@@ -291,13 +272,37 @@ class EngineHandoverTest {
             .filter { it.contains("engineBrain") && !it.startsWith("*") && !it.startsWith("//") }
         assertTrue(uses.isNotEmpty())
         for (line in uses) {
-            val guarded = line.contains("engineBrain?.") || line.contains("engineBrain = EngineBrainOpen") ||
-                line.contains("val brain = engineBrain") || line.contains("private var engineBrain")
+            val guarded = line.contains("engineBrain?.") || line.contains("engineBrain = brain0") ||
+                line.contains("val brain = engineBrain") || line.contains("private var engineBrain") ||
+                line.contains("engineBrain == null")
             assertTrue("unguarded: $line", guarded)
         }
         // The local copy and the utterance's engine half are only ever used null-safely too.
         assertFalse(src.contains("u.engine."))
         assertTrue(src.contains("brain?.route(") && src.contains("brain?.answer("))
+    }
+
+    @Test
+    fun `a draft is never adopted ahead of the engine, and speculation is off while a brain is present`() {
+        val src = MainSource.read(MainSource.CASCADE_SESSION)
+        // Speculation is decided at the switch, with the brain (present from the open, attaching).
+        assertTrue(src.contains("speculate = listens && VoiceEngineSettings.speculate(ctx) && engineBrain == null"))
+        // A confirmed draft is adopted only when the engine does not answer the turn.
+        assertTrue(src.contains("drafted?.takeIf { engineStart == null }"))
+        assertTrue(src.contains("if (engineStart != null && drafted != null) drafted.discard()"))
+    }
+
+    @Test
+    fun `nothing of the phone's mail path or keep-private placeholder is left in the engine brain`() {
+        for (file in listOf("EngineBrainRules.kt", "EngineBrain.kt", "EnginePhoneContext.kt")) {
+            val src = MainSource.read(listOf("service/cascade/$file"))
+            val gone = listOf(
+                "mailExchange", "phoneKept", "KEPT_PRIVATE", "FOLLOW_UPS", "MAIL_WORDS", "PHONE_READ_WORDS",
+                "mailKept", "mailOnEngine",
+            )
+            val code = src.lines().map { it.trim() }.filter { !it.startsWith("*") && !it.startsWith("//") }
+            for (name in gone) assertFalse("$file still names $name", code.any { it.contains(name) })
+        }
     }
 
     private companion object {

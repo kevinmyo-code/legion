@@ -3772,7 +3772,10 @@ TOOLS: tuple[EngineTool, ...] = (
             "day range as since and until (YYYY-MM-DD, their own days; until is inclusive), "
             "best match then newest first, each with its session, its time and a short summary. "
             "Pass one hit's session to open that chat's saved lines when the summary does not "
-            "hold the detail. Past conversations, not facts from the record."
+            "hold the detail. For \"the other day\" or \"what were we talking about\" and no "
+            "topic, "
+            "leave query out and set since to about 7 days ago: a query of filler words finds "
+            "nothing. Past conversations, not facts from the record."
         ),
         input_schema=_object(
             {

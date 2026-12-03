@@ -98,8 +98,31 @@ internal object Backchannel {
 
     enum class Skip(val token: String) {
         NOT_HIS("not_his"), ON_CALL("on_call"), OVER_REPLY("over_reply"), QUIET("quiet"),
-        NOISE("noise"), GOODBYE("goodbye"), CRISIS("crisis"),
+        NOISE("noise"), GOODBYE("goodbye"), CRISIS("crisis"), SHORT_NOISE("short_noise"),
     }
+
+    /**
+     * Less speech than this in the turn is a cough or a click, not a word (Kevin, 2026-12-02): no
+     * acknowledgement. Milliseconds, as [com.kevin.legion.service.turn.TurnTaker.turnSpeechMs] counts them.
+     * A turn only starts after 200 ms of speech, so this catches the 200 to 300 ms sounds that got through.
+     */
+    const val MIN_SPEECH_MS = 300
+
+    /**
+     * [SHORT_NOISE] when the cloud voice's turn held under [MIN_SPEECH_MS] of speech. [speechMs] is null when
+     * the phone did not measure the turn; the laptop voice ends its own turns and is left as it was
+     * ([cloud] false).
+     */
+    fun speechSkip(speechMs: Int?, cloud: Boolean): Skip? =
+        if (cloud && speechMs != null && speechMs < MIN_SPEECH_MS) Skip.SHORT_NOISE else null
+
+    /**
+     * Whether the turn's skip also silences its wait lines ("One moment"). Every skip does except
+     * [SHORT_NOISE]: that one drops only the acknowledgement. A short real word ("yes") sits in the
+     * same 200 to 300 ms band as a cough and expects an answer, so a slow answer still gets its
+     * wait lines. A pure noise has no words: the blank transcript ends the turn and its wait.
+     */
+    fun silencesWaitLines(skip: Skip?): Boolean = skip != null && skip != Skip.SHORT_NOISE
 
     /**
      * The words heard so far at end of turn, when the voice gives them then (the laptop's running

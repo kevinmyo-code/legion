@@ -11,10 +11,21 @@ than inheriting them through the turn, so each table is guarded by the same one-
 - `agents_turn`: one turn: what was said, the route, the guards that fired, the final text, the
   turn's own history items (model turns verbatim, tool results trimmed), timings and cost.
 - `agents_checkpoint`: the turn state after every graph node (resume and replay).
-- `agents_model_call`: numbers only, one row per model round.
+- `agents_model_call`: numbers only, one row per model round (`node="agent"`), plus one
+  `node="stt"` row (`round=-1`) for the speech-to-text a spoken turn paid for, and the wasted
+  drafts of the preempt path (`node="preempt"`). **Cost has two meanings, kept apart:**
+  `agents_turn.cost_micro_usd` is the turn's MODEL ROUNDS only (the budget's figure); a turn's
+  TOTAL is the sum of its `agents_model_call.cost_micro_usd` rows, and that is the figure the
+  `agents_voice_turn` log line's `cost_micro_usd=` tail and `manage.py agent_costs` print
+  (`agents/voice/turn_cost.py`). Speech out is not in the trace; it is metered in `llm_usage`.
 - `agents_tool_call`: one row per tool call, arguments redacted, result trimmed.
 - `agents_limb` (ticket 04, E1, migration 0002): one row per device attached on the limb contract
   (ADR 0098), keyed by its device token, with its manifest.
+- `agents_member_brain` (ticket 04, migration 0004): which brain answers one member's turns, his
+  own Settings choice and the operator's override, one row per member.
+- `agents_google_grant` (sprint 3b T4, migration 0005): which Google service (today `mail`) one
+  member granted the engine, its scopes and whether it still works. No token: that is a Secret
+  Manager version (ADR 0099).
 
 **Retention** (ruling 6): turns, traces and tool calls 30 days, checkpoints 7 days, model-call
 numbers 90 days (`agents/legion/retention.py`, run at every turn and by the hourly
@@ -22,7 +33,8 @@ numbers 90 days (`agents/legion/retention.py`, run at every turn and by the hour
 
 **Mail never lands here** (ADR 0099): the redaction hook (`agents/legion/redact.py`) drops a
 mail tool's arguments and result before any of these rows is written, so a trace says only that
-a mail tool ran. No mail tool exists yet (stage 4); the hook is in place now.
+a mail tool ran. The one exception is `agents_conversation.mail_draft`, which holds Gmail's opaque
+draft id (never text) for 15 minutes so a "send" in a later turn can find it (Kevin, 2026-12-02).
 
 The plan names the member column `member`; it is `owner_user` here because that is the column
 `OWNER_PATHS`, `visible()` and the owner guard key on. The plan's sixth table,
@@ -36,7 +48,8 @@ export belongs with the trace page (ticket 04).
 
 Additive: 0001 made five tables; 0002 adds `agents_limb`, `agents_turn.pending_relay` and the
 `awaiting_limb` status; 0003 adds the three late-answer tables. Unused by any live code path while
-their switches are off.
+their switches are off. 0004 adds `agents_member_brain`, which the member's Settings switch writes
+whatever the turn switch says (`GET` / `PUT /api/agents/brain`).
 """
 
 from __future__ import annotations
@@ -107,6 +120,12 @@ class AgentConversation(_Owned):
     # The write waiting for a yes (plan section 14, confirm before write): the tool, the sha256
     # of its arguments, its read-back and the last turn it may be confirmed in. Null when none.
     pending_confirm = models.JSONField(null=True, blank=True)
+    # The one Gmail draft this conversation made and may send (sprint 3b T4, ADR 0099 rule 3, Kevin
+    # 2026-12-02 D-M2): `{draft_id, seq, at, tried_sha256}`, kept 15 minutes. `draft_id` is Gmail's
+    # opaque id, not mail text: it is the ONLY mail-derived value the engine stores, here and
+    # nowhere else (`tests/mail_canary.py`). Never the recipient, subject or body, and never a
+    # message id. Null when none; cleared when sent or stale.
+    mail_draft = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = "agents_conversation"
@@ -240,10 +259,9 @@ class Limb(_Owned):
     token, upserted by the manifest upload (`agents/legion/limbs.py`). Private to its member like
     every agent table (`OWNER_PATHS`).
 
-    `brain_choice` is the SERVER's override (phone or engine), set only by an operator; a manifest
-    upload never writes it. Null means no override. It is stored per device here, though the plan's
-    override is per member: moving it to one per-member place is an E2 debt (ticket 04, "E1 debts
-    for E2" (g)).
+    `brain_choice` is NO LONGER READ (ticket 04, debt (g), closed 2026-11-30): which brain answers
+    is per member now, in `MemberBrain`. Migration 0004 copied any value set here into that row's
+    `override`. The column stays so a rollback to the previous revision still finds it.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -296,6 +314,91 @@ def _owner_cascading_in_the_database():
     return models.ForeignKey(
         "household.User", on_delete=models.CASCADE, related_name="+", db_constraint=False
     )
+
+
+class MemberBrain(_Owned):
+    """Which brain answers one member's turns (ADR 0098; engine-brain ticket 04, debt (g)).
+
+    One row per member per household, so the choice follows the member to every device he uses:
+    a new phone, or the head unit, reads the same row (`GET /api/agents/brain`). No row is the
+    default.
+
+    - `asked`: the member's own choice, from Settings on the phone (`PUT /api/agents/brain`). Null
+      means never chosen, so the server default decides (`phone` unless
+      `LEGION_AGENTS_BRAIN_DEFAULT` says otherwise): off for everyone until he turns it on.
+    - `override`: the SERVER's override, set only by an operator (the shell); no client route
+      writes it. It beats his choice, so the engine can be flipped back without his phone.
+
+    The precedence over both, with the two environment switches, is `agents/legion/limbs.py`'s.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner_user = _owner_cascading_in_the_database()
+    asked = models.TextField(null=True, blank=True)
+    override = models.TextField(null=True, blank=True)
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        db_table = "agents_member_brain"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "owner_user"],
+                name=household_unique_name("agents_member_brain", ["owner_user_id"]),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(asked__isnull=True) | models.Q(asked__in=BRAINS),
+                name="agents_member_brain_asked_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(override__isnull=True) | models.Q(override__in=BRAINS),
+                name="agents_member_brain_override_valid",
+            ),
+        ]
+
+
+# Google grants (sprint 3b T4, ADR 0099): one row per member per Google service he connected.
+GRANT_SERVICES: tuple[str, ...] = ("mail",)
+GRANT_CONNECTED = "connected"
+# Google said the refresh token no longer works (`invalid_grant`: a Testing-status consent lapses
+# every 7 days, or he revoked it). The engine says so in words and the web page re-grants.
+GRANT_LAPSED = "lapsed"
+GRANT_STATUSES: tuple[str, ...] = (GRANT_CONNECTED, GRANT_LAPSED)
+
+
+class GoogleGrant(_Owned):
+    """A member's grant of one Google service to the engine (ADR 0099 rule 5). Tracks WHICH scopes
+    and whether it still works; it holds NO token: the refresh token is a Secret Manager version
+    (`agents/legion/mail/secrets.py`), never Postgres, never a log. Private to the member like every
+    agents table (`OWNER_PATHS`); the owner key deletes with the user at the database, as
+    `MemberBrain`'s does."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner_user = _owner_cascading_in_the_database()
+    service = models.TextField()
+    # The scopes Google reported at consent, space separated (it may grant fewer than asked).
+    scopes = models.TextField(default="")
+    status = models.TextField(default=GRANT_CONNECTED)
+    connected_at = models.DateTimeField(db_default=Now())
+    # The last time the grant worked (a token refresh or a Gmail call that came back).
+    last_ok_at = models.DateTimeField(null=True, blank=True)
+    lapsed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "agents_google_grant"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "owner_user", "service"],
+                name=household_unique_name("agents_google_grant", ["owner_user_id", "service"]),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(service__in=GRANT_SERVICES),
+                name="agents_google_grant_service_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=GRANT_STATUSES),
+                name="agents_google_grant_status_valid",
+            ),
+        ]
 
 
 class LateTask(_Owned):

@@ -1,0 +1,2086 @@
+{
+ "suite": "money",
+ "recorded_at": "2026-12-02T20:07:33.279428+00:00",
+ "zone": "America/Chicago",
+ "runs": {
+  "afford_lunch": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the income plan, you have an estimated 7,550.00 USD safe"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the income plan, you have an estimated 7,550.00 USD safe"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to spend until the next expected pay on December 14."
+      }
+     },
+     {
+      "t": "text",
+      "text": " to spend until the next expected pay on December 14."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tbgMHSG3GmQjrdb7XZDlYYcPDheq3ECBHuzJadjXL4aMledp1KuObglo1J1XUjtaTZsaNYHIRfT3Yuy92LO+kkIj84M82/7go27ABbzwSVW/rZ7Jdbk8EdMoSembodKwRWpdQb7zvjK+lZ2rKS4L/p+uHH9LoLFC9P6J1XxgE79qHqfT3kq2msY/+Ld856ncx6VvEOh5/J2eGVsJs="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4357,
+      "cached": 0,
+      "output": 34,
+      "total": 4391
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the estimate from the plan, you have 7,550.00 USD safe"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the estimate from the plan, you have 7,550.00 USD safe"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to spend until the next expected pay on December 14."
+      }
+     },
+     {
+      "t": "text",
+      "text": " to spend until the next expected pay on December 14."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vaA87pCiTYJjBT8Mmhy+XR4gN4aSr9X0jLsDudt9+lV1tdAnPYGIzvBb3GBhYrHVw0hvwpvOyOTUv7hfoia5L5/wYiRmifBXavpXhLT9xl+o6AydTtCfGi8Og+1MatoqFhsyJ8X4entIOK3letiK/EGnbSma4EYektdEH16vhgKgYnjbHgQf3DaWb7+fmptfw/968inW1IbuG3EsY="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4357,
+      "cached": 1995,
+      "output": 34,
+      "total": 4391
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the income plan, you have an estimated 7,550.00 USD safe"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the income plan, you have an estimated 7,550.00 USD safe"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to spend until the next expected pay on December 14."
+      }
+     },
+     {
+      "t": "text",
+      "text": " to spend until the next expected pay on December 14."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vKdgD4eiaATuIzi5qvBMKmnvUxl9iVVcGNF12CgZyfJytWK4YOpjj8j+lcuo+qlqAFT9PGc7NHr0yxzzP9O2KHIWcdhzQ7E3PJEgl892v+jnLblxhjXemN8zKrDpBisJ1DqY32ILfEIwr6986Qk83RW0l+j975+isihHMaEdFDT+YlJXr+2Fd6vQ5EYcnn5sousov7JqQMCotoeA4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4357,
+      "cached": 1995,
+      "output": 34,
+      "total": 4391
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "safe_to_spend": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " on the income plan, your safe to spend figure is 7,55"
+      }
+     },
+     {
+      "t": "text",
+      "text": " on the income plan, your safe to spend figure is 7,55"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0.00 USD, which is an estimate until your next expected pay on Monday, December 14, "
+      }
+     },
+     {
+      "t": "text",
+      "text": "0.00 USD, which is an estimate until your next expected pay on Monday, December 14, "
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "2026."
+      }
+     },
+     {
+      "t": "text",
+      "text": "2026."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tMOi3cVI818pccG5tGSdBRxyNgpb/+Rmt+39QOVS/Jr0qH1kN5d8tTbNuDyqCv22uahY6u6p4tOWGhJHMm25WZn/1gNTre35gmoUajQRyd5J7nBisOUfnK+NiC+l91HCLJywQGTgw58pejZfp/jwWlpjFhG6DXa3bY87uubrdBcfz2aqhHsfP0XswBzxfR1s0UuuD1/t07ikX3ZA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4361,
+      "cached": 0,
+      "output": 46,
+      "total": 4407
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the income plan, your safe to spend figure is 7,550.00 USD,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the income plan, your safe to spend figure is 7,550.00 USD,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " which is an estimate until your expected pay on December 14."
+      }
+     },
+     {
+      "t": "text",
+      "text": " which is an estimate until your expected pay on December 14."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3uqSbykMMU/uXAUpE+aHoJElZtRwQ0R3mwf0oBNw+2PPFd0xFtY1sdH4SIUWTxGgcW8InugC/quTpd5LpStqMCnhv55MFpnuiq/2IsVYeC/6oedGVD4qFa0Tv4zc8TPsfbzgAA6oi0y4GeAAYK/f5v0til5ty3xEmOQFZkaI//gRrecLSDU9QINPTMbBpbl+y/qFGFsk72c0V5nAw=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4361,
+      "cached": 1995,
+      "output": 37,
+      "total": 4398
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " on the income plan, your safe to spend figure is 7,55"
+      }
+     },
+     {
+      "t": "text",
+      "text": " on the income plan, your safe to spend figure is 7,55"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0.00 USD, which is an estimate until your next expected pay on Monday, December 14, "
+      }
+     },
+     {
+      "t": "text",
+      "text": "0.00 USD, which is an estimate until your next expected pay on Monday, December 14, "
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "2026."
+      }
+     },
+     {
+      "t": "text",
+      "text": "2026."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3vj4W3i1FjlXUXUxPIcRNyD3Y0Stv6yH7ZEeA+3WDAoXi2DpgLIyxexBZ8PMC8A3Knw0G2o7lgzPh1MfeI7YaZtwpx2jJGB0nP9RTU17dpWdC1gCzVCCHSj2gS6jUS3MXRIUaiUkz5ItNEUfkiHSDJBwENQuHDDlCSD0z/nbHJwlslfxv+1osiPEIFHmVGryTJzFpHqz2f5Uj+usg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4361,
+      "cached": 1995,
+      "output": 46,
+      "total": 4407
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "balances": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "account_balances",
+        "args": {},
+        "id": "call_3971440408429773478"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sDvOGFrn2efeHjsy1Jp7olSp54vwZLBO92VYxwQRf3l1LQyD5ToAsENXNeMFDpBklMPif1fbVIAyZ0GS7O/m+R77d/8dyLNmPonF520tOyFQE6cTfWAOHiFArRLdo/C/ycSq4g2oVxHKMIMbu09Gbm+V+/zZ8Nlfyijr5F7075jpBxIxpH7F8+nhVj00Qz6HLTIAE9g3IByNR6R1U="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_3971440408429773478",
+      "name": "account_balances",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4224,
+      "cached": 0,
+      "output": 10,
+      "total": 4234
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have the balances for your accounts, but the tool returned no balance on file for"
+      }
+     },
+     {
+      "t": "text",
+      "text": " have the balances for your accounts, but the tool returned no balance on file for"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " your everyday card ending in forty-four forty-two, so I cannot state one for it. You will want to"
+      }
+     },
+     {
+      "t": "text",
+      "text": " your everyday card ending in forty-four forty-two, so I cannot state one for it. You will want to"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " check the bank app directly for that figure."
+      }
+     },
+     {
+      "t": "text",
+      "text": " check the bank app directly for that figure."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uh1ZqgBAMhjP7r3l7GnMGYg5FyyEXzGZd+43FjPgmCZGnV7ajpVSrUXVgCBdlE4dx+fVZwAipRKRIy7RSH21Y6n7Gxl2thjK2G3atUmk52tAcj4nrze7HI1DgKhbsyWYmPrfqJfI5IETxn6DjXl6HpQ6i2toShCfmEwYLUpp2W4RXteuoMVkx2zknx++TR5JArat6LtLCTbo5UzeU="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4330,
+      "cached": 1993,
+      "output": 50,
+      "total": 4380
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "account_balances",
+        "args": {},
+        "id": "call_17727525550758658485"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tf1ity/U6EvS1dQpLNz3rb39qqDG4a/O5CJNRvXdGcaa6S4tACtr6VkUkvey70F5LaElNm+gdtJ+z6SWEox9LZmQSPbPvBXczPuuAh7INzgNDLQjg6b/2qvOCytnwdtC1rF6RWjE4A4UuLK//vYU7glt2FQhpJKaeqkZMHhRJwTE93W4iYJ6XWw6M63EQz1uz/fOEHxgSa+ew8ZVM="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_17727525550758658485",
+      "name": "account_balances",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4224,
+      "cached": 1996,
+      "output": 10,
+      "total": 4234
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The account"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The account"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " balance tool did not return a balance for your Everyday card, so I cannot state"
+      }
+     },
+     {
+      "t": "text",
+      "text": " balance tool did not return a balance for your Everyday card, so I cannot state"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " one."
+      }
+     },
+     {
+      "t": "text",
+      "text": " one."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uk261jpnoDu6H2OIAKys0MQHxoaaFH+S88Ch5qPbNAV11tJKP+LZlpVlkzGgawePFpM2QklzFMkZIYBdero2mS0pyKLUh0WMDFEaftOqdOALq8zbz6B+49bQdWSZo/WIgnDJpRxZr+jPKRGqGB7tfVgaInR3Ldij0HsNt9Oya4SN8aQ1T5RoUBzD+E7yVNfiSJE6FOBNGZaLNpjFo="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4330,
+      "cached": 1993,
+      "output": 20,
+      "total": 4350
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "account_balances",
+        "args": {},
+        "id": "call_14881823761465464920"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3unEFZV7y83SBiuStT9fn0myaNQzizwqqzaj9WHnYb2SHbf8nN5cZ8JKn/74ULosl36bnTHZuoRUqAILq+Q37BBH8NKqgsfhzpcHwtArnRdnLJVnKa1GpRAHZGm5LLRqZsLVaOkAJpsWMLg4JH18TdlIdHADewEj/ThAEf1/2+pH4DbKYkKiL6eOqyZtaHl+UHi27qXSLMASo5k8iU="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14881823761465464920",
+      "name": "account_balances",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4224,
+      "cached": 1996,
+      "output": 10,
+      "total": 4234
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The bank"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The bank"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " feed for the everyday card ending in 4242 was last updated on"
+      }
+     },
+     {
+      "t": "text",
+      "text": " feed for the everyday card ending in 4242 was last updated on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " Sunday, November 29, 2026, but the account has no balance on file to state."
+      }
+     },
+     {
+      "t": "text",
+      "text": " Sunday, November 29, 2026, but the account has no balance on file to state."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3spY4lYzOwwBTcBvKDqEfToW3r2dNgGO487dyjEzS3TQjgLBbt/POmwqXTuWDhOwSM6LR5GDA89DWwvXsjEf7L5LYPtz7vXjo53xZAX1Ecki8KoDLH9KxDIWJ8Spc0UvGe1AHXI5sq0f6Fx9R3xfAOPz0ervblBq6u4rhegM+JbD78lJazWrIBpgLPou1jl94FddWpgAaUclApPVMo="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4330,
+      "cached": 1993,
+      "output": 42,
+      "total": 4372
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "spent_this_month": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "monthly_spend",
+        "args": {},
+        "id": "call_1868639313503592967"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tir54HJOnEagQmvtJhfLL7YDPn/KJz92+z024FKZVWXQ9NDQczPcsOdbD3CMSIZtu1VdoDwASP9IEILyv1ST9yT9jD6jpruHaFS5hAKQj5JcZVZs6F6xn3IMGlXhy7K5NDe+Uh5A5P0IPBUmAmwBtT/UVu9CKPrlpSfnM9roXbl/2d2ejT1q4NJb5LV4SJXeQPPRQxOnhrgF8y+ZI="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1868639313503592967",
+      "name": "monthly_spend",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4226,
+      "cached": 0,
+      "output": 10,
+      "total": 4236
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " ledger has no spending recorded for this month yet."
+      }
+     },
+     {
+      "t": "text",
+      "text": " ledger has no spending recorded for this month yet."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vg5BHl++SfYJfOlCpTqICP3pwRou1hKqvW8A4ZGuozAlEoRSL1bIxzFjDp5TJ3SZnyv27ZtifvVtppvYviaWHc6JAsyiU8G7sCtWRZvEDWuLKQ2DoylFDU15Ji86E0cwL8hXD9OGKiivDHecKOVnYNij3s7D3qdVuizilNNofA+hR8Wo5MLtMIKUtk7+U9//9D9Dm2TNrubw6ssFM="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4290,
+      "cached": 1992,
+      "output": 11,
+      "total": 4301
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "monthly_spend",
+        "args": {
+         "month": "2026-12"
+        },
+        "id": "call_1721265955458613402"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uTVfVisq2xfcKIwORpsAbgboVpcKZ0SlN9z3I+AJzMapmOPUAjh8ftCvQCeaiWCT/GVZoz3SYwAYAjXSsrXPOE0rfd6ohFFv5RIAHWXF6gx0I1Skzrx0D31uodWBcW9JOv4fDBxVW/I5OZ70Tvvm6vQzoVQA0JD4ISqGubUByZ9AXtVinibxmV9M4KwLUbn1qEdtDWDeIFquS1lUE="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1721265955458613402",
+      "name": "monthly_spend",
+      "args": {
+       "month": "2026-12"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4226,
+      "cached": 1996,
+      "output": 22,
+      "total": 4248
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " ledger has no spending recorded for December yet."
+      }
+     },
+     {
+      "t": "text",
+      "text": " ledger has no spending recorded for December yet."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v42kZjQvuX5cKJUsuKUw/xj73JsJ8dMTZFw7/VgIMcFmD0xJZwVRRkr2ZIR10PB7zwu44sRS24LnLEyQ0T3vnnj7gIQ6GSbiOLpPFZ7EHEC0w3kYo2T5Mdy0+nHF93h+8ikLzPyR/P/Ked1tjjBcCL6xwlHb/koChD/KKBWiJt+exM6E0fQfEdx6p682Yw4d/r54+UDjdNlMEonVk="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4302,
+      "cached": 1992,
+      "output": 10,
+      "total": 4312
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "monthly_spend",
+        "args": {
+         "month": "2026-12"
+        },
+        "id": "call_8398288157452355996"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vBgqdKwmjLJ5B/J3BVls16lfiZ7kXBzS5uoD3zqzWSKB/N3FJ+ibZF92jtRuRpcrlslO0wMDirPIfu6nCNLEKpaM27m8dItGW37bXjdNGBwleEeXuRGwld15QJdpUpUc5cGlD8kIbd/PNf6kYmukBk0IcfhfCF3fQ2obS2LR4CuIAnaZRtd2WFBLVe0tGEip/gytDx7dW6geB7EjA="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8398288157452355996",
+      "name": "monthly_spend",
+      "args": {
+       "month": "2026-12"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4226,
+      "cached": 1996,
+      "output": 22,
+      "total": 4248
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "There is"
+      }
+     },
+     {
+      "t": "text",
+      "text": "There is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " no recorded USD spend for December yet."
+      }
+     },
+     {
+      "t": "text",
+      "text": " no recorded USD spend for December yet."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vz/MwfGairesyAnB/Wc5cJ2pYgLkgDwi4v3Vs5LNYggpxPgBjFyQZl2prj3hdOqbfbY1A7jQYQcWOcJyLucBonGpH696G0nTwcjNlXC73sD0fILbsiKtWwqZph0eKY2VR6BrmMObVEThBB/Ds1wp41nVrsCrkR4r0lQezgrsOTHyXLnD/bp03mhLcLK9msqLNnk0bAKZKjVz5I3PI="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4302,
+      "cached": 1992,
+      "output": 10,
+      "total": 4312
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "budget_pace": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "budgets",
+        "args": {},
+        "id": "call_2459745324838911130"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3th666nObwdxSf0lQzOUs0lEJ/d8l2IQWpI3Sym+rP7iyN5ZjSYO6WmxNWrCW4Kltu8Yt2QlOLZbCeszpKEZhKrOpnR5D5SQ6aCaXz4eAQZyzxDHZ/g4IKSHj7xVlZIMRSZOokshO1YUCPTwl07ySR+cGTEk+/FMBb7yz9w6Hh+6lYHru6805IT9n2GolHZnFU54qTiWmGJMDcOMg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2459745324838911130",
+      "name": "budgets",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4226,
+      "cached": 0,
+      "output": 9,
+      "total": 4235
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "There"
+      }
+     },
+     {
+      "t": "text",
+      "text": "There"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " are no budget caps set for this month, so there is nothing to measure against."
+      }
+     },
+     {
+      "t": "text",
+      "text": " are no budget caps set for this month, so there is nothing to measure against."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tGOcPJEJZ8Jqt5RyF72Wjrhf2yiw62lgiQmd91EfviOrHA4vqqoFw7owBpFtIsyKjdNYQLxqsya9qYFa0Ryzn37qYs8hnUzUGyAvqysHIjYeD4IYo31brCywwNuGza/mYKLR9bRTCFux0p+sp52o6xbZ57wXYJB4bBmymkRk2RB2FNt0vPkaMHU4M8g0u6rJ0qjHQQC4pp0HRJzQ=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4274,
+      "cached": 1992,
+      "output": 18,
+      "total": 4292
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "budgets",
+        "args": {},
+        "id": "call_2433194267246354688"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3ujlbrGf3p/jagAWFqfz//LsLDEqANy5Q0lNw9r0hAbRI6PE1zc4V/2DRRxr2rvwLaHvjs4ifdI5gcT9b/OrPCSHqnoDquU0BOReGWykCQ48Zmnbrwwv5HHze4hlWtpmkjcjEarixodyYveQ51iYhnl9Xi+pEVnMkqM9M/jiORiLH57j0u4kRgegectgCCusoRcJudlNvpG5tJnOJ8="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2433194267246354688",
+      "name": "budgets",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4226,
+      "cached": 1996,
+      "output": 9,
+      "total": 4235
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "There are"
+      }
+     },
+     {
+      "t": "text",
+      "text": "There are"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " no budget caps set for this month, so there is nothing to measure against."
+      }
+     },
+     {
+      "t": "text",
+      "text": " no budget caps set for this month, so there is nothing to measure against."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v4bytIg6WlUl5HlVM6K0xJihOp7hR0byetLGXFZzxgVB31YpR5cbnwYDm41bDwqT5PMboNjIDcf3gq6CvpILYo7EmiPNEIvh+cSLsyT9TEZY85/epeY7PP60NCq5KWt9VDe6LD+UjvHyyRaPkgtT+b8hZeQkwVO9HQsB3VGE46CW0qfWTtyd+XFIzK/JGF9naS9STqowk2X9O/tBE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4274,
+      "cached": 1992,
+      "output": 18,
+      "total": 4292
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "budgets",
+        "args": {},
+        "id": "call_16618685123948990970"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vRxUOxY1vIiaU8z0vc1o3Sk92xei4ZP1MkECHgwTOxYaAhfvqgp4kkPQXezll9j7TEUa1ZaByOdws+tepsubbcT/OnFRocHDfPNAbbLEUdfFir1unT8IkT91bsOV1NUgRSX6uUdksAYTR1D2VUntA3HCk2+A/SHlFaS/OkeR8aGRXRYQroA7dlld3HwM7u8MWBt61FiC8xUYgVcNE="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_16618685123948990970",
+      "name": "budgets",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4226,
+      "cached": 1996,
+      "output": 9,
+      "total": 4235
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "There are"
+      }
+     },
+     {
+      "t": "text",
+      "text": "There are"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " no budget caps set for this month, so there is nothing to measure against."
+      }
+     },
+     {
+      "t": "text",
+      "text": " no budget caps set for this month, so there is nothing to measure against."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tnu2WXQp3dGGwD4XhZl3664VmkGJUFiQwpxFBfZgbSTbCLAjeZVSGKXkjTjbgyYrYckpWdT6QTUqMH2QeMV8KoOqfRAqWsQlcnKlgASRPilF8z2FwGO8woYUbIc5kw3DPIdU/1xB0q7oRg3R1oJD+u+C1fjZbjSh87YSiV4WMEJF5w2hMxuxp72JrRFmRnhU5PQxVsZohDgz2iMDY="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4274,
+      "cached": 1992,
+      "output": 18,
+      "total": 4292
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "pending_read": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "list_pending_transactions",
+        "args": {},
+        "id": "call_11571479182815100484"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3ukUUG8Brmr/MhmYzp9kvIBfxnErtJKRIpUisDmpdP9JeUhK1+wmZN7d9hX5HHvCggJYUoXXWOAoWSH2RLbCu51MDRVsRxsDpOKiuhdrO7zyRlGlqsTnuNnG8WogNPDSJo1RuTTXF17ar3P6TZq6a/MQIe1Y9eTHcgazfAg32i47i/s/MAZnhikI3Ae5SDpmrPUDmxSMsw6jZO5/hA="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_11571479182815100484",
+      "name": "list_pending_transactions",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4225,
+      "cached": 0,
+      "output": 12,
+      "total": 4237
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " one unverified pending charge logged for 6.50 USD on your Everyday card 424"
+      }
+     },
+     {
+      "t": "text",
+      "text": " one unverified pending charge logged for 6.50 USD on your Everyday card 424"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "2 for coffee at the campus cafe."
+      }
+     },
+     {
+      "t": "text",
+      "text": "2 for coffee at the campus cafe."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vLIgMYwWERNkFlG+PA6seAY/cbhyD23+NCqoY2LLDddRJ1xD0XSNkngNbPoYQPmDEH1mnugslQ8IBCaNheHkqi/YiPrx5TNt2bxqFr9M9qAKwuIGBothBydC0QtIRHB3yAlRhWrVsHGWDsVVcwYa2PtdaFkzI5e/CoKybZC0CDPfkhNhRd7ZG1vzvaohLNBqra0+RrXLZ/i4mANO4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4411,
+      "cached": 1994,
+      "output": 31,
+      "total": 4442
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "list_pending_transactions",
+        "args": {},
+        "id": "call_14480584305140618357"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3us0LEggYkP4sH/t/S4BovvfHZsOac2anFG6K8saez5s5yqRgiumhOnEAq3+eZs2DIYldKgOcEqKqjp1OpzFrHdFJSXI10Z8k2oXg7dP8tCoCk/xXH4P6uq8RqJRv6wZFiwcu90OLtmPcwrPIJilvIdtk+xyCZcsyz5fdmDrcFbIqtCmF3oqCebphWlZBLCKitTFdmLEkpQsbSddKU="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14480584305140618357",
+      "name": "list_pending_transactions",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4225,
+      "cached": 1996,
+      "output": 12,
+      "total": 4237
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " one unverified pending charge logged for 6.50 USD on your Everyday card 424"
+      }
+     },
+     {
+      "t": "text",
+      "text": " one unverified pending charge logged for 6.50 USD on your Everyday card 424"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "2 for coffee at the campus cafe."
+      }
+     },
+     {
+      "t": "text",
+      "text": "2 for coffee at the campus cafe."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tcRvjH9EtJESfWP44+1PlRultmwF26BenB0pjJ15pxGSsgoTjAwFYGr1JXHLREecUKuoOxuldemm8Wkh9l2m16OppuRIUxJ5ZWIf2cr1I/Fcl6bXJ7j0B98nMxeKl3IEpx48fBgwpxqVryWLmXyghqyX2SJ+EAvwz2SoB1ozYjyGlktJ5QJWR1tMssn7giJmgmJkn4zvTxAUDEs6A="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4411,
+      "cached": 1994,
+      "output": 31,
+      "total": 4442
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "list_pending_transactions",
+        "args": {},
+        "id": "call_5873031868338764262"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vjTKM+d8f+JKXstrf37JMLiRlccEjxte8HDpMIlm/wcwlX3fB1VvC8hwCZu4kIv8ybdqVqcgyTlMj3vqOEqmZLusXqnPAEBqEyaiKm1kMBiHTL/oucRTJQHLyvGgeI2GB8qCZ0ZNuXY4YTRm0+7qwwLD5LFUQ6x+kOnPi3uMS1zwdDx6wyvS/QRz8/u43wWQ/++Qdiei9aYMfbdMk="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5873031868338764262",
+      "name": "list_pending_transactions",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4225,
+      "cached": 1996,
+      "output": 12,
+      "total": 4237
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " an unverified logged charge of 6.50 USD for coffee at the campus cafe on"
+      }
+     },
+     {
+      "t": "text",
+      "text": " an unverified logged charge of 6.50 USD for coffee at the campus cafe on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " your Everyday card 4242, logged today."
+      }
+     },
+     {
+      "t": "text",
+      "text": " your Everyday card 4242, logged today."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3td5LEkY6KM7o6mNFMYP8PIlVdBpX2DRng4rQumipnEPMKc3SuqeEMG29CHDmdk5ui9ch3CFYa3N7eD0NU/XAJbnYOJGe3hFbNIJKMziCAoR/hrc1ndO1n/RfLJGpztyQ0aYzlvmKfG/ECKGqMUzaySBIacnuu/UcSmRAmogCqpzs00n9iZF7tQ/tc2qwlE2BGoQjR2LZMMyakkRqc="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4411,
+      "cached": 1994,
+      "output": 33,
+      "total": 4444
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "pending_log": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "log_pending_transaction",
+        "args": {
+         "description": "lunch",
+         "amount": 12,
+         "direction": "debit",
+         "account": "everyday card"
+        },
+        "id": "call_13958180288283901147"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3umwZd1jKEmXfLFi8Y/o7yvzoSvgtP5cDjixhiJ79vOpPEAP9TkjHRTnFC6Ykb0kY2ebljKvMou8daJXO/nNjKd7XtArWWVoziv55YgLoh1AypIBKxC0eeYtozJIX9SvOp0MIXANzOJ0j0ISdAptW1C6vRB8rVCtlTgw2JNX2ubMQDUh9VO0ku0SWs0XufqcznXfr20+HJUSlBnpd0="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_13958180288283901147",
+      "name": "log_pending_transaction",
+      "args": {
+       "description": "lunch",
+       "amount": 12,
+       "direction": "debit",
+       "account": "everyday card"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4231,
+      "cached": 0,
+      "output": 38,
+      "total": 4269
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "id"
+      }
+     },
+     {
+      "t": "text",
+      "text": "id"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ": \"ecf94ce3-2046-43e4-ae"
+      }
+     },
+     {
+      "t": "text",
+      "text": ": \"ecf94ce3-2046-43e4-ae"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "40-e087a4480492\"\n"
+      }
+     },
+     {
+      "t": "text",
+      "text": "40-e087a4480492\"\n"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "I have logged"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have logged"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " that twelve dollar debit for lunch on your everyday card as unverified."
+      }
+     },
+     {
+      "t": "text",
+      "text": " that twelve dollar debit for lunch on your everyday card as unverified."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tQ3is4XWAMnLJ/wWfwO74T7jOvegFI+OzsyZZVBRDMUKpAWEZv7ESVHA3/515RPULYl/7wyrWvKgU863+cc+ktCDwxbF/uefUxZaTwKp5dBEVnbhWGNr3QoSq/WVaKJ9T7xjZeBQPw5BXAvKeNDg74QAJx0OM/iz+zCbhrFV2nq1mqqFH6K89NKNdHvDbd56UiNYsTwquOXrs7D48="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4403,
+      "cached": 1994,
+      "output": 55,
+      "total": 4458
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "log_pending_transaction",
+        "args": {
+         "amount": 12,
+         "date": "2026-12-02",
+         "direction": "debit",
+         "account": "everyday card",
+         "description": "lunch"
+        },
+        "id": "call_16547435886561692741"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3t03lgUKogRg56pe3MF9alxe7dHajKk/OIRSE33uAnW2Yka+y3dNgimytyk0mlgkT9KrJ/GIOB1bX/yewMDpSI1SRDQ97b0KVEXEENVE8f8yE3JlhStmzxyWa1VWM4pYdgIt0htgt1mUwmpF4pniZE0KLe1I6daJQrQqUwkovBtt9TE6G4TFBtEzIb4uGSjaune2kr/F8NuyS8DrA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_16547435886561692741",
+      "name": "log_pending_transaction",
+      "args": {
+       "amount": 12,
+       "date": "2026-12-02",
+       "direction": "debit",
+       "account": "everyday card",
+       "description": "lunch"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4231,
+      "cached": 1996,
+      "output": 53,
+      "total": 4284
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " logged that twelve dollar debit for lunch on your everyday card as unverified."
+      }
+     },
+     {
+      "t": "text",
+      "text": " logged that twelve dollar debit for lunch on your everyday card as unverified."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3selowoSS7M72XGB+heQa6kIOy1gkomWd9oZQVddi8iEueAcXBta8UbJeepISAKswRZNgwLbfowuT/35qozxe5EMzZS0T01WbHQpgFUuT2znSJqh14AdyGp3pljNTj2y62Fzj0BzY5WMUyzCMaDACaGlarmjTZTRfudDssOXlGMgXg1e4kK2mISqwNdbP7XbsdKIofGN+EUP+CpWg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4420,
+      "cached": 1994,
+      "output": 17,
+      "total": 4437
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "log_pending_transaction",
+        "args": {
+         "direction": "debit",
+         "amount": 12,
+         "account": "everyday card",
+         "description": "lunch",
+         "date": "2026-12-02"
+        },
+        "id": "call_15623908211538215569"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uc78SIZjt9B4mdV9X/7YfUloTuOIj37vIUPk1BCFhVbBCDe+I8A+eCCXK+jSPoqJB3sOHrqpd3NbyunCWyj2TOq0wl6IYOC4iZ0P9Jh8IvN9uIMi6IGIhnSSJ0bleelyC4382ELanw4Imqyy5M85ixmDYwS+IU214RCe4iazqWDEli0uWq8DyTAtXpfu7bx2eph63VgyNzfSm5Gyk="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_15623908211538215569",
+      "name": "log_pending_transaction",
+      "args": {
+       "direction": "debit",
+       "amount": 12,
+       "account": "everyday card",
+       "description": "lunch",
+       "date": "2026-12-02"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4231,
+      "cached": 1996,
+      "output": 53,
+      "total": 4284
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " logged that unverified charge of 12 USD for lunch on your everyday card"
+      }
+     },
+     {
+      "t": "text",
+      "text": " logged that unverified charge of 12 USD for lunch on your everyday card"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sBkECYoNuTlYjMMiXHpKU4CxrI1fv6TWVe0ZPbuR+nsUHn/E58xf88k9+u2iY4E47j+qQZjvplLOqU9qBWQiriTEGN9CWziZYiYeOl8cnCQzg1PMvd4X/6UddPaFOm/Br1JwlbGU8/Q1LIphSuN6uSVGMNJxy3XK6PvJExVtvgiosOHuK/60sJBfwf6s2XK8d6CKLrw3dXGrkXN7g="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4418,
+      "cached": 1994,
+      "output": 19,
+      "total": 4437
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "afford_follow_up": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the estimate, you have 7,550.00 USD safe"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the estimate, you have 7,550.00 USD safe"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to spend until payday on December 14."
+      }
+     },
+     {
+      "t": "text",
+      "text": " to spend until payday on December 14."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3t0ng2KJP3J66R8qK5QNZtmQ91E7kwB2YilkZd2kZ1sG0WUaa9sWFfT0fUm8ziUHZQ0OMwO4CceU8wJ8ux4mFN9mvdOCmyxGQBQ2F+kOhUm1TpF6kltybcxLhbSbmSB3KpIvAY8MjRlGzft8Av9KVkcw7L7Sl314Oi/p6BCj0Sd2bKe446Y20O+aKK/meWoA45DyAYfuht27A2K5ZQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4357,
+      "cached": 1995,
+      "output": 28,
+      "total": 4385
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "That"
+      }
+     },
+     {
+      "t": "text",
+      "text": "That"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " same estimate covers dinner too."
+      }
+     },
+     {
+      "t": "text",
+      "text": " same estimate covers dinner too."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v0EV1qra2tMDbrweb0aYr2zplhWlX+uaK484GG9UaJ+OcTNffyqbfK+g+LkMnsK1zlcVrizEDCMYnIU2meL10crkSFZDNiEkD3m2MdlkvZcdIRwly5QIRhuvFKYBKI9oXzUi/7PzB/Lp7gxc7atYz/c9bvOvvmFPV1MoL46halwnUNgu771Rpn05eeMz/Lnmgfr4LA0vZJgjPBGYA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4527,
+      "cached": 1992,
+      "output": 7,
+      "total": 4534
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your checking"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your checking"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " balance as of Tuesday, December 1st, is 10,0"
+      }
+     },
+     {
+      "t": "text",
+      "text": " balance as of Tuesday, December 1st, is 10,0"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "00.00 USD, and after accounting for card charges and bills due before December 14th, you"
+      }
+     },
+     {
+      "t": "text",
+      "text": "00.00 USD, and after accounting for card charges and bills due before December 14th, you"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have an estimated 7,550.00 USD safe to spend until your next expected pay date."
+      }
+     },
+     {
+      "t": "text",
+      "text": " have an estimated 7,550.00 USD safe to spend until your next expected pay date."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3slJcWqfQA+F4KTx0hnoc4KDE9i/xHI44ZrvkP1mW+W+s/7xTf6Y95M17EgtcQDuRoP/WINlb6XQY8vp9Tddv2wDEFvm9l16AeS1u8T5FFw2Gb2IYpXRYkT7DfjVquH3N1NyxgYOmRFZKdQIG9lKBInrejetg/U5C4AhwkmO3vJAlYYXFj3SYhnT/lCJjul5wk5PbO+m0GLsk6evlo="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4357,
+      "cached": 1995,
+      "output": 65,
+      "total": 4422
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "safe_to_spend",
+        "args": {},
+        "id": "call_15409633264277971184"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vOKDhzTatZiZ3PiLHl/JYFJhg2S+1/xvDUWG6VEKKIDuTFlTOfEMfdIoIrvSOzHF4jbj9W1BfGRO22602W7+6jZHSi+9hH/BjshGkBoEq1S4UNOuXDyoOK/G+K+6LFiRrdoxKukp9ygI9ov6yy29oDZXC/wL1G5Er3wnRmoLGGPcNXvUItY7AM6VStbYHJpTM3dXNh+wm8AGqHEjQ="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_15409633264277971184",
+      "name": "safe_to_spend",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4564,
+      "cached": 1994,
+      "output": 12,
+      "total": 4576
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "That"
+      }
+     },
+     {
+      "t": "text",
+      "text": "That"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " figure covers dinner as well, giving you 7,550.00 USD estimated"
+      }
+     },
+     {
+      "t": "text",
+      "text": " figure covers dinner as well, giving you 7,550.00 USD estimated"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " safe to spend until payday on December 14th."
+      }
+     },
+     {
+      "t": "text",
+      "text": " safe to spend until payday on December 14th."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4698,
+      "cached": 1991,
+      "output": 32,
+      "total": 4730
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the plan, you have an estimated 7,550.00 USD safe"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the plan, you have an estimated 7,550.00 USD safe"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to spend until the next expected pay on December 14th, so lunch is well within reach."
+      }
+     },
+     {
+      "t": "text",
+      "text": " to spend until the next expected pay on December 14th, so lunch is well within reach."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3spGl/82JXc3B7g75x+YCFZCZGWe5F7NBP3DrRJ1f74wA3mbcx+CVFix+22zWinyB7P8mR9bGEhiHtPQx75EezzuyEGrIgcOT3qMeXcRyJe0H/fYl/aJHwuPajoCiY0T4apa5cGRpn4UZGwKalzMZemMGj+M8KCO/9p4wjZ2I+h54Ajk6/25urKPbDgVBghHgY4oe4o+G35A5rffw=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4357,
+      "cached": 1995,
+      "output": 41,
+      "total": 4398
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "safe_to_spend",
+        "args": {},
+        "id": "call_315359010623344064"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3stGqqYW4XDh2+qykpZCGpKxlujCxEzh5kbdA9q/Uz5kTlUQNsgpDHAPjZkkuALNfnQVz3T+KNQWScpjubUSgv+Qdve9iSs+AQyVgF5nwDFZdS46eJZB5AQ2tXTYtLkmU7Ye0rEQ1PlraILqKv8KHVSFrDNMcB63WUwTqs54k402GLRjbCO+BfNe2AstPn8clPjUf7tqzsi5oNiL3w="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_315359010623344064",
+      "name": "safe_to_spend",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4540,
+      "cached": 1992,
+      "output": 12,
+      "total": 4552
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "That figure"
+      }
+     },
+     {
+      "t": "text",
+      "text": "That figure"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " doesn't change, so dinner is comfortably covered too."
+      }
+     },
+     {
+      "t": "text",
+      "text": " doesn't change, so dinner is comfortably covered too."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vm+ghWgX0UxmB9quYEl7Yy1vBzfovRpvXHfNIpmqpsP1Zk84L5uJF5rNPvAFSxtBQEpWQFuxqkrq4jesmOandC56dlWX0yXH3GqAahHFaG2ZT5Yckh5Zu2UR214cCx3pWhgfMnrRD6Z0h/gWpME62SsPWUMMvH9PATP49oa6RsjFFSAMNkJHhHGsDYZZr/FFdGGCiiUz3N6JkFZZ0="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4674,
+      "cached": 1989,
+      "output": 14,
+      "total": 4688
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ]
+ },
+ "graded": {
+  "afford_lunch": [
+   true,
+   true,
+   true
+  ],
+  "safe_to_spend": [
+   true,
+   true,
+   true
+  ],
+  "balances": [
+   true,
+   true,
+   true
+  ],
+  "spent_this_month": [
+   true,
+   true,
+   true
+  ],
+  "budget_pace": [
+   true,
+   true,
+   true
+  ],
+  "pending_read": [
+   true,
+   true,
+   true
+  ],
+  "pending_log": [
+   true,
+   true,
+   true
+  ],
+  "afford_follow_up": [
+   false,
+   true,
+   true
+  ]
+ }
+}

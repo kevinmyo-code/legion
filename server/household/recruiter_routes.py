@@ -116,6 +116,10 @@ _AGENTS = (
     "the engine's agent turn is the household's own voice brain (ADR 0095); the demo's assistant "
     "has its own door"
 )
+_MAIL = (
+    "mail is one member's own Gmail, read and sent only on their own phone (ADR 0099); never part "
+    "of the demo"
+)
 
 RECRUITER_DENIED: dict[str, str] = {
     # #530: the app shell's household read and the run inspector (procedures ticket 14 opened
@@ -285,8 +289,14 @@ RECRUITER_DENIED: dict[str, str] = {
     "agents.relay_views.AgentTurnGoView": _AGENTS,
     "agents.relay_views.AgentTurnTakeView": _AGENTS,
     "agents.views.AgentLimbView": _AGENTS,
+    "agents.views.AgentBrainView": _AGENTS,
     "agents.views.AgentWarmView": _AGENTS,
     "agents.views.AgentProbeSseView": _AGENTS,
+    # sprint 3b T4 (ADR 0099): connecting a member's Gmail to the engine.
+    "agents.mail_views.MailConnectView": _MAIL,
+    "agents.mail_views.MailCallbackView": _MAIL,
+    "agents.mail_views.MailStatusView": _MAIL,
+    "agents.mail_views.MailDisconnectView": _MAIL,
     # ingestion: uploads, feed logins, the bank link, the files ledger
     "api.ingest_files.IngestedFileViewSet": (
         "the document-ingestion ledger is not part of the demo"

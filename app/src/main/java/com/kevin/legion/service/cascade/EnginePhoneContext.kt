@@ -20,19 +20,22 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
     private var carryTainted = false
     private var heardUntil: JSONObject? = null
     private var engineTurnRecorded = false
-    private var keepPrivate = false
-    private var privateContinues = false
 
     /**
-     * The phone is in a mail exchange (review round 3, R3): its last turn was kept for mail, or was a
-     * follow-up that still holds mail state (a draft or a send waiting for his yes). His next words
-     * stay on the phone ([EngineBrainRules.phoneAwaits]) and reach the engine only as the placeholder.
+     * A test conversation (`TestTurnPolicy`): every turn says so (`client_facts.test_mode`), and the
+     * engine refuses its writes and acting calls and keeps no words of it (sprint 3b T5).
      */
-    @Volatile var mailExchange = false
-        private set
+    @Volatile var testMode = false
 
     /** The engine turn whose reply is (or was last) playing, for `heard_until`; null after a phone turn. */
     @Volatile var lastEngineTurn: String? = null
+
+    /**
+     * Where he is, as the phone's own place source in its three states (`client_facts.place`):
+     * `facts`, `empty` (read, nothing worth saying: home) or `unreadable` (not read). Unreadable is
+     * never sent as empty and neither says he is home. Null: not read yet.
+     */
+    @Volatile var place: JSONObject? = null
 
     /** His conversation language from the phone's whole-turn switch (a name, e.g. "Spanish"). */
     @Volatile var language: String? = null
@@ -45,7 +48,6 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
         carryTainted = false
         heardUntil = null
         engineTurnRecorded = true
-        mailExchange = false
     }
 
     /**
@@ -55,20 +57,6 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
     @Synchronized
     fun newTurn() {
         engineTurnRecorded = false
-        keepPrivate = false
-    }
-
-    /**
-     * The phone keeps this turn for [why] (review R3): with mail words, or inside an open mail exchange
-     * as its follow-up, it goes as a blanked record, so the engine knows a turn happened and nothing
-     * of it. Mail words open (or keep open) the exchange; a follow-up keeps it open only while phone
-     * state still waits on him (`phone_confirm`), so the exchange never chains on its own.
-     */
-    @Synchronized
-    fun phoneKept(why: String, words: String) {
-        val mail = EngineBrainRules.MAIL_WORDS.containsMatchIn(words)
-        keepPrivate = mail || (mailExchange && why in FOLLOW_UPS)
-        privateContinues = mail || why == "phone_confirm"
     }
 
     /** The greeting the phone spoke: the engine's `prior_line`, never phone state his reply answers. */
@@ -95,15 +83,12 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
             engineTurnRecorded = false
             return
         }
-        val private = keepPrivate
-        keepPrivate = false
-        if (fromUser) mailExchange = private && privateContinues
-        val blank = readThrough || private
+        val blank = readThrough
         if (answer.isNotBlank()) {
             priorLine = if (blank) null else answer.take(MAX_PRIOR_CHARS)
             carryTainted = blank
         }
-        if (fromUser && said.isNotBlank()) add(if (private) KEPT_PRIVATE else said, if (blank) "" else answer, blank)
+        if (fromUser && said.isNotBlank()) add(said, if (blank) "" else answer, blank)
     }
 
     private fun add(said: String, answer: String, tainted: Boolean) {
@@ -121,6 +106,8 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
     fun facts(): JSONObject {
         val offsetMinutes = TimeZone.getDefault().getOffset(clock()) / MS_PER_MINUTE
         val out = JSONObject().put("utc_offset_minutes", offsetMinutes)
+        if (testMode) out.put("test_mode", true)
+        place?.let { out.put("place", it) }
         language?.let { out.put("language", it.take(MAX_LANGUAGE_CHARS)) }
         if (carryTainted) out.put("carry_tainted", true)
         priorLine?.let { out.put("prior_line", it) }
@@ -140,11 +127,7 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
         const val MAX_PRIOR_CHARS = 300
         const val MAX_LANGUAGE_CHARS = 32
 
-        /** What the engine gets for a turn the phone kept privately (the engine's `said` may not be blank). */
-        const val KEPT_PRIVATE = "[a turn the device answered itself; not shared]"
         private const val MS_PER_MINUTE = 60_000
 
-        /** Reasons a turn is kept as a mail exchange's follow-up ([EngineBrainRules.phoneAwaits]). */
-        private val FOLLOW_UPS = setOf("phone_confirm", "mail_follow_up", "check_in")
     }
 }

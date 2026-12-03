@@ -55,6 +55,8 @@ object WatchPolling {
             category = ProactiveCategory.WATCHES,
             reason = WatchWording.reason(firings),
             facts = facts,
+            // The reason carries what a watched page said: kept out of the engine's reason slot.
+            reasonHoldsOutsideText = true,
             prompt = WatchWording.prompt(facts, more),
         )
     }

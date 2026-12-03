@@ -22,6 +22,9 @@ stores nothing it should not. A turn is **not kept** when:
 - either text has a crisis phrase (`agents.voice.crisis.detect`): nothing of that conversation is
   kept, so every turn already saved under the same session is deleted too, the ones said before
   the phrase included (the head unit's `CrisisMemoryGate.forgetsSession`, the same rule);
+- the turn is a gentle-check turn (`agents.voice.distress_phrases.in_turn`: his words hold a hit,
+  or the reply is the caring line): that turn alone is not kept, reason `crisis`; the session is
+  not forgotten (Kevin, 2026-12-02);
 - the conversation was forgotten (a crisis the client heard, `DELETE ?session=`, or one found
   here): its `forgotten` mark refuses every turn of it that arrives later, so a turn queued
   offline cannot bring it back to be summarized, loaded or searched;
@@ -45,6 +48,7 @@ from datetime import datetime
 from django.utils import timezone
 
 from agents.legion.redact import is_mail_tool
+from agents.voice import distress_phrases
 from agents.voice.crisis import detect as is_crisis
 from devicelogs import voice_audit
 from household.tenancy import household_of, visible
@@ -221,6 +225,11 @@ def save_turn(
 
     if is_crisis(user_text) or is_crisis(assistant_text):
         forget_session(request, session)
+        return Saved(kept=False, reason=NOT_KEPT_CRISIS)
+    if distress_phrases.in_turn(user_text, assistant_text):
+        # A gentle-check turn (Kevin, 2026-12-02): THIS turn is not kept, as a crisis turn is not.
+        # Only the turn, not the session: no crisis was heard, so earlier turns stand. Same reason
+        # word as a crisis, so no new value reaches the API schema.
         return Saved(kept=False, reason=NOT_KEPT_CRISIS)
     if not member:
         return Saved(kept=False, reason=NOT_KEPT_UNCLAIMED)

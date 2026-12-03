@@ -19,6 +19,8 @@ import com.kevin.legion.ai.GeminiUsageMeter
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.ai.VerbatimSpeech
 import com.kevin.legion.data.local.LastTalked
+import com.kevin.legion.data.local.VoiceNoteKind
+import com.kevin.legion.voice.VoiceNoteController
 import com.kevin.legion.service.ChatTurn
 import com.kevin.legion.service.CompanionPhase
 import com.kevin.legion.greeting.GreetingBudget
@@ -44,6 +46,8 @@ import com.kevin.legion.service.LiveToolbox
 import com.kevin.legion.service.MicArbiter
 import com.kevin.legion.service.Phase
 import com.kevin.legion.service.ProactiveBus
+import com.kevin.legion.service.ProactiveDelivery
+import com.kevin.legion.service.ProactiveRaise
 import com.kevin.legion.service.ReadThroughLedger
 import com.kevin.legion.service.ReadThroughWriteGuard
 import com.kevin.legion.service.TelephonyController
@@ -390,7 +394,13 @@ internal class CascadeSession(
     private var carry = ""
     private val readThroughCarry = ReadThroughCarry()
     private var turn: TurnRecord? = null
+
+    /** The utterance whose transcript is awaited, and whether he resumed over it ([FirstHalfHold]). */
+    private val firstHalf = FirstHalfHold()
     private var dismissAfterReply = false
+
+    /** A voice-note start that waits for this conversation to close (the mic claim; [VoiceNoteHandover]). */
+    private val voiceNoteHandover = VoiceNoteHandover()
     private var answeredOnce = false
     private val turnSeq = AtomicLong(0)
     private val toolSeq = AtomicInteger(0)
@@ -589,8 +599,14 @@ internal class CascadeSession(
         /** The engine heard this turn's audio, even if its stream was released for a merge. */
         @Volatile var engineHeard = false
 
-        /** The phone was waiting on his answer to its own question ([EngineBrainRules.phoneAwaits]). */
-        @Volatile var awaits: String? = null
+        /**
+         * What the turn is (sprint 3b T5): his words, or one of the four prompt kinds the engine speaks
+         * first ([TurnKind]). A prompt turn has no words of his; [heard] is only the phone's own prompt.
+         */
+        @Volatile var kind: TurnKind = TurnKind.User
+
+        /** The opener this prompt turn is ([promptRecord]): its raise, and whether a person asked for it. */
+        @Volatile var line: CascadeOpener? = null
     }
 
     // --- open ------------------------------------------------------------------------------------
@@ -616,9 +632,25 @@ internal class CascadeSession(
     private suspend fun openNow() {
         val started = openStartedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis().also { openStartedAtMs = it }
         LiveLatency.log(LiveLatency.TAG, "open_kind=${opening.name.lowercase()}")
-        // The greeting's pack is fetched from the wake word, overlapping the probe, connect and prompt
-        // build, so it is long since answered (or timed out) by the time the line is due. A tap has none.
-        val greetingPlan = if (opening == OpeningRule.Opening.GREETING) {
+        // Every conversation gets an engine brain, speak-only openers and test conversations included
+        // (sprint 3b T5): with the engine on, the phone answers nothing itself. A test conversation says
+        // so on every turn (`client_facts.test_mode`): the engine refuses its writes and acting calls and
+        // keeps no words of it, and the phone's TestTurnPolicy still guards each relayed tool. (This
+        // used to say "never for a test conversation: the engine has no test mode yet"; it has.)
+        // Opened before the greeting's inputs are read, which depend on whether the engine composes it.
+        val brain0 = EngineBrainOpen.open(ctx, scope)?.also { it.context.testMode = test != null }
+        engineBrain = brain0
+        // The greeting's inputs are read from the wake word, overlapping the probe, connect and prompt
+        // build, so they are long since answered (or timed out) by the time the line is due. A tap has
+        // none. With the engine as the brain it composes the line (its inputs are the phone's place and
+        // history only); otherwise the phone's own pack and prompt, as with the switch off.
+        val greetingOn = opening == OpeningRule.Opening.GREETING
+        val engineGreeting = if (greetingOn && brain0 != null) {
+            greeting?.let { g -> scope.async(Dispatchers.IO) { g.engineInputs() } }
+        } else {
+            null
+        }
+        val greetingPlan = if (greetingOn && brain0 == null) {
             greeting?.let { g -> scope.async(Dispatchers.IO) { g.prepare(LocalTime.now()) } }
         } else {
             null
@@ -628,11 +660,6 @@ internal class CascadeSession(
         // Every way in (wake word, tap, Call) opens here: start the engine instance now so it is up
         // by the time he has said a sentence. Not awaited; silent on failure (issue 10).
         EngineWarmCall.atOpen(ctx, opening.name.lowercase())
-        // Never for a test conversation: the engine has no test mode yet, and its own writes would
-        // pass by the phone's TestTurnPolicy.
-        if (listens && test == null) {
-            engineBrain = EngineBrainOpen.open(ctx, scope)
-        }
         // The laptop is probed and connected while the mic and the turn models get ready (a wake
         // word's onset may have started it already); [tryLaptop] takes it.
         if (laptopFirst) LaptopPrewarm.start(ctx, "open")
@@ -699,7 +726,10 @@ internal class CascadeSession(
         greetingLoop = newTextLoop(cache, CallUsage.GREETING)
         cacheStore = cache
         enginesUsed.add(b.kind.token)
-        speculate = listens && VoiceEngineSettings.speculate(ctx)
+        // No drafts when the engine is the brain (T5): a draft is the phone's own model answering ahead
+        // of the end of his turn, and adopting one ran it ahead of the engine's route. The brain is
+        // present from the open, while its attach is still in flight, so this is decided at the switch.
+        speculate = listens && VoiceEngineSettings.speculate(ctx) && engineBrain == null
         wireEarlySignals(b)
 
         val smartReady = models?.smartTurn != null && TurnModels.smartTurnBroken == null
@@ -774,6 +804,11 @@ internal class CascadeSession(
         }
         if (opening == OpeningRule.Opening.PICKUP) {
             speakPickup()
+            return
+        }
+        if (brain0 != null && greetingOn && greeting != null) {
+            // The engine composes it; the scripted line is the fallback (dropped, slow, unreachable).
+            speakEngineGreeting(brain0, engineGreeting)
             return
         }
         val plan = greetingPlan?.await()
@@ -1183,6 +1218,11 @@ internal class CascadeSession(
         it.readThrough = o.readThrough
         it.startMarked = o.readThrough
         it.holdLine = o.checkIn != null && checkInStep == CheckInStep.LINE
+        it.line = o
+        // A line with no structured form rides as an opener named `line`, its prompt as the facts the
+        // engine fences as data. Nothing in the tree builds one after T5 (every raise, Brief me, Test
+        // voice and the car start have a kind); this is the net under a caller added later.
+        it.kind = o.kind ?: TurnKind.Opener(TurnKind.Opener.LINE, o.prompt.take(TurnKind.MAX_FACTS_CHARS))
     }
 
     /** The opener's prompt as the first turn (no greeting, no ack line). */
@@ -1220,12 +1260,10 @@ internal class CascadeSession(
         override fun sendActivityStart() {
             val b = backend ?: return
             var self: TurnUtterance? = null
-            // Waiting on his answer to the phone's own question: the phone hears and answers it (R1).
-            val awaits = engineBrain?.let {
-                val checkIn = checkInStep == CheckInStep.LINE || checkInStep == CheckInStep.LISTENING
-                EngineBrainRules.phoneAwaits(checkIn, lastTurnAsked, it.context.mailExchange)
-            }
-            val inner = engineBrain?.utterance(b.kind == SpeechBackend.Kind.CLOUD, awaits) ?: b.stt.begin {
+            // His answer to a check-in, or to a question a phone tool asked, goes to the engine like any
+            // turn (T5): the check-in's window and closer stay on the phone, and a "yes" to a relayed
+            // confirm is the engine's own confirm window's.
+            val inner = engineBrain?.utterance(b.kind == SpeechBackend.Kind.CLOUD) ?: b.stt.begin {
                 val utt = self ?: return@begin
                 scope.launch(loop) { onServiceEnd(utt) }
             }
@@ -1233,7 +1271,6 @@ internal class CascadeSession(
             // cloud, a cloud transcript that never came is measured for voice and asked again
             // ([MissedLine]), and a speculative draft is transcribed from them.
             val u = TurnUtterance(inner, b, keepAudio = true)
-            u.awaits = awaits
             self = u
             currentUtt = u
             resumeThroughClip(u)
@@ -1325,8 +1362,14 @@ internal class CascadeSession(
         override fun log(tag: String, message: String) = LiveLatency.log(tag, message)
     }
 
+    /** He spoke over "Starting the recording": the ask is abandoned, with the dismissal it set. */
+    private fun abandonVoiceNoteAsk() {
+        if (voiceNoteHandover.dropArmed(::reportVoiceNote)) dismissAfterReply = false
+    }
+
     private fun onUserTurnStart() {
         heardSinceOpen = true
+        abandonVoiceNoteAsk()
         if (continuesFirstHalf()) return
         // Over an audible reply or a turn still in flight: a correction or a merge, never a backchannel.
         // The open's chime or cue is neither (2026-11-20: it made the first turn after a tap over_reply).
@@ -1345,6 +1388,7 @@ internal class CascadeSession(
         // with no tool or only reads is dropped and his words carry into this one, so a pause never
         // splits one request in two; a turn that called a write is stopped as a barge-in stops it.
         val pending = turn?.takeIf { it.fromUser }
+        holdFirstHalf(pending)
         val tools = pending?.let { synchronized(it) { it.toolsRan.size } } ?: 0
         val action = CascadeRules.newSpeech(
             turnRunning = turnJob?.isActive == true,
@@ -1367,6 +1411,16 @@ internal class CascadeSession(
             CascadeRules.NewSpeech.INTERRUPT -> interrupt("speech_during_tools")
             CascadeRules.NewSpeech.NONE -> Unit
         }
+    }
+
+    /**
+     * No turn record yet because the first half's transcript is still being made: its words will
+     * carry into this turn (runTurn), so it is never answered alone ([FirstHalfHold]). Nothing to
+     * hold while a reply is audible (the barge-in gate's call) or no turn is running.
+     */
+    private fun holdFirstHalf(pending: TurnRecord?) {
+        if (pending != null || speaking || turnJob?.isActive != true) return
+        if (firstHalf.speechStarted()) LiveLatency.log("LIVE_TURN", "turn_held reason=speech_before_text")
     }
 
     /**
@@ -1443,11 +1497,13 @@ internal class CascadeSession(
         // A turn queued behind one still running is decided as soon as its words are in, not when
         // the queue reaches it: the engine's 5 s hold would not wait that long (review R2, round 3).
         u.engine?.takeIf { previous?.isActive == true }?.let { e -> scope.launch(loop) { decideEarly(u, e) } }
+        firstHalf.turnEnded(u)
         turnJob = scope.launch(loop) {
             previous?.join()
             try {
                 runTurn(u, eotAtMs)
             } finally {
+                firstHalf.end(u)
                 // Not answered by the engine (a stop, noise, the phone loop took it): its turn is cancelled.
                 u.engine?.release()
             }
@@ -1486,7 +1542,8 @@ internal class CascadeSession(
                 quiet = QuietMode.isOn(ctx),
                 onCall = callOnLine(),
             ),
-        ) ?: ackWordsSkip(u)
+        ) ?: Backchannel.speechSkip(turnTaker?.turnSpeechMs, cloud = u.backend.kind == SpeechBackend.Kind.CLOUD)
+            ?: ackWordsSkip(u)
         fillerSkip = skip
         if (skip != null) {
             LiveLatency.log(LiveLatency.TAG, "backchannel_skip reason=${skip.token}")
@@ -1642,8 +1699,9 @@ internal class CascadeSession(
      */
     private fun scheduleWaitFillers(eotAtMs: Long) {
         val seq = backchannelSeq.get()
-        // The backchannel's own rules (Quiet, a call, over a reply, half-duplex) bind these too.
-        if (fillerSkip != null) return
+        // The backchannel's own rules (Quiet, a call, over a reply, half-duplex) bind these too; a short
+        // noise skips the acknowledgement only (Backchannel.silencesWaitLines).
+        if (Backchannel.silencesWaitLines(fillerSkip)) return
         fillerJobs.startWait {
             var said = 0
             while (seq == backchannelSeq.get() && !closing.get()) {
@@ -1876,6 +1934,14 @@ internal class CascadeSession(
                 }
             }
         }
+        // He spoke again before these words landed: they join his next turn, never answered alone. Not
+        // when they are a crisis: that is answered as soon as it is heard.
+        if (firstHalf.textIn(u) && words.isNotBlank() && !CrisisDetector.detect(words)) {
+            carry = (carry + " " + words).trim()
+            discardDraftOf(u, "resumed")
+            LiveLatency.log("LIVE_TURN", "turn_merged reason=speech_before_text")
+            return
+        }
         val heard = (carry + " " + words).trim()
         if (heard.isNotBlank()) {
             missedInARow = 0
@@ -1907,7 +1973,6 @@ internal class CascadeSession(
         // Words carried from a dropped turn are not in this audio: the engine gets them as a transcript.
         record.engineUtt = u.engine?.takeIf { heard == words.trim() }
         record.engineHeard = u.engine != null
-        record.awaits = u.awaits
         if (record.engineUtt == null) u.engine?.release()
         answerTurn(heard, eotAtMs, record, takeDraft(u, heard))
     }
@@ -1946,17 +2011,12 @@ internal class CascadeSession(
         if (record.startMarked) outsideTextRead = true
         val seq = turnSeq.getAndIncrement()
         val brain = engineBrain
-        val engineStart = brain?.route(
-            record.engineUtt,
-            heard,
-            EngineBrain.RouteFacts(
-                test = test != null,
-                fromUser = record.fromUser,
-                // Streamed audio, a merged turn's words, or the laptop voice's words may go to the engine.
-                engineHeard = record.engineHeard || backend?.kind == SpeechBackend.Kind.LAPTOP,
-                awaits = record.awaits,
-            ),
-        )
+        // The route waits for the attach (at most [EngineBrainRules.ATTACH_MS]): cancelled there (a tap, a
+        // merge), the turn is cleared and his words reach the record exactly as when the prompt build waits.
+        val engineStart = routeTurn(brain, record, heard, drafted)
+        // The engine answers: a draft the phone's own model made ahead is never adopted before it (it
+        // was, once, ahead of this route). Speculation is off with a brain; this closes any that ran.
+        if (engineStart != null && drafted != null) drafted.discard()
         // The engine answers without the phone's prompt; only the phone loop waits for it.
         val pfx = if (engineStart != null) null else try {
             awaitPrompt()
@@ -1976,19 +2036,12 @@ internal class CascadeSession(
             return
         }
         val voice = backend!!
-        // The tool set this turn goes out with, logged for a drafted turn too (the draft chose the same
-        // way, from the same words). A draft is adopted ahead of the engine route, so when both exist the
-        // draft's own verdict is what went out and what is logged. A turn the engine answers may have used
-        // any tool: later turns stay full.
+        // The tool set this turn goes out with. A turn the engine answers may have used any tool: later
+        // turns stay full. (This used to log a drafted turn's own verdict, because a draft was adopted
+        // ahead of the engine route; a draft is never adopted over the engine now.)
         val sent = if (engineStart != null) {
-            val v = toolVerdict(heard, record.fromUser)
             fullToolsUsed = true
-            val what = if (drafted != null) {
-                "${v.set.name.lowercase()} why=${v.why} via=draft"
-            } else {
-                "engine why=engine_answered"
-            }
-            LiveLatency.log(LiveLatency.TAG, "tool_set=$what")
+            LiveLatency.log(LiveLatency.TAG, "tool_set=engine why=engine_answered")
             null
         } else {
             toolsFor(checkNotNull(pfx), heard, record.fromUser, log = true)
@@ -1999,7 +2052,8 @@ internal class CascadeSession(
             // A confirmed draft replays what it held (text, marks) and only now may run its tools.
             // Each executor runs only the tools its call was sent (#473): a draft's own set, the phone's set
             // for this turn, and no phone-side limit on an engine turn (the engine chose its tools, #472).
-            val result = drafted?.let { it.adopt(executorFor(record, seq, it.offered), listenerFor(record, reply)) }
+            val result = drafted?.takeIf { engineStart == null }
+                ?.let { it.adopt(executorFor(record, seq, it.offered), listenerFor(record, reply)) }
                 ?: engineStart?.let {
                     brain?.answer(it, record.engineUtt, executorFor(record, seq, null), listenerFor(record, reply))
                 }
@@ -2015,6 +2069,11 @@ internal class CascadeSession(
                 host.crisis()
                 return
             }
+            // A prompt turn the engine did not speak (dropped by its checks, failed, unreachable, or a kind
+            // it does not build): the phone says its own scripted line or posts the raise, never a line
+            // of its own composing (T5; no fallback brain).
+            val unsaid = if (engineStart != null && record.kind.isPrompt) promptUnsaid(brain?.lastEnd, result) else null
+            if (unsaid != null && handlePromptUnsaid(record, unsaid, reply)) return
             LiveLatency.log(LiveLatency.TAG, CascadeLines.usage(MODEL, result.usage))
             // A tool turn that ended on filler was asked once more ([FillerTurn]): counts only.
             if (result.fillerContinued > 0) LiveLatency.log(LiveLatency.TAG, "reply_filler_continued n=1")
@@ -2045,6 +2104,10 @@ internal class CascadeSession(
             val sayFailure = !reply.anyText || result.fillerAgain || result.codeLines > 0
             val text = if (!record.holdLine && result.failure != null && sayFailure) {
                 result.failureWords ?: result.failure.lead
+            } else if (unsaid == PromptUnsaid.DROPPED) {
+                // Someone asked for this line (Brief me, Test voice) and the engine had nothing it could
+                // say: said in words, never silence (a dropped line has no failure of its own).
+                EngineBrainRules.NOTHING_SAID_LINE
             } else {
                 null
             }
@@ -2127,6 +2190,105 @@ internal class CascadeSession(
         // His answer to the check-in has been replied to: that is the whole exchange ([afterReply]).
         if (record.fromUser && checkInStep == CheckInStep.ANSWERED) checkInStep = CheckInStep.REPLIED
         afterReply()
+    }
+
+    /**
+     * [EngineBrain.route] for [record], which may wait for the attach (at most [EngineBrainRules.ATTACH_MS]):
+     * cancelled there (a tap, a merge) the turn is cleared and his words reach the record exactly as when the
+     * prompt build waits. Null: the phone loop answers (the engine is absent).
+     */
+    private suspend fun routeTurn(
+        brain: EngineBrain?,
+        record: TurnRecord,
+        heard: String,
+        drafted: SpeculativeAnswer?,
+    ): (suspend () -> WireReply)? = try {
+        brain?.route(
+            record.engineUtt,
+            heard,
+            EngineBrain.RouteFacts(
+                test = test != null,
+                kind = record.kind,
+                // Streamed audio, a merged turn's words, or the laptop voice's words may go to the engine.
+                engineHeard = record.engineHeard || backend?.kind == SpeechBackend.Kind.LAPTOP,
+            ),
+        )
+    } catch (e: CancellationException) {
+        withContext(NonCancellable) {
+            if (turn === record) turn = null
+            if (carry.isBlank()) recordTurn(heard, "", record.readThrough, record.fromUser)
+            drafted?.discard()
+        }
+        throw e
+    }
+
+    /** Why a prompt turn the engine answered said nothing. */
+    private enum class PromptUnsaid { DROPPED, FAILED }
+
+    /**
+     * Whether the engine's prompt turn said nothing: its checks dropped the whole line (`done.status`
+     * `dropped`, a code, never words), the turn failed or was unreachable (a failure with no text),
+     * or no sentence came. Null: a line is being said.
+     */
+    private fun promptUnsaid(end: EngineTurnEnd?, result: GeminiTextLoop.Result): PromptUnsaid? = when {
+        end?.dropped == true -> PromptUnsaid.DROPPED
+        result.failure != null && result.text.isBlank() -> PromptUnsaid.FAILED
+        result.text.isBlank() -> PromptUnsaid.DROPPED
+        else -> null
+    }
+
+    /**
+     * A prompt turn nobody heard, and what the phone does about it (T5):
+     * - a listening check-in is spoken or nothing: [dropCheckIn], no outcome counted;
+     * - an unsolicited rule's raise ([TurnKind.Proactive], nobody asked for it) is POSTED as a notification
+     *   with its facts, never lost (no fallback brain: contract voice-wire-v1.md 6a); when the line was the session's
+     *   own opener the conversation, which was only for that line, closes. A check-in is never posted (a
+     *   question in the shade is a nag) and the startup opener's facts are not a notification's words;
+     *   both fall through and say nothing;
+     * - a line a person asked for (Brief me, Test voice) falls through to the ordinary failure path,
+     *   which says the engine's or the phone's own words, or [EngineBrainRules.NOTHING_SAID_LINE].
+     * True when the turn is over here.
+     */
+    private suspend fun handlePromptUnsaid(record: TurnRecord, why: PromptUnsaid, reply: ReplySpeaker): Boolean {
+        val line = record.line
+        logUnsaid(record, why)
+        return when {
+            record.holdLine -> {
+                reply.interrupt()
+                dropCheckIn(why.name.lowercase(), null)
+                true
+            }
+            line != null && !line.userInitiated && record.kind is TurnKind.Proactive -> {
+                reply.interrupt()
+                line.raise?.let { postUnsaid(it) }
+                if (turn === record) turn = null
+                // A line folded into his open conversation ([say]) never closes it.
+                if (line === opener) {
+                    shutdown("prompt_unsaid")
+                    host.closed("prompt_unsaid")
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    /** The drop reason is a code the engine chose and the refusal a status and code, never words. */
+    private fun logUnsaid(record: TurnRecord, why: PromptUnsaid) {
+        val end = engineBrain?.lastEnd
+        val code = end?.reason?.filter { it.isLetterOrDigit() || it == '_' }?.take(MAX_TOKEN_CHARS)
+        LiveLatency.log(
+            LiveLatency.TAG,
+            "prompt_unsaid kind=${record.kind.wire} why=${why.name.lowercase()}" + (code?.let { " reason=$it" } ?: "") +
+                (end?.refusal?.let { " refusal=$it" } ?: ""),
+        )
+    }
+
+    /** A raise the engine did not say, posted with its facts (never lost). */
+    private suspend fun postUnsaid(raise: ProactiveRaise) = withContext(Dispatchers.IO) {
+        // The bus recorded it as spoken and armed decline detection before the engine tried: correct both.
+        runCatching { ProactiveBus.noteUnsaid(ctx, raise) }
+        ProactiveDelivery.notify(ctx, raise, raise.notificationText ?: raise.facts.take(NOTIFY_CHARS))
     }
 
     // --- listening check-in (alfred-greets ticket 03; Kevin 2026-11-15) ----------------------------
@@ -2530,15 +2692,11 @@ internal class CascadeSession(
         val stt = e.result(0) as? SttResult.Text
         withTimeoutOrNull(EARLY_WAIT_MS) { while (toolsInFlight.get() > 0) delay(EARLY_POLL_MS) }
         val words = stt?.text.orEmpty()
-        val checkIn = checkInStep == CheckInStep.LINE || checkInStep == CheckInStep.LISTENING
-        val asked = turn?.asked == true || lastTurnAsked
-        val awaits = EngineBrainRules.phoneAwaits(checkIn, asked, brain.context.mailExchange)
-        val facts = EngineBrainRules.Facts(test != null, true, true, brain.state == EngineBrain.State.ON, awaits)
         val unsettled = toolsInFlight.get() > 0 || carry.isNotBlank()
         val phoneOnly = unsettled || stt == null || phoneOnlyNow(stt)
         // A stop or goodbye said over a reply: every turn whose go went early is cancelled too.
         if (endsConversation(words)) brain.earlyTurns.forEach { it.release() }
-        if (phoneOnly || EngineBrainRules.phoneKeeps(words, facts) != null) e.release() else e.goNow()
+        if (phoneOnly) e.release() else e.goNow()
         LiveLatency.log(LiveLatency.TAG, "engine_early go=${if (e.goPosted) 1 else 0} for=u${u.id}")
     }
 
@@ -2739,6 +2897,9 @@ internal class CascadeSession(
                     JSONObject().put("success", true)
                         .put("instruction", LiveSessionController.END_CONVERSATION_INSTRUCTION)
                 }
+                // The recorder cannot take the mic while this conversation holds it, so the start is
+                // armed and runs once the reply has played and the conversation has closed.
+                "start_voice_note" -> if (held != null) held else armVoiceNote(args)
                 in CascadeRules.LIVE_ONLY_TOOLS ->
                     JSONObject().put("success", false).put("message", "That only works on the Live voice engine.")
                 // A read-through opener (ADR 0090) marks the turn before the loop's own flag can.
@@ -3025,23 +3186,68 @@ internal class CascadeSession(
         )
         when (next) {
             CascadeRules.AfterReply.SPOKEN -> {
-                shutdown("spoken")
+                closeThenRecord("spoken")
                 host.closed("spoken")
             }
             CascadeRules.AfterReply.DISMISSED -> {
                 sayOwed()
-                shutdown("dismissed")
+                closeThenRecord("dismissed")
                 host.closed("dismissed")
             }
             CascadeRules.AfterReply.CHECK_IN_ANSWERED -> {
                 checkInStep = CheckInStep.DONE
                 LiveLatency.log("LIVE_FOLLOWUP", "check_in single_turn")
                 sayOwed()
+                // Taken before the shutdown so release() does not drop it as an unclaimed arm.
+                val armedStart = voiceNoteHandover.take()
                 shutdown("check_in_answered")
+                recordArmed(armedStart)
                 host.closed("check_in_answered")
             }
             CascadeRules.AfterReply.LISTEN -> backToListening()
         }
+    }
+
+    /** [shutdown], then the armed voice-note start (never before the mic claim is released). */
+    private suspend fun closeThenRecord(reason: String) = closeThenRecord(close = { shutdown(reason) })
+
+    private suspend fun closeThenRecord(
+        close: suspend () -> Unit,
+        request: VoiceNoteHandover.Request? = voiceNoteHandover.take(),
+    ) {
+        voiceNoteHandover.closeThenStart(
+            close = close,
+            start = { kind, title -> VoiceNoteController.start(ctx, kind, title) },
+            report = ::reportVoiceNote,
+            request = request,
+        )
+    }
+
+    /**
+     * The recorder's outcome, in words. [CompanionPhase] directly: the host bridge is detached once
+     * the conversation closes and would drop it, and this is said after the close by design.
+     */
+    private fun reportVoiceNote(text: String) {
+        CompanionPhase.showNotice(text)
+        host.notice(text)
+    }
+
+    /** For a close whose `shutdown` line a wiring test reads by text: the armed start, after it. */
+    private suspend fun recordArmed(request: VoiceNoteHandover.Request?) =
+        closeThenRecord(close = {}, request = request)
+
+    /** `start_voice_note` inside this conversation: armed, the conversation closes after its reply. */
+    private fun armVoiceNote(args: JSONObject): JSONObject {
+        val kind = if (args.optString("kind").lowercase() == "meeting") VoiceNoteKind.MEETING else VoiceNoteKind.SOLO
+        voiceNoteHandover.arm(kind, args.optString("title", "").ifBlank { null })
+        scope.launch(loop) { dismissAfterReply = true }
+        return JSONObject().put("success", true)
+            .put(
+                "message",
+                "The recording will start as this conversation closes, right after you speak; that has " +
+                    "not happened yet and you cannot confirm it. Say exactly: " +
+                    "\"${VoiceNoteHandover.SAY}\" and nothing more. Never say it is recording.",
+            )
     }
 
     private fun backToListening() {
@@ -3319,6 +3525,119 @@ internal class CascadeSession(
         }.also { job ->
             greetingJob = job
             job.invokeOnCompletion { voice.tts.holdWarm(false) }
+        }
+    }
+
+    /**
+     * The greeting, composed by the ENGINE (sprint 3b T5): a `greeting` turn carrying the avoid list,
+     * today's leads, the phone's place source in its three states and where he was last. It reads the
+     * day's facts itself and vets the line whole before saying any of it, so the line is held here
+     * exactly as the phone's own is ([speakGreeting]): whole, name-checked ([GreetingWords]), not over
+     * a word he spoke ([heardSinceOpen]), then spoken. **The scripted line is kept as the fallback**
+     * for a drop (`done.status: dropped`), a failure, a slow engine ([GreetingBudget.ENGINE_LINE_MS]) or
+     * an engine that does not build the kind. The engine absent (switch off, `brain: phone`) is the
+     * phone's own greeting, exactly as before. A tap while it plays interrupts like any reply.
+     */
+    private fun speakEngineGreeting(
+        brain: EngineBrain,
+        inputsJob: kotlinx.coroutines.Deferred<GreetingOpening.EngineInputs>?,
+    ) {
+        val voice = backend!!
+        voice.tts.holdWarm(true)
+        turnJob = scope.launch(loop) { runEngineGreeting(brain, inputsJob, voice) }.also { job ->
+            greetingJob = job
+            job.invokeOnCompletion { voice.tts.holdWarm(false) }
+        }
+    }
+
+    @Suppress("ReturnCount") // one exit per way the greeting ends
+    private suspend fun CoroutineScope.runEngineGreeting(
+        brain: EngineBrain,
+        inputsJob: kotlinx.coroutines.Deferred<GreetingOpening.EngineInputs>?,
+        voice: SpeechBackend,
+    ) {
+        val deadline = System.currentTimeMillis() + GreetingBudget.ENGINE_LINE_MS
+        val inputs = withTimeoutOrNull(GreetingBudget.PACK_MS) { inputsJob?.await() }
+        // Where he is rides every turn of the conversation (`client_facts.place`): three states.
+        inputs?.let { brain.context.place = TurnKind.Greeting.clientPlace(it.place) }
+        val kind = inputs?.let { TurnKind.Greeting.of(it.history, it.place) } ?: TurnKind.Greeting()
+        // The route may wait for the attach: inside the greeting's own budget, past it the scripted line.
+        val routed = withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1L)) {
+            EngineStart(brain.route(null, "", EngineBrain.RouteFacts(test != null, kind, engineHeard = true)))
+        }
+        if (routed == null) {
+            LiveLatency.log(LiveLatency.TAG, "greeting engine_slow scripted")
+            speakScripted(ackLines.next())
+            return
+        }
+        val start = routed.start
+        if (start == null) {
+            // The engine is not this conversation's brain: the phone's own greeting, as with the switch off.
+            val plan = greeting?.prepare(LocalTime.now())
+            if (plan is GreetingPlan.Spoken) speakGreeting(plan) else speakScripted(ackLines.next())
+            return
+        }
+        val reply = newSpeaker(null)
+        val written = StringBuffer()
+        var result: GeminiTextLoop.Result? = null
+        val call = launch(Dispatchers.IO) {
+            result = brain.answer(
+                start,
+                null,
+                TextToolExecutor { _, _, _ ->
+                    JSONObject().put("success", false)
+                        .put("message", "No tool runs during the greeting; nothing was done.")
+                },
+                object : GeminiTextLoop.Listener {
+                    override fun onText(delta: String) {
+                        written.append(delta)
+                    }
+                },
+            )
+        }
+        try {
+            val finished = withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1L)) {
+                call.join()
+            } != null
+            val whole = finished && result?.failure == null && brain.lastEnd?.dropped != true && written.isNotBlank()
+            val gate = greetingGate(whole, written.toString(), inputs?.name)
+            if (gate != GreetingGate.SPEAK) {
+                call.cancel()
+                reply.interrupt()
+                greetingNotSpoken(gate)
+                return
+            }
+            playEngineGreeting(reply, written.toString(), inputs, voice)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { reply.interrupt() }
+            call.cancel()
+            throw e
+        }
+    }
+
+    /** [EngineBrain.route]'s answer, boxed so "no answer in time" and "the phone's turn" stay apart. */
+    private class EngineStart(val start: (suspend () -> WireReply)?)
+
+    /** The engine's whole, checked greeting [words], spoken; the first exchange of the conversation. */
+    private suspend fun playEngineGreeting(
+        reply: ReplySpeaker,
+        words: String,
+        inputs: GreetingOpening.EngineInputs?,
+        voice: SpeechBackend,
+    ) {
+        reply.text(words)
+        reply.finishText()
+        if (test == null && inputs != null) greeting?.noteEngineOpened(inputs, GreetingWords.of(words, inputs.name))
+        when (val o = reply.await()) {
+            ReplySpeaker.Outcome.Played -> {
+                // So his answer is understood: the greeting is the first exchange.
+                history.add(ChatTurn(fromUser = true, text = OPENED_NOTE))
+                history.add(ChatTurn(fromUser = false, text = reply.spoken()))
+                afterReply()
+            }
+            // The greeting is not said twice: the next voice opens with the scripted line.
+            is ReplySpeaker.Outcome.Failed -> onScriptedFailed(voice, ackLines.next(), o.reason)
+            ReplySpeaker.Outcome.Interrupted -> Unit
         }
     }
 
@@ -4031,6 +4350,9 @@ internal class CascadeSession(
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun release(reason: String) {
+        // A voice-note start armed but not taken by a hand-over close (barge-in, error, timeout, a
+        // new conversation, a cancel: any close that is not the dismissal): say it did not start.
+        voiceNoteHandover.dropArmed(::reportVoiceNote)
         // A hang-up while it still rings is silent at once, before anything else is taken down.
         ringback.stop()
         // The conversation is over: no remove question outlives it.
@@ -4504,6 +4826,8 @@ internal class CascadeSession(
 
 
         private const val CAPTION_CHARS = 160
+        private const val MAX_TOKEN_CHARS = 32
+        private const val NOTIFY_CHARS = 300
 
         /** 16 kHz PCM16 mono. */
         private const val PCM_BYTES_PER_MS = 32

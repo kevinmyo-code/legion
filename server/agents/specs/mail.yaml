@@ -1,0 +1,48 @@
+name: mail
+version: 1
+# Sprint 3b T4 (ADR 0099): the mail specialist, for a plainly email question. The code router
+# (`agents/legion/router.py`) picks it ALONE, before any other lexicon or guard, for a mail word,
+# and for a bare "send" while the conversation holds a fresh draft; it is never merged with another
+# specialist. It holds the mail tools and nothing else: no household-row, memory or device tool, and
+# the gateway offers it no relay tools (`gateway.declarations`). Its tools are not in the
+# generalist (`agents/legion/mail/tools.py`), they are refused to everyone but his own phone
+# (`mail/fences.py`) and the whole thing is dark behind LEGION_MAIL. `taint_ok` is true because
+# search_mail and read_mail are read-through: the turn is marked before they run and carries.
+# No `confirm` entry: the send gate is its own (`mail/send_gate.py`: the WORD "send" in a later
+# turn), and the generic confirm would release on a bare "yes".
+aspects: []
+model: gemini-3.5-flash-lite
+prompt: mail.md
+tools:
+  engine:
+    - search_mail
+    - read_mail
+    - draft_mail
+    - send_mail
+  relay: []
+writes: allowed
+confirm: []
+taint_ok: true
+limits:
+  max_rounds: 5
+  round_timeout_s: 12.0
+  turn_timeout_s: 35.0
+  max_input_tokens: 160000
+  max_cost_micro_usd: 60000
+router:
+  terms:
+    # A superset of the phone's own mail words (`EngineBrainRules.EMAIL_ALTERNATIVES`): a word the
+    # phone lets go of must route to mail here, or it lands on the generalist, which has no mail
+    # tool. `tests/test_agents_mail_tools.py` reads the Kotlin pattern and pins it.
+    - email
+    - emails
+    - e-mail
+    - e-mails
+    - gmail
+    - g-mail
+    - inbox
+    - mail
+    - mails
+    - mailbox
+    - unread
+    - my mail

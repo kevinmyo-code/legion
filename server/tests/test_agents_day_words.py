@@ -54,10 +54,21 @@ def test_the_one_day_word_he_said_is_the_day_he_meant():
 @pytest.mark.parametrize(
     "words",
     [
-        "the day after tomorrow", "tomorrow and the next day", "tomorrow or Friday", "this week",
-        "tomorrow, the 19th", "what's due next Tuesday", "today and tomorrow", "", None,
-        "tomorrow and Thanksgiving", "not tomorrow, the twenty first", "in two days, not tomorrow",
-        "a fortnight from today", "move the dentist to tomorrow", "what did I miss yesterday",
+        "the day after tomorrow",
+        "tomorrow and the next day",
+        "tomorrow or Friday",
+        "this week",
+        "tomorrow, the 19th",
+        "what's due next Tuesday",
+        "today and tomorrow",
+        "",
+        None,
+        "tomorrow and Thanksgiving",
+        "not tomorrow, the twenty first",
+        "in two days, not tomorrow",
+        "a fortnight from today",
+        "move the dentist to tomorrow",
+        "what did I miss yesterday",
     ],
 )
 def test_anything_more_than_one_plain_day_word_is_left_to_the_model(words):
@@ -101,7 +112,9 @@ def test_the_day_is_the_turns_so_a_call_after_midnight_keeps_a_right_tomorrow():
     assert _fix({"from": tomorrow, "to": tomorrow}, "what's on tomorrow", at=late) is None
     early = time(0, 0, 2)
     fixed, _ = _fix(
-        {"from": tomorrow, "to": tomorrow}, "what's on tomorrow", day=TUE + dt.timedelta(days=1),
+        {"from": tomorrow, "to": tomorrow},
+        "what's on tomorrow",
+        day=TUE + dt.timedelta(days=1),
         at=early,
     )
     assert fixed["from"] == (TUE + dt.timedelta(days=2)).isoformat()
@@ -110,8 +123,15 @@ def test_the_day_is_the_turns_so_a_call_after_midnight_keeps_a_right_tomorrow():
 def test_tonight_in_the_small_hours_is_left_to_the_model():
     half_past_midnight = time(0, 30)
     nxt = TUE + dt.timedelta(days=1)
-    assert _fix({"from": TUE.isoformat(), "to": TUE.isoformat()}, "what's on tonight", day=nxt,
-                at=half_past_midnight) is None
+    assert (
+        _fix(
+            {"from": TUE.isoformat(), "to": TUE.isoformat()},
+            "what's on tonight",
+            day=nxt,
+            at=half_past_midnight,
+        )
+        is None
+    )
     assert d.said_day("what's on tonight", TUE, half_past_midnight) is None
     assert d.said_day("what's on tonight", TUE, EVENING) == TUE
 
@@ -142,8 +162,13 @@ def _turn(user, text, model, facts=None):
     request = member_request(user)
     conversation = open_conversation(request, None, "test")
     gen = run_turn(
-        request, text, model, conversation=conversation, now=EVENING_UTC,
-        observe=seen.append, client_facts=facts,
+        request,
+        text,
+        model,
+        conversation=conversation,
+        now=EVENING_UTC,
+        observe=seen.append,
+        client_facts=facts,
     )
     for _ in gen:
         pass
@@ -171,3 +196,52 @@ def test_tomorrow_as_a_word_resolves_on_the_devices_day_not_the_households(seede
     )
     seen = _turn(seeded, "what's on tomorrow", model, facts={"utc_offset_minutes": 480})
     assert seen[0]["args"] == {"from": "2026-03-12", "to": "2026-03-12"}
+
+
+# =============================================================================
+# 3b T3 fix round 1: the year of a past-chat range
+# =============================================================================
+
+DEC_2 = date(2026, 12, 2)
+
+
+def test_a_past_chat_range_a_year_back_but_a_week_before_today_gets_the_turns_year():
+    fixed = d.past_chat_year({"since": "2025-11-25"}, "what did we talk about last week", DEC_2)
+    assert fixed is not None
+    assert fixed[0] == {"since": "2026-11-25"} and "2026-11-25" in fixed[1]
+    both = d.past_chat_year(
+        {"query": "camping", "since": "2025-11-25", "until": "2025-12-01"},
+        "we were talking about something the other day",
+        DEC_2,
+    )
+    assert both[0] == {"query": "camping", "since": "2026-11-25", "until": "2026-12-01"}
+
+
+@pytest.mark.parametrize(
+    "args, words",
+    [
+        ({"since": "2026-11-25"}, "what did we talk about last week"),  # already right
+        ({"since": "2025-06-01"}, "what did we talk about last week"),  # not a year slip
+        ({"since": "2025-11-25"}, "what did we say about the trip in November"),  # names a month
+        ({"since": "2025-11-25"}, "what did we talk about a year ago"),
+        ({"since": "2025-11-25"}, "what did we say 8 days ago"),  # a number
+        ({"since": "2025-12-25"}, "what did we talk about last week"),  # one year on is the future
+        ({"since": "last week"}, "what did we talk about last week"),  # not a date
+        ({"query": "camping"}, "what did we talk about last week"),
+    ],
+)
+def test_a_past_chat_range_that_is_not_plainly_a_year_slip_is_left_alone(args, words):
+    assert d.past_chat_year(args, words, DEC_2) is None
+
+
+@pytest.mark.django_db
+def test_a_last_week_search_with_the_wrong_year_runs_on_the_turns_year_and_says_so(seeded):
+    # Tuesday 2026-03-10 locally: a week back is 2026-03-03. The model asked for 2025.
+    model = m.FakeModel(
+        [m.call("search_past_chats", {"since": "2025-03-03"}), m.say("Nothing yet.")]
+    )
+    seen = _turn(seeded, "what did we talk about last week", model)
+    assert seen[0]["name"] == "search_past_chats"
+    assert seen[0]["args"] == {"since": "2026-03-03"}
+    response = model.requests[1].contents[-1]["parts"][0]["functionResponse"]["response"]
+    assert "the year of today's date" in response["message"]

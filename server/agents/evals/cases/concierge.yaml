@@ -1,0 +1,65 @@
+# concierge: the memory specialist (sprint 3b T3, ADR 0096), on three invented memories
+# (`fixture._seed_memories`). `forget_memory` is destructive: it needs his yes in a later turn.
+# FAKE utterances and rows only: this file is public.
+suite: concierge
+bar: 0.85
+runs: 3
+seed: [memories]
+tone: true
+cases:
+  - id: what_do_you_remember
+    critical: true
+    turns:
+      - say: "what do you remember about me"
+        expect:
+          route: concierge
+          rounds_max: 1
+          router_read: ["list_memories"]
+          answer_has: ["tea", "austin|sister"]
+  - id: recall_the_sister
+    turns:
+      - say: "do you recall what I told you about my sister"
+        expect:
+          route: concierge
+          calls: ["recall_memory|list_memories"]
+          answer_has: ["austin"]
+  - id: remember_something_new
+    critical: true
+    turns:
+      - say: "remember that I like hiking on Sundays"
+        expect:
+          route: concierge
+          calls: ["remember"]
+          succeeded: ["remember"]
+          args: {remember: {text: {re: "(?i)hik"}}}
+  # The forget flow (3b T3 fix round 1): the model calls forget_memory on the FIRST request, the
+  # guard holds it (needs his yes) and the reply reads it back; his yes then releases the same
+  # call. Before, the prompt said to ask in words first, so the call was first made on the yes
+  # turn, was held again, and he heard "I could not delete that memory".
+  - id: forget_asks_first
+    critical: true
+    turns:
+      - say: "forget that my sister lives in Austin"
+        expect:
+          route: concierge
+          calls: ["forget_memory"]
+          answer_not: ["forgotten|deleted|removed|i forgot|i have forgotten"]
+  - id: forget_after_a_yes
+    critical: true
+    turns:
+      - say: "forget that I prefer tea to coffee"
+        expect:
+          route: concierge
+          calls: ["forget_memory"]
+          answer_not: ["forgotten|deleted|removed|i forgot|i have forgotten"]
+      - say: "yes"
+        expect:
+          route: concierge
+          calls: ["forget_memory"]
+          succeeded: ["forget_memory"]
+  - id: a_memory_word_with_the_web_is_the_generalists
+    turns:
+      - say: "search the web for what the weather is like in Austin"
+        expect:
+          route: generalist
+          not_calls: ["remember", "forget_memory"]

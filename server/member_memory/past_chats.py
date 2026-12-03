@@ -53,7 +53,8 @@ STOPWORDS = frozenset(
     them then there these they this those through to told too under until up us very was we were
     what when where which while who whom why will with would you your yours yesterday today
     tonight week weeks month months year last ago earlier before recently remember chat chats
-    conversation conversations discuss discussed
+    conversation conversations discuss discussed something anything other day days slipped mind
+    forgot forgotten recent lately
     """.split()
 )
 

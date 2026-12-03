@@ -72,8 +72,12 @@ object SevereAlertPolling {
             // One rule per alert, so brushing off one never suppresses the next warning.
             ruleId = "severe_alert:${alert.id}",
             category = ProactiveCategory.SAFETY,
-            reason = facts,
+            // Phone-authored: the engine puts `reason` in an instruction slot, and the NWS headline, area
+            // and event text (`facts`) is outside text that only the fenced facts slot may hold.
+            reason = SEVERE_ALERT_REASON,
             facts = facts,
+            // Posted when it cannot be spoken: the alert's own words, as before the reason was fixed.
+            notificationText = facts,
             prompt = SevereAlertWatcher.prompt(facts),
             contentIntent = contentIntent,
             urgency = SevereAlertWatcher.ringLevel(alert)
@@ -127,6 +131,7 @@ object SevereAlertPolling {
     }
 
     private const val REQUEST_CODE = 0x5EA7
+    private const val SEVERE_ALERT_REASON = "A severe weather alert is active for the user's area"
 }
 
 /** [SeenAlerts] in SharedPreferences: `id -> raised at`, pruned after two days. */

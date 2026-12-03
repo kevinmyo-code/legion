@@ -214,8 +214,9 @@ INSTALLED_APPS = [
     "llm",
     # engine-brain ticket 02 (ADR 0100): the agent runtime (`agents/runtime`, `agents/graph`, no
     # LEGION imports), LEGION's specs, guards and tool gateway (`agents/legion`), the turn traces
-    # (`public.agents_*`, private to their member) and the eval runner. DARK: the turn endpoint
-    # refuses unless LEGION_AGENTS_TURN=on.
+    # (`public.agents_*`, private to their member) and the eval runner. The turn endpoint refuses
+    # unless LEGION_AGENTS_TURN=on; the ship sets it on from 3b T0 (`deploy/ship_checks.py`
+    # SWITCHED_ON).
     "agents",
     # engine-brain ticket 03 (ADR 0095): engine homes for what lived only on the phone - goals'
     # REST door, advisor advice and proactive raises (private to their member) and voice-logged

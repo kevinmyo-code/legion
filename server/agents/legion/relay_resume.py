@@ -62,6 +62,9 @@ def resume(request, turn: AgentTurn, paused: dict, model, *, context, fresh=None
     ctx.gateway.calls.extend(said_by_device)
     first_sentence_ms = None
     agent = ((state.route or {}).get("agents") or ["generalist"])[0]
+    # The first stream's route (`router.py`): a specialist's rows say so, and the context's spec
+    # lookup (`router.spec_for`) resolves a merged name such as `day+money`.
+    store.agent = agent
     gen = spoken_turn(state, ctx, agent).run(turn_graph().run(state, ctx, store, from_node="agent"))
     try:
         yield ev.Event(

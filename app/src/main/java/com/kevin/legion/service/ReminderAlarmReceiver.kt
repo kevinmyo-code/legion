@@ -89,6 +89,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 // readback of every other, unrelated reminder for the whole window.
                 ruleId = "reminder_due:${item.id}",
                 category = ProactiveCategory.TIMING,
+                // The reminder text is the user's own (first-party), so it may ride in the engine's reason slot.
                 reason = "reminder \"${item.text}\" came due",
                 facts = "reminder \"${item.text}\" on $listName, due now",
                 prompt = "(System: the reminder \"${item.text}\" on $listName just came due. In one short, " +

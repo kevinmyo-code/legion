@@ -73,6 +73,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/brain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which brain answers this member's turns, and why */
+        get: operations["api_agents_brain_read"];
+        /** The member's own choice: answer on the phone or on the engine */
+        put: operations["api_agents_brain_choose"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/google/mail/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where Google sends the member back after consent */
+        get: operations["api_agents_google_mail_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/google/mail/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start the member's Google consent for mail */
+        post: operations["api_agents_google_mail_connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/google/mail/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnect the member's Gmail from the engine */
+        post: operations["api_agents_google_mail_disconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/google/mail/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the member's Gmail is connected to the engine */
+        get: operations["api_agents_google_mail_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/limb": {
         parameters: {
             query?: never;
@@ -7072,6 +7158,32 @@ export interface components {
          * @enum {string}
          */
         BookVariantEnum: "original" | "resizable";
+        BrainChoice: {
+            /**
+             * @description Who answers this member's turns: phone (the default) or engine.
+             *
+             *     * `phone` - phone
+             *     * `engine` - engine
+             */
+            brain: components["schemas"]["AgentBrainEnum"];
+        };
+        /** @description What `GET` and `PUT /api/agents/brain` answer. */
+        BrainSetting: {
+            /**
+             * @description The member's own choice; null if never made.
+             *
+             *     * `phone` - phone
+             *     * `engine` - engine
+             */
+            asked: (components["schemas"]["AgentBrainEnum"] | components["schemas"]["NullEnum"]) | null;
+            brain: components["schemas"]["AgentBrainEnum"];
+            brain_reason: components["schemas"]["AgentBrainReasonEnum"];
+            /** @description False while `LEGION_AGENTS_TURN` is off: no turn is answered on the engine. */
+            engine_answering: boolean;
+            /** @description True only when the brain is the engine and the engine answers turns. */
+            answer_on_engine: boolean;
+            words: string;
+        };
         BranchReport: {
             procedure: string;
             version: number;
@@ -9372,6 +9484,15 @@ export interface components {
             contract_version: number;
             brain: components["schemas"]["AgentBrainEnum"];
             brain_reason: components["schemas"]["AgentBrainReasonEnum"];
+            /**
+             * @description Who answers mail (sprint 3b T4, ADR 0099): `engine` when mail is switched on here and the member has connected Gmail, else `phone`. A phone that does not read this field keeps mail on its own loop, as before.
+             *
+             *     * `phone` - phone
+             *     * `engine` - engine
+             */
+            mail: components["schemas"]["AgentBrainEnum"];
+            /** @description The turn kinds this engine builds (sprint 3b T5): `user`, `say` and the four prompt kinds it speaks first (`greeting`, `check_in`, `proactive`, `opener`). A client that does not read it composes those kinds itself, as before. */
+            kinds: string[];
             /** @description Manifest tools the engine will not offer, and why: engine_tool, mail_like, unknown_class, outside_name_plain_class (`server/contracts/limb/v1/tool_classes.json`). */
             dropped: components["schemas"]["DroppedTool"][];
         };
@@ -9441,6 +9562,35 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        MailConnect: {
+            /** @description Google's consent page: the browser goes there next. */
+            url: string;
+        };
+        MailStatus: {
+            /** @description Mail is switched on for this engine. */
+            enabled: boolean;
+            /**
+             * @description `lapsed`: Google ended the consent (Testing status: every 7 days).
+             *
+             *     * `not_connected` - not_connected
+             *     * `connected` - connected
+             *     * `lapsed` - lapsed
+             */
+            status: components["schemas"]["MailStatusStatusEnum"];
+            /** Format: date-time */
+            connected_at: string | null;
+            /** Format: date-time */
+            last_ok_at: string | null;
+            /** @description Both Gmail scopes were granted. */
+            scopes_ok: boolean;
+        };
+        /**
+         * @description * `not_connected` - not_connected
+         *     * `connected` - connected
+         *     * `lapsed` - lapsed
+         * @enum {string}
+         */
+        MailStatusStatusEnum: "not_connected" | "connected" | "lapsed";
         /**
          * @description Field-for-field `RemoteMaintenanceSchedule` / `MaintenanceScheduleUpload`.
          *
@@ -12629,7 +12779,7 @@ export interface components {
              */
             audio?: string;
             /**
-             * @description `user` (his words) or `say` (`text` spoken as it is). Others: not built yet.
+             * @description `user` (his words), `say` (`text` spoken as it is), or a prompt kind the engine speaks first: `greeting`, `check_in`, `proactive`, `opener`, each with its one payload object (`greeting`, `check_in`, `raise`, `opener`) and no words of his.
              *
              *     * `user` - user
              *     * `greeting` - greeting
@@ -12640,6 +12790,12 @@ export interface components {
              * @default user
              */
             kind: components["schemas"]["TurnRequestKindEnum"];
+            /** @description `kind=greeting`: `{hellos?, today?, last?}` (`agents/legion/prompt_kinds.py`). */
+            greeting?: unknown;
+            /** @description `kind=check_in`: `{moment, topic, says, facts, source?}`. */
+            check_in?: unknown;
+            /** @description `kind=opener`: `{name, facts?}`; `name` `brief` is read by the engine itself. */
+            opener?: unknown;
             /** @description With `kind=say`: the line to speak. */
             text?: string;
             /** @description With `transcript`: answer aloud too (`audio` events). */
@@ -12659,6 +12815,8 @@ export interface components {
             turn_id?: string;
             /** @description The voice contract the client speaks (wire v1: 1). Another version is refused with `contract_unsupported`. */
             contract_version?: number;
+            /** @description `kind=proactive`: `{rule_id, category, reason, facts, read_through?, exempt_from_quiet_hours?}`; blank `facts` is refused 400 `no_facts`. */
+            raise?: unknown;
         };
         /**
          * @description * `user` - user
@@ -13287,6 +13445,183 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    api_agents_brain_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainSetting"];
+                };
+            };
+        };
+    };
+    api_agents_brain_choose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrainChoice"];
+                "application/x-www-form-urlencoded": components["schemas"]["BrainChoice"];
+                "multipart/form-data": components["schemas"]["BrainChoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrainSetting"];
+                };
+            };
+            /** @description Not phone or engine. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_agents_google_mail_callback: {
+        parameters: {
+            query?: {
+                code?: string;
+                error?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To Settings, with `?mail=<result>`. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    api_agents_google_mail_connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailConnect"];
+                };
+            };
+            /** @description Mail is switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description No Google client is set up. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_agents_google_mail_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailStatus"];
+                };
+            };
+            /** @description Mail is switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description The token could not be removed. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_agents_google_mail_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailStatus"];
+                };
+            };
+            /** @description Mail is switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
             };
         };
     };

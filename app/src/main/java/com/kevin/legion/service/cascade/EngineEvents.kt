@@ -54,6 +54,12 @@ internal sealed interface EngineEvent {
         val calls: List<String>,
         val ignored: String?,
         val deviceActions: List<EngineCall>,
+        /** A prompt kind's `done` (sprint 3b T5): why the line was dropped (`status: dropped`), a code, never words. */
+        val reason: String? = null,
+        /** A prompt kind's `done`: the line ends with `?` (a check-in that is not a question opens no window). */
+        val question: Boolean = false,
+        /** A safety raise whose line was dropped and said as the engine's fixed line: the code it fell back for. */
+        val fallback: String? = null,
     ) : EngineEvent
 
     /** `error {words}`: the turn could not run. */
@@ -63,6 +69,9 @@ internal sealed interface EngineEvent {
     companion object {
         const val AWAITING_LIMB = "awaiting_limb"
         const val NOTHING_HEARD = "nothing_heard"
+
+        /** A prompt kind's reply was vetted whole and dropped: nothing was said (T5 contract 6a). */
+        const val DROPPED = "dropped"
     }
 }
 
@@ -148,6 +157,9 @@ internal object EngineEventParse {
             end = j.optBoolean("end"),
             calls = strings(j.optJSONArray("calls")),
             ignored = j.optString("ignored").ifBlank { null },
+            reason = j.optString("reason").ifBlank { null },
+            question = j.optBoolean("question"),
+            fallback = j.optString("fallback").ifBlank { null },
             deviceActions = (0 until actions.length()).mapNotNull { i ->
                 actions.optJSONObject(i)?.let { call(it, afterReply = true) }?.takeIf { it.callId.isNotBlank() }
             },

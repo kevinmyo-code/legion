@@ -61,6 +61,11 @@ def test_the_carry_sources_match_their_owners():
     assert facts_of.CARRY in carry.CARRY_SOURCES
     assert late.AFTER_CARRY in carry.CARRY_SOURCES
     assert late.CARRY not in carry.CARRY_SOURCES
+    # A mail write never carries (Kevin, 2026-12-02); a mail read does (it is not in the set).
+    from agents.legion import redact
+
+    assert redact.MAIL_WROTE in carry.CARRY_SOURCES
+    assert not (redact.MAIL_READ_TOOLS & carry.CARRY_SOURCES)
 
 
 def test_add_that_the_turn_after_a_search_is_refused_in_the_carried_words(seeded):

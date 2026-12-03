@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 VECTORS = Path(__file__).resolve().parent.parent / "contracts" / "voice" / "v1"
-FILES = ("eot.json", "backchannel.json", "owed.json")
+FILES = ("eot.json", "backchannel.json", "owed.json", "quiet_hours.json")
 
 EOT_OPS = {"windows", "quiet_ms", "result", "check_failed", "force_start", "quiet_answering"}
 EOT_EXPECT = {
@@ -108,3 +108,16 @@ def test_owed_cases_name_only_facts_they_declare():
                 assert "expect" in step, (case["name"], step)
             if "expect" in step:
                 assert step["expect"] is None or isinstance(step["expect"], str)
+
+
+def test_quiet_hours_cases_name_a_fenced_window_and_agree_with_it():
+    data = _load("quiet_hours.json")
+    windows = data["windows"]
+    assert set(windows) == {"proactive", "check_in"}
+    assert not set(data["unfenced_kinds"]) & set(windows)
+    for window in windows.values():
+        assert 0 <= window["start_hour"] <= 23 and 0 <= window["end_hour"] <= 23
+    for case in data["cases"]:
+        assert case["name"] and case["source"], case
+        assert case["kind"] in set(windows) | set(data["unfenced_kinds"]), case["name"]
+        assert 0 <= case["hour"] <= 23 and isinstance(case["quiet"], bool), case["name"]

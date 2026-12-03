@@ -2,9 +2,13 @@
 audio in, the agent turn (`agents.legion.turn.run_turn`) in the middle, audio out, through the same
 speech stage as the web door (`agents/voice`).
 
-Kinds (`KINDS`): `user` (his words, as `audio` or a `transcript`) and `say` (a line the client
-wants spoken as it is: no model, no turn row) are built. `greeting`, `opener`, `check_in` and
-`proactive` are accepted names that the view refuses with `kind_not_built` until they are built.
+Kinds (`KINDS`): `user` (his words, as `audio` or a `transcript`), `say` (a line the client
+wants spoken as it is: no model, no turn row) and the four prompt kinds (`greeting`, `opener`,
+`check_in`, `proactive`: the engine speaks first, from a payload and its own reads, with no words
+of his; `agents/legion/kinds.py`, `prompt_turn.py`) are built. A prompt turn skips the clip,
+speech-to-text and the crisis pre-check, because it has none of his words to check; its `done` is
+`dropped` (with a `reason`) when the engine would not say what the model wrote, and the client says
+its own line.
 
 ## The events (Server-Sent Events, one per thing that happened)
 
@@ -82,11 +86,12 @@ from dataclasses import dataclass
 
 from django.db import connection as db_connection
 
+from agents.legion import kinds
 from agents.legion.limbs import CONTRACT_VERSION
 from agents.legion.lines import MISSED_LINE, STT_FAILED
 from agents.legion.turn import run_turn
 from agents.runtime import events as ev
-from agents.voice import crisis, stage
+from agents.voice import crisis, stage, turn_cost
 from agents.voice.filler_audio import FillerAudio
 from agents.voice.live_stt import BLOCKED as STT_BLOCKED
 from agents.voice.speaker import Speaker
@@ -96,8 +101,8 @@ from assistant import fillers, speech_tags, spoken_figures
 log = logging.getLogger(__name__)
 
 FEATURE = "agent_turn"
-KINDS = ("user", "greeting", "opener", "check_in", "proactive", "say")
-BUILT_KINDS = frozenset({"user", "say"})
+KINDS = kinds.ALL_KINDS
+BUILT_KINDS = frozenset(kinds.BUILT_KINDS)
 MAX_SAY_CHARS = 600
 # The most of one answer that is spoken (characters of the text sent to speech, after links and
 # figures are put into words). At about 15 characters a second that is
@@ -252,6 +257,8 @@ class Utterance:
     streamed: object | None = None
     # The streamed door's draft-start (`agents/legion/preempt.Drafter`, dark), or None.
     drafter: object | None = None
+    # A prompt kind's payload (`agents/legion/prompt_kinds.py`), validated by the view.
+    prompt: dict | None = None
 
     @property
     def spoken(self) -> bool:
@@ -259,7 +266,8 @@ class Utterance:
             return True
         if self.speak is not None:
             return self.speak
-        return self.audio is not None
+        # A greeting, a raise, a check-in and an opener are spoken unless the client says not.
+        return self.audio is not None or self.kind in kinds.PROMPT_KINDS
 
 
 def voice_turn(
@@ -293,7 +301,8 @@ def voice_turn(
             return
         heard = None
         words = (utterance.transcript or "").strip()
-        if utterance.audio is not None:
+        prompting = utterance.kind in kinds.PROMPT_KINDS
+        if utterance.audio is not None and not prompting:
             # The first event, before the transcription it would otherwise wait on (review).
             yield ev.waiting()
             streamed = utterance.streamed
@@ -333,7 +342,7 @@ def voice_turn(
                     "nothing_heard", "", False, speaker, marks, origin, clock, ignored=ignored
                 )
                 return
-        if crisis.detect(words):
+        if not prompting and crisis.detect(words):
             # No model, no tool, no turn row, none of his words kept. One fixed line, by code,
             # never the model's, with the help number; the card for a client with a screen.
             status = "crisis"
@@ -372,6 +381,8 @@ def voice_turn(
             go=utterance.go,
             client_facts=utterance.client_facts,
             turn_id=utterance.turn_id,
+            kind=utterance.kind,
+            prompt=utterance.prompt,
         )
         if drafter is not None:
             events = drafter.watch(events)
@@ -401,6 +412,8 @@ def voice_turn(
             t0,
             clock,
             status,
+            cancel.turn_id,
+            True,
             (
                 f" stream=1 stt_fallback={streamed.fallback} stt_failure={streamed.failure or '-'}"
                 if streamed is not None
@@ -452,7 +465,9 @@ def voice_resume(
         close = getattr(events, "close", None)
         if close is not None:
             close()
-        _close_speech(request, speaker, timings, t0, clock, status, " relay=1")
+        _close_speech(
+            request, speaker, timings, t0, clock, status, cancel.turn_id, False, " relay=1"
+        )
 
 
 def _speaker(speech, voice: str, enabled: bool, clock) -> tuple[AgentSpeaker, TurnCancel]:
@@ -465,9 +480,13 @@ def _speaker(speech, voice: str, enabled: bool, clock) -> tuple[AgentSpeaker, Tu
     return speaker, cancel
 
 
-def _close_speech(request, speaker, timings, t0, clock, status, tail: str) -> None:
+def _close_speech(
+    request, speaker, timings, t0, clock, status, turn_id, heard_here: bool, tail: str
+) -> None:
     """A stream's end: speech stopped, metered (cut-short requests too) and logged, numbers
-    and names only."""
+    and names only. A turn with a row also gets its speech-to-text row and its model rounds in
+    the line (`turn_cost`); `heard_here` is the stream that took the clip (a relay's
+    continuation did not)."""
     speaker.close()
     stage.record_speech(timings, speaker)
     # Speech cut short by a cancel or a hang-up was still paid for as far as it went.
@@ -477,6 +496,7 @@ def _close_speech(request, speaker, timings, t0, clock, status, tail: str) -> No
     timings["turn_ms"] = int((clock() - t0) * 1000)
     timings["tts_requests"] = speaker.requests
     stage.meter_speech(request, timings, FEATURE)
+    tail += turn_cost.settle(turn_id, timings, write_stt=heard_here)
     log.warning(
         "agents_voice_turn status=%s spoken=%s %s%s",
         status,

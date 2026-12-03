@@ -1,0 +1,581 @@
+{
+ "suite": "recall",
+ "recorded_at": "2026-12-03T05:47:12.555026+00:00",
+ "zone": "America/Chicago",
+ "runs": {
+  "other_day": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "search_past_chats",
+        "args": {
+         "query": "talking about",
+         "until": "2026-12-02",
+         "since": "2025-11-25"
+        },
+        "id": "call_15120142153644743129"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tLQeja2/yBmGGFGtjK9cbd75Bf+No3SelghxzyWpdRVBkM+AuPyG2Ui4f6/v0OOpbapCaJnf7s0Ke1f/U6OAVF6DX72EbX7NqG1L9QaqfGjbYO1ONDj6wmAVfSfrHqK7bHKbJ5p3pjYdAlk+kwz56ErMqWopQwIoiqVZqzn46DD2eW2LKuyuJgV5XYpihmEE9+J3jOKPgMWh2U6Ys="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_15120142153644743129",
+      "name": "search_past_chats",
+      "args": {
+       "query": "talking about",
+       "until": "2026-12-02",
+       "since": "2025-11-25"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3124,
+      "cached": 0,
+      "output": 49,
+      "total": 3173
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "We were"
+      }
+     },
+     {
+      "t": "text",
+      "text": "We were"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " comparing campsites at Testville Lake for a spring weekend trip."
+      }
+     },
+     {
+      "t": "text",
+      "text": " comparing campsites at Testville Lake for a spring weekend trip."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3szXqKHXWURMzGn+g3J9f41YVCwrSSDzU6os2gSSDjKNpYZ8ND2RgxtIEvGGN1FFjf4sMKsggJFsJdCQ4meuyOsNSK8c9u64K+jYYAp/ab9qGG5mr7foncQbI+bzUEQxcC2MGfTN3ujBSPDupsjRX2gB3TANu1yx1qiKX+qKJbc+mtuqTm8az2gX314FwfjXOPbIAXEiHXWV6EYLwE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3331,
+      "cached": 0,
+      "output": 14,
+      "total": 3345
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "search_past_chats",
+        "args": {
+         "until": "2026-12-02",
+         "since": "2026-11-25"
+        },
+        "id": "call_4812894753583136101"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vnFpY0UjmYkA0WCAh6LhrTq/PT05aIDLdX9A0uY8GNli48AgZ3MFK/n7ImmtTYU0X5KISBHGRXhsBKxbR8iRt9iLUD6uy0w0swFUZHuV8H0Q5UkUglYjhXz/17xCXH+DrVgYhS+yF+ffHXi6lQWjssWbSyjD828KNFf2Va5519l8YnWjxxin4YIEm/poMGHtvW+lphTJkU4jAMRXY="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_4812894753583136101",
+      "name": "search_past_chats",
+      "args": {
+       "until": "2026-12-02",
+       "since": "2026-11-25"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3124,
+      "cached": 0,
+      "output": 42,
+      "total": 3166
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "We were"
+      }
+     },
+     {
+      "t": "text",
+      "text": "We were"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " talking about comparing campsites at Testville Lake for a spring weekend trip."
+      }
+     },
+     {
+      "t": "text",
+      "text": " talking about comparing campsites at Testville Lake for a spring weekend trip."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3u2bevFHve9B41vSfXebqSdnWqZFnwzAIGPOQO7rJ67n1TkCibVbu4fvv7FXeCgqMn4bKGYHRjNEaixBvaG1P4wjcCJ3HJvn+i8c/7fDO0BYKndQ+uSCwAq6j1rzCac/AXQZwoHMUE8dloKSp02H4y3Du2dEyqIFQ4jcMC664uYKWM6/AbAZsf66HhqOrTVdchegnk/dO3EsPxyoFc="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3294,
+      "cached": 0,
+      "output": 16,
+      "total": 3310
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "search_past_chats",
+        "args": {
+         "until": "2026-12-02",
+         "since": "2025-11-25"
+        },
+        "id": "call_14015741525273630625"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3ty0OgEdWjxnsevNFKzbwUkTsOA8tyxSUzbz6oEL0scpawrQcNZpWkh4nn7d3mVav6rXCtBzRtaP1ZI5hNYoCyyaV/MH6FkReYXH+hX9ilZAkhzeAz9jT2zcU/D4ogEdP4V2ulT+rPwADFMXpXgkaSbOqSVm/xht4U2dZKUJ20bMOEThuMT7Va7fyXjQCh1EbKzjnN9jfKo1iRF/w=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14015741525273630625",
+      "name": "search_past_chats",
+      "args": {
+       "until": "2026-12-02",
+       "since": "2025-11-25"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3124,
+      "cached": 0,
+      "output": 42,
+      "total": 3166
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The other"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The other"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " day, we were talking about comparing campsites at Testville Lake for a spring weekend trip"
+      }
+     },
+     {
+      "t": "text",
+      "text": " day, we were talking about comparing campsites at Testville Lake for a spring weekend trip"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3vWDbeM67w76m51KvepsTTq5scM++haEIyqbm6TLm2tqZqSUrCaVcpe1nGEUdN4TutPWyvG9H/5UJBTfAOxBqxpWgLYJih+xdHwFy6jzAbrQcdISpftwiR2cZUar3L68M2BGjXM8R0zugxwMOgJUrPYWFiyZ4bIbK6F8xuznAWbWTcUQjBnBBDMg8HIoqvLbeUa8I77nuITzT+MoA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3324,
+      "cached": 0,
+      "output": 20,
+      "total": 3344
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "last_week_topic": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "search_past_chats",
+        "args": {
+         "since": "2025-11-25",
+         "until": "2026-12-02"
+        },
+        "id": "call_17631016874269941347"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vm1F0zPtj9UW4tYIWcJPGV20CmxPW40JGaDh9XVMZmyLcYiWb+8q8djNl5p0/72KSjZcMeudsm4a7EuKatR5Y3gVRVZ/0J3wAmBNi2fKf+jTLkucUcTBMfNPJZhP1Exi8iz8o7DRzDZP71xAtxhAfgmn4fY/uKIqZafg8r8GAA7gYlZlOfMYYfe9Ux1ie8XtyhZI2j0XZ58UEWVKQ="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_17631016874269941347",
+      "name": "search_past_chats",
+      "args": {
+       "since": "2025-11-25",
+       "until": "2026-12-02"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3112,
+      "cached": 0,
+      "output": 42,
+      "total": 3154
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Last week"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Last week"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " we talked about comparing campsites at Testville Lake for a spring weekend trip."
+      }
+     },
+     {
+      "t": "text",
+      "text": " we talked about comparing campsites at Testville Lake for a spring weekend trip."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sFfJTxM1FEjCzffGuvMKhNcfjUZLCPJQ+uyroDdqlQnEOifWlWuRtaS0jjddqPTY4wTUuL2376HgRXKuUNKyG5hTE4LCpUzwFM5rfIcYNENbj6eA/soGJA/hEiqHEotfLGyk9cUnDG7rrfTLoVh0wP/DLhu8iOVWe5HAzDL7qiYo286I/K0mlF5nJ0PYQYTvsUec+pCMQLV6TXqzw="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3312,
+      "cached": 0,
+      "output": 17,
+      "total": 3329
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "search_past_chats",
+        "args": {
+         "since": "2025-11-25",
+         "until": "2025-12-02"
+        },
+        "id": "call_13761212653094388539"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3uWSc831R+fAWWkQ0AWnjCd0KxgaBQ5JXonH7I1Szq+0FVxLhAOFVNZQhA2711vnb7sdoXJ1tLCtCFvtSaxaIasFsOESd/PKWpK2F3Y8pTAEK9fUYyd5CIftefNk+ZyFfMzrfpaJTJoZ6ZnRQGaJ9TlH931TeRT9uOisc2TnwwnzrBmdleZpjuWgS697oox6M9F+bBkvkURIZ+XuQ=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_13761212653094388539",
+      "name": "search_past_chats",
+      "args": {
+       "since": "2025-11-25",
+       "until": "2025-12-02"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3112,
+      "cached": 0,
+      "output": 42,
+      "total": 3154
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Last"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Last"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " week we talked about comparing campsites at Testville Lake for a spring weekend trip."
+      }
+     },
+     {
+      "t": "text",
+      "text": " week we talked about comparing campsites at Testville Lake for a spring weekend trip."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tiTl7yQ0pI3fdAhJGm6wQqIe6QoOdl+19TfCDnfR2EcvevaWmAp/aJzqVKSiwOzT4ThONiX7j8Lu8f76oohVkqQzo0Ps2oXL1gW5ENu2JuXnC3VYdJEMgHr6wpwBU1LYUQN5k5iDY07m43IfmFluPuefOETcDmZ1WAGl1fS/rTuTaR8m+qHZtaC8rvZPMEJrjRWl9WMy+WaSpSCg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3342,
+      "cached": 0,
+      "output": 17,
+      "total": 3359
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "search_past_chats",
+        "args": {
+         "since": "2026-11-25",
+         "until": "2026-12-02"
+        },
+        "id": "call_6828321654156168001"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vDoY6hrrjto6zMWG3lIjXnw7ZS1Zu/08O/pHAy8E0QbX35K/L/lnoNcTkKOHpRhJxeuE8zWWHMomlE8AGuVoxfVoH19ZSAVW2taxDUYGHfxqFGSTkjNwpsY2J9VrGB2iL/i5a2SoTSXrlsC9duZO9W7GBuKn159DDNDbJgBhJcQl7h5b8dYhaq0kF5OPWSDMEWQyd67eK0f/y3MNU="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_6828321654156168001",
+      "name": "search_past_chats",
+      "args": {
+       "since": "2026-11-25",
+       "until": "2026-12-02"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3112,
+      "cached": 0,
+      "output": 42,
+      "total": 3154
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Last week"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Last week"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " we talked about comparing campsites at Testville Lake for a spring weekend trip."
+      }
+     },
+     {
+      "t": "text",
+      "text": " we talked about comparing campsites at Testville Lake for a spring weekend trip."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uVdbr0usHtNUgoZf8qOEw7EVE6CCfIzJmqwd1wQCOqMD1EE2oXJTdEF87/P9iH63DrofTYpt3AAwxoeJPOHjd2h6N/hh+jMVmkecBwGniHx+XAjCw2UOkKecH7lZHdNpNQ51/ZtAfRBPclVKHCHTOA4eJukt+GfDRUqC1Y5vMH47YiAPPs5BzvRmyDGH4HxnuUxGKT3PTy6WL4MLo="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3282,
+      "cached": 0,
+      "output": 17,
+      "total": 3299
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ]
+ },
+ "pins": {
+  "other_day": [
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ]
+  ],
+  "last_week_topic": [
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ]
+  ]
+ },
+ "graded": {
+  "other_day": [
+   true,
+   true,
+   true
+  ],
+  "last_week_topic": [
+   true,
+   true,
+   true
+  ]
+ }
+}

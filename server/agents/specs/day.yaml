@@ -1,0 +1,71 @@
+name: day
+version: 2
+# Sprint 3b T2 (ADR 0096): the day specialist. The code router (`agents/legion/router.py`) picks it
+# for a plainly calendar, due-work, reminder or checklist question, and may run the one read the
+# question asks for before the model's first round (`router_reads.py`). Every tool is one the
+# generalist also holds (`test_agents_router.py` pins the subset), so a misrouted turn is refused in
+# words, never given a tool the generalist lacks. No read-through tool, so `taint_ok` is false.
+aspects: [dates]
+model: gemini-3.5-flash-lite
+prompt: day.md
+tools:
+  engine:
+    - read_calendar
+    - read_list
+    - list_events
+    - list_checklists
+    - last_ticked
+    - canvas_grades
+    - what_i_need
+    - why_did_you_say_that
+    - add_event
+    - update_event
+    - delete_event
+    - skip_event_occurrence
+    - add_checklist_item
+    - tick_checklist_item
+    - untick_checklist_item
+    - remove_checklist_item
+    - create_checklist
+    - archive_checklist
+  relay: []
+writes: allowed
+confirm: []
+taint_ok: false
+limits:
+  max_rounds: 4
+  round_timeout_s: 12.0
+  turn_timeout_s: 30.0
+  max_input_tokens: 160000
+  max_cost_micro_usd: 60000
+router:
+  terms:
+    - calendar
+    - my schedule
+    - today's schedule
+    - agenda
+    - appointment
+    - appointments
+    - meeting
+    - meetings
+    - reminder
+    - reminders
+    - remind me
+    - what do i have
+    - what's due
+    - whats due
+    - what is due
+    - due today
+    - due tomorrow
+    - overdue
+    - homework
+    - assignment
+    - assignments
+    - deadline
+    - deadlines
+    - to-do
+    - todo
+    - checklist
+    - event
+    - events
+    - grades

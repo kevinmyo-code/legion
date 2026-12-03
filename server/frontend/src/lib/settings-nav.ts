@@ -1,4 +1,13 @@
-import { Bell, Landmark, Palette, Smartphone, UserRound, Users, type LucideIcon } from 'lucide-react'
+import {
+  Bell,
+  Landmark,
+  Mail,
+  Palette,
+  Smartphone,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 
 /**
  * The sections of Settings, in one table, so the family index list and the
@@ -15,6 +24,7 @@ export interface SettingsSection {
     | '/settings/notifications'
     | '/settings/devices'
     | '/settings/bank'
+    | '/settings/google'
     | '/settings/appearance'
   label: string
   blurb: string
@@ -51,6 +61,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     label: 'Bank connection',
     blurb: 'The bank feed your ledger reads, and signing in to the bank again.',
     icon: Landmark,
+  },
+  {
+    to: '/settings/google',
+    label: 'Google',
+    blurb: 'Whether Alfred may read your Gmail, draft replies and send on your word.',
+    icon: Mail,
   },
   {
     to: '/settings/appearance',

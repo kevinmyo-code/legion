@@ -1,0 +1,116 @@
+name: body
+version: 2
+# Sprint 3b T3 (ADR 0096): the body specialist, with goals (a goal is held here with the body
+# aspect) and the advice tools. The bare words body, energy, lifting, training, sleep, weight,
+# weigh, calories, protein, carbs, macros, meal and diet stay in the tool-less `body_vague` guard
+# family: they are said about much else (a calorie count in an egg is the web's, "I weigh 180" a
+# record write the body tools do not hold, "protein I ate today" a read of the meal log). The words
+# gym, goal(s), snack, workout and exercise are in no family at all: they route only inside one of
+# the narrow phrases below (3b T3 fix round 1). No read-through tool, so `taint_ok` is false.
+aspects: [body]
+model: gemini-3.5-flash-lite
+prompt: body.md
+tools:
+  engine:
+    - get_energy_estimate
+    - get_weight_trend
+    - list_saved_meals
+    - set_body_profile
+    - log_waist
+    - save_meal
+    - delete_saved_meal
+    - log_saved_meal
+    - accept_energy_proposal
+    - dismiss_energy_proposal
+    - get_todays_workout
+    - start_workout
+    - tick_workout_set
+    - swap_exercise
+    - finish_workout
+    - get_exercise_alternatives
+    - propose_programme_change
+    - accept_programme_change
+    - dismiss_programme_change
+    - suggest_meal
+    - log_meal_option
+    - get_body_plan
+    - draft_body_plan
+    - lock_body_plan
+    - discard_body_plan
+    - list_goals
+    - set_goal
+    - close_goal
+    - recent_advice
+    - why_did_you_say_that
+  relay: []
+writes: allowed
+confirm: []
+taint_ok: false
+limits:
+  max_rounds: 4
+  round_timeout_s: 12.0
+  turn_timeout_s: 30.0
+  max_input_tokens: 160000
+  max_cost_micro_usd: 60000
+router:
+  terms:
+    - my workout
+    - my workouts
+    - today's workout
+    - todays workout
+    - workout plan
+    - workout schedule
+    - have a workout
+    - start a workout
+    - start my workout
+    - start the workout
+    - finish my workout
+    - finish the workout
+    - end my workout
+    - swap the exercise
+    - swap this exercise
+    - swap exercise
+    - exercise alternatives
+    - exercises today
+    - exercises are on
+    - reps
+    - my sets
+    - how many calories should
+    - calories should i
+    - calorie target
+    - my calories
+    - calories left
+    - my macros
+    - suggest a meal
+    - suggest meals
+    - saved meal
+    - saved meals
+    - meal option
+    - meal options
+    - how's my weight
+    - how is my weight
+    - weight trend
+    - lose weight
+    - losing weight
+    - gaining weight
+    - goal weight
+    - what am i training
+    - waist
+    - body plan
+    - programme
+    - energy estimate
+    - i'm hungry
+    - im hungry
+    - i am hungry
+    - set a goal
+    - set my goal
+    - new goal
+    - my goal
+    - my goals
+    - close my goal
+    - close the goal
+    - mark that goal
+    - mark my goal
+    - mark the goal
+    - savings goal
+    - spending goal

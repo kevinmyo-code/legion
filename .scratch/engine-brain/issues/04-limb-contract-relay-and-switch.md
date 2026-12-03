@@ -27,7 +27,9 @@ Stage 3. The engine answers turns. The phone keeps its own loop for mail turns u
 ## Verification (gates)
 - [ ] Every suite runs against BOTH brains on the same cases, and the engine is at or above the phone on each.
 - [ ] On-phone smoke: 10 fixed invented turns through the phone's test-turn path over adb. All answer, the relay works, and first sentence comes within today's median + 0.5 s.
-- [ ] The flag flips back from Settings and from the server default.
+- [ ] The flag flips back from Settings (the member's own choice) and from the server: the orchestrator rolls traffic
+      back or sets `LEGION_AGENTS_TURN=off`. A server default (`LEGION_AGENTS_BRAIN_DEFAULT`) cannot beat a stored
+      member choice, so "flips back from the server default" is not a test of anything.
 - [ ] A locked phone: each screen-needing relay tool fails in words. This was not determined from code, so check it on the device.
 
 ## E1 debts for E2 (2026-11-19, from the blind review of E1 at 6f4ce58f)
@@ -46,3 +48,10 @@ E1 shipped the `Limb` table, `AgentTurn.pending_relay` and the manifest upload D
 - **(e) `parameters` is not validated as a JSON schema.** It is any object up to a depth limit. E2 hands it to Gemini as a function declaration, where a malformed one fails the whole model call. E2 validates the shape (`type: object`, `properties`, the subset Gemini accepts), or takes the declaration from (c)'s table instead of the device.
 - **(f) The limb route has no throttle.** Only the turn has `AgentTurnThrottle`. Add a scope (one upload per conversation open, so a low rate) with the switch-on stage (E6) at the latest.
 - **(g) `brain_choice` is stored per device; the plan's override is per member.** Per member is right: the plan's flag precedence names "the server's per-member override", and the flip back from the server must not depend on which device he picks up. E1 stores it on each `Limb` row, and the code comments now say so. E2/E5 moves it to one per-member place (or sets and reads it across all the member's rows), with a test that a new device inherits it. Nothing reads it for a turn until then.
+  **CLOSED 2026-11-30 (Sprint 2):** one row per member, `agents_member_brain` (agents migration `0004`), holding his own choice (`asked`, set from Settings at `PUT /api/agents/brain`) and the operator's `override` (copied from any `agents_limb.brain_choice` already set; that column is no longer read). A new device inherits it (`tests/test_agents_brain.py`). The upload's `brain_asked` is accepted and not read, so it is off for everyone until he turns it on.
+
+## Per-member flag and Settings row (BUILT 2026-11-30, Sprint 2)
+- Engine: `GET`/`PUT /api/agents/brain` (members; a head unit token may read it, never change it). Precedence: `LEGION_AGENTS_BRAIN_FORCE`, then the per-member override, then his choice, then `LEGION_AGENTS_BRAIN_DEFAULT`, then `phone`. The route answers before `LEGION_AGENTS_TURN` is on, and says in words that the phone still answers until it is.
+- Phone: Settings > Assistant > "Answer on the engine" (`ui/settings/EngineBrainRow.kt`), off by default, its words say his voice audio goes to the engine and the engine keeps the transcript. `EngineBrainController` reads and sets it on the engine; the phone keeps only a copy of the engine's last answer, refreshed at app start and when Settings opens, so a conversation opens with no network call. Signed out or an older engine: off. Engine unreachable at open: the attach fails and the phone loop answers. The adb door goes through the same controller.
+- Head unit: reads the route; using it is ticket #175 (Sprint 3).
+- Takes effect only after an engine deploy (migration `0004`) and a phone publish.

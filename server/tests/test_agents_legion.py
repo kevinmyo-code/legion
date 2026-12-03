@@ -73,9 +73,23 @@ def test_the_generalist_carries_todays_engine_surface_and_the_twins():
         sorted(set(WEB_TOOL_NAMES) ^ (set(generalist.tools) - set(TWINS))),
     )
     assert generalist.taint_ok and generalist.writes_allowed
-    # The specialists and the router are stage 5; `background` is the late-answer path's
-    # read-only spec (`agents/legion/late.py`), used only by its runner.
-    assert set(specs.load_specs()) == {"generalist", "background"}
+    # `day`, `money`, `fleet` (T2) and `places`, `body`, `concierge`, `phone` (T3) are the code
+    # router's specialists (sprint 3b,
+    # `test_agents_router.py`); `background` is the late-answer path's read-only spec
+    # (`agents/legion/late.py`), used only by its runner.
+    # `mail` is the mail specialist (ADR 0099), routed alone and only with LEGION_MAIL on.
+    assert set(specs.load_specs()) == {
+        "generalist",
+        "background",
+        "day",
+        "money",
+        "fleet",
+        "places",
+        "body",
+        "concierge",
+        "phone",
+        "mail",
+    }
     background = specs.load_specs()["background"]
     assert not background.writes_allowed
     assert set(background.tools) <= set(WEB_TOOL_NAMES)
@@ -310,6 +324,108 @@ def test_a_destructive_write_waits_for_a_yes_in_a_later_turn(seeded):
     assert state2.writes_ran and not state2.honesty_flag
 
 
+def _add(title):
+    return {"fields": {"title": title, "starts_at": "tomorrow", "all_day": True}}
+
+
+def test_the_same_write_twice_in_one_turn_runs_once_and_says_so(seeded):
+    from legacy.models.dates import Event
+
+    add = _add("Buy stamps")
+    model = m.FakeModel([m.call("add_event", add), m.call("add_event", add), m.say("Added it.")])
+    _, state, _ = _turn(seeded, "add buy stamps", model)
+    assert Event.objects.filter(title="Buy stamps", deleted_at=None).count() == 1
+    assert [a["ok"] for a in state.actions if a["name"] == "add_event"] == [True, False]
+    assert "Not done again" in json.dumps(model.requests[2].contents[-1])
+    assert state.writes_ran and not state.honesty_flag
+
+
+def test_a_repeat_matches_normalized_arguments_and_different_arguments_run(seeded):
+    from legacy.models.dates import Event
+
+    model = m.FakeModel(
+        [
+            m.call("add_event", _add("Water plants")),
+            m.call("add_event", _add("  Water   plants ")),
+            m.call("add_event", _add("Feed cat")),
+            m.say("Added both."),
+        ]
+    )
+    _, state, _ = _turn(seeded, "add two things", model)
+    assert [a["ok"] for a in state.actions if a["name"] == "add_event"] == [True, False, True]
+    titles = ["Water plants", "Feed cat"]
+    assert Event.objects.filter(title__in=titles, deleted_at=None).count() == 2
+
+
+def test_a_repeat_after_a_different_write_runs_again(seeded):
+    from legacy.models.dates import Event
+
+    a, b = _add("Call mum"), _add("Pay rent")
+    model = m.FakeModel(
+        [
+            m.call("add_event", a),
+            m.call("add_event", b),
+            m.call("add_event", a),
+            m.say("Done."),
+        ]
+    )
+    _, state, _ = _turn(seeded, "add things", model)
+    # A, B, A runs all three: B in between means A is not a repeat (A, A is covered above).
+    assert [x["ok"] for x in state.actions if x["name"] == "add_event"] == [True, True, True]
+    assert Event.objects.filter(title="Call mum", deleted_at=None).count() == 2
+
+
+def test_arguments_differing_only_in_case_are_different_writes(seeded):
+    from legacy.models.dates import Event
+
+    model = m.FakeModel(
+        [m.call("add_event", _add("Code AbC")), m.call("add_event", _add("Code abc")), m.say("Ok.")]
+    )
+    _, state, _ = _turn(seeded, "add two", model)
+    assert [x["ok"] for x in state.actions if x["name"] == "add_event"] == [True, True]
+    assert Event.objects.filter(title__in=["Code AbC", "Code abc"], deleted_at=None).count() == 2
+
+
+def test_set_5_then_8_then_5_runs_all_three_but_5_5_refuses():
+    from agents.graph.state import TurnState
+
+    st = TurnState("t", "c", 1, "h", "m", "phone", "x")
+    seq = []
+    for value in (5, 8, 5, 5):
+        seq.append(st.did_write("set_value", {"v": value}))
+        if not seq[-1]:
+            st.note_write("set_value", {"v": value})
+    assert seq == [False, False, False, True]
+
+
+def test_a_later_turn_may_make_the_same_write_again(seeded):
+    from legacy.models.dates import Event
+
+    add = _add("Renew pass")
+    first = m.FakeModel([m.call("add_event", add), m.say("Ok.")])
+    _, _, conversation = _turn(seeded, "add it", first)
+    second = m.FakeModel([m.call("add_event", add), m.say("Ok.")])
+    _, state, _ = _turn(seeded, "add it again", second, conversation)
+    assert [a["ok"] for a in state.actions if a["name"] == "add_event"] == [True]
+    assert Event.objects.filter(title="Renew pass", deleted_at=None).count() == 2
+
+
+def test_a_write_a_yes_released_and_called_again_is_not_held_again(seeded):
+    from legacy.models.dates import Event
+
+    delete = {"id": str(fixture.rid("Dentist cleaning"))}
+    ask = m.FakeModel([m.call("delete_event", delete), m.say("Sure?")])
+    _, _, conversation = _turn(seeded, "delete it", ask)
+    model = m.FakeModel(
+        [m.call("delete_event", delete), m.call("delete_event", delete), m.say("Deleted.")]
+    )
+    _, state, _ = _turn(seeded, "yes", model, conversation)
+    assert Event.objects.get(pk=delete["id"]).deleted_at is not None
+    assert [a["ok"] for a in state.actions if a["name"] == "delete_event"] == [True, False]
+    assert state.pending_confirm is None
+    assert "Not done again" in json.dumps(model.requests[2].contents[-1])
+
+
 def test_a_yes_does_not_release_a_different_write(seeded):
     from legacy.models.dates import Event
 
@@ -380,7 +496,9 @@ def test_a_turn_writes_its_rows_privately_and_the_next_turn_sees_its_history(see
             m.say("You have a quiz and a discussion post due today."),
         ]
     )
-    events, state, conversation = _turn(seeded, "what's due today", model)
+    # Words the code router leaves to the generalist: "what's due today" would route to the day
+    # specialist and run its read before the model (`test_agents_router.py`).
+    events, state, conversation = _turn(seeded, "anything I should know about today", model)
     assert [e.type for e in events][0] == "turn" and events[-1].type == "done"
     turn = AgentTurn.objects.get(conversation=conversation)
     assert turn.status == "done" and turn.final_text.startswith("You have a quiz")
@@ -402,7 +520,7 @@ def test_a_turn_writes_its_rows_privately_and_the_next_turn_sees_its_history(see
     model2 = m.FakeModel([m.say("Tomorrow is lighter.")])
     _turn(seeded, "and tomorrow?", model2, conversation)
     texts = json.dumps(model2.requests[0].contents)
-    assert "what's due today" in texts and "and tomorrow?" in texts
+    assert "anything I should know about today" in texts and "and tomorrow?" in texts
 
 
 def test_a_cancelled_turn_starts_no_further_round(seeded):

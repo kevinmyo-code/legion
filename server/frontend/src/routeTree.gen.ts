@@ -37,6 +37,7 @@ import { Route as AuthedSettingsAccountRouteImport } from './routes/_authed.sett
 import { Route as AuthedSettingsAppearanceRouteImport } from './routes/_authed.settings.appearance'
 import { Route as AuthedSettingsBankRouteImport } from './routes/_authed.settings.bank'
 import { Route as AuthedSettingsDevicesRouteImport } from './routes/_authed.settings.devices'
+import { Route as AuthedSettingsGoogleRouteImport } from './routes/_authed.settings.google'
 import { Route as AuthedSettingsHouseholdRouteImport } from './routes/_authed.settings.household'
 import { Route as AuthedSettingsNotificationsRouteImport } from './routes/_authed.settings.notifications'
 import { Route as AuthedGamesMatchIdRouteImport } from './routes/_authed.games.match.$id'
@@ -182,6 +183,11 @@ const AuthedSettingsDevicesRoute = AuthedSettingsDevicesRouteImport.update({
   path: '/devices',
   getParentRoute: () => AuthedSettingsRoute,
 } as any)
+const AuthedSettingsGoogleRoute = AuthedSettingsGoogleRouteImport.update({
+  id: '/google',
+  path: '/google',
+  getParentRoute: () => AuthedSettingsRoute,
+} as any)
 const AuthedSettingsHouseholdRoute = AuthedSettingsHouseholdRouteImport.update({
   id: '/household',
   path: '/household',
@@ -228,6 +234,7 @@ export interface FileRoutesByFullPath {
   '/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/settings/bank': typeof AuthedSettingsBankRoute
   '/settings/devices': typeof AuthedSettingsDevicesRoute
+  '/settings/google': typeof AuthedSettingsGoogleRoute
   '/settings/household': typeof AuthedSettingsHouseholdRoute
   '/settings/notifications': typeof AuthedSettingsNotificationsRoute
   '/bought/': typeof AuthedBoughtIndexRoute
@@ -260,6 +267,7 @@ export interface FileRoutesByTo {
   '/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/settings/bank': typeof AuthedSettingsBankRoute
   '/settings/devices': typeof AuthedSettingsDevicesRoute
+  '/settings/google': typeof AuthedSettingsGoogleRoute
   '/settings/household': typeof AuthedSettingsHouseholdRoute
   '/settings/notifications': typeof AuthedSettingsNotificationsRoute
   '/bought': typeof AuthedBoughtIndexRoute
@@ -295,6 +303,7 @@ export interface FileRoutesById {
   '/_authed/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/_authed/settings/bank': typeof AuthedSettingsBankRoute
   '/_authed/settings/devices': typeof AuthedSettingsDevicesRoute
+  '/_authed/settings/google': typeof AuthedSettingsGoogleRoute
   '/_authed/settings/household': typeof AuthedSettingsHouseholdRoute
   '/_authed/settings/notifications': typeof AuthedSettingsNotificationsRoute
   '/_authed/bought/': typeof AuthedBoughtIndexRoute
@@ -330,6 +339,7 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/bank'
     | '/settings/devices'
+    | '/settings/google'
     | '/settings/household'
     | '/settings/notifications'
     | '/bought/'
@@ -362,6 +372,7 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/bank'
     | '/settings/devices'
+    | '/settings/google'
     | '/settings/household'
     | '/settings/notifications'
     | '/bought'
@@ -396,6 +407,7 @@ export interface FileRouteTypes {
     | '/_authed/settings/appearance'
     | '/_authed/settings/bank'
     | '/_authed/settings/devices'
+    | '/_authed/settings/google'
     | '/_authed/settings/household'
     | '/_authed/settings/notifications'
     | '/_authed/bought/'
@@ -612,6 +624,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsDevicesRouteImport
       parentRoute: typeof AuthedSettingsRoute
     }
+    '/_authed/settings/google': {
+      id: '/_authed/settings/google'
+      path: '/google'
+      fullPath: '/settings/google'
+      preLoaderRoute: typeof AuthedSettingsGoogleRouteImport
+      parentRoute: typeof AuthedSettingsRoute
+    }
     '/_authed/settings/household': {
       id: '/_authed/settings/household'
       path: '/household'
@@ -648,6 +667,7 @@ interface AuthedSettingsRouteChildren {
   AuthedSettingsAppearanceRoute: typeof AuthedSettingsAppearanceRoute
   AuthedSettingsBankRoute: typeof AuthedSettingsBankRoute
   AuthedSettingsDevicesRoute: typeof AuthedSettingsDevicesRoute
+  AuthedSettingsGoogleRoute: typeof AuthedSettingsGoogleRoute
   AuthedSettingsHouseholdRoute: typeof AuthedSettingsHouseholdRoute
   AuthedSettingsNotificationsRoute: typeof AuthedSettingsNotificationsRoute
   AuthedSettingsIndexRoute: typeof AuthedSettingsIndexRoute
@@ -658,6 +678,7 @@ const AuthedSettingsRouteChildren: AuthedSettingsRouteChildren = {
   AuthedSettingsAppearanceRoute: AuthedSettingsAppearanceRoute,
   AuthedSettingsBankRoute: AuthedSettingsBankRoute,
   AuthedSettingsDevicesRoute: AuthedSettingsDevicesRoute,
+  AuthedSettingsGoogleRoute: AuthedSettingsGoogleRoute,
   AuthedSettingsHouseholdRoute: AuthedSettingsHouseholdRoute,
   AuthedSettingsNotificationsRoute: AuthedSettingsNotificationsRoute,
   AuthedSettingsIndexRoute: AuthedSettingsIndexRoute,

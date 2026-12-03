@@ -4,9 +4,11 @@
   `turn`, then `sentence`s as they are ready, `working` and `tool` as tools run, and `done`. One
   utterance: a `transcript` (JSON or form) or an `audio` clip (multipart: a 16 kHz 16-bit mono WAV
   of at most 28 s), heard and answered aloud through the engine's speech stage
-  (`agents/voice/pipeline.py`, which lists every event and field). `kind` is `user` (the default)
-  or `say` (`text` spoken as it is); the other turn kinds are refused as not built yet. Every
-  refusal before the stream costs nothing: no speech-to-text, no model.
+  (`agents/voice/pipeline.py`, which lists every event and field). `kind` is `user` (the default),
+  `say` (`text` spoken as it is) or one of the four prompt kinds the engine speaks first
+  (`greeting`, `check_in`, `proactive`, `opener`; `agents/prompt_door.py`: no words of his, never a
+  head unit or a recruiter, its own rate, a second night fence). Every refusal before the stream
+  costs nothing: no speech-to-text, no model.
   **Refused unless `LEGION_AGENTS_TURN=on`** (`agents/legion/flags.py`): right after
   authentication and the household fence, before anything else, so with the switch off (the
   default) a member gets 404 "switched off" and nothing is read, written or sent to a model.
@@ -49,8 +51,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
-from agents import turn_locks, turn_options
-from agents.legion import flags, limbs, preempt
+from agents import prompt_door, turn_locks, turn_options
+from agents.legion import flags, kinds, limbs, preempt
 from agents.legion.turn import cancel, open_conversation
 from agents.runtime import events as ev
 from agents.runtime.model import GeminiClient
@@ -99,6 +101,15 @@ class AgentTurnThrottle(SimpleRateThrottle):
 class AgentSayThrottle(AgentTurnThrottle):
     # `kind=say` speaks a client's own line with no model: its own, lower rate (review C4).
     scope = "agents_say"
+
+
+class AgentPromptThrottle(AgentTurnThrottle):
+    # A prompt kind (a greeting, a raise, a check-in, an opener) costs a model call and speech and
+    # is never his: its own, lower rate, so a client in a loop cannot talk at him.
+    scope = "agents_prompt"
+    # Set here, not in `settings.py` (a frozen live path, `deploy/ship_checks.py`): DRF reads the
+    # class `rate` before it looks the scope up.
+    rate = "12/min"
 
 
 class _AgentsView(APIView):
@@ -168,7 +179,23 @@ class TurnRequestSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(
         choices=list(pipeline.KINDS),
         default="user",
-        help_text="`user` (his words) or `say` (`text` spoken as it is). Others: not built yet.",
+        help_text=(
+            "`user` (his words), `say` (`text` spoken as it is), or a prompt kind the engine "
+            "speaks first: `greeting`, `check_in`, `proactive`, `opener`, each with its one "
+            "payload object (`greeting`, `check_in`, `raise`, `opener`) and no words of his."
+        ),
+    )
+    greeting = serializers.JSONField(
+        required=False,
+        help_text="`kind=greeting`: `{hellos?, today?, last?}` (`agents/legion/prompt_kinds.py`).",
+    )
+    check_in = serializers.JSONField(
+        required=False,
+        help_text="`kind=check_in`: `{moment, topic, says, facts, source?}`.",
+    )
+    opener = serializers.JSONField(
+        required=False,
+        help_text="`kind=opener`: `{name, facts?}`; `name` `brief` is read by the engine itself.",
     )
     text = serializers.CharField(
         max_length=pipeline.MAX_SAY_CHARS,
@@ -208,6 +235,18 @@ class TurnRequestSerializer(serializers.Serializer):
         ),
     )
 
+    def get_fields(self):
+        # `raise` is a Python keyword, so the field cannot be a class attribute.
+        fields = super().get_fields()
+        fields["raise"] = serializers.JSONField(
+            required=False,
+            help_text=(
+                "`kind=proactive`: `{rule_id, category, reason, facts, read_through?, "
+                "exempt_from_quiet_hours?}`; blank `facts` is refused 400 `no_facts`."
+            ),
+        )
+        return fields
+
 
 def _refuse(detail: str, code: str, http: int) -> Response:
     return Response({"detail": f"Nothing was answered. {detail}", "code": code}, status=http)
@@ -218,10 +257,12 @@ def _shape_refusal(data) -> Response | None:
     kind, has_audio = data["kind"], data.get("audio") is not None
     if kind not in pipeline.BUILT_KINDS:
         return _refuse(
-            f"The `{kind}` turn kind is not built on the engine yet; only `user` and `say` are.",
+            f"The `{kind}` turn kind is not built on the engine.",
             "kind_not_built",
             status.HTTP_400_BAD_REQUEST,
         )
+    if kind in kinds.PROMPT_KINDS:
+        return None  # its own shape: `prompt_door.refusal`
     if kind == "say":
         if not data.get("text") or has_audio or data.get("transcript"):
             return _refuse(
@@ -380,6 +421,11 @@ class AgentTurnView(_SwitchedAgentsView):
         refusal = _shape_refusal(data)
         if refusal is not None:
             return refusal
+        prompt = None
+        if data["kind"] in kinds.PROMPT_KINDS:
+            prompt, refusal = prompt_door.refusal(request, data)
+            if refusal is not None:
+                return refusal
         options, refusal = turn_options.read(
             {
                 "go": data.get("go"),
@@ -418,6 +464,18 @@ class AgentTurnView(_SwitchedAgentsView):
                 "throttled",
                 status.HTTP_429_TOO_MANY_REQUESTS,
             )
+        if prompt is not None:
+            if not AgentPromptThrottle().allow_request(request, self):
+                return _refuse(
+                    "Too many unprompted lines in a short time.",
+                    "throttled",
+                    status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+            refusal = prompt_door.quiet_refusal(
+                request, data["kind"], prompt, options["client_facts"] or {}
+            )
+            if refusal is not None:
+                return refusal
         if allowance.over_cap(request.user):
             # Before any paid speech-to-text (the route's own cap check runs after it).
             return _refuse(member_cap.USED_UP, "member_cap", status.HTTP_429_TOO_MANY_REQUESTS)
@@ -435,6 +493,7 @@ class AgentTurnView(_SwitchedAgentsView):
             go=options["go"],
             client_facts=options["client_facts"],
             turn_id=options["turn_id"],
+            prompt=prompt,
         )
         # One turn at a time in a conversation (`agents/turn_locks.py`), held while it streams.
         held = turn_locks.hold_conversation(data.get("conversation_id"))
@@ -698,6 +757,51 @@ def _contract_version(data) -> int | None:
         return serializers.IntegerField().run_validation(data.get("contract_version"))
     except (AttributeError, serializers.ValidationError):
         return None  # missing or not a number: the manifest's own validation says so
+
+
+class AgentBrainView(_AgentsView):
+    # The member's own engine-brain switch (ticket 04, debt (g)): which brain answers his turns,
+    # stored per member, so every device he uses reads one answer. NOT switched off with the turn
+    # route, so he can set it before the engine answers turns; the answer says whether it does.
+    # A head unit reads it (`headunit_signin.scope.ROUTES`, GET only) and never changes it: whoever
+    # holds the unit may not be him. A plain write, so a read-scoped token is refused at the fence.
+    authentication_classes = [
+        HeadUnitTokenAuthentication,
+        DeviceTokenAuthentication,
+        SessionAuthentication,
+    ]
+    scope_checked_per_call = False
+
+    @extend_schema(
+        tags=AGENTS_TAGS,
+        operation_id="api_agents_brain_read",
+        summary="Which brain answers this member's turns, and why",
+        responses={200: limbs.BrainSettingSerializer},
+    )
+    def get(self, request):
+        return Response(limbs.setting(request))
+
+    @extend_schema(
+        tags=AGENTS_TAGS,
+        operation_id="api_agents_brain_choose",
+        summary="The member's own choice: answer on the phone or on the engine",
+        request=limbs.BrainChoiceSerializer,
+        responses={
+            200: limbs.BrainSettingSerializer,
+            400: OpenApiResponse(DetailSerializer, description="Not phone or engine."),
+        },
+    )
+    def put(self, request):
+        body = limbs.BrainChoiceSerializer(data=request.data)
+        if not body.is_valid():
+            return Response(
+                {
+                    "detail": "Nothing was changed. Choose `phone` or `engine`.",
+                    "code": limbs.CODE_NOT_A_CHOICE,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(limbs.choose(request, body.validated_data["brain"]))
 
 
 class AgentLimbView(_SwitchedAgentsView):

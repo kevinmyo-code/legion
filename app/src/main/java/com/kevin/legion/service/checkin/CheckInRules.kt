@@ -23,15 +23,26 @@ import java.time.ZoneId
  */
 
 /** Which moment raised a check-in. [ruleKey] is the moment's words for the raise reason. */
-enum class CheckInMoment(val words: String) {
-    MORNING("his first unlock of the morning"),
-    EVENT_ENDED("about half an hour to an hour after an event of his ended"),
-    ARRIVED("he is somewhere away from home"),
-    DUE_SOON("something of his is due within a day"),
+enum class CheckInMoment(val words: String, val wire: String, val subject: String) {
+    MORNING("his first unlock of the morning", "morning", "How his morning is starting."),
+    EVENT_ENDED(
+        "about half an hour to an hour after an event of his ended", "event_ended", "An event of his that just ended.",
+    ),
+    ARRIVED("he is somewhere away from home", "arrived", "That he is somewhere away from home."),
+    DUE_SOON("something of his is due within a day", "due_soon", "Something of his that is due soon."),
 }
 
-/** The check-in a raise carries to the session: the topic it asks about and the moment that raised it. */
-data class CheckInMark(val topic: String, val moment: CheckInMoment)
+/**
+ * The check-in a raise carries to the session: the topic it asks about, the moment that raised it,
+ * and (sprint 3b T5) the one subject line [says] and the pack [source] the engine composes from.
+ * The state machine (attempts, windows, the closer) stays on the phone; these only describe the line.
+ */
+data class CheckInMark(
+    val topic: String,
+    val moment: CheckInMoment,
+    val says: String = "",
+    val source: String? = null,
+)
 
 /** How a check-in that was SPOKEN ended. Only these count an attempt (a refused line never played). */
 enum class CheckInOutcome {

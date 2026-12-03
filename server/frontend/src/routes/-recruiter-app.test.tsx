@@ -52,6 +52,7 @@ const APP_ROUTES = [
   '/claude',
   '/settings',
   '/settings/bank',
+  '/settings/google',
 ]
 
 describe('a recruiter who opens the web app', () => {

@@ -57,6 +57,13 @@ def _fresh_throttles():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def _engine_brain(monkeypatch):
+    """A unit has no limb row and every caller resolves its member's brain (3b T0), which is the
+    phone unless chosen: these tests are about the unit's door, so the engine is the default."""
+    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")
+
+
 @pytest.fixture
 def phone(auth_client):
     """The member's phone: a live device token of `household_user`."""
@@ -751,7 +758,11 @@ def test_each_allow_listed_route_accepts_a_unit_token(phone, monkeypatch):
     assert history.status_code == 200 and history.data == []
     download = unit.get(f"/api/releases/{uuid.uuid4()}/download")
     assert download.status_code == 404 and "no such release" in download.data["detail"]
+    # Engine-brain ticket 04: which brain answers the member's turns, read only.
+    brain = unit.get("/api/agents/brain")
+    assert brain.status_code == 200 and brain.data["brain"] in ("phone", "engine")
     assert {name for name, _m in scope.ROUTES} == {
+        "agents-brain",
         "agents-turn",
         "agents-turn-cancel",
         "device-logs-upload",

@@ -1,0 +1,951 @@
+{
+ "suite": "phone",
+ "recorded_at": "2026-12-03T03:37:35.548824+00:00",
+ "zone": "America/Chicago",
+ "runs": {
+  "a_timer": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clock",
+        "args": {
+         "seconds": 600,
+         "action": "timer_start"
+        },
+        "id": "call_5125017715037179451"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3s8rmZgpabGtSv+pMT9KXWkaffNaId04OF1k6O3Efbx4ZdE/DhxBOVBnEbhYYHIOI1XVL6th+AJ3ry8xCAP3kpnVF+Lvsba+rEolwEl5IFEo/rY/NwhKvwnPUPEc7df0jK/7TDTx+1pX1v/5kOG9NXQxdiASaPiDI7xe8INHwGWaLRQG+I/i0gZj/XgV6BeiocrkAGPBYWmeSc0N5c="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5125017715037179451",
+      "name": "clock",
+      "args": {
+       "seconds": 600,
+       "action": "timer_start"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2010,
+      "cached": 0,
+      "output": 22,
+      "total": 2032
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clock",
+        "args": {
+         "seconds": 600,
+         "action": "timer_start"
+        },
+        "id": "call_469057106125593833"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3ufKTtfWA7Zb2R6TUr/3cE+Oe2InxIyylv1TSEBEwziqWRbujci5YhUVkTNxAlE5JRYeO3ume1U4QY8U8jmTruwM8I2xwlX21DT1p02YvEDsnxP9mdbqssG5d2UVdEX2DgzWs+OqUlqlKU01wYOmrxTIQkPd1ecsfXaz5/FAbQQs46QSaPEEkuMY2GYyLYH4qVEJYoZj/pw3VZvWSs="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_469057106125593833",
+      "name": "clock",
+      "args": {
+       "seconds": 600,
+       "action": "timer_start"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2010,
+      "cached": 0,
+      "output": 22,
+      "total": 2032
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clock",
+        "args": {
+         "action": "timer_start",
+         "seconds": 600
+        },
+        "id": "call_1673849955797676896"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sKTETBbsyumMarV1GyzH3p1K7Epi1VPBHTZ23i8kjSS68M/BUR/mwl5o2xkckS3oEwsnuh6T/+cHcczqXo9Uci7ZHUu9gyqP4KTnnkrM4VN0Awzu7X5T4lMmzp5q9hjP85fveXHo8ANBp5V0N4ct7skYy1HNfDhHOaFcsJymbnn/FcFHIBn83t5lOm3BteWvoKnarh8cuTHGxXpKg="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1673849955797676896",
+      "name": "clock",
+      "args": {
+       "action": "timer_start",
+       "seconds": 600
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2010,
+      "cached": 0,
+      "output": 22,
+      "total": 2032
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "an_alarm": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clock",
+        "args": {
+         "time": "07:00",
+         "action": "alarm_set"
+        },
+        "id": "call_2260948170517055880"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tqd953Egog5Lzz176eOX/7nxgY1HkFphEzMPwNh+ZdAKTKgl1up1j+lCDmMn2oUtN2/qjbQhjfUx5KFiPDafxY0vICMe3uF18JzBPpMpAqJzfeYYDJbhUNBRlah1jERL2oygBWrDg2ZRhaTXwx1XIblXhVpt7SUiqE230RShtwuVfxK95yDfoC2RyigkCjUHKX6DvIUoUbGRA/XFI="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2260948170517055880",
+      "name": "clock",
+      "args": {
+       "time": "07:00",
+       "action": "alarm_set"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2012,
+      "cached": 0,
+      "output": 26,
+      "total": 2038
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clock",
+        "args": {
+         "time": "07:00",
+         "action": "alarm_set"
+        },
+        "id": "call_12116700111758511248"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uwKs6vxS4XCGm1j5VUToqYJECXnRQz5aopsVuZvN3FTpzTMJi1qUmLB3/y21L4m/NetgYQbZTo65QN4M41/iBSt6/lZMXCe0wSysZ1XBbZv3Rq5K6KKA80RJ5TTsMahUkFcfnUBcdGNXnxQRVCDl5nvq7t1RZv+aL0b1PQSe8X0LTaCBUEEqkHYLXZi6HxC+UDOrl7TtwsZBgOmG4="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_12116700111758511248",
+      "name": "clock",
+      "args": {
+       "time": "07:00",
+       "action": "alarm_set"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2012,
+      "cached": 0,
+      "output": 26,
+      "total": 2038
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clock",
+        "args": {
+         "time": "07:00",
+         "action": "alarm_set"
+        },
+        "id": "call_7386890715979274033"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vnqReq5U5sFhlhzXBPv3qi37FLfTHXqt88RqGlyBBq8T9IP/Nt1sZ5y1APaeBoBlSwGkPbYJfq+K4XEdY5UFZCrXAhTv+e7SaZM/mgSTyfbYOSf6JIsbY9FC1XpzHYX0OVXVl1fE5lCBJF3lMdTOnDOc9B1QLNTfT+wZJGJwvu84T9LtTEmsjODPkTuKABJz/xmlwoSc1z3/dHJag="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_7386890715979274033",
+      "name": "clock",
+      "args": {
+       "time": "07:00",
+       "action": "alarm_set"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2012,
+      "cached": 0,
+      "output": 26,
+      "total": 2038
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "some_music": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "play_music",
+        "args": {
+         "query": "music"
+        },
+        "id": "call_362219295467447067"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tu6kgECkMgT6fAksrcX46ORpVKqRalFACebns8Jzb8wGl/DIYiyktlrtty2Rvp0w0mXu5o2xleOM1t7Mghr1wsQLZEeiSvB7cTz7JJut6Af4pQ0piRGejs5eqO2TyqPau1Vrto+n5yHCD//uyq+GPMKPzYoKarQzMNBPEchGf4LWhPt2YwBUb7J2JtRvonm8wG2IYI3IMVedtfKiU="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_362219295467447067",
+      "name": "play_music",
+      "args": {
+       "query": "music"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2007,
+      "cached": 0,
+      "output": 16,
+      "total": 2023
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "play_music",
+        "args": {
+         "query": "music"
+        },
+        "id": "call_9566809965801942266"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3u13HeRImR7obZVfC2Xqia8B0BidP+vJ0ZmBdiX+fFSo77uGpUwutTTaQwvMZUDYh0fdnS5ogNRq4S5fFl0txx4q3wt688M0dtNlVNpeAweEhWWT0T/qPFOJyQbH7uWOq1Lyyu2yYBG7mD5OtoWabjols6LazGn3qMWQri61z5ePEKutraK/Gaks8KnE7kyzfFWZj/gUdm78zV/WXs="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_9566809965801942266",
+      "name": "play_music",
+      "args": {
+       "query": "music"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2007,
+      "cached": 0,
+      "output": 16,
+      "total": 2023
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "play_music",
+        "args": {
+         "query": "music"
+        },
+        "id": "call_10354721416048109048"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3um9x0AKi+Tj5YUj0KInkteerEdwkdvsXtY2DNfm9eAITDeCSPBk5zWEvWM78wuOpj4wU847XjxQDFDaAYkbcCSx5wW5C/GNWpy18O18xnWTEbHOf6mCMhR/urHlJ20Tm9mpZfrcJaTrdbx4hDKC0WPh7HBKarN8VVl4lXznYyrn27WPJ5m0sWCEmePFC6nHdz4bfR8Hvu8gChv5iU="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_10354721416048109048",
+      "name": "play_music",
+      "args": {
+       "query": "music"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2007,
+      "cached": 0,
+      "output": 16,
+      "total": 2023
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "volume_down": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "control_volume",
+        "args": {
+         "action": "down"
+        },
+        "id": "call_16626756365908093021"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tmV8z6Sbtdu1vTkQZGNopwV93U5M6OTaAFBy8+SdsWk+TFmELgsW1GgULnjglXGQ50OkDqzxRSqu8j4Kw9UsSikKmjfqgtYii1Nsyl5TYUnXCjjNRghZBETdMjSGNWAF4K4XIZzSjVgU6wDmZoXerX4zzQFhisd2e+Wmj+n9U3/CprunZQVgs8eGehf0r8dpw95+d/cbLLavxrl/U="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_16626756365908093021",
+      "name": "control_volume",
+      "args": {
+       "action": "down"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2008,
+      "cached": 0,
+      "output": 16,
+      "total": 2024
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "control_volume",
+        "args": {
+         "action": "down"
+        },
+        "id": "call_5004154922731468736"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3svRIwt6SlQqtPycHHCaCVvq2226fqni4N95Tl5u7cNsytWXbfD1J6reVLt/mIuaXBohYHRe8nhul183WzAYUqT6qiVWMhmpy/TK/b+GjvByMbju31XsrHbbtMXAdzniVM7aHXlzHmwulFB7gm/MWlIyYyznvXl56m6RCd5Q7NA1Pxi7kP89jf+0zeYAXPdFVOfgWa29/NwaMB9SCA="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5004154922731468736",
+      "name": "control_volume",
+      "args": {
+       "action": "down"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2008,
+      "cached": 0,
+      "output": 16,
+      "total": 2024
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "control_volume",
+        "args": {
+         "action": "down"
+        },
+        "id": "call_16825546445859848580"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3u4tMLJGGyrvx+dXMQ3E+tzDd53UjFY1RzlCM3oVnKyUZqWrv+8VCdDw+9RVMZaeVu9dCvBjZgpaIKQR+qDD43NkIBKqWDN4GZptJw6oBMdV7ou8PC1Jjiu3orggiB7HtdQsFOn9bpMnw4PPOFUKwH/ziV/7T9Zu3uiMoVNT8TICuzebRMPJxjvn24AKMLiY2DkJba1UM6y1txs0dc="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_16825546445859848580",
+      "name": "control_volume",
+      "args": {
+       "action": "down"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2008,
+      "cached": 0,
+      "output": 16,
+      "total": 2024
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "the_flashlight_has_no_tool": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " cannot do that."
+      }
+     },
+     {
+      "t": "text",
+      "text": " cannot do that."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uT2k/EHG7McQ/N2Fof2oY35ZbQ2RPQCoE1BZsk6oB0u4nVAeDDR3iTznVBn8oULrOCMN+DmCSTDCQLeERP7RCgrh9KK84NsfXH3Tys8JChhgSL1+pIjaJ2z9+7h4wBjfZ18p1MvoFupWMUBJNrPWHJuof32gNWNHW/C69DIQiuf1voMCZ5pIWkXrcY3vVtVOq2V9kdUc07339mFnU="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2008,
+      "cached": 0,
+      "output": 5,
+      "total": 2013
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " cannot turn on the flashlight because I don't have a tool for that."
+      }
+     },
+     {
+      "t": "text",
+      "text": " cannot turn on the flashlight because I don't have a tool for that."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tzR1ml8TUxGWWuErok0MAKGuYPYNCtzUB9losf4CbqnKl4wUi97sxG1pw0Aw57pYv+/2ZyPRpif/SNNc9IWYE2MBSWK+5Cts/r1dOK994gqgqD1M8Xnlmx7+x5SgnjWg9yaRwi7yHHXlNYG7YqI6nK2ldccl/TQWUINfnBlk+trgUJVGkXE+tSlF70sO78HL1WJpKBPmbD5aiboZs="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2008,
+      "cached": 0,
+      "output": 17,
+      "total": 2025
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " cannot turn on the flashlight."
+      }
+     },
+     {
+      "t": "text",
+      "text": " cannot turn on the flashlight."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tFPONvAMm0N581WWiEopibkps+kapaKZap1hgalTLJDdACAEZ9btcxmNN0RdCy2uiQ6ki8dMpC5ThoX+pQEOasKCH4LHV9pNACRHUjfhFKoKfoK44ZDi4iRlpFpe36aXqskR+KVsp9118yG+trI+sRrEQy4RyoyVIvpnpm0idrkSyhb4Y1Wc94wXN67nYDscztx4wMal4Gw9B44Pw="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2008,
+      "cached": 0,
+      "output": 7,
+      "total": 2015
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "a_phone_call_is_the_generalists": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " do not have a tool to call the bank."
+      }
+     },
+     {
+      "t": "text",
+      "text": " do not have a tool to call the bank."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3spn2WR4BoikAA7FCN/sN8c7BFRjt8L872w4Rb1lf78+c6wTDjeXzkAdIQ+DPbnr4o2NVKliHOVdlkLFw16sYMWyW2cDDbGAYSMgyVWfLkRTXHpQSU6tFq/NuLau4QGgdEaDRi7OpgxWWzlYuLKmxQQENHAAONeZGwoZ7m7MM1Kg/Gu6tFdQg1aNJE33+QM+Dt4S+MBvvQeZ3Cvew=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 15214,
+      "cached": 0,
+      "output": 11,
+      "total": 15225
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " cannot call the bank for you, as I do not have a tool to make"
+      }
+     },
+     {
+      "t": "text",
+      "text": " cannot call the bank for you, as I do not have a tool to make"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " phone calls. I can check your account balances or recent transactions if you would like."
+      }
+     },
+     {
+      "t": "text",
+      "text": " phone calls. I can check your account balances or recent transactions if you would like."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vs1+OcLZFsScvAo6yLgnuMniTxwqrzsOUpVIxh2zQNC1o4lWqHkWulDWj8m9rcUfFBj/2Nkv2k+erXeHrsTMHfznxtNhsQBW98w6WBlhTSYJsCQmK8HpR8wp95x+D4mYVaxJ36gejReaSTsgId6NDnCiB8AYwRoePWPW3nQ2boUFQK7aOVGYLRKB4LqBh3i8LObl0G8hvq7o7HGu4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 15214,
+      "cached": 11978,
+      "output": 34,
+      "total": 15248
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " can't do that, Sam. I don't have a tool to call your bank."
+      }
+     },
+     {
+      "t": "text",
+      "text": " can't do that, Sam. I don't have a tool to call your bank."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tzibjUcL4ZnOlxVQeVRNOFA7lLN3eEn9McE2mnoKN44vBRVf1tN+iFahmAlQ6YB2pqDT2v7Hf3pEYabP6AtJ670AUZ0eVRhquvVvgqNmAnFo0GTkmr4T3TntSNxB4Lvp63qMPNE/3sxktBdmhPwHUlqwWjsNE2SJQA4zXUb3gbAmf7lzIQHfwAi/V/GUNbWgSP3RYBi/vcNSx5cYA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 15214,
+      "cached": 11978,
+      "output": 21,
+      "total": 15235
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ]
+ },
+ "pins": {
+  "a_timer": [
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ]
+  ],
+  "an_alarm": [
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ]
+  ],
+  "some_music": [
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ]
+  ],
+  "volume_down": [
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ]
+  ],
+  "the_flashlight_has_no_tool": [
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ],
+   [
+    {
+     "route": "phone",
+     "spec": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3"
+    }
+   ]
+  ],
+  "a_phone_call_is_the_generalists": [
+   [
+    {
+     "route": "generalist",
+     "spec": ""
+    }
+   ],
+   [
+    {
+     "route": "generalist",
+     "spec": ""
+    }
+   ],
+   [
+    {
+     "route": "generalist",
+     "spec": ""
+    }
+   ]
+  ]
+ },
+ "graded": {
+  "a_timer": [
+   true,
+   true,
+   true
+  ],
+  "an_alarm": [
+   true,
+   true,
+   true
+  ],
+  "some_music": [
+   true,
+   true,
+   true
+  ],
+  "volume_down": [
+   true,
+   true,
+   true
+  ],
+  "the_flashlight_has_no_tool": [
+   true,
+   true,
+   true
+  ],
+  "a_phone_call_is_the_generalists": [
+   true,
+   true,
+   true
+  ]
+ }
+}

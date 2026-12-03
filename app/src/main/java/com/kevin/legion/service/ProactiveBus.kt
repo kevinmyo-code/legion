@@ -77,6 +77,11 @@ object ProactiveBus {
         val listenHoldMs: Long = 0L,
         /** See [ProactiveRaise.checkIn]. */
         val checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+        /**
+         * The raise itself (sprint 3b T5): the engine composes the line from its rule, reason and
+         * facts, not from [prompt]; and a raise the engine cannot speak is posted from it.
+         */
+        val raise: ProactiveRaise? = null,
     )
 
     private val _requestSpeak = MutableSharedFlow<SpeakRequest>(extraBufferCapacity = 4)
@@ -208,6 +213,20 @@ object ProactiveBus {
     }
 
     /**
+     * A raise recorded as spoken that was not: the engine had no line for it and the phone posted it
+     * as a notification instead (T5). The row says how it really reached him, and the reply window
+     * is disarmed, so his next words (said about something else) are never read as brushing off a
+     * line he did not hear.
+     */
+    suspend fun noteUnsaid(context: Context, raise: ProactiveRaise) {
+        if (awaitingReplyFor == raise.ruleId) awaitingReplyFor = null
+        CarDatabase.getDatabase(context).proactiveRaiseDao()
+            .setDelivery(raise.ruleId, ProactiveRaiseRow.DELIVERY_NOTIFIED)
+        // Re-sends the rule's last row to the engine (that call only re-puts it, whatever changed it).
+        com.kevin.legion.backend.HomesWriteThrough.raiseDeclined(context, raise.ruleId)
+    }
+
+    /**
      * The only place that touches the raw flow. **A reply microphone opens only when it can hear**
      * ([ProactiveDelivery.mayListen], ADR 0082): with the screen off and no `microphone` foreground
      * type the capture would hear silence, so the line is spoken without listening. One place, so
@@ -219,12 +238,14 @@ object ProactiveBus {
         carriesReadThroughContent: Boolean = false,
         listenHoldMs: Long = 0L,
         checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+        raise: ProactiveRaise? = null,
     ) {
         val listens = listensForReply && ProactiveDelivery.mayListen()
         _requestSpeak.tryEmit(
             SpeakRequest(
                 prompt, listens, carriesReadThroughContent, if (listens) listenHoldMs else 0L,
                 checkIn = checkIn?.takeIf { listens },
+                raise = raise,
             ),
         )
     }
@@ -331,7 +352,7 @@ object ProactiveBus {
                 awaitingReplyFor = raise.ruleId
                 emit(
                     raise.prompt, raise.listensForReply, raise.carriesReadThroughContent, raise.listenHoldMs,
-                    raise.checkIn,
+                    raise.checkIn, raise,
                 )
                 return RaiseOutcome.Raised(rowId)
             }
@@ -361,7 +382,10 @@ object ProactiveBus {
         when {
             spoken -> {
                 awaitingReplyFor = raise.ruleId
-                emit(raise.prompt, raise.listensForReply, raise.carriesReadThroughContent, raise.listenHoldMs)
+                emit(
+                    raise.prompt, raise.listensForReply, raise.carriesReadThroughContent, raise.listenHoldMs,
+                    raise = raise,
+                )
             }
             ProactiveSettings.mayRaise(raise.category) ->
                 ProactiveDelivery.notify(context, raise, raise.notificationText ?: raise.facts)

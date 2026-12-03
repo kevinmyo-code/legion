@@ -30,7 +30,9 @@ modes are the ones below, unchanged.
 
 Left out, deliberately: `vehicle_recalls` (NHTSA's structured recall list, which the phone's
 `check_recalls` does not treat as read-through either), `legion_docs` (LEGION's own docs) and
-every household-row tool. No engine tool reads mail (`tests/test_engine_mcp.py`). This is not
+every household-row tool. No tool of the REGISTRY (`/mcp`, the web assistant) reads mail
+(`tests/test_engine_mcp.py`); the agent turn's own mail specialist does, behind its fences and
+marked as outside text by `agents/legion/guards.needs_taint` (ADR 0099). This is not
 `procedures.definition.ENGINE_READ_THROUGH_TOOLS`: that set bars a tool from a procedure
 altogether, and `morning_briefing` calls `brief_latest`.
 

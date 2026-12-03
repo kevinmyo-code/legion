@@ -1,0 +1,49 @@
+name: fleet
+version: 4
+# Sprint 3b T2 (ADR 0096): the fleet specialist, for a plainly maintenance or recall question about
+# the cars on file. `write_record` and `delete_record` are the generalist's own (a delete always
+# needs a yes: `EngineTool.destructive`). No read-through tool, so `taint_ok` is false.
+aspects: [fleet]
+model: gemini-3.5-flash-lite
+prompt: fleet.md
+tools:
+  engine:
+    - next_service
+    - vehicle_recalls
+    - read_records
+    - write_record
+    - delete_record
+    # T7 prerequisite: the car's stored history. Its live-link tools (get_codes, get_health,
+    # check_readiness, diagnose_codes, triage_symptom) are the phone's, relayed to any spec.
+    - get_code_history
+    - get_trend
+    - get_mpg
+    - check_cold_start
+  relay: []
+writes: allowed
+confirm: []
+taint_ok: false
+limits:
+  max_rounds: 4
+  round_timeout_s: 12.0
+  turn_timeout_s: 30.0
+  max_input_tokens: 160000
+  max_cost_micro_usd: 60000
+router:
+  terms:
+    - service due
+    - next service
+    - due for service
+    - due for a service
+    - maintenance
+    - oil change
+    - recalls
+    # Narrow phrases only: bare "codes", "engine" or "health" are too broad (router_guard).
+    - check engine
+    - trouble code
+    - trouble codes
+    - code history
+    - cold start
+    - freeze frame
+    - any recalls
+    - safety recall

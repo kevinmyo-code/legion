@@ -23,7 +23,7 @@ import uuid
 # Every `public` table that carries `household_id`, in aspect order - the same
 # grouping `api/registry.py` uses, so the two read down in the same order.
 #
-# A hundred and fifteen names (count it with len(); this line was stale six times before).
+# A hundred and twenty-two names (count it with len(); this line was stale six times before).
 # One more `public` table, `household_members`, is
 # DELIBERATELY ABSENT and its absence is the one thing in this file that is a
 # judgement rather than an inventory:
@@ -238,6 +238,12 @@ TENANT_TABLES: tuple[str, ...] = (
     # engine-brain ticket 04 (ADR 0098): one row per device attached as a limb, private to the
     # member whose device token it is (`OWNER_PATHS`; `agents/models.py`).
     "agents_limb",
+    # engine-brain ticket 04 (debt (g)): which brain answers one member's turns, private to that
+    # member (`OWNER_PATHS`; `agents/models.py`).
+    "agents_member_brain",
+    # Sprint 3b T4 (ADR 0099): which Google service a member granted the engine, no token in it;
+    # always private to the member (`OWNER_PATHS`; `agents/models.py`).
+    "agents_google_grant",
     # Late-answer path (design 2026-11-20): his background tasks and the lines Alfred owes him,
     # always private to the member (`OWNER_PATHS`; `agents/models.py`).
     "agents_late_task",
@@ -248,12 +254,6 @@ TENANT_TABLES: tuple[str, ...] = (
     "advisor_advice",
     "pending_transactions",
     "proactive_raises",
-    # engine-brain ticket 15: user-aspect records (the phone's aspect engine), shared in the
-    # household like every hand-made row; parents before children (`homes/models.py`).
-    "user_aspects",
-    "user_record_types",
-    "user_field_defs",
-    "user_records",
     # T3b: a head unit's own engine sign-in, private to the member who paired it (`OWNER_PATHS`;
     # `headunit_signin/models.py`). Only a hash of each token is stored.
     "headunit_credentials",
@@ -363,15 +363,13 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
         "agents_model_call",
         "agents_tool_call",
         "agents_limb",
+        "agents_member_brain",
+        "agents_google_grant",
         "agents_late_task",
         "agents_owed_line",
         "advisor_advice",
         "pending_transactions",
         "proactive_raises",
-        "user_aspects",
-        "user_record_types",
-        "user_field_defs",
-        "user_records",
         "headunit_credentials",
         "board_snapshots",
         "board_ideas",
@@ -626,6 +624,10 @@ OWNER_PATHS: dict[str, str] = {
     "agents_tool_call": "owner_user",
     # ADR 0098: a limb is one member's device, never null.
     "agents_limb": "owner_user",
+    # Ticket 04 (g): a member's brain choice is his alone, never null.
+    "agents_member_brain": "owner_user",
+    # Sprint 3b T4: a Google grant is one member's, never null.
+    "agents_google_grant": "owner_user",
     # Late-answer path: a task and an owed line are always one member's, never null.
     "agents_late_task": "owner_user",
     "agents_owed_line": "owner_user",

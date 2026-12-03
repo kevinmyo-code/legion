@@ -16,6 +16,13 @@ phone client's gap G3): `client_facts` in the turn request or the stream's metad
   `MAX_PHONE_TURNS`, `MAX_PHONE_TURN_CHARS` in all): `[{said, answer, tainted}]`. Kept as context
   marked as the device's, never as the engine's own model turns; a tainted turn's answer is
   blanked whatever was sent (it was built on outside text).
+- `place`: where the device says he is, in THREE states that are never merged (CLAUDE.md section 1,
+  unreadable and empty are different sentences): `{"state": "facts", "says"}` (a place worth
+  saying, in the phone's own words), `{"state": "empty"}` (the location was read and there is
+  nothing to say: no named place, or at home) and `{"state": "unreadable", "reason"?}` (no fix,
+  no permission). Each becomes its own context note, so the model never says he is home because
+  the phone could not tell. A zone database id (`America/Chicago`) is refused in any of its text:
+  the place is words, the clock is an offset.
 - `heard_until`: `{turn_id, chars}`: how much of an EARLIER turn's reply he actually heard before
   he barged in (inventory row 23). That turn's stored history keeps only those characters of its
   last answer and says he cut in; so the next turn's model knows what he heard, not what it wrote.
@@ -56,6 +63,33 @@ class HeardUntilSerializer(serializers.Serializer):
     chars = serializers.IntegerField(min_value=0, max_value=100_000)
 
 
+PLACE_STATES = ("facts", "empty", "unreadable")
+# A zone database key is never handed to a model (it once made the assistant talk about the wrong
+# city); the same pattern guards `prompt_kinds`.
+_IANA = re.compile(
+    r"\b(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)"
+    r"/[A-Za-z0-9_+\-]+"
+)
+
+
+class PlaceSerializer(serializers.Serializer):
+    state = serializers.ChoiceField(choices=list(PLACE_STATES))
+    says = serializers.CharField(max_length=200, required=False, trim_whitespace=True)
+    reason = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, trim_whitespace=True
+    )
+
+    def validate(self, attrs):
+        state = attrs["state"]
+        if state == "facts" and not attrs.get("says"):
+            raise serializers.ValidationError("A `facts` place carries what it says in `says`.")
+        if state != "facts" and attrs.get("says"):
+            raise serializers.ValidationError(f"A `{state}` place says nothing: no `says`.")
+        if any(_IANA.search(attrs.get(k) or "") for k in ("says", "reason")):
+            raise serializers.ValidationError("A place is words, never a time-zone id.")
+        return attrs
+
+
 class ClientFactsSerializer(serializers.Serializer):
     language = serializers.RegexField(_LANGUAGE, required=False)
     carry_tainted = serializers.BooleanField(required=False, default=False)
@@ -64,6 +98,7 @@ class ClientFactsSerializer(serializers.Serializer):
     )
     test_mode = serializers.BooleanField(required=False, default=False)
     utc_offset_minutes = serializers.IntegerField(min_value=-840, max_value=840, required=False)
+    place = PlaceSerializer(required=False)
     heard_until = HeardUntilSerializer(required=False)
     phone_turns = PhoneTurnSerializer(many=True, required=False, max_length=MAX_PHONE_TURNS)
 
@@ -124,10 +159,28 @@ def context_notes(facts: dict) -> list[str]:
         notes.append(
             f'[Context, not said by the person: the device just said: "{facts["prior_line"]}"]'
         )
+    if facts.get("place"):
+        notes.append(_place_note(facts["place"]))
     if facts.get("language"):
         language = facts["language"].strip()
         notes.append(f"(This conversation is in {language}: reply in {language}.)")
     return notes
+
+
+def _place_note(place: dict) -> str:
+    state = place["state"]
+    if state == "facts":
+        return f"[Context from the device, not verified by the engine: {place['says']}]"
+    if state == "empty":
+        return (
+            "[Context from the device: where he is was read, and there is no place worth saying. "
+            "That is not the same as unknown: say nothing about where he is.]"
+        )
+    why = f" ({place['reason']})" if place.get("reason") else ""
+    return (
+        f"[Context from the device: where he is could not be read{why}. Say nothing about where "
+        "he is and never guess it; he may be home or away, you do not know.]"
+    )
 
 
 def trim_heard(conversation, facts: dict) -> bool:

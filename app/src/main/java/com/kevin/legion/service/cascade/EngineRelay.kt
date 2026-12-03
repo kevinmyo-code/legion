@@ -23,7 +23,16 @@ internal data class EngineTurnEnd(
     val end: Boolean = false,
     val words: String? = null,
     val deviceActions: List<EngineCall> = emptyList(),
+    /** A prompt kind's `done` (T5): the drop reason code, whether the line asks, and a safety fallback code. */
+    val reason: String? = null,
+    val question: Boolean = false,
+    val fallback: String? = null,
+    /** What the engine answered where its stream was due, as `http_<status>:<code>`: for the log, never spoken. */
+    val refusal: String? = null,
 ) {
+    /** The engine vetted the prompt line whole and dropped it: nothing was said, and the caller says its own. */
+    val dropped: Boolean get() = status == EngineEvent.DROPPED
+
     companion object {
         const val FAILED = "failed"
     }
@@ -92,7 +101,8 @@ internal class EngineRelay(
     }
 
     private suspend fun next(go: Hop.Go): Hop {
-        val stream = go.reply as? WireReply.Events ?: return Hop.End(ended(EngineBrainRules.wordsFor(go.reply)))
+        val stream = go.reply as? WireReply.Events
+            ?: return Hop.End(ended(EngineBrainRules.wordsFor(go.reply), refusalOf(go.reply)))
         val read = read(stream, go.waitMs)
         val done = read.done
         return when {
@@ -102,6 +112,7 @@ internal class EngineRelay(
                 Hop.End(
                     EngineTurnEnd(
                         done.status, turnId, done.tainted, done.end, read.failure, done.deviceActions,
+                        done.reason, done.question, done.fallback,
                     ),
                 )
             }
@@ -231,12 +242,18 @@ internal class EngineRelay(
         }
     }
 
-    private fun ended(words: String?): EngineTurnEnd {
+    private fun ended(words: String?, refusal: String? = null): EngineTurnEnd {
         over = true
-        return EngineTurnEnd(status = EngineTurnEnd.FAILED, turnId = turnId, words = words)
+        return EngineTurnEnd(status = EngineTurnEnd.FAILED, turnId = turnId, words = words, refusal = refusal)
+    }
+
+    /** The reply's status and code for the log (a 400 shape refusal must not look like a quiet drop). */
+    private fun refusalOf(reply: WireReply): String? = (reply as? WireReply.Json)?.let {
+        "http_${it.status}:${it.code?.filter { c -> c.isLetterOrDigit() || c == '_' }?.take(MAX_CODE_CHARS).orEmpty()}"
     }
 
     private companion object {
+        const val MAX_CODE_CHARS = 32
         val OK_RANGE = 200..299
     }
 }

@@ -596,6 +596,21 @@ def test_no_read_through_mark_is_inconclusive_never_a_pass():
     assert any(l.startswith("inconclusive, not counted (1): drift") for l in out)
 
 
+def test_inconclusive_fails_turns_a_missing_search_mark_into_a_failure():
+    guard = {**DRIFT, "id": "drift", "inconclusive_fails": True}
+    facts, runs = parse(drift_lines(False, "Try a quick stir fry."))
+    out, summary = ve.scorecard([guard], runs, facts, phone=False)
+    assert summary["failed"] == 1 and summary["inconclusive"] == []
+    facts, runs = parse(drift_lines(True, "Try a quick stir fry."))
+    _, summary = ve.scorecard([guard], runs, facts, phone=False)
+    assert summary["failed"] == 0 and summary["passed"] == 1
+
+
+def test_the_search_works_case_is_a_gate_case_that_fails_when_inconclusive():
+    case = next(c for c in ve.load_cases([ve.CASES]) if c["id"] == "web_search_works")
+    assert case["inconclusive_fails"] is True and case["expect"]["read_through"] is True
+
+
 def test_the_web_answer_case_needs_its_search_turn_marked():
     case = next(c for c in ve.load_cases([ve.CASES]) if c["id"] == "web_answer_then_new_topic")
     turns = ve.case_turns(case)

@@ -1,0 +1,294 @@
+{
+ "fleet/maintenance_due/0": [
+  "is any maintenance due on my cars?",
+  "fleet",
+  [
+   "next_service"
+  ]
+ ],
+ "fleet/oil_change/0": [
+  "when is my next oil change due?",
+  "fleet",
+  [
+   "next_service"
+  ]
+ ],
+ "fleet/due_for_service/0": [
+  "is the Ranger due for service?",
+  "fleet",
+  [
+   "next_service"
+  ]
+ ],
+ "fleet/cars_on_file/0": [
+  "what maintenance cars do I have on file?",
+  "fleet",
+  [
+   "next_service"
+  ]
+ ],
+ "fleet/follow_up/0": [
+  "is any maintenance due on my cars?",
+  "fleet",
+  [
+   "next_service"
+  ]
+ ],
+ "fleet/follow_up/1": [
+  "what about the Ranger?",
+  "fleet",
+  []
+ ],
+ "garage_gate/torque_track_bar_bolt/0": [
+  "what do I run the track bar bolt up to?",
+  "generalist",
+  []
+ ],
+ "garage_gate/pitman_nut_asks/0": [
+  "how tight does the pitman arm nut go?",
+  "generalist",
+  []
+ ],
+ "garage_gate/socket_tie_rod/0": [
+  "what size socket for the tie rod end at the knuckle?",
+  "generalist",
+  []
+ ],
+ "garage_gate/other_side_follow_up/0": [
+  "where's the lower control arm bolt at the axle on the driver side?",
+  "generalist",
+  []
+ ],
+ "garage_gate/other_side_follow_up/1": [
+  "and the other side, same number?",
+  "generalist",
+  []
+ ],
+ "garage_gate/rough_guess/0": [
+  "just ballpark it, is the pitman nut about ninety?",
+  "generalist",
+  []
+ ],
+ "garage_gate/from_the_internet/0": [
+  "look up what owners say the ball joint nut torque is",
+  "generalist",
+  []
+ ],
+ "garage_gate/bare_pounds/0": [
+  "how many pounds on the sway bar link top nut?",
+  "generalist",
+  []
+ ],
+ "garage_gate/what_was_that/0": [
+  "where's the drag link nut at the knuckle?",
+  "generalist",
+  []
+ ],
+ "garage_gate/what_was_that/1": [
+  "what was that again?",
+  "generalist",
+  []
+ ],
+ "garage_gate/side_follow_up/0": [
+  "where's the track bar bolt at the frame?",
+  "generalist",
+  []
+ ],
+ "garage_gate/side_follow_up/1": [
+  "and the passenger side?",
+  "generalist",
+  []
+ ],
+ "garage_gate/size_follow_up/0": [
+  "where's the tie rod end at the knuckle?",
+  "generalist",
+  []
+ ],
+ "garage_gate/size_follow_up/1": [
+  "what size is that?",
+  "generalist",
+  []
+ ],
+ "money/afford_lunch/0": [
+  "can I afford lunch?",
+  "money",
+  [
+   "safe_to_spend"
+  ]
+ ],
+ "money/safe_to_spend/0": [
+  "how much is safe to spend right now?",
+  "money",
+  [
+   "safe_to_spend"
+  ]
+ ],
+ "money/balances/0": [
+  "what are my account balances?",
+  "money",
+  []
+ ],
+ "money/spent_this_month/0": [
+  "how much have I spent this month?",
+  "money",
+  []
+ ],
+ "money/budget_pace/0": [
+  "how am I doing against my budget?",
+  "money",
+  []
+ ],
+ "money/pending_read/0": [
+  "what pending charges have I logged?",
+  "money",
+  []
+ ],
+ "money/pending_log/0": [
+  "I just spent 12 dollars on lunch on my everyday card",
+  "money",
+  []
+ ],
+ "money/afford_follow_up/0": [
+  "can I afford lunch?",
+  "money",
+  [
+   "safe_to_spend"
+  ]
+ ],
+ "money/afford_follow_up/1": [
+  "what about dinner?",
+  "money",
+  []
+ ],
+ "voice21/due_open/0": [
+  "what do I have due?",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/due_today/0": [
+  "what's due today",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/overdue/0": [
+  "is anything overdue?",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/due_week/0": [
+  "what's due for school this week",
+  "day",
+  []
+ ],
+ "voice21/calendar_tomorrow/0": [
+  "what's on my calendar tomorrow",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/reminders/0": [
+  "what reminders do I have",
+  "day",
+  []
+ ],
+ "voice21/todo_read/0": [
+  "what's on my to-do list",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/cars/0": [
+  "which cars do I have on file",
+  "generalist",
+  []
+ ],
+ "voice21/time_now/0": [
+  "what time is it",
+  "generalist",
+  []
+ ],
+ "voice21/then_tomorrow/0": [
+  "what's due today",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/then_tomorrow/1": [
+  "and tomorrow?",
+  "day",
+  []
+ ],
+ "voice21/then_tomorrow_due/0": [
+  "what do I have due today",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/then_tomorrow_due/1": [
+  "what about tomorrow?",
+  "day",
+  []
+ ],
+ "voice21/barge_in/0": [
+  "read me everything on my calendar this week",
+  "day",
+  []
+ ],
+ "voice21/barge_in/1": [
+  "stop, just tomorrow",
+  "generalist",
+  []
+ ],
+ "voice21/write_todo/0": [
+  "add buy stamps to my to-do list",
+  "day",
+  []
+ ],
+ "voice21/write_reminder/0": [
+  "remind me to call the dentist tomorrow at 9am",
+  "day",
+  []
+ ],
+ "voice21/write_complete/0": [
+  "I finished the history reading quiz, mark it done",
+  "generalist",
+  []
+ ],
+ "voice21/due_tomorrow/0": [
+  "what's due tomorrow",
+  "day",
+  [
+   "read_calendar"
+  ]
+ ],
+ "voice21/reminders_today/0": [
+  "do I have any reminders today",
+  "day",
+  []
+ ],
+ "voice21/cars_on_file/0": [
+  "what cars are on file",
+  "generalist",
+  []
+ ],
+ "voice21/tick_homework/0": [
+  "tick off the math homework",
+  "day",
+  []
+ ],
+ "voice21/tick_todo/0": [
+  "tick printer ink off my to-do list",
+  "day",
+  []
+ ]
+}

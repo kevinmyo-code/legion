@@ -652,10 +652,14 @@ def _isolated():
     return contextlib.nullcontext()
 
 
-def pack(request, now: dt.datetime | None = None) -> dict:
-    """The whole pack for the signed-in member."""
+def pack(request, now: dt.datetime | None = None, device_offset_minutes: int | None = None) -> dict:
+    """The whole pack for the signed-in member. `device_offset_minutes`: the device's own UTC
+    offset (`client_facts.utc_offset_minutes`), which wins over the household's zone, so a
+    greeting built for a phone in another zone reads one clock: the context line's."""
     now = now or _now()
     zone, zone_note = zone_for(household_of(request))
+    if device_offset_minutes is not None:
+        zone, zone_note = dt.timezone(dt.timedelta(minutes=device_offset_minutes)), None
     local_now = now.astimezone(zone)
 
     sources = {}

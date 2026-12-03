@@ -44,6 +44,8 @@ object LeaveByRaise {
             category = ProactiveCategory.TIMING,
             reason = LeaveByWording.reason(n, zone),
             facts = facts,
+            // The reason names the event by its title (an invite's text): kept out of the engine's reason slot.
+            reasonHoldsOutsideText = true,
             prompt = LeaveByWording.prompt(facts),
             callerPostsItsOwnNotification = true,
             notificationText = LeaveByWording.notificationText(n, zone),

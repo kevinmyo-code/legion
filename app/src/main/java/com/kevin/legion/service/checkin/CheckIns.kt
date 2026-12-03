@@ -141,7 +141,7 @@ object CheckIns {
             facts = block,
             prompt = CheckInPrompt.build(block, topic, pick.moment),
             listensForReply = true,
-            checkIn = CheckInMark(pick.item.topic, pick.moment),
+            checkIn = CheckInMark(pick.item.topic, pick.moment, topic.says, pick.sourceName),
         )
     }
 

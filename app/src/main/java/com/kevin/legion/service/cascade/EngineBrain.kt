@@ -3,6 +3,7 @@ package com.kevin.legion.service.cascade
 import com.kevin.legion.service.ReadThroughWriteGuard
 import com.kevin.legion.service.TextToolExecutor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,7 +15,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The engine as Alfred's brain for one conversation (engine-brain ticket 04, slice P1), behind the
- * developer switch [EngineBrainSettings] (read at open, default off). With it off nothing here is
+ * member's own "answer on the engine" setting, as this phone last read it from the engine
+ * ([EngineBrainSettings], read at open, default off). With it off nothing here is
  * built: the cascade is untouched. With it on and the engine not the brain (dark, `brain: phone`,
  * unreachable at attach), every turn is the phone's own, exactly as with it off.
  *
@@ -25,11 +27,13 @@ import java.util.concurrent.atomic.AtomicInteger
  * phone's own gate on what it offered ([EngineCallGate]).
  *
  * What moves: speech-to-text (streamed while he speaks, [EngineUtterance]) and the model with its
- * tools. A turn the phone must keep ([EngineBrainRules.phoneKeeps]) goes to the phone loop.
+ * tools.
  *
- * The engine also speaks every audio turn (its `audio` events): the stream route has no `speak`
- * switch yet, so that audio is not decoded here and the phone's voice says the sentences, as the
- * cascade does today. A known cost, listed in the P1 report.
+ * The phone sends `speak:false` on both routes (the form route and the stream route), so the
+ * engine makes no speech for these turns: no `audio`, filler or `speech_*` events and no
+ * text-to-speech cost. The phone's own voice says the sentences, as the cascade does today. (This
+ * used to say the stream route had no `speak` switch and the engine spoke every audio turn; that
+ * stopped being true when `speak` landed on both routes.)
  */
 internal class EngineBrain(
     private val wire: EngineWire,
@@ -44,6 +48,35 @@ internal class EngineBrain(
     @Volatile var state = State.ATTACHING
         private set
     @Volatile private var gate: EngineCallGate? = null
+
+    /**
+     * Completed when the attach has been answered, or given up (its own [EngineBrainRules.ATTACH_MS]
+     * timeout): [route] waits for it instead of handing a turn that comes first to the phone.
+     */
+    private val settled = CompletableDeferred<Unit>()
+
+    /**
+     * The turn kinds the engine says it builds (the attach answer's `kinds`), or null: an engine that
+     * did not say (older) builds none of the four prompt kinds, so [route] sends such a kind down the
+     * unsaid path (a scripted greeting, a notification, a dropped check-in), never the phone loop
+     * (no fallback brain).
+     */
+    @Volatile var kinds: Set<String>? = null
+        private set
+
+    /**
+     * The attach got NO answer (no network, a 5xx, a timeout), as opposed to the engine saying it is not
+     * the brain (`brain: phone`, 404, a refusal). A prompt kind the engine could not be asked for is the
+     * unsaid path then (a scripted greeting, a raise posted as a notification), never the phone
+     * composing the line (no fallback brain: contract voice-wire-v1.md 6a). A turn of HIS words in that state still
+     * goes to the phone loop as with the switch off (K3 stays the owner's call: review A-3).
+     */
+    @Volatile var unreachable = false
+        private set
+
+    /** The last engine turn's end: status, `dropped` reason, `question`, `fallback` ([EngineTurnEnd]). */
+    @Volatile var lastEnd: EngineTurnEnd? = null
+        private set
     @Volatile private var streamOff = false
     @Volatile private var conversationId: String? = null
     @Volatile private var executor: TextToolExecutor? = null
@@ -71,40 +104,53 @@ internal class EngineBrain(
     /**
      * `POST /api/agents/limb` with the [offer] it builds, in the background (the chime never waits).
      * Only `brain: engine` makes the engine this conversation's brain; anything else (`phone`, a
-     * switched-off engine, a refusal, no answer in [EngineBrainRules.ATTACH_MS]) leaves every turn
-     * on the phone, silently (logged). K3 never fires here: the engine was never the brain.
+     * switched-off engine, a refusal, no answer in [EngineBrainRules.ATTACH_MS]) is
+     * [EngineBrainRules.engineAbsent]: every turn is the phone loop's, silently (logged). K3 never
+     * fires here: the engine was never the brain. A turn that comes before the answer waits for it
+     * ([route]); it is not handed to the phone.
      */
     fun attach(offer: () -> EngineLimbManifest.Offer) {
         val started = now()
         scope.launch {
-            val o = offer()
-            val reply = withTimeoutOrNull(EngineBrainRules.ATTACH_MS) { wire.attach(o.json) }
-                ?: WireReply.Unreachable("timeout")
-            val answer = (reply as? WireReply.Json)?.takeIf { it.status in OK_RANGE }?.body
-            val brain = answer?.optString("brain")
-            // The engine's own refusals (Contract v2 12.5c): never offered, so never run here either.
-            val dropped = answer?.optJSONArray("dropped")
-                ?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") } }.orEmpty()
-            if (dropped.isNotEmpty()) {
-                val names = dropped.joinToString(",") { EngineCallGate.safeName(it) }
-                log("engine_attach dropped=${dropped.size} tools=$names")
+            try {
+                val o = offer()
+                val reply = withTimeoutOrNull(EngineBrainRules.ATTACH_MS) { wire.attach(o.json) }
+                    ?: WireReply.Unreachable("timeout")
+                val answer = (reply as? WireReply.Json)?.takeIf { it.status in OK_RANGE }?.body
+                val brain = answer?.optString("brain")
+                // The engine's own refusals (Contract v2 12.5c): never offered, so never run here either.
+                val dropped = answer?.optJSONArray("dropped")
+                    ?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") } }.orEmpty()
+                if (dropped.isNotEmpty()) {
+                    val names = dropped.joinToString(",") { EngineCallGate.safeName(it) }
+                    log("engine_attach dropped=${dropped.size} tools=$names")
+                }
+                val offered = EngineLimbManifest.Offer(o.json, o.tools - dropped.toSet(), o.params)
+                if (brain == "engine") gate = EngineCallGate(offered)
+                state = if (brain == "engine") State.ON else State.OFF
+                val serverError = (reply as? WireReply.Json)
+                    ?.let { it.status >= EngineBrainRules.HTTP_SERVER_ERROR } == true
+                unreachable = answer == null && (reply is WireReply.Unreachable || serverError)
+                // The kinds the engine builds (sprint 3b T5): absent on an older engine, so none of the four.
+                kinds = answer?.optJSONArray("kinds")?.let { EngineEventParse.strings(it).toSet() }
+                val why = (reply as? WireReply.Json)?.let { "http_${it.status}" }
+                    ?: (reply as WireReply.Unreachable).reason
+                val ms = now() - started
+                log("engine_attach state=${state.name.lowercase()} brain=${brain ?: "none"} why=$why ms=$ms")
+            } finally {
+                settled.complete(Unit)
             }
-            val offered = EngineLimbManifest.Offer(o.json, o.tools - dropped.toSet(), o.params)
-            if (brain == "engine") gate = EngineCallGate(offered)
-            state = if (brain == "engine") State.ON else State.OFF
-            val why = (reply as? WireReply.Json)?.let { "http_${it.status}" } ?: (reply as WireReply.Unreachable).reason
-            val ms = now() - started
-            log("engine_attach state=${state.name.lowercase()} brain=${brain ?: "none"} why=$why ms=$ms")
         }
     }
 
     /**
      * His next utterance, spoken to the engine, or null when the phone transcribes it: the engine not
-     * (yet) the brain, or the laptop voice (its own transcriber ends turns). Every engine-heard turn is
-     * held until the phone's go ([EngineUtterance]).
+     * (yet) the brain, or the laptop voice (its own transcriber ends turns). A null utterance is not
+     * the phone's turn: its words are posted as a transcript once the attach settles ([route]). Every
+     * engine-heard turn is held until the phone's go ([EngineUtterance]).
      */
-    fun utterance(cloudVoice: Boolean, awaits: String? = null): EngineUtterance? =
-        if (state != State.ON || !cloudVoice || awaits != null) {
+    fun utterance(cloudVoice: Boolean): EngineUtterance? =
+        if (state != State.ON || !cloudVoice) {
             null
         } else {
             val setup = UtteranceSetup(wire, scope, tail, ::meta, !streamOff, lastCancel, early)
@@ -126,32 +172,40 @@ internal class EngineBrain(
     }
 
     /**
-     * Who answers this turn: the engine's turn (its first answer, opened by [utt] or posted now as a
-     * transcript), or null for the phone loop. A turn the phone keeps releases [utt] (the engine's
-     * turn is cancelled). A turn the phone transcribed itself ([RouteFacts.engineHeard] false) is
-     * always the phone's: its drafts and loop run exactly as with the switch off.
+     * Who answers this turn: the engine's turn (its first answer, opened by [utt], or posted now as a
+     * transcript, or as a prompt kind's payload), or null for the phone loop, which is only the case
+     * when the engine is absent ([EngineBrainRules.engineAbsent]: not this conversation's brain). A
+     * turn that comes while the attach is still in flight waits for its answer, at most
+     * [EngineBrainRules.ATTACH_MS], instead of being handed to the phone.
+     *
+     * Nothing here takes a turn back for the phone. A turn whose utterance was taken back before it was routed
+     * ([EngineUtterance.released]: it waited behind another turn, review R2, or the phone's own checks
+     * took it while tools were still running) is posted AGAIN as a transcript under a new `turn_id`;
+     * the caller routes only words that passed the phone's own word checks (stop, crisis, the guard),
+     * and the taken turn acted on nothing (a take is held, nothing recorded).
      */
-    fun route(utt: EngineUtterance?, words: String, facts: RouteFacts): (suspend () -> WireReply)? {
+    suspend fun route(utt: EngineUtterance?, words: String, facts: RouteFacts): (suspend () -> WireReply)? {
         context.newTurn()
-        // A turn already taken back (it waited behind another, review R2) is the phone's.
-        val live = utt?.takeIf { !it.released }
-        val why = when {
-            utt?.released == true -> EngineBrainRules.TAKEN
-            // A go already posted when his words came (review round 3, R2) is final.
-            live?.goPosted == true -> null
-            else -> EngineBrainRules.phoneKeeps(words, facts.facts(engineHeard = live != null, on = state == State.ON))
-        }
-        // His mail exchange never reaches the engine but as the placeholder (review R3).
-        why?.let { context.phoneKept(it, words) }
-        if (why != null) {
-            // A turn the phone keeps is taken back: held, nothing of it acts on the engine.
+        withTimeoutOrNull(EngineBrainRules.ATTACH_MS + SETTLE_GRACE_MS) { settled.await() }
+        val kind = facts.kind
+        val on = state == State.ON && !EngineBrainRules.engineAbsent(state)
+        val live = utt?.takeIf { !it.released && !kind.isPrompt }
+        // The engine being absent is the only way a turn is the phone's: a held turn is taken back and
+        // the phone loop answers.
+        if (!on) {
             utt?.release()
             context.lastEngineTurn = null
-            if (why in EngineBrainRules.LOGGED_KEEPS) log("engine_route brain=phone reason=$why")
         }
         return when {
-            why != null -> null
+            !on -> absentRoute(kind, unreachable)
+            // The engine is the brain but its attach answer does not list this prompt kind (an older one):
+            // the unsaid path, never the phone composing the line (no fallback brain; contract 6a).
+            kind.isPrompt && kind.wire !in kinds.orEmpty() -> suspend { WireReply.Unreachable("kind") }
+            // Cancelled AFTER its go: it may already have acted, so it is never posted again (a take is).
+            utt?.cancelled == true -> null
             live != null -> suspend { live.go() }
+            kind.isPrompt -> suspend { wire.turnText(kind.request(meta())) }
+            words.isBlank() -> null
             else -> suspend {
                 val id = java.util.UUID.randomUUID().toString()
                 wire.turnText(meta().put("kind", "user").put("transcript", words).put("turn_id", id))
@@ -162,16 +216,11 @@ internal class EngineBrain(
     /** What [route] needs from the session besides the words. */
     data class RouteFacts(
         val test: Boolean,
-        val fromUser: Boolean,
+        /** What the turn is: his words ([TurnKind.User]) or one of the four prompt kinds. */
+        val kind: TurnKind,
         /** The engine heard this turn (streamed audio), or the laptop voice's words may go to it. */
         val engineHeard: Boolean,
-        /** The phone was waiting on his answer when he began ([EngineBrainRules.phoneAwaits]). */
-        val awaits: String? = null,
-    ) {
-        /** [engineHeard]: an utterance streamed to the engine; [on]: the engine is the brain. */
-        fun facts(engineHeard: Boolean, on: Boolean) =
-            EngineBrainRules.Facts(test, fromUser, engineHeard || this.engineHeard, on, awaits)
-    }
+    )
 
     /**
      * The engine answers the turn [start] opened: its sentences to [listener] as they arrive (the
@@ -211,6 +260,7 @@ internal class EngineBrain(
             throw e
         }
         turn.conversationId?.let { conversationId = it }
+        lastEnd = end
         context.lastEngineTurn = end.turnId ?: utt?.turnId
         crisis = turn.crisis
         if (end.words == null) failures.set(0) else failures.incrementAndGet()
@@ -284,6 +334,9 @@ internal class EngineBrain(
     companion object {
         const val READ_THROUGH_SOURCE = "engine"
         private const val END_CONVERSATION = "end_conversation"
+
+        /** After the attach's own timeout, how long [route] still waits for it to settle. */
+        private const val SETTLE_GRACE_MS = 500L
         private val OK_RANGE = 200..299
 
         /** Process-wide: a cancel must outlive the session that sent it, for a bounded time. */
@@ -297,3 +350,12 @@ internal class EngineBrain(
             ?: if (utt.postedAtMs > 0) EngineBrainRules.NO_ANSWER_LINE else EngineBrainRules.UNREACHABLE_LINE
     }
 }
+
+/**
+ * A turn of [kind] when the engine is not this conversation's brain: a prompt kind whose attach got NO
+ * answer ([EngineBrain.unreachable]) is the unsaid path's (a scripted greeting, a notification, never
+ * the phone composing the line); every other turn is the phone loop's (null), as with the switch off.
+ * Top-level: [EngineBrain] is at detekt's function ceiling.
+ */
+internal fun absentRoute(kind: TurnKind, unreachable: Boolean): (suspend () -> WireReply)? =
+    if (kind.isPrompt && unreachable) suspend { WireReply.Unreachable("attach") } else null

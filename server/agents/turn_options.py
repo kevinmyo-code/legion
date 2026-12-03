@@ -13,12 +13,17 @@
   turn (a lost response, a retry) never runs twice: it answers 409 `duplicate` with the turn's
   status, and `GET /api/agents/turn/<turn_id>` reads it (`duplicate_refusal`). A `turn_id` that
   is another member's answers the same 409, with no status.
-- **The brain** (`brain_refusal`): a device whose resolved brain is `phone` (the server's force or
-  override, the member's Settings choice as last attached, the server default) gets 409
-  `brain_phone` and its phone answers, test turns included (`test_mode` only ever refuses
-  things inside a turn; it never opens the engine to a device the server sends to the phone, so
-  `LEGION_AGENTS_BRAIN_FORCE=phone` stays a rollback switch). A caller with no limb (a browser
-  session, a head unit's token) is not a limb and is not checked.
+- **The brain** (`brain_refusal`): a caller whose member's resolved brain is `phone` (the
+  server's force or per-member override, the member's own Settings choice as stored on the engine,
+  the server default) gets 409 `brain_phone` and the phone answers, test turns included
+  (`test_mode` only ever refuses things inside a turn; it never opens the engine to a caller the
+  server sends to the phone, so `LEGION_AGENTS_BRAIN_FORCE=phone` would be a rollback switch, but
+  no ship can carry it today: the prod rollback is traffic back to the previous revision, or TURN
+  out of SWITCHED_ON).
+  EVERY caller is checked, one with no limb too (a browser session, a head unit's token, a phone
+  that has not attached yet): the brain is the member's, not the device's, and with
+  `LEGION_AGENTS_TURN` on a skipped caller would run paid engine turns for a member who never
+  chose the engine (3b T0). The first version of this check skipped them.
 - **A head unit sends no `client_facts`** (403 `headunit_client_facts`): no head unit client uses
   them, and whoever holds the unit may not be him (`headunit_refusal`).
 """
@@ -31,7 +36,7 @@ import uuid
 from rest_framework import status
 from rest_framework.response import Response
 
-from agents.legion import client_facts, limbs, relay
+from agents.legion import client_facts, limbs
 
 BRAIN_PHONE = (
     "Nothing was answered: this device's turns are answered on the phone (the engine brain is "
@@ -105,10 +110,7 @@ def headunit_refusal(request, options: dict) -> Response | None:
 
 
 def brain_refusal(request, options: dict) -> Response | None:
-    limb = relay.limb_of(request)
-    if limb is None:
-        return None
-    brain, _why = limbs.resolve_brain(limb, (limb.manifest or {}).get("brain_asked"))
+    brain, _why = limbs.brain_for(request)
     if brain == "phone":
         return _refuse(BRAIN_PHONE, "brain_phone", status.HTTP_409_CONFLICT)
     return None

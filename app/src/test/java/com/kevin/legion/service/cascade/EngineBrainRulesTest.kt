@@ -1,7 +1,6 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.cascade.EngineBrainRules.AfterPost
-import com.kevin.legion.service.cascade.EngineBrainRules.Facts
 import com.kevin.legion.service.cascade.FakeEngineWire.Companion.json
 import kotlinx.coroutines.channels.Channel
 import org.json.JSONObject
@@ -15,37 +14,17 @@ import org.robolectric.RobolectricTestRunner
 /** The engine brain's pure decisions. Invented words only. Robolectric only for `org.json`. */
 @RunWith(RobolectricTestRunner::class)
 class EngineBrainRulesTest {
-    private val his = Facts(test = false, fromUser = true)
-
     @Test
     fun `K3 as written, the engine unreachable at open says so and answers nothing`() {
         assertEquals(EngineBrainRules.WhenUnreachable.SAY_AND_CLOSE, EngineBrainRules.UNREACHABLE_AT_OPEN)
     }
 
     @Test
-    fun `his plain words go to the engine`() {
-        for (words in listOf("set a timer for ten minutes", "what's on today", "pause the music")) {
-            assertNull(words, EngineBrainRules.phoneKeeps(words, his))
-        }
-    }
-
-    @Test
-    fun `mail words stay on the phone loop until ticket 05`() {
-        for (words in listOf("any new email", "read my Gmail", "check the inbox", "where's my package",
-            "is my flight on time", "brief me", "what's in my mailbox", "any e-mails from work")) {
-            assertEquals(words, "mail", EngineBrainRules.phoneKeeps(words, his))
-        }
-        // A word that only contains one is not one.
-        assertNull(EngineBrainRules.phoneKeeps("add milk to the shopping list", his))
-        assertNull(EngineBrainRules.phoneKeeps("what's the chatter about the game", his))
-    }
-
-    @Test
-    fun `a test conversation and a phone prompt stay on the phone`() {
-        assertEquals("test", EngineBrainRules.phoneKeeps("hello", his.copy(test = true)))
-        assertEquals("prompt", EngineBrainRules.phoneKeeps("hello", his.copy(fromUser = false)))
-        // A reply to a phone line goes to the engine now, with the line as `prior_line` (Contract v2).
-        assertNull(EngineBrainRules.phoneKeeps("yes", his))
+    fun `only an attach that settled off is the engine being absent`() {
+        assertTrue(EngineBrainRules.engineAbsent(EngineBrain.State.OFF))
+        assertEquals(false, EngineBrainRules.engineAbsent(EngineBrain.State.ON))
+        // Still attaching is not absent: the route waits for the answer instead of handing the turn over.
+        assertEquals(false, EngineBrainRules.engineAbsent(EngineBrain.State.ATTACHING))
     }
 
     @Test

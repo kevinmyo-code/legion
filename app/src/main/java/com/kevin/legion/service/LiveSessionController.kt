@@ -31,6 +31,7 @@ import com.kevin.legion.service.cascade.CascadeBridge
 import com.kevin.legion.service.cascade.CascadeOpener
 import com.kevin.legion.service.cascade.CascadeSession
 import com.kevin.legion.service.cascade.RewakeCarry
+import com.kevin.legion.service.cascade.TurnKind
 import com.kevin.legion.service.cascade.VoiceEngine
 import com.kevin.legion.service.cascade.VoiceEngineSettings
 import com.kevin.legion.ui.LegionRoute
@@ -691,11 +692,16 @@ class LiveSessionController(context: Context) {
         listenHoldMs: Long = 0L,
         /** A listening check-in ([ProactiveRaise.checkIn]): the cascade session's reply window and closer. */
         checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+        /** The raise this line is (T5): the engine is asked for it, not for [prompt]; unheard, it is posted. */
+        raise: ProactiveRaise? = null,
+        /** A named line that is no raise (Test voice, the debug text): what the engine is asked for. */
+        kind: TurnKind? = null,
     ) {
         // Live retired (2026-11-15): every proactive line is the cascade's, folded into a cascade
         // conversation already open or opening one of its own. Any refusal is said, never dropped.
         if (VoiceEngineSettings.LIVE_RETIRED || cascade != null) {
-            speakOnCascade(prompt, listensForReply, carriesReadThroughContent, userInitiated, checkIn)
+            val asked = kind ?: raise?.let { TurnKind.of(it) }
+            speakOnCascade(prompt, listensForReply, carriesReadThroughContent, userInitiated, checkIn, asked, raise)
             return
         }
         // Mark BEFORE the line is spoken, and on every branch below, so a reply that arrives fast
@@ -902,7 +908,8 @@ class LiveSessionController(context: Context) {
      */
     @Suppress("ReturnCount") // one worded exit per guard, as in onTap
     private fun briefOnCascade() {
-        val line = CascadeOpener(BRIEF_PROMPT, listen = true)
+        // "Brief me": the engine runs the brief's three reads itself and speaks it (opener `brief`).
+        val line = CascadeOpener(BRIEF_PROMPT, listen = true, kind = TurnKind.Opener.brief)
         cascade?.let { open ->
             if (testDriver.owns(open)) {
                 endCascadeThen("test_real_brief") { briefOnCascade() }
@@ -931,15 +938,19 @@ class LiveSessionController(context: Context) {
         readThrough: Boolean,
         userInitiated: Boolean,
         checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+        kind: TurnKind? = null,
+        raise: ProactiveRaise? = null,
     ) {
         val listen = listensForReply && hasMicPermission()
         val line = CascadeOpener(
             prompt, listen = listen, readThrough = readThrough, userInitiated = userInitiated,
-            checkIn = checkIn?.takeIf { listen },
+            checkIn = checkIn?.takeIf { listen }, kind = kind, raise = raise,
         )
         cascade?.let { open ->
             if (testDriver.owns(open)) {
-                endCascadeThen("test_real_line") { speakOnCascade(prompt, listensForReply, readThrough, userInitiated) }
+                endCascadeThen("test_real_line") {
+                    speakOnCascade(prompt, listensForReply, readThrough, userInitiated, checkIn, kind, raise)
+                }
                 return
             }
             if (!open.say(line)) refuse(VoiceRefusal.CONNECT_IN_FLIGHT, userInitiated)

@@ -28,11 +28,14 @@ import time
 from datetime import date
 from datetime import time as clock_time
 
+from agents.graph.state import write_key
 from agents.legion import day_words, guards, hold, redact, relay
 from agents.legion.client_facts import TEST_MODE_WORDS
 from agents.legion.end_conversation import END_DECLARATION, END_INSTRUCTION, END_TOOL
+from agents.legion.mail import fences as mail_fences
+from agents.legion.mail import tools as mail_tools
 from agents.legion.speech_rules import _verbatim
-from agents.legion.spoken import SPOKEN_SPEC, TurnCall
+from agents.legion.spoken import TurnCall, is_spoken
 from agents.legion.twins import TWINS
 from agents.runtime.tools import RELAY_ALONE, RELAY_BATCH, ToolCall, ToolOutcome
 from assistant import live, read_through
@@ -123,6 +126,8 @@ class LegionGateway:
         self.end_requested = False
         # Date-taking calls so far in this stream (`day_words.corrected` fixes only the first).
         self._date_calls = 0
+        # `write_key`s of limb writes sent this stream whose results have not come back.
+        self._asked: set[str] = set()
 
     def limb_tools(self) -> dict[str, relay.LimbTool]:
         """The relayable tools of the limb that made this turn (none without one, no query)."""
@@ -153,7 +158,13 @@ class LegionGateway:
         engine (`relay.leaves_engine`: a web search, a weather or recall service, GitHub)."""
         if tool is None:
             return False
-        return tool.writes or name == PROCEDURE_TOOL or relay.leaves_engine(name)
+        # A mail call sends his query to Gmail: held like a web search (ADR 0099).
+        return (
+            tool.writes
+            or name == PROCEDURE_TOOL
+            or relay.leaves_engine(name)
+            or redact.is_mail_tool(name)
+        )
 
     def _writes(self, tool, name: str) -> bool:
         return bool(tool is not None and (tool.writes or name == PROCEDURE_TOOL))
@@ -170,6 +181,9 @@ class LegionGateway:
         if self._tools is None:
             by_name = {t.name: t for t in tools_for(self.user)}
             by_name.update(TWINS)
+            # The mail specialist's tools: offered only to a spec that names them, and refused
+            # to everyone but his phone (`mail/fences.py`).
+            by_name.update(mail_tools.REGISTRY)
             if headunit_scope.is_headunit(self.request):
                 # T3b: a turn made with a head unit's token is offered, and may call, only the
                 # unit's own tools; any other name is then "not one of this agent's tools".
@@ -180,7 +194,9 @@ class LegionGateway:
     def declarations(self, spec) -> list[dict]:
         tools = self.tools()
         chosen = [tools[name] for name in spec.tools if name in tools]
-        limb = [
+        # The mail specialist has no device, household-row or memory tools at all (ADR 0099 rule
+        # 2): the limb's tools are offered to every other spec, never to it.
+        limb = [] if spec.name == redact.MAIL_SPEC else [
             {**decl, "parameters": _rest_schema(decl["parameters"])}
             for decl in map(relay.declaration, self.limb_tools().values())
         ]
@@ -190,7 +206,7 @@ class LegionGateway:
         """`end_conversation` (spec 18, the web door's control): offered on the spoken spec's
         turns, never the late-answer runner's and never a head unit's (it keeps to its own
         tools)."""
-        return spec.name == SPOKEN_SPEC and not headunit_scope.is_headunit(self.request)
+        return is_spoken(spec.name) and not headunit_scope.is_headunit(self.request)
 
     def is_slow(self, name: str) -> bool:
         return name in SLOW_TOOLS
@@ -203,6 +219,12 @@ class LegionGateway:
             self.end_requested = True
             return self._done(state, call, None, True, END_INSTRUCTION, "ok", None, started)
         if tool is None and call.name in self.limb_tools():
+            if spec.name == redact.MAIL_SPEC:
+                # Never relayed from the mail specialist, even if the model names a device tool.
+                words = guards.NOT_ALLOWED.format(name=call.name)
+                return self._done(
+                    state, call, tool, False, words, "refused", "not_allowed", started
+                )
             return self._relay(state, spec, call, self.limb_tools()[call.name], started)
         if headunit_scope.is_headunit(self.request):
             # T3b review B4: a head unit's turn reads at a point, and its own vehicle only.
@@ -214,6 +236,16 @@ class LegionGateway:
             words = self.limit(state, call)
             if words is not None:
                 return self._done(state, call, tool, False, words, "refused", "budget", started)
+        if redact.is_mail_tool(call.name) and tool is not None:
+            words = mail_fences.refusal(state, spec, self.request, call.name)
+            if words is not None:
+                return self._done(
+                    state, call, tool, False, words, "refused", "not_allowed", started
+                )
+            ctx = getattr(self.request, "legion_mail", None)
+            if ctx is None:
+                ctx = self.request.legion_mail = mail_tools.MailContext()
+            ctx.state = state
         verdict = guards.check_call(state, spec, call.name, call.args, tool, self.user)
         if not verdict.allow:
             return self._done(
@@ -252,20 +284,24 @@ class LegionGateway:
         outcome = _OUTCOMES.get(result.outcome, "failed" if result.is_error else "ok")
         # Its result is outside text by class: a third-party tool, or a procedure run while the
         # request is flagged (a step read one, `read_through.before_tool`, or the turn had).
-        outside = guards.needs_taint(call.name) or (
-            call.name == PROCEDURE_TOOL and read_through.read_third_party(self.request)
+        # A mail write (draft, send) is outside text by class too: its result and read-back carry
+        # headers from the thread (ADR 0099), so it marks `outside` (and `mail_wrote`) though it
+        # taints only after it ran.
+        mail = redact.is_mail_tool(call.name)
+        outside = (
+            guards.needs_taint(call.name)
+            or mail
+            or (call.name == PROCEDURE_TOOL and read_through.read_third_party(self.request))
         )
         fact = (
-            write_fact(call.name, result.structured)
+            write_fact(call.name, None if mail else result.structured)
             if tool.writes and not result.is_error
             else None
         )
         # Code's own sentences (`speech_rules.VERBATIM_TOOLS`, ADR 0094): said by the speech rules
         # (`spoken.py`), never reworded by the model, which gets `for_model` when there is one.
         spoken = (
-            _verbatim(call.name, result)
-            if not result.is_error and spec.name == SPOKEN_SPEC
-            else None
+            _verbatim(call.name, result) if not result.is_error and is_spoken(spec.name) else None
         )
         text = f"{result.text} {day_note}" if day_note else result.text
         done = self._done(
@@ -279,11 +315,13 @@ class LegionGateway:
             started,
             outside=outside,
             fact=fact,
-            data=result.structured if not result.is_error else None,
+            # Never the figures of a mail result: nothing reads them, and they are mail text.
+            data=result.structured if not result.is_error and not mail else None,
             spoken=spoken,
         )
         if outside:
-            state.add_taint(call.name)
+            wrote = call.name in redact.MAIL_WRITE_TOOLS
+            state.add_taint(redact.MAIL_WROTE if wrote else call.name)
             state.add_outside(call.name)
         return done
 
@@ -292,7 +330,14 @@ class LegionGateway:
         word put back over a date one off it (`day_words.py`, the phone's `RelativeDay`). The
         spoken spec's turns only: the late-answer runner's are left as they were."""
         local = state.client_facts.get("local")
-        if call.name not in day_words.DATE_TOOLS or not local or spec.name != SPOKEN_SPEC:
+        if call.name == day_words.PAST_CHAT_TOOL and local and is_spoken(spec.name):
+            # The year of a past-chat range: put back to the turn's own year when the date is
+            # a recent one a year out (`day_words.past_chat_year`).
+            fixed = day_words.past_chat_year(
+                call.args, state.transcript, date.fromisoformat(local["day"])
+            )
+            return (ToolCall(call.id, call.name, fixed[0]), fixed[1]) if fixed else (call, None)
+        if call.name not in day_words.DATE_TOOLS or not local or not is_spoken(spec.name):
             return call, None
         day = date.fromisoformat(local["day"])
         at = clock_time.fromisoformat(local["time"])
@@ -308,13 +353,16 @@ class LegionGateway:
         """A limb tool's call: refused here in words, kept as a device action for after the reply
         (K1), or handed to the limb (`ToolOutcome.relay`; the loop pauses)."""
         where = str(self._limb.pk)
-        decision = relay.decide(state, spec, tool, call.args)
+        call = ToolCall(call.id, call.name, relay.held_args(call.name, call.args))
+        decision = relay.decide(state, spec, tool, call.args, frozenset(self._asked))
         if decision.verdict is not None:
             v = decision.verdict
             return self._done(state, call, tool, False, v.words, "refused", v.guard, started, where)
         held = self._held(state, call, tool, started, where)
         if held is not None:
             return held
+        if tool.writes:
+            self._asked.add(write_key(call.name, call.args))
         if decision.after_turn:
             # K1: run by the limb once the reply ends, with a call id and a result post like any
             # relayed call; its trace row is written when that result comes (`relay_turn.py`).
@@ -389,12 +437,16 @@ class LegionGateway:
                 where=where,
             )
         if self.observe is not None:
+            # The eval's ear gets what a trace would: a mail call's arguments and result are never
+            # handed on (the runner keeps its record in a report file and a cassette).
+            mail = redact.is_mail_tool(call.name)
             self.observe(
                 {
                     "name": call.name,
-                    "args": dict(call.args),
+                    "call_id": call.id,
+                    "args": {} if mail else dict(call.args),
                     "ok": ok,
-                    "text": text,
+                    "text": redact.MAIL_STUB if mail else text,
                     "outcome": outcome,
                     "guard": guard,
                     "writes": writes,
