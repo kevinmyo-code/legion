@@ -2,7 +2,8 @@
 
 Proved from the outside: the switch, a board never sent, per-project counts and questions, member
 privacy on the Claude machines, GitHub not set up, GitHub counts from a fake `_get` keyed by path,
-the GitHub cache (a success kept 120 s, a failure asked again), the marker test that keeps
+the GitHub cache (a success kept 120 s, a failure asked again), a GitHub that stalls (read after
+every database read, inside its budget, never blanking the rest), the marker test that keeps
 `lab_status` out of `THIRD_PARTY_TOOLS` (no GitHub text anyone can write reaches any door), the
 tool's code-spoken contract, and the card's shape against `shared/cards/lab.json`. Every card,
 machine, session, repo and title is invented.
@@ -432,6 +433,53 @@ def test_every_repo_failing_is_one_sentence(on, auth_client, monkeypatch):
     body = auth_client.get(LAB).json()
     assert body["spoken"][-1] == lab.ALL_FAILED
     assert body["for_model"].endswith("GitHub could not be read.")
+
+
+def test_a_github_that_stalls_is_read_last_and_costs_only_its_budget(
+    on, auth_client, household_a, household_user, monkeypatch
+):
+    """Every database read comes before GitHub, and GitHub gets `GITHUB_BUDGET_S` for every repo
+    together: a GitHub that never answers costs that, the board and the machines still answer, and
+    each repo says in words that nothing was read. The clock is faked (`legion.deadline` reads
+    `time.monotonic`): each call to the stalled GitHub uses all the time it is given."""
+    import time
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from legion import deadline
+
+    other = "example-user/other"
+    _machine(household_a, household_user)
+    _push(auth_client, _card("orb", "working", "Bigger orb", "phone"))
+    monkeypatch.setenv(gh.TOKEN_ENV, "test-token-not-real")
+    monkeypatch.setenv(gh.REPOS_ENV, f"{REPO},{other}")
+    waited = [0.0]
+    real = time.monotonic
+    monkeypatch.setattr(deadline.time, "monotonic", lambda: real() + waited[0])
+    asked: list[tuple[str, int]] = []
+
+    with CaptureQueriesContext(connection) as queries:
+
+        def stalls(cfg, path):
+            asked.append((path, len(queries.captured_queries)))
+            waited[0] += deadline.cap(gh.TIMEOUT_SECONDS)
+            raise gh.GitHubFailed("GitHub could not be reached (TimeoutError).")
+
+        monkeypatch.setattr(gh, "_get", stalls)
+        out = lab.build(_request(household_user))
+
+    assert waited[0] <= lab.GITHUB_BUDGET_S + 0.1
+    # One call used the whole budget; the second repo was never asked.
+    assert [path for path, _ in asked] == [f"/repos/{REPO}"]
+    assert asked[0][1] == len(queries.captured_queries), "a database read came after GitHub"
+    repos = out["lab"]["github"]["repos"]
+    assert [r["read"] for r in repos] == [False, False]
+    assert repos[1]["note"] == f"Nothing was read from GitHub for {other}. {lab.TOO_SLOW}"
+    assert out["spoken"][-1] == lab.ALL_FAILED
+    assert out["for_model"].endswith("GitHub could not be read.")
+    assert [p["name"] for p in out["lab"]["places"]] == ["Workshop PC"]
+    assert out["lab"]["projects"][0]["working"] == 1
 
 
 # ---- 8. the marker test: no GitHub text anyone can write reaches any door --------------------
