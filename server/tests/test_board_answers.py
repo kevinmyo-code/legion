@@ -428,7 +428,7 @@ def test_another_members_waiting_session_is_not_on_my_board_or_queue(
     client_b = _client_for(member_b)
 
     def brief_text(client) -> str:
-        return " ".join(client.get(BOARD).json()["spoken"])
+        return " ".join(client.get(BOARD).json()["brief"])
 
     assert auth_client.get(QUEUE).json()["counts"]["sessions"] == 0
     assert "Claude session" not in brief_text(auth_client)
