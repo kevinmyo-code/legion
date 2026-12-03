@@ -239,6 +239,9 @@ def _send_mail(request, args):
             row.mail_draft if row else None, state.transcript, state.seq, time.time()
         )
         if not decision.go:
+            if row is not None and row.mail_draft and decision.words == send_gate.NO_DRAFT:
+                # Stale (past 15 minutes): nothing may send it any more, so it is not kept.
+                AgentConversation.objects.filter(pk=row.pk).update(mail_draft=None)
             return refused(decision.words)
         draft = dict(row.mail_draft)
         # Marked tried BEFORE Gmail is asked: a send that fails midway cannot be repeated with the

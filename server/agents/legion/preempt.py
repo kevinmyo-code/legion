@@ -60,6 +60,7 @@ from agents.legion.speech_rules import is_stop_utterance
 from agents.legion.turn import (
     cost_of,
     existing_conversation,
+    mail_draft_live,
     previous_route,
     system_for,
     user_turn,
@@ -245,9 +246,12 @@ class Drafter:
         # ever the generalist's first round (`_may_draft`).
         self.previous = router.GENERALIST
         self.pending = False
+        self.mail_live = False
         if conversation is not None:
             self.previous = previous_route(conversation)
             self.pending = bool(conversation.pending_confirm)
+            # A bare "send" routes to the mail specialist while a draft is live (`router.decide`).
+            self.mail_live = mail_draft_live(conversation)
         self.headunit = headunit_scope.is_headunit(request)
         self.facts = facts
         self.model_for = model_for
@@ -304,7 +308,9 @@ class Drafter:
         # A turn the router sends to a specialist (which is also where a read is run, `router.
         # run_reads`) asks the model a different first question than the generalist's draft
         # (`PrimedModel` would refuse it): not drafted, so it is not paid for either.
-        routed = router.decide(guess, self.previous, self.pending, self.headunit)
+        routed = router.decide(
+            guess, self.previous, self.pending, self.headunit, mail_draft_live=self.mail_live
+        )
         return routed.name == router.GENERALIST
 
     def primed(self, final: str, model):

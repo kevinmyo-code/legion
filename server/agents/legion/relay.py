@@ -11,7 +11,8 @@ rebuilt request have no limb, so they are offered none and nothing here queries 
   wrote: web pages, notifications, contacts' free text, clipboard, text on a screen, a camera
   look). No class, or one not listed (`mail`, `messages`, anything new), and it is dropped;
 - it is not mail-like by name (`_MAIL_NAME`: mail, sms, messages, chat, ...), whatever it declares:
-  mail is never relayed by the engine until ticket 05;
+  mail is never relayed by the engine (it was "until ticket 05"; since sprint 3b T4 the engine
+  reads mail itself, `agents/legion/mail/`; a phone mail tool in a manifest is still dropped);
 - a name that sounds like outside text (`_OUTSIDE_NAME`) carries an outside class: a tool whose
   NAME gives it away and whose class says otherwise is refused;
 - no engine tool has its name (the engine's own tool wins).

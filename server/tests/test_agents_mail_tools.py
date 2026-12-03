@@ -178,6 +178,12 @@ def test_a_draft_is_read_back_by_code_ends_the_turn_and_stores_only_its_id(
     assert conversation.mail_draft["seq"] == turn.seq
     # Never given to the model, and no id of any message is kept.
     assert T["draft_id"] not in str(engine.models[-1].requests)
+    # The NEXT turn replays this one as history: none of the draft, its recipient, its subject, the
+    # thread or the query the model passed is in what the model is handed.
+    engine.rounds = [m.say("You are welcome.")]
+    say_turn(auth_client, "thanks", turn.conversation_id and str(turn.conversation_id))
+    replayed = str(engine.models[-1].requests[-1])
+    assert "thanks" in replayed and in_text(replayed) == []
 
 
 def test_send_goes_after_the_read_back_and_a_later_send(auth_client, limb, engine, fake, caplog):
@@ -251,6 +257,22 @@ def test_a_stale_draft_is_not_sent(auth_client, limb, engine, fake):
     engine.rounds = [calls(("send_mail", {})), m.say("It is gone.")]
     say_turn(auth_client, "send", conversation)
     assert fake.sent == []
+    assert AgentConversation.objects.get(pk=conversation).mail_draft is None, "not kept once stale"
+
+
+def test_prune_drops_only_a_draft_id_past_its_fifteen_minutes(household_user, household_a):
+    from agents.legion import retention
+
+    def make(age_s):
+        draft = {"draft_id": "d", "seq": 1, "at": time.time() - age_s, "tried_sha256": None}
+        return AgentConversation.objects.create(
+            household=household_a, owner_user=household_user, client="phone", mail_draft=draft
+        )
+
+    fresh, stale = make(60), make(send_gate.TTL_S + 60)
+    assert retention.prune()["mail_drafts"] == 1
+    assert AgentConversation.objects.get(pk=fresh.pk).mail_draft is not None
+    assert AgentConversation.objects.get(pk=stale.pk).mail_draft is None
 
 
 def test_a_draft_needs_an_address_and_a_subject(auth_client, limb, engine, fake):
@@ -484,6 +506,39 @@ def test_mail_words_route_to_mail_alone_before_the_domain_lexicon(monkeypatch):
     # Not a mail word: unchanged.
     assert router.decide("what is on my calendar").name == "day"
     assert router.decide("text my sister").name == "generalist"
+
+
+PROBES = [
+    "email", "emails", "e-mail", "e-mails", "gmail", "g-mail", "mail", "mails", "mailbox",
+    "inbox", "unread", "any new email", "check my inbox", "show me my unread", "my e-mails",
+]  # fmt: skip
+
+
+def test_every_word_the_phone_sends_to_the_engine_as_email_routes_to_the_mail_specialist(
+    monkeypatch,
+):
+    """The phone's `EngineBrainRules.EMAIL_ALTERNATIVES` (attach `mail: engine`) hands these words
+    to the engine; the engine's router must then pick mail for each, or the turn lands on the
+    generalist, which has no mail tool. The Kotlin pattern is read from source, so a word added
+    there fails here until `mail.yaml` has it too."""
+    import re
+    from pathlib import Path
+
+    monkeypatch.setenv("LEGION_MAIL", "on")
+    kotlin = Path(__file__).resolve().parents[2] / (
+        "app/src/main/java/com/kevin/legion/service/cascade/EngineBrainRules.kt"
+    )
+    if not kotlin.exists():
+        pytest.skip("app/ is not in this checkout (the engine image is server/ alone)")
+    found = re.search(r'EMAIL_ALTERNATIVES = "([^"]+)"', kotlin.read_text(encoding="utf-8"))
+    assert found, "EMAIL_ALTERNATIVES moved; update this test"
+    assert found.group(1) == "e-?mails?|g-?mail|mail(s|box)?|inbox|unread"
+    phone = re.compile(rf"\b({found.group(1)})\b", re.I)
+    for words in PROBES:
+        assert phone.search(words), words
+        assert router.decide(words).agents == ("mail",), words
+    for words in ("add milk to the list", "the mailman came", "what is the chatter"):
+        assert not phone.search(words) and router.decide(words).name != "mail", words
 
 
 def test_send_routes_to_mail_only_while_a_draft_is_live(monkeypatch):

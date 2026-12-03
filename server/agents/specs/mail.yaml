@@ -31,10 +31,18 @@ limits:
   max_cost_micro_usd: 60000
 router:
   terms:
+    # A superset of the phone's own mail words (`EngineBrainRules.EMAIL_ALTERNATIVES`): a word the
+    # phone lets go of must route to mail here, or it lands on the generalist, which has no mail
+    # tool. `tests/test_agents_mail_tools.py` reads the Kotlin pattern and pins it.
     - email
     - emails
     - e-mail
+    - e-mails
     - gmail
+    - g-mail
     - inbox
     - mail
+    - mails
+    - mailbox
+    - unread
     - my mail
