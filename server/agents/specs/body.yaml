@@ -1,0 +1,88 @@
+name: body
+version: 1
+# Sprint 3b T3 (ADR 0096): the body specialist, with goals (a goal is held here with the body
+# aspect) and the advice tools. The bare words body, energy, lifting, training, sleep and weight
+# stay in the tool-less `body_vague` guard family: they are said about much else. No read-through
+# tool, so `taint_ok` is false.
+aspects: [body]
+model: gemini-3.5-flash-lite
+prompt: body.md
+tools:
+  engine:
+    - get_energy_estimate
+    - get_weight_trend
+    - list_saved_meals
+    - set_body_profile
+    - log_waist
+    - save_meal
+    - delete_saved_meal
+    - log_saved_meal
+    - accept_energy_proposal
+    - dismiss_energy_proposal
+    - get_todays_workout
+    - start_workout
+    - tick_workout_set
+    - swap_exercise
+    - finish_workout
+    - get_exercise_alternatives
+    - propose_programme_change
+    - accept_programme_change
+    - dismiss_programme_change
+    - suggest_meal
+    - log_meal_option
+    - get_body_plan
+    - draft_body_plan
+    - lock_body_plan
+    - discard_body_plan
+    - list_goals
+    - set_goal
+    - close_goal
+    - recent_advice
+    - why_did_you_say_that
+  relay: []
+writes: allowed
+confirm: []
+taint_ok: false
+limits:
+  max_rounds: 4
+  round_timeout_s: 12.0
+  turn_timeout_s: 30.0
+  max_input_tokens: 160000
+  max_cost_micro_usd: 60000
+router:
+  terms:
+    - workout
+    - workouts
+    - exercise
+    - exercises
+    - gym
+    - reps
+    - my sets
+    - calorie
+    - calories
+    - protein
+    - carbs
+    - macro
+    - macros
+    - meal
+    - meals
+    - diet
+    - my weight
+    - weight trend
+    - weigh
+    - weighed
+    - lose weight
+    - losing weight
+    - gaining weight
+    - what am i training
+    - waist
+    - body plan
+    - programme
+    - energy estimate
+    - hungry
+    - snack
+    - goal
+    - goals
+    - spend less
+    - save more
+    - cut back

@@ -91,15 +91,10 @@ TABLE = [
     ("what's due today, can I afford lunch and is the oil change due", "generalist"),
     ("what's the weather like", "generalist"),
     ("tell me a joke", "generalist"),
-    ("play some music", "generalist"),
     ("search the web for pasta recipes", "generalist"),
-    ("how am I doing on my goals", "generalist"),
-    ("remember that I like tea", "generalist"),
-    ("what did we talk about last week", "generalist"),
     ("good morning", "generalist"),
     ("who am I speaking to", "generalist"),
     ("how long will it take to get home", "generalist"),
-    ("set a goal to run more", "generalist"),
     ("what's the news", "generalist"),
     ("how do I get to the airport", "generalist"),
     ("open the garage door", "generalist"),
@@ -113,7 +108,15 @@ TABLE = [
     ("ask Claude to look into the engine noise", "generalist"),
     ("what did my Claude session say", "generalist"),
     ("", "generalist"),
+    # Sprint 3b T3: the four new specialists, one phrase each (the corpus file has the rest)
+    ("play some music", "phone"),
+    ("how am I doing on my goals", "body"),
+    ("set a goal to run more", "body"),
+    ("remember that I like tea", "concierge"),
+    ("what did we talk about last week", "concierge"),
+    ("take me to the airport", "places"),
 ]
+THREE_DOMAINS = "what's due today, can I afford lunch and is the oil change due"
 
 
 @pytest.mark.parametrize("words, want", TABLE)
@@ -132,7 +135,7 @@ def test_a_blown_up_curly_apostrophe_still_matches():
 
 
 def test_three_domains_are_the_generalist_and_say_why():
-    got = router.decide(TABLE[28][0], router.GENERALIST, False, False, "2026-03-10")
+    got = router.decide(THREE_DOMAINS, router.GENERALIST, False, False, "2026-03-10")
     assert got.reason == router.TOO_MANY and got.domains == ("day", "money", "fleet")
     assert not got.reads
 
@@ -168,7 +171,7 @@ def test_three_domains_are_the_generalist_and_say_why():
         ("and what is the weather", "day", "generalist"),
         ("what about the news", "money", "generalist"),
         ("how about we search the web", "day", "generalist"),
-        ("remember that", "money", "generalist"),
+        ("remember", "money", "generalist"),
         ("is it", "day", "generalist"),
         ("tell me about this", "day", "generalist"),
         ("what did I say", "money", "generalist"),
@@ -330,7 +333,7 @@ def test_the_loader_refuses_a_router_read_it_must_not_run(monkeypatch, spec_name
     from agents.legion.twins import TWINS
     from engine_mcp.tools import TOOLS_BY_NAME
 
-    monkeypatch.setitem(router_reads.READS, spec_name, _rule(tool))
+    monkeypatch.setitem(router_reads.READS, spec_name, (_rule(tool),))
     if message == "ok":
         router_reads.check_router_reads(specs.load_specs(), {**TOOLS_BY_NAME, **TWINS})
         return
@@ -343,10 +346,13 @@ def test_the_real_read_table_passes_the_loader():
     from engine_mcp.tools import TOOLS_BY_NAME
 
     router_reads.check_router_reads(specs.load_specs(), {**TOOLS_BY_NAME, **TWINS})
-    assert {r.tool for r in router_reads.READS.values()} == {
+    assert {r.tool for rules in router_reads.READS.values() for r in rules} == {
         "read_calendar",
         "safe_to_spend",
         "next_service",
+        "get_todays_workout",
+        "get_weight_trend",
+        "list_memories",
     }
 
 
@@ -689,30 +695,18 @@ def test_agent_routes_counts_routes_misroutes_reads_and_one_round_turns(seeded):
 # Each of these names a domain word AND asks for something only the generalist's tools do. Every
 # one went to a specialist that could only say it could not (the review of bc4d9901b).
 NEGATIVE = [
-    "do you recall what I told you about my sister",
-    "remember that my budget is two hundred",
-    "remember my meeting moved to Friday",
-    "set a goal to spend less on food",
-    "set a savings goal for the budget",
     "search the web for car maintenance tips",
     "search the web for recall news",
     "search the web for events this weekend",
     "what is the weather for my meeting tomorrow",
     "will it rain on my appointment today",
-    "what is my workout schedule",
     "what is the schedule for the game tonight",
     "what is in the news about the bank",
     "bank holiday hours",
     "how much time do I spend driving",
-    "play some music during my meeting",
     "what time is my appointment, and what time is it now",
     "read my email about the overdue bill",
     "what is the forecast for my oil change tomorrow",
-    "do I have a workout today",
-    "how many calories did I spend on the bike",
-    "forget what I said about my budget",
-    "what did we discuss about my bills",
-    "navigate to the dealership for the recall",
     "open my calendar app",
     # round 2 residuals: a specialist missing the tool
     "what do I have in the fridge",
@@ -720,7 +714,6 @@ NEGATIVE = [
     "what do I have left in groceries",
     "call the bank",
     "what should I eat for dinner given my budget",
-    "I can't recall where I parked",
     # sprint 3b T7: a watch is the generalist's, whatever domain word it carries
     "tell me when my balance drops under 100",
     "let me know when the next oil change is due",
@@ -736,7 +729,7 @@ def test_a_domain_word_with_a_generalist_only_word_stays_generalist(words):
     got = router.decide(words, router.GENERALIST, False, False, "2026-03-10")
     assert got.name == router.GENERALIST and not got.reads, (words, got)
     # and no specialist is kept for it either
-    for previous in ("day", "money", "fleet"):
+    for previous in router.DOMAINS:
         assert router.decide(words, previous, False, False, "2026-03-10").name == "generalist"
 
 
@@ -770,7 +763,7 @@ def test_every_guard_family_has_terms_and_catches_its_own_example():
         # the example, alone, is the generalist's
         assert router.decide(family.example, "money", False, False, "").name == "generalist"
     # the phone-side families the engine's tool list cannot show
-    for phone_side in ("time", "mail", "music", "phone"):
+    for phone_side in ("time", "mail", "phone_vague"):
         assert phone_side in names
 
 

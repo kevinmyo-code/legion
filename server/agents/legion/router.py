@@ -9,16 +9,21 @@ read code runs for it before the model's first round (ADR 0097).
   and before the guard, never merged; so does a bare "send" while the conversation holds a fresh
   draft (`mail_draft_live`: the gate decides whether it sends). No router read: mail text must
   never be fetched by code ahead of the model (ADR 0097 reads are the person's own data);
-- one or two of the built domains (day, money, fleet) named by the lexicon route there, in that
-  order: `day+money` is the two specialists merged (`spec_for`); three or more, or none, is the
-  generalist, which holds every tool. **A domain hit alone is not enough (fix round 1):** a word
-  for a tool only the generalist holds (`router_guard`: memory, goals, body, weather, web, time,
-  music, mail, places ...) anywhere in the words sends the turn to the generalist;
+- one or two of the built domains (day, money, fleet, places, body, concierge, phone) named by the
+  lexicon route there, in that order: `day+money` is the two specialists merged (`spec_for`);
+  three or more, or none, is the generalist, which holds every tool. **A domain hit alone is not
+  enough (fix round 1):** a word for a tool no specialist holds (`router_guard`: weather, web,
+  time, mail, lookup, pantry, and the broad words of the domains that became specialists in T3)
+  anywhere in the words sends the turn to the generalist;
 - a clearly anaphoric follow-up (opens "and" and says nothing but pointing words, a time or an
-  amount, so "and my sister" is not one; opens "what about" or "how about"; or is a bare amount or a
-  yes/no) with no domain and no generalist-only word keeps the last turn's specialist
-  (stickiness). Never a self-contained question: in doubt, the generalist.
-The lexicon is each spec's own `router.terms`, matched on word boundaries.
+  amount, so "and my sister" is not one; opens "what about" or "how about" and says at most two
+  words more; or is a bare amount or a yes/no) with no domain and no generalist word keeps the
+  last turn's specialist (stickiness). Never a self-contained question: in doubt, the generalist.
+The lexicon is each spec's own `router.terms`, matched on word boundaries. **Narrow phrases only
+(T3):** a term is a phrase that names the spec's own tools ("my weight", "take me to"), never a
+word the household says about everything ("weight", "place", "play"): those stay in tool-less guard
+families. A specialist's phrase is taken out of the words before the guard looks (`guarded`), so
+its own phrase is not vetoed by the broad word inside it.
 
 A wrong route is never a dead end: a specialist's tools are a subset of the generalist's and a call
 outside them is refused in words (`guards.check_call`), so the model says what it cannot do. The
@@ -53,16 +58,18 @@ GENERALIST = "generalist"
 # The mail specialist is routed alone and is not one of the merge-able DOMAINS below.
 MAIL = "mail"
 # The built domains, and the order their names join in: `day+money`, never `money+day`.
-DOMAINS = ("day", "money", "fleet")
+DOMAINS = ("day", "money", "fleet", "places", "body", "concierge", "phone")
 CALL_PREFIX = "router-"
 # Gemini's own documented stand-in for a thought signature on a function call it did not produce
 # (probed 2026-12-02: a call with none is refused, HTTP 400; with this, answered). Only the round's
 # first call carries one, as the API gives it.
 SIGNATURE = "skip_thought_signature_validator"
-# A follow-up this short that opens "and", "what about" or "how about", or is a bare amount or a
-# yes/no, keeps the last specialist. A pronoun alone ("is it going to rain", "play that") is not an
-# anaphor: it was what carried "what time is it" to the money specialist.
-STICKY_MAX_WORDS = 5
+# A follow-up that opens "what about" or "how about" and says at most this many words more, or
+# opens "and" and says only pointing words (at most `AND_MAX_WORDS`), or is a bare amount or a
+# yes/no, keeps the last specialist. A pronoun alone ("is it going to rain", "play that") is not
+# an anaphor: it was what carried "what time is it" to the money specialist.
+STICKY_MAX_WORDS = 2
+AND_MAX_WORDS = 4
 _OPENERS = re.compile(r"^(what about|how about|and)\b")
 _NUMBER_WORDS = (
     r"(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
@@ -146,11 +153,28 @@ def _calm(text: str) -> str:
     return " ".join((text or "").lower().replace("\N{RIGHT SINGLE QUOTATION MARK}", "'").split())
 
 
+@cache
+def _own_phrases() -> re.Pattern:
+    """Every built domain's terms in one pattern, longest first, so "weight trend" is taken
+    whole and not as "weight"."""
+    specs = load_specs()
+    terms = {t.lower() for name in DOMAINS if name in specs for t in specs[name].router_terms}
+    ordered = sorted(terms, key=len, reverse=True)
+    return re.compile(r"\b(" + "|".join(re.escape(t) for t in ordered) + r")\b")
+
+
+def guarded(words: str) -> str | None:
+    """The guard family the words ask for, once each specialist phrase is taken out of them: a
+    phrase that holds a broad word ("my weight" holds "weight") is the specialist's own and not a
+    reason to leave it. None when no family is hit."""
+    return router_guard.hit(_own_phrases().sub(" ", router_guard.without_reminder_calls(words)))
+
+
 def domains_of(transcript: str) -> tuple[str, ...]:
-    """The built domains the words name, or none when they also ask for a tool only the
-    generalist holds (`router_guard`): a domain word alone is not enough to route."""
+    """The built domains the words name, or none when they also ask for a tool no specialist
+    holds (`router_guard`): a domain word alone is not enough to route."""
     words = _calm(transcript)
-    if router_guard.hit(words):
+    if guarded(words):
         return ()
     found = {name for name, pattern in _lexicon().items() if pattern.search(words)}
     return tuple(name for name in DOMAINS if name in found)
@@ -173,20 +197,18 @@ def _follow_up(words: str) -> bool:
     """Clearly anaphoric only: opens "and", "what about" or "how about", or is a bare amount or a
     yes or no. Never a self-contained question, and never one that asks for a generalist-only tool
     ("and what is the weather", "what about the news")."""
-    if router_guard.hit(words):
+    if guarded(words):
         return False
     if _BARE_ANSWER.match(words):
         return True
-    if len(words.split()) > STICKY_MAX_WORDS:
-        return False
     opener = _OPENERS.match(words)
     if opener is None:
         return False
+    rest = re.sub(r"[^\w$.,' ]", "", words[opener.end() :]).split()
     if opener.group(1) != "and":
         # "what about the Ranger", "what about dinner": recorded cases, kept as they were
-        return True
-    rest = re.sub(r"[^\w$.,' ]", "", words[opener.end() :]).split()
-    return all(_pointing(w) for w in rest)
+        return len(rest) <= STICKY_MAX_WORDS
+    return len(rest) <= AND_MAX_WORDS and all(_pointing(w) for w in rest)
 
 
 def _pointing(word: str) -> bool:
@@ -202,10 +224,12 @@ def _pointing(word: str) -> bool:
 def _reads_for(domains: tuple[str, ...], transcript: str, local_day: str) -> tuple[dict, ...]:
     reads = []
     for name in domains:
-        rule = READS.get(name)
-        args = rule.args(transcript, local_day) if rule is not None and local_day else None
-        if args is not None:
-            reads.append({"name": rule.tool, "args": args})
+        # The first rule of a domain that plainly asks; never two reads for one domain.
+        for rule in READS.get(name, ()) if local_day else ():
+            args = rule.args(transcript, local_day)
+            if args is not None:
+                reads.append({"name": rule.tool, "args": args})
+                break
     return tuple(reads)
 
 

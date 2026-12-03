@@ -3,13 +3,21 @@
     "sha256": "057b1476a0bdbe8d9c4137f69a2a3ff7fb6b214f2ee1592df284e2aadca36dcb",
     "version": 1
   },
+  "body": {
+    "sha256": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae",
+    "version": 1
+  },
+  "concierge": {
+    "sha256": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d",
+    "version": 1
+  },
   "day": {
     "sha256": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b",
     "version": 2
   },
   "fleet": {
-    "sha256": "23019b81d159df7bc7fbcb9f0f9503c47e96b7cd4086864c7d49d5273564a7e2",
-    "version": 3
+    "sha256": "3dc5b81153bbbbaf9476baa8a322c37745af0ea7dc0547cdf83a4d9f7d32614e",
+    "version": 4
   },
   "generalist": {
     "sha256": "d30b5a297dd551987e0e9886a7c558a1709391494ad7cdc1fe2010d57300fe15",
@@ -20,7 +28,15 @@
     "version": 1
   },
   "money": {
-    "sha256": "71cb51db7c2bc1c50887d4c4fc01f4e4dee42dcc135d345fd5a96b0561171480",
-    "version": 2
+    "sha256": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b",
+    "version": 3
+  },
+  "phone": {
+    "sha256": "38eacd7ee73e455fd79e04cc8ab77f110c519f33285e242abead6443eaded0d3",
+    "version": 1
+  },
+  "places": {
+    "sha256": "36e7307236f2939bb032ffd2154ecebc6b2be8e2ae5d8d0c96a2b16c941da969",
+    "version": 1
   }
 }

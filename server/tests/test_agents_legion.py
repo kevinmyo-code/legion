@@ -73,12 +73,22 @@ def test_the_generalist_carries_todays_engine_surface_and_the_twins():
         sorted(set(WEB_TOOL_NAMES) ^ (set(generalist.tools) - set(TWINS))),
     )
     assert generalist.taint_ok and generalist.writes_allowed
-    # `day`, `money` and `fleet` are the code router's specialists (sprint 3b T2,
+    # `day`, `money`, `fleet` (T2) and `places`, `body`, `concierge`, `phone` (T3) are the code
+    # router's specialists (sprint 3b,
     # `test_agents_router.py`); `background` is the late-answer path's read-only spec
     # (`agents/legion/late.py`), used only by its runner.
     # `mail` is the mail specialist (ADR 0099), routed alone and only with LEGION_MAIL on.
     assert set(specs.load_specs()) == {
-        "generalist", "background", "day", "money", "fleet", "mail",
+        "generalist",
+        "background",
+        "day",
+        "money",
+        "fleet",
+        "places",
+        "body",
+        "concierge",
+        "phone",
+        "mail",
     }
     background = specs.load_specs()["background"]
     assert not background.writes_allowed

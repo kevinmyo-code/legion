@@ -64,6 +64,17 @@ _ASKS_MONEY = re.compile(
 _ASKS_SERVICE = re.compile(
     r"\b(service due|next service|due for (a )?service|maintenance|oil change)\b"
 )
+# Sprint 3b T3. Body: today's workout and the weight trend, asked in so many words, for today only
+# (a workout "tomorrow" or a weight "last week" is the model's to window). Concierge: the list of
+# what he has told it, asked for by "what do you remember / know about me".
+# Each ends the sentence: "what is my workout schedule" is a different question.
+_ASKS_WORKOUT = re.compile(
+    r"\b(what('s| is) my workout( today)?|(today's|todays) workout|what am i training today)\W*$"
+)
+_ASKS_WEIGHT = re.compile(
+    r"\b(how('s| is) my weight|(my )?weight trend|am i (losing|gaining) weight)\W*$"
+)
+_ASKS_MEMORIES = re.compile(r"\bwhat do you (remember|know) about me\b")
 
 
 def _calm(text: str) -> str:
@@ -81,37 +92,52 @@ def _day(text: str, local_day: str) -> dict | None:
     return {"from": day.isoformat(), "to": day.isoformat()}
 
 
-def _plain(pattern: re.Pattern) -> Callable[[str, str], dict | None]:
+def _plain(pattern: re.Pattern, *, today_only: bool = False) -> Callable[[str, str], dict | None]:
     def args(text: str, local_day: str) -> dict | None:
         words = _calm(text)
-        return {} if pattern.search(words) and not _ACTS.search(words) else None
+        if not pattern.search(words) or _ACTS.search(words):
+            return None
+        if today_only and (_OTHER_DAY.search(words) or _TOMORROW.search(words)):
+            return None
+        return {}
 
     return args
 
 
-# Keyed by the specialist that holds the tool: day, money, fleet.
-READS: dict[str, ReadRule] = {
-    "day": ReadRule("read_calendar", _day),
-    "money": ReadRule("safe_to_spend", _plain(_ASKS_MONEY)),
-    "fleet": ReadRule("next_service", _plain(_ASKS_SERVICE)),
+# Keyed by the specialist that holds the tool; a spec's rules are tried in order and the first that
+# plainly asks is the one read (`router._reads_for`).
+READS: dict[str, tuple[ReadRule, ...]] = {
+    "day": (ReadRule("read_calendar", _day),),
+    "money": (ReadRule("safe_to_spend", _plain(_ASKS_MONEY)),),
+    "fleet": (ReadRule("next_service", _plain(_ASKS_SERVICE)),),
+    "body": (
+        ReadRule("get_todays_workout", _plain(_ASKS_WORKOUT, today_only=True)),
+        ReadRule("get_weight_trend", _plain(_ASKS_WEIGHT, today_only=True)),
+    ),
+    "concierge": (ReadRule("list_memories", _plain(_ASKS_MEMORIES)),),
 }
 
 
 def check_router_reads(specs: dict, registry: dict) -> None:
     """Refuses a read table that names what code may not run ahead of the model (module
     docstring). `registry`: tool name to `EngineTool` (the engine's plus the twins)."""
-    for name, rule in READS.items():
+    for name, rules in READS.items():
         spec = specs.get(name)
         if spec is None:
             raise ReadRuleError(f"router read for {name}: no such spec")
-        tool = registry.get(rule.tool)
-        if rule.tool not in spec.tools or tool is None:
-            raise ReadRuleError(f"{name}: router read {rule.tool} is not one of its tools")
-        if tool.writes:
-            raise ReadRuleError(f"{name}: router read {rule.tool} writes")
-        if rule.tool in THIRD_PARTY_TOOLS:
-            raise ReadRuleError(f"{name}: router read {rule.tool} reads third-party text")
-        if relay.leaves_engine(rule.tool):
-            raise ReadRuleError(f"{name}: router read {rule.tool} leaves the engine")
-        if rule.tool in VERBATIM_TOOLS:
-            raise ReadRuleError(f"{name}: router read {rule.tool} is spoken verbatim by code")
+        for rule in rules:
+            _check(name, spec, rule, registry)
+
+
+def _check(name: str, spec, rule: ReadRule, registry: dict) -> None:
+    tool = registry.get(rule.tool)
+    if rule.tool not in spec.tools or tool is None:
+        raise ReadRuleError(f"{name}: router read {rule.tool} is not one of its tools")
+    if tool.writes:
+        raise ReadRuleError(f"{name}: router read {rule.tool} writes")
+    if rule.tool in THIRD_PARTY_TOOLS:
+        raise ReadRuleError(f"{name}: router read {rule.tool} reads third-party text")
+    if relay.leaves_engine(rule.tool):
+        raise ReadRuleError(f"{name}: router read {rule.tool} leaves the engine")
+    if rule.tool in VERBATIM_TOOLS:
+        raise ReadRuleError(f"{name}: router read {rule.tool} is spoken verbatim by code")

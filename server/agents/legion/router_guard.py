@@ -10,11 +10,17 @@ domain AND `hit` finds nothing here; when in doubt the generalist answers, which
 round, never a wrong answer.
 
 `FAMILIES` is every tool the generalist holds that no specialist does, grouped by what the person
-asks for, plus the families of tools that live on the phone (time, mail, music, phone actions),
-which no engine spec lists (the phone answers them), so they have no tool name to pin.
+asks for, plus the tool-less families: words that ask for a tool no engine spec lists (the phone
+answers time and mail) or that are too broad to name a specialist's tool. Sprint 3b T3 made
+memory, goals, body, places, music and the phone's actions specialists (`concierge`, `body`,
+`places`, `phone`), each with NARROW phrases of its own; what is left here for them is their broad
+words (`memory_vague`, `body_vague`, `lookup`, `phone_vague`), and a family may name no tool a
+specialist holds. `router.guarded` takes a specialist's own phrase out of the words before this
+module looks, so "my weight" is body's though "weight" is a guard word.
 `tests/test_agents_router.py` fails when a generalist-only tool is in no family (so a new tool
 must say which words belong to it), when a family has no terms, and when a family's own example
-sentence is not caught.
+sentence is not caught; `tests/test_agents_router_corpus.py` fails when a specialist's phrase
+alone does not route to it, or a guard word alone does not go to the generalist.
 
 Terms are plain phrases matched on word boundaries over the lower-cased words. Deliberately
 absent: `lunch`, `dinner`, `food` (spending words: "can I afford lunch" is the money specialist's
@@ -50,118 +56,40 @@ FAMILIES: tuple[Family, ...] = (
         ),
         "send that to my Claude session",
     ),
+    # Sprint 3b T3: memory, goals, body, places, music and phone became specialists (concierge,
+    # body, places, phone: their narrow phrases are THEIR `router.terms`). What stays here is the
+    # broad words each family used to hold, with no tool to pin: said alone they are not a reason
+    # to leave the generalist, and a specialist's own phrase that contains one is taken out of the
+    # words before this looks (`router.guarded`), so "how's my weight" still reaches body.
     Family(
-        "memory",
-        ("recall_memory", "search_past_chats", "list_memories", "remember", "forget_memory"),
-        (
-            "remember",
-            "remembered",
-            "forget",
-            "forgot",
-            "memory",
-            "memories",
-            "recall what",
-            "do you recall",
-            "can you recall",
-            "you recall",
-            "told you",
-            "i told",
-            "did i tell",
-            "what do you know about",
-            "we talk",
-            "we talked",
-            "we discuss",
-            "we discussed",
-            "we spoke",
-            "last time we",
-            "past chats",
-            "our chat",
-            "our conversation",
-        ),
-        "do you recall what I told you about my sister",
+        "memory_vague",
+        (),
+        ("remember", "remembered", "forget", "forgot"),
+        "remember to buy milk",
     ),
     Family(
-        "goals",
-        ("list_goals", "set_goal", "close_goal"),
+        "body_vague",
+        (),
         (
-            "goal",
-            "goals",
-            "objective",
-            "objectives",
-            "target",
-            "targets",
-            "spend less",
-            "save more",
-            "cut back",
-            "aim to",
-        ),
-        "set a goal to spend less on food",
-    ),
-    Family(
-        "body",
-        (
-            "get_energy_estimate",
-            "get_weight_trend",
-            "list_saved_meals",
-            "set_body_profile",
-            "log_waist",
-            "save_meal",
-            "delete_saved_meal",
-            "log_saved_meal",
-            "accept_energy_proposal",
-            "dismiss_energy_proposal",
-            "get_todays_workout",
-            "start_workout",
-            "tick_workout_set",
-            "swap_exercise",
-            "finish_workout",
-            "get_exercise_alternatives",
-            "propose_programme_change",
-            "accept_programme_change",
-            "dismiss_programme_change",
-            "suggest_meal",
-            "log_meal_option",
-            "get_body_plan",
-            "draft_body_plan",
-            "lock_body_plan",
-            "discard_body_plan",
-        ),
-        (
-            "workout",
-            "workouts",
-            "exercise",
-            "exercises",
-            "gym",
+            "body",
+            "energy",
             "lift",
             "lifting",
             "training",
-            "reps",
-            "calorie",
-            "calories",
-            "protein",
-            "carbs",
-            "macro",
-            "macros",
-            "meal",
-            "meals",
-            "diet",
-            "weight",
-            "weigh",
-            "weighed",
-            "waist",
             "sleep",
             "slept",
-            "body",
-            "programme",
-            "energy",
-            "hungry",
-            "snack",
+            "weight",
+            "target",
+            "targets",
+            "objective",
+            "objectives",
+            "aim to",
         ),
-        "what is my workout schedule",
+        "how is my training going",
     ),
     Family(
         "weather",
-        ("check_conditions",),
+        (),
         (
             "weather",
             "rain",
@@ -228,35 +156,34 @@ FAMILIES: tuple[Family, ...] = (
         ("what can you do", "what do you track", "tables", "capabilities"),
         "what can you do",
     ),
+    # Looking something up about a place (hours, traffic, an address): the web's or the phone's
+    # job, no places tool answers it. The places specialist's own phrases (`places.yaml`:
+    # directions, navigate, take me to, how far, where i parked) are not here.
     Family(
-        "places",
-        ("rename_place",),
+        "lookup",
+        (),
         (
-            "place",
-            "places",
-            "rename",
-            "directions",
-            "navigate",
-            "navigation",
-            "route",
-            "take me",
-            "drive to",
-            "how far",
-            "map",
-            "maps",
-            "nearby",
-            "near me",
-            "where am i",
-            "address",
-            "traffic",
             "hours",
             "holiday",
             "holidays",
+            "open now",
             "closes",
+            "close",
+            "closing",
+            "nearby",
+            "near me",
+            "traffic",
+            "address",
+            "map",
+            "maps",
+            "route",
             "parked",
             "parking",
+            "rename",
+            "place",
+            "places",
         ),
-        "how do I get directions to the airport",
+        "what are the hours for the pharmacy",
     ),
     Family(
         "docs",
@@ -336,55 +263,44 @@ FAMILIES: tuple[Family, ...] = (
             "current time",
             "how much time",
             "clock",
-            "alarm",
-            "timer",
-            "stopwatch",
-            "countdown",
         ),
         "what time is it",
     ),
     Family(
         "mail",
         (),
-        ("email", "emails", "e-mail", "mail", "inbox", "gmail", "message", "messages", "text"),
+        (
+            "email",
+            "emails",
+            "e-mail",
+            "mail",
+            "inbox",
+            "gmail",
+            "message",
+            "messages",
+            "text",
+            "sms",
+        ),
         "read my latest email",
     ),
+    # The phone's own actions (timers, music, the flashlight) are the phone specialist's, by its
+    # narrow phrases (`phone.yaml`). Bare, these words could mean much else (a phone call, a
+    # track of the day, pause the plan): the generalist keeps them.
     Family(
-        "music",
+        "phone_vague",
         (),
         (
             "play",
-            "music",
-            "song",
-            "songs",
+            "open",
+            "launch",
             "track",
-            "album",
-            "playlist",
-            "spotify",
-            "volume",
             "pause",
-        ),
-        "play that song",
-    ),
-    Family(
-        "phone",
-        (),
-        (
+            "phone",
             "dial",
             "call",
             "calls",
-            "phone",
-            "sms",
-            "flashlight",
-            "brightness",
-            "bluetooth",
-            "wifi",
-            "turn on",
-            "turn off",
-            "open",
-            "launch",
         ),
-        "turn on the flashlight",
+        "play that",
     ),
 )
 
@@ -400,9 +316,15 @@ _PATTERNS = tuple(
 _REMINDER_TO_CALL = re.compile(r"(\b(?:remind|reminder)\b[^.?!]*?)\bto call\b")
 
 
+def without_reminder_calls(words: str) -> str:
+    """`words` without the "to call" of a reminder (see `_REMINDER_TO_CALL`). The router takes it
+    out BEFORE it removes the specialists' phrases, because "reminder" is one of them."""
+    return _REMINDER_TO_CALL.sub(r"\1", words)
+
+
 def hit(words: str) -> str | None:
     """The first family whose words are in `words` (already lower-cased and calmed), else None."""
-    words = _REMINDER_TO_CALL.sub(r"\1", words)
+    words = without_reminder_calls(words)
     for name, pattern in _PATTERNS:
         if pattern.search(words):
             return name

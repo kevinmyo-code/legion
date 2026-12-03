@@ -48,7 +48,9 @@ SPEECH_KEY = "speech"
 # The specs whose turns are spoken by these rules: the generalist and the specialists the code
 # router picks (`router.DOMAINS`, pinned by `test_agents_router.py`) and `mail` (ADR 0099, which the
 # router picks ALONE, never merged); the late-answer runner's `background` is not.
-SPOKEN_SPECS = frozenset({"generalist", "day", "money", "fleet", "mail"})
+SPOKEN_SPECS = frozenset(
+    {"generalist", "day", "money", "fleet", "places", "body", "concierge", "phone", "mail"}
+)
 
 
 def without_leading_stop(text: str) -> str:

@@ -1,5 +1,5 @@
 name: fleet
-version: 3
+version: 4
 # Sprint 3b T2 (ADR 0096): the fleet specialist, for a plainly maintenance or recall question about
 # the cars on file. `write_record` and `delete_record` are the generalist's own (a delete always
 # needs a yes: `EngineTool.destructive`). No read-through tool, so `taint_ok` is false.
@@ -37,7 +37,6 @@ router:
     - due for a service
     - maintenance
     - oil change
-    - recall
     - recalls
     # Narrow phrases only: bare "codes", "engine" or "health" are too broad (router_guard).
     - check engine
@@ -46,3 +45,5 @@ router:
     - code history
     - cold start
     - freeze frame
+    - any recalls
+    - safety recall
