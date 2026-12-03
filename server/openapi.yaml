@@ -21935,6 +21935,14 @@ components:
 
             * `phone` - phone
             * `engine` - engine
+        kinds:
+          type: array
+          items:
+            type: string
+          description: 'The turn kinds this engine builds (sprint 3b T5): `user`,
+            `say` and the four prompt kinds it speaks first (`greeting`, `check_in`,
+            `proactive`, `opener`). A client that does not read it composes those
+            kinds itself, as before.'
         dropped:
           type: array
           items:
@@ -21946,6 +21954,7 @@ components:
       - brain_reason
       - contract_version
       - dropped
+      - kinds
       - limb_id
       - mail
     LimbManifest:
@@ -28881,7 +28890,7 @@ components:
           - $ref: '#/components/schemas/TurnRequestKindEnum'
           default: user
           description: |-
-            `user` (his words) or `say` (`text` spoken as it is). Others: not built yet.
+            `user` (his words), `say` (`text` spoken as it is), or a prompt kind the engine speaks first: `greeting`, `check_in`, `proactive`, `opener`, each with its one payload object (`greeting`, `check_in`, `raise`, `opener`) and no words of his.
 
             * `user` - user
             * `greeting` - greeting
@@ -28889,6 +28898,13 @@ components:
             * `check_in` - check_in
             * `proactive` - proactive
             * `say` - say
+        greeting:
+          description: '`kind=greeting`: `{hellos?, today?, last?}` (`agents/legion/prompt_kinds.py`).'
+        check_in:
+          description: '`kind=check_in`: `{moment, topic, says, facts, source?}`.'
+        opener:
+          description: '`kind=opener`: `{name, facts?}`; `name` `brief` is read by
+            the engine itself.'
         text:
           type: string
           description: 'With `kind=say`: the line to speak.'
@@ -28921,6 +28937,9 @@ components:
           type: integer
           description: 'The voice contract the client speaks (wire v1: 1). Another
             version is refused with `contract_unsupported`.'
+        raise:
+          description: '`kind=proactive`: `{rule_id, category, reason, facts, read_through?,
+            exempt_from_quiet_hours?}`; blank `facts` is refused 400 `no_facts`.'
     TurnRequestKindEnum:
       enum:
       - user

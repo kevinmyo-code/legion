@@ -156,11 +156,66 @@ behaviour (no line ids, no ledger) until the web alignment step.
 | Kind | What the engine does | Status |
 |---|---|---|
 | `user` | transcribe the audio (or take `text`), run the turn, speak the reply | EXISTS (default) |
-| `greeting` | a spoken greeting chosen by code from the day; no audio in | EXISTS as `greet=true` (`assistant/cascade.py:2229`) |
-| `opener` | a scripted opening line spoken verbatim (the demo's opening) | EXISTS only as `preface` and `OPENED_LINE` (`assistant/views.py:798`, `:1394`); NEW as a kind |
-| `check_in` | an unprompted check-in (ADR 0091), facts fetched first | NEW on the engine (the phone makes it today) |
-| `proactive` | a raise from the raise registry, with its anchor | NEW on the engine (the phone makes it today) |
-| `say` | speak `text` verbatim in the persona's voice; no model. Members and devices only, never a recruiter; counts against the caller's turn throttle | NEW |
+| `greeting` | the engine reads the day's facts itself (`greeting/facts.py`), picks the lead as the web door does and says one short casual line | BUILT on the agents door (sprint 3b T5 PR1); EXISTS on the assistant door as `greet=true` (`assistant/cascade.py:2229`) |
+| `opener` | `name: "brief"`: the engine runs `brief_latest`, `list_events` and `check_conditions` itself and speaks the brief. Any other `name`: one opening line from its `facts` | BUILT on the agents door (T5 PR1); the demo's scripted opening stays on the assistant door (`preface`, `OPENED_LINE`) |
+| `check_in` | an unprompted check-in (ADR 0091) from the facts the client rendered | BUILT on the agents door (T5 PR1) |
+| `proactive` | a raise from the phone's raise registry, from its reason and facts | BUILT on the agents door (T5 PR1) |
+| `say` | speak `text` verbatim in the persona's voice; no model. Members and devices only, never a recruiter; counts against the caller's turn throttle | BUILT |
+
+### 6a. The four prompt kinds (sprint 3b T5 PR1)
+
+The assistant speaks first, so there are **no words of his**: the request carries `kind` and ONE payload
+object under that kind's own field, and no `audio`, `transcript` or `text` (400 `bad_request`: his words
+must never ride a turn that skips the crisis check). The payload shapes are the engine's own and are
+DERIVED from the phone's `ProactiveRaise`, `CheckInMark` and the web door's `greeting_history`; a
+payload key outside the list is refused for a greeting, ignored elsewhere.
+
+| Kind | Field | Shape |
+|---|---|---|
+| `greeting` | `greeting` | `{hellos?: [string, at most 3, 200 chars], today?: [source kinds already led with, at most 10], last?: string}` (an empty object is fine; the field is required). `hellos` are the last hello lines (the avoid list). **No timestamp and no elapsed time:** nothing about when he last talked rides along, and a key outside these three is 400. |
+| `check_in` | `check_in` | `{moment: morning\|event_ended\|arrived\|due_soon, topic, says, facts, source?}`. `facts` is the block the phone rendered; `says` the one subject line. |
+| `proactive` | `raise` | `{rule_id, category, reason, facts, read_through?: bool, exempt_from_quiet_hours?: bool}`. `read_through` true: the raise is built on outside text, so the turn is tainted (his next turn writes nothing, ADR 0090) and nothing of the reply is stored. |
+| `opener` | `opener` | `{name, facts?}`. `name == "brief"` needs no `facts`. |
+
+**A prompt states its facts or forbids its subject** (CLAUDE.md section 1): blank or missing `facts`
+(any kind but the greeting and `opener:brief`) is **400 `no_facts`**, before any speech or model. Any
+text that names a time-zone id (`America/Chicago`) is 400: a place is words, a clock is an offset.
+
+**Refusals, in order:** 403 `headunit_prompt` (a head unit never has the engine speak first), 403
+`recruiter_prompt`, 400 `bad_request` / `no_facts`, 429 `throttled` (its own scope, `agents_prompt`,
+12 a minute, beside `agents_say`), then 409 `quiet_hours`. **The phone stays the gate for the night;
+the engine is the second fence.** A `proactive` or `check_in` turn posted inside its window is 409
+unless exempt; the windows, the exempt categories and the per-raise flag are in
+`server/contracts/voice/v1/quiet_hours.json`, which the phone's twin is tested against. The hour is
+the device's own (`client_facts.utc_offset_minutes`), else the household's zone; **with neither the
+engine cannot tell and does not fence** (the phone's gate stands). A greeting, an opener, `user` and
+`say` are never fenced.
+
+**The reply is vetted whole before any of it is said.** One model round, tools off (the brief's three
+reads are run by code first, through the same gateway a model's call takes). A reply that breaks the
+compulsion test (an absence remark, a streak, a remark on his use of the app, "as I asked before"),
+claims an outcome nothing backs, is not an honest greeting (a figure, a claimed change, over 14
+words), is empty, or came from a failed model or a member over the cap, is **dropped**: no `sentence`,
+no `audio`, and `done {status: "dropped", final_text: "", kind, reason}` where `reason` is a code
+(`compulsion_absence`, `compulsion_streak`, `compulsion_engagement`, `compulsion_repeat`,
+`unbacked_outcome`, `greeting_not_honest`, `no_answer`, `no_facts_pack`, or the turn's own status such
+as `failed`). The client then says its own scripted line. The words are never logged, only the code.
+A line that passes ends `done {status: "done", kind, question}`, `question` true when it ends with `?`
+(a check-in that is not a question opens no listening window).
+
+**A prompt turn is not a turn of his.** It never spends the carry (ADR 0090), never expires a write
+waiting for his yes, and never resets the spec a follow-up keeps: the engine's confirm window and carry
+count turns of kind `user` only. It skips every check that reads his words (gentle distress, router,
+late answers, the board's turn marker). Its row has `route_reason` = the kind (set when the row is made)
+and a blank `transcript`; with `client_facts.test_mode` the row keeps no words at all.
+
+`client_facts.place` (any turn): `{state: "facts", says}`, `{state: "empty"}` or `{state: "unreadable",
+reason?}`: three states, three different context notes. Empty (read, nothing worth saying) is never
+unreadable (not read), and neither says he is home.
+
+The limb attach answer (`POST /api/agents/limb`) adds `kinds`: the turn kinds the engine builds
+(`["user","say","greeting","check_in","proactive","opener"]`), so a client composes a kind itself until
+its list holds it.
 
 ## 7. Cancel
 

@@ -9491,6 +9491,8 @@ export interface components {
              *     * `engine` - engine
              */
             mail: components["schemas"]["AgentBrainEnum"];
+            /** @description The turn kinds this engine builds (sprint 3b T5): `user`, `say` and the four prompt kinds it speaks first (`greeting`, `check_in`, `proactive`, `opener`). A client that does not read it composes those kinds itself, as before. */
+            kinds: string[];
             /** @description Manifest tools the engine will not offer, and why: engine_tool, mail_like, unknown_class, outside_name_plain_class (`server/contracts/limb/v1/tool_classes.json`). */
             dropped: components["schemas"]["DroppedTool"][];
         };
@@ -12777,7 +12779,7 @@ export interface components {
              */
             audio?: string;
             /**
-             * @description `user` (his words) or `say` (`text` spoken as it is). Others: not built yet.
+             * @description `user` (his words), `say` (`text` spoken as it is), or a prompt kind the engine speaks first: `greeting`, `check_in`, `proactive`, `opener`, each with its one payload object (`greeting`, `check_in`, `raise`, `opener`) and no words of his.
              *
              *     * `user` - user
              *     * `greeting` - greeting
@@ -12788,6 +12790,12 @@ export interface components {
              * @default user
              */
             kind: components["schemas"]["TurnRequestKindEnum"];
+            /** @description `kind=greeting`: `{hellos?, today?, last?}` (`agents/legion/prompt_kinds.py`). */
+            greeting?: unknown;
+            /** @description `kind=check_in`: `{moment, topic, says, facts, source?}`. */
+            check_in?: unknown;
+            /** @description `kind=opener`: `{name, facts?}`; `name` `brief` is read by the engine itself. */
+            opener?: unknown;
             /** @description With `kind=say`: the line to speak. */
             text?: string;
             /** @description With `transcript`: answer aloud too (`audio` events). */
@@ -12807,6 +12815,8 @@ export interface components {
             turn_id?: string;
             /** @description The voice contract the client speaks (wire v1: 1). Another version is refused with `contract_unsupported`. */
             contract_version?: number;
+            /** @description `kind=proactive`: `{rule_id, category, reason, facts, read_through?, exempt_from_quiet_hours?}`; blank `facts` is refused 400 `no_facts`. */
+            raise?: unknown;
         };
         /**
          * @description * `user` - user
