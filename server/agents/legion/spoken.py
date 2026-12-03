@@ -46,9 +46,9 @@ from garage import topic as garage_topic
 MAX_SPOKEN_SENTENCES = 12
 SPEECH_KEY = "speech"
 # The specs whose turns are spoken by these rules: the generalist and the specialists the code
-# router picks (`router.DOMAINS`, pinned by `test_agents_router.py`); the late-answer runner's
-# `background` is not.
-SPOKEN_SPECS = frozenset({"generalist", "day", "money", "fleet"})
+# router picks (`router.DOMAINS`, pinned by `test_agents_router.py`) and `mail` (ADR 0099, which the
+# router picks ALONE, never merged); the late-answer runner's `background` is not.
+SPOKEN_SPECS = frozenset({"generalist", "day", "money", "fleet", "mail"})
 
 
 def without_leading_stop(text: str) -> str:

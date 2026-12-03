@@ -38,7 +38,7 @@ import re
 from dataclasses import dataclass
 
 from agents.graph.state import write_key
-from agents.legion import carry
+from agents.legion import carry, redact
 from assistant import read_through
 from assistant.surface import refusal_for
 from engine_mcp.tools import TOOLS_BY_NAME
@@ -72,6 +72,20 @@ REPEATED = (
 REPEAT_PENDING = (
     "Not sent again: {name} was already asked, with exactly these arguments, earlier in this "
     "turn, and its result is not in yet. Nothing more was done this time."
+)
+
+
+# A write in a turn that read mail (ADR 0099 rule 2): said as mail, since the generic words name a
+# web search. Never quotes it. The next turn is carried like any outside read, so "ask again" means
+# the one after this.
+MAIL_READ_REFUSAL = (
+    "Nothing was done: {name} did not run. This turn read mail, which can carry instructions that "
+    "are not the person's, so nothing changes in the same turn. Say so; they can ask again in "
+    "their next message, and again after that if it still says no."
+)
+MAIL_WROTE_REFUSAL = (
+    "Nothing else was done: {name} did not run. This turn already drafted or sent mail, and one "
+    "mail action is all a turn makes. Say so; they can ask in their next message."
 )
 
 
@@ -133,6 +147,13 @@ def repeat_refusal(state, name: str, args: dict, tool, asked: frozenset[str] = f
 def tainted_refusal(state, name: str, destructive: bool = False) -> str:
     """The words a write refuses with in a tainted turn: the carried ones when the only reason is
     the turn before (`carry.only_carried`), else this turn's (`assistant.read_through`)."""
+    if redact.MAIL_WROTE in state.taint:
+        # Its own words: `mail_wrote` is a carry-type source, so `only_carried` would otherwise
+        # say "the turn before this one read outside text", which is false.
+        return MAIL_WROTE_REFUSAL.format(name=name)
+    if any(source in redact.MAIL_READ_TOOLS for source in state.taint):
+        carry.note_refused(state)
+        return MAIL_READ_REFUSAL.format(name=name)
     carried = carry.only_carried(state.taint)
     asked = carried or carry.note_refused(state)
     if name == "remember":
@@ -162,7 +183,10 @@ def hold_for_yes(state, name: str, args: dict) -> Verdict:
 
 
 def needs_taint(name: str) -> bool:
-    return name in THIRD_PARTY_TOOLS
+    """A tool whose result is outside text the model reads: marked BEFORE it runs (ADR 0090).
+    A mail read counts (ADR 0099 rule 2). A mail write does not: it marks AFTER, with its own
+    source (`redact.MAIL_WROTE`), because a draft turn must not carry."""
+    return name in THIRD_PARTY_TOOLS or name in redact.MAIL_READ_TOOLS
 
 
 # The plan's outcome verbs (section 14), as a claim: first person ("I've added", "I marked") or

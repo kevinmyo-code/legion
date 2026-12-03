@@ -1,9 +1,13 @@
 """What a trace may keep of a tool call (plan section 15.1, ADR 0099).
 
 - **Mail never**: a mail tool's arguments, result and any text it returned are dropped before a
-  row is written; the trace says only that the tool ran. No mail tool exists until stage 4
-  (`agents/legion/mail/`); `is_mail_tool` already catches the names that stage will use, and
-  `tests/test_agents_runtime_legion.py` pins that a mail-shaped call stores nothing.
+  row is written; the trace says only that the tool ran. The engine's mail tools are
+  `agents/legion/mail/` (ADR 0099, sprint 3b T4). `is_mail_tool` is the explicit `MAIL_TOOLS` set
+  plus a name pattern, so a tool that takes a mail-shaped name later is caught too; the canary
+  scan (`tests/test_agents_mail_canary.py`) pins that no table, log or event carries mail text.
+  Mail is also outside text by CLASS: a mail read marks the turn and `TurnState.outside` like a web
+  search does, a mail write (draft, send) marks `outside` and the `mail_wrote` source, and every
+  model word after either is stubbed (`history_for_storage`).
 - **Arguments**: kept in the trace (this docstring used to say "as the web conversation record
   keeps them"; since #475 that record, `devicelogs/web_conversation.py`, keeps no arguments at
   all), minus anything shaped like a secret or an ID number (ADR 0076: a vault value never lands
@@ -42,9 +46,28 @@ PHONE_READ_THROUGH_TOOLS: frozenset[str] = frozenset(
         "email",
     }
 )
+# The engine's own mail tools (`agents/legion/mail/tools.py`, ADR 0099). Explicit names: the old
+# `_MAIL` pattern alone missed `read_thread`, `send_draft` and `open_drafts` (the ticket's
+# vocabulary), and a name is not a safe thing to be clever about. The pattern stays as a second
+# fence.
+MAIL_READ_TOOLS: frozenset[str] = frozenset({"search_mail", "read_mail"})
+MAIL_WRITE_TOOLS: frozenset[str] = frozenset({"draft_mail", "send_mail"})
+MAIL_TOOLS: frozenset[str] = (
+    MAIL_READ_TOOLS
+    | MAIL_WRITE_TOOLS
+    | frozenset({"read_thread", "send_draft", "open_drafts", "ask_mail", "email"})
+)
+# The taint source a mail write leaves in its own turn. A carry-type name (`carry.CARRY_SOURCES`):
+# it refuses the rest of THIS turn's writes and never carries, so his "send" can be the next turn
+# (Kevin, 2026-12-02: a draft turn does not carry taint). A mail READ carries like any outside read.
+MAIL_WROTE = "mail_wrote"
+# The mail specialist's own name (`agents/specs/mail.yaml`): the gateway keys its relay fence on it.
+MAIL_SPEC = "mail"
 # Every tool whose result is outside text by its name: the phone's and the engine's third-party
-# tools. The one list the conversation record, memory consolidation and the procedure count read.
-READ_THROUGH_TOOLS: frozenset[str] = PHONE_READ_THROUGH_TOOLS | THIRD_PARTY_TOOLS
+# tools, and the engine's mail tools. The one list the conversation record, memory consolidation
+# and the procedure count read. (`PHONE_READ_THROUGH_TOOLS` stays the phone's own copy, pinned to
+# Kotlin; procedures read that one.)
+READ_THROUGH_TOOLS: frozenset[str] = PHONE_READ_THROUGH_TOOLS | THIRD_PARTY_TOOLS | MAIL_TOOLS
 
 RESULT_CHARS = 400
 ARG_CHARS = 200
@@ -59,7 +82,7 @@ OUTSIDE_ANSWER_NOTE = (
     "(Answered from a web search or other outside text. That answer was not kept. "
     "Done unless he asks again.)"
 )
-# Stage 4's tools (`mail_*`, `gmail_*`, `read_mail`, `send_mail`, `draft_mail`).
+# Any other name that says mail (`mail_*`, `gmail_*`): the second fence behind `MAIL_TOOLS`.
 _MAIL = re.compile(r"(^|_)(mail|gmail|email|inbox)(_|$)", re.IGNORECASE)
 # Nine or more digits, spaces or dashes between them allowed (an SSN, an account number), never a
 # YYYY-MM-DD date (a calendar read's window must stay readable in its trace).
@@ -68,7 +91,7 @@ _SECRET_KEYS = re.compile(r"(token|secret|password|key|passport|ssn|account_numb
 
 
 def is_mail_tool(name: str) -> bool:
-    return bool(_MAIL.search(name or ""))
+    return (name or "") in MAIL_TOOLS or bool(_MAIL.search(name or ""))
 
 
 def reads_outside(name: str) -> bool:
@@ -137,12 +160,17 @@ def history_for_storage(messages: list[dict], outside=()) -> list[dict]:
             call = part.get("functionCall")
             resp = part.get("functionResponse")
             if isinstance(call, dict) and is_mail_tool(call.get("name", "")):
+                # A mail call is outside text by class: what the model says after it is stubbed
+                # too. (This branch used to leave `seen_outside` False, so a summary of the mail
+                # the model wrote after the result was stored verbatim.)
+                seen_outside = True
                 part = {**part, "functionCall": {**call, "args": {}}}
             elif isinstance(call, dict) and (seen_outside or call.get("name") in outside):
                 # The call that read outside text keeps its name, not its query: the query names
                 # the topic, and a replayed topic is one the model goes back to.
                 part = {**part, "functionCall": {**call, "args": dict(OUTSIDE_ARGS)}}
             elif isinstance(resp, dict) and is_mail_tool(resp.get("name", "")):
+                seen_outside = True
                 part = _stub_response(resp, MAIL_STUB)
             elif isinstance(resp, dict) and (seen_outside or resp.get("name") in outside):
                 # From the first outside result on, every result: a later call may echo text its

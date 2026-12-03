@@ -271,7 +271,8 @@ def test_every_specialist_holds_only_tools_the_generalist_holds():
 
 def test_the_generalist_stays_the_fallback_and_is_spoken():
     assert specs.load_specs()["generalist"].taint_ok
-    assert SPOKEN_SPECS == {router.GENERALIST, *router.DOMAINS}
+    # `mail` is spoken too, and routed alone (ADR 0099), so it is not one of the merge-able DOMAINS.
+    assert SPOKEN_SPECS == {router.GENERALIST, "mail", *router.DOMAINS}
     assert is_spoken("day+money") and is_spoken("fleet") and is_spoken("generalist")
     assert not is_spoken("background") and not is_spoken("day+background")
 

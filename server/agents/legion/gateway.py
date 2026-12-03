@@ -183,7 +183,9 @@ class LegionGateway:
     def declarations(self, spec) -> list[dict]:
         tools = self.tools()
         chosen = [tools[name] for name in spec.tools if name in tools]
-        limb = [
+        # The mail specialist has no device, household-row or memory tools at all (ADR 0099 rule
+        # 2): the limb's tools are offered to every other spec, never to it.
+        limb = [] if spec.name == redact.MAIL_SPEC else [
             {**decl, "parameters": _rest_schema(decl["parameters"])}
             for decl in map(relay.declaration, self.limb_tools().values())
         ]
@@ -206,6 +208,12 @@ class LegionGateway:
             self.end_requested = True
             return self._done(state, call, None, True, END_INSTRUCTION, "ok", None, started)
         if tool is None and call.name in self.limb_tools():
+            if spec.name == redact.MAIL_SPEC:
+                # Never relayed from the mail specialist, even if the model names a device tool.
+                words = guards.NOT_ALLOWED.format(name=call.name)
+                return self._done(
+                    state, call, tool, False, words, "refused", "not_allowed", started
+                )
             return self._relay(state, spec, call, self.limb_tools()[call.name], started)
         if headunit_scope.is_headunit(self.request):
             # T3b review B4: a head unit's turn reads at a point, and its own vehicle only.
@@ -255,11 +263,17 @@ class LegionGateway:
         outcome = _OUTCOMES.get(result.outcome, "failed" if result.is_error else "ok")
         # Its result is outside text by class: a third-party tool, or a procedure run while the
         # request is flagged (a step read one, `read_through.before_tool`, or the turn had).
-        outside = guards.needs_taint(call.name) or (
-            call.name == PROCEDURE_TOOL and read_through.read_third_party(self.request)
+        # A mail write (draft, send) is outside text by class too: its result and read-back carry
+        # headers from the thread (ADR 0099), so it marks `outside` (and `mail_wrote`) though it
+        # taints only after it ran.
+        mail = redact.is_mail_tool(call.name)
+        outside = (
+            guards.needs_taint(call.name)
+            or mail
+            or (call.name == PROCEDURE_TOOL and read_through.read_third_party(self.request))
         )
         fact = (
-            write_fact(call.name, result.structured)
+            write_fact(call.name, None if mail else result.structured)
             if tool.writes and not result.is_error
             else None
         )
@@ -282,11 +296,13 @@ class LegionGateway:
             started,
             outside=outside,
             fact=fact,
-            data=result.structured if not result.is_error else None,
+            # Never the figures of a mail result: nothing reads them, and they are mail text.
+            data=result.structured if not result.is_error and not mail else None,
             spoken=spoken,
         )
         if outside:
-            state.add_taint(call.name)
+            wrote = call.name in redact.MAIL_WRITE_TOOLS
+            state.add_taint(redact.MAIL_WROTE if wrote else call.name)
             state.add_outside(call.name)
         return done
 
@@ -394,13 +410,16 @@ class LegionGateway:
                 where=where,
             )
         if self.observe is not None:
+            # The eval's ear gets what a trace would: a mail call's arguments and result are never
+            # handed on (the runner keeps its record in a report file and a cassette).
+            mail = redact.is_mail_tool(call.name)
             self.observe(
                 {
                     "name": call.name,
                     "call_id": call.id,
-                    "args": dict(call.args),
+                    "args": {} if mail else dict(call.args),
                     "ok": ok,
-                    "text": text,
+                    "text": redact.MAIL_STUB if mail else text,
                     "outcome": outcome,
                     "guard": guard,
                     "writes": writes,
