@@ -319,9 +319,9 @@ def _usage_call(fields: dict) -> "voice_cost.Call":
 def matches(call: ToolCall, spec: str) -> bool:
     """`tool` or `tool/action`; `a|b` is either. A bare name also matches an action value
     (`read_calendar` matches `day` with action read_calendar). `tool/action` also matches a call
-    named by the action alone with no action argument: the engine's own twin of a phone action (the engine
-    runs `read_calendar`, the phone's `day` with action `read_calendar`), whose audit line names the
-    tool and carries no arguments (T5 PR3)."""
+    named by the action alone with no action argument: the engine's own twin of a phone action (the
+    engine runs `read_calendar`, the phone's `day` with action `read_calendar`), whose audit line
+    names the tool and carries no arguments (T5 PR3)."""
     for alt in spec.split("|"):
         alt = alt.strip()
         if "/" in alt:
