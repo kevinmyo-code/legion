@@ -3501,81 +3501,94 @@ internal class CascadeSession(
      * an engine that does not build the kind. The engine absent (switch off, `brain: phone`) is the
      * phone's own greeting, exactly as before. A tap while it plays interrupts like any reply.
      */
-    @Suppress("LongMethod", "ReturnCount") // one exit per way the greeting ends
     private fun speakEngineGreeting(
         brain: EngineBrain,
         inputsJob: kotlinx.coroutines.Deferred<GreetingOpening.EngineInputs>?,
     ) {
         val voice = backend!!
         voice.tts.holdWarm(true)
-        turnJob = scope.launch(loop) {
-            val deadline = System.currentTimeMillis() + GreetingBudget.ENGINE_LINE_MS
-            val inputs = withTimeoutOrNull(GreetingBudget.PACK_MS) { inputsJob?.await() }
-            // Where he is rides every turn of the conversation (`client_facts.place`): three states.
-            inputs?.let { brain.context.place = TurnKind.Greeting.clientPlace(it.place) }
-            val kind = inputs?.let { TurnKind.Greeting.of(it.history, it.place) } ?: TurnKind.Greeting()
-            val start = brain.route(null, "", EngineBrain.RouteFacts(test != null, kind, engineHeard = true))
-            if (start == null) {
-                // The engine is not this conversation's brain: the phone's own greeting, as with the switch off.
-                val plan = greeting?.prepare(LocalTime.now())
-                if (plan is GreetingPlan.Spoken) speakGreeting(plan) else speakScripted(ackLines.next())
-                return@launch
-            }
-            val reply = newSpeaker(null)
-            val written = StringBuffer()
-            var result: GeminiTextLoop.Result? = null
-            val call = launch(Dispatchers.IO) {
-                result = brain.answer(
-                    start,
-                    null,
-                    TextToolExecutor { _, _, _ ->
-                        JSONObject().put("success", false)
-                            .put("message", "No tool runs during the greeting; nothing was done.")
-                    },
-                    object : GeminiTextLoop.Listener {
-                        override fun onText(delta: String) {
-                            written.append(delta)
-                        }
-                    },
-                )
-            }
-            try {
-                val finished = withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1L)) {
-                    call.join()
-                } != null
-                val whole = finished && result?.failure == null && brain.lastEnd?.dropped != true &&
-                    written.isNotBlank()
-                val gate = greetingGate(whole, written.toString(), inputs?.name)
-                if (gate != GreetingGate.SPEAK) {
-                    call.cancel()
-                    reply.interrupt()
-                    greetingNotSpoken(gate)
-                    return@launch
-                }
-                reply.text(written.toString())
-                reply.finishText()
-                if (test == null && inputs != null) {
-                    greeting?.noteEngineOpened(inputs, GreetingWords.of(written.toString(), inputs.name))
-                }
-                when (val o = reply.await()) {
-                    ReplySpeaker.Outcome.Played -> {
-                        // So his answer is understood: the greeting is the first exchange.
-                        history.add(ChatTurn(fromUser = true, text = OPENED_NOTE))
-                        history.add(ChatTurn(fromUser = false, text = reply.spoken()))
-                        afterReply()
-                    }
-                    // The greeting is not said twice: the next voice opens with the scripted line.
-                    is ReplySpeaker.Outcome.Failed -> onScriptedFailed(voice, ackLines.next(), o.reason)
-                    ReplySpeaker.Outcome.Interrupted -> Unit
-                }
-            } catch (e: CancellationException) {
-                withContext(NonCancellable) { reply.interrupt() }
-                call.cancel()
-                throw e
-            }
-        }.also { job ->
+        turnJob = scope.launch(loop) { runEngineGreeting(brain, inputsJob, voice) }.also { job ->
             greetingJob = job
             job.invokeOnCompletion { voice.tts.holdWarm(false) }
+        }
+    }
+
+    @Suppress("ReturnCount") // one exit per way the greeting ends
+    private suspend fun CoroutineScope.runEngineGreeting(
+        brain: EngineBrain,
+        inputsJob: kotlinx.coroutines.Deferred<GreetingOpening.EngineInputs>?,
+        voice: SpeechBackend,
+    ) {
+        val deadline = System.currentTimeMillis() + GreetingBudget.ENGINE_LINE_MS
+        val inputs = withTimeoutOrNull(GreetingBudget.PACK_MS) { inputsJob?.await() }
+        // Where he is rides every turn of the conversation (`client_facts.place`): three states.
+        inputs?.let { brain.context.place = TurnKind.Greeting.clientPlace(it.place) }
+        val kind = inputs?.let { TurnKind.Greeting.of(it.history, it.place) } ?: TurnKind.Greeting()
+        val start = brain.route(null, "", EngineBrain.RouteFacts(test != null, kind, engineHeard = true))
+        if (start == null) {
+            // The engine is not this conversation's brain: the phone's own greeting, as with the switch off.
+            val plan = greeting?.prepare(LocalTime.now())
+            if (plan is GreetingPlan.Spoken) speakGreeting(plan) else speakScripted(ackLines.next())
+            return
+        }
+        val reply = newSpeaker(null)
+        val written = StringBuffer()
+        var result: GeminiTextLoop.Result? = null
+        val call = launch(Dispatchers.IO) {
+            result = brain.answer(
+                start,
+                null,
+                TextToolExecutor { _, _, _ ->
+                    JSONObject().put("success", false)
+                        .put("message", "No tool runs during the greeting; nothing was done.")
+                },
+                object : GeminiTextLoop.Listener {
+                    override fun onText(delta: String) {
+                        written.append(delta)
+                    }
+                },
+            )
+        }
+        try {
+            val finished = withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1L)) {
+                call.join()
+            } != null
+            val whole = finished && result?.failure == null && brain.lastEnd?.dropped != true && written.isNotBlank()
+            val gate = greetingGate(whole, written.toString(), inputs?.name)
+            if (gate != GreetingGate.SPEAK) {
+                call.cancel()
+                reply.interrupt()
+                greetingNotSpoken(gate)
+                return
+            }
+            playEngineGreeting(reply, written.toString(), inputs, voice)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { reply.interrupt() }
+            call.cancel()
+            throw e
+        }
+    }
+
+    /** The engine's whole, checked greeting [words], spoken; the first exchange of the conversation. */
+    private suspend fun playEngineGreeting(
+        reply: ReplySpeaker,
+        words: String,
+        inputs: GreetingOpening.EngineInputs?,
+        voice: SpeechBackend,
+    ) {
+        reply.text(words)
+        reply.finishText()
+        if (test == null && inputs != null) greeting?.noteEngineOpened(inputs, GreetingWords.of(words, inputs.name))
+        when (val o = reply.await()) {
+            ReplySpeaker.Outcome.Played -> {
+                // So his answer is understood: the greeting is the first exchange.
+                history.add(ChatTurn(fromUser = true, text = OPENED_NOTE))
+                history.add(ChatTurn(fromUser = false, text = reply.spoken()))
+                afterReply()
+            }
+            // The greeting is not said twice: the next voice opens with the scripted line.
+            is ReplySpeaker.Outcome.Failed -> onScriptedFailed(voice, ackLines.next(), o.reason)
+            ReplySpeaker.Outcome.Interrupted -> Unit
         }
     }
 

@@ -23,11 +23,13 @@ import java.time.ZoneId
  */
 
 /** Which moment raised a check-in. [ruleKey] is the moment's words for the raise reason. */
-enum class CheckInMoment(val words: String, val wire: String) {
-    MORNING("his first unlock of the morning", "morning"),
-    EVENT_ENDED("about half an hour to an hour after an event of his ended", "event_ended"),
-    ARRIVED("he is somewhere away from home", "arrived"),
-    DUE_SOON("something of his is due within a day", "due_soon"),
+enum class CheckInMoment(val words: String, val wire: String, val subject: String) {
+    MORNING("his first unlock of the morning", "morning", "How his morning is starting."),
+    EVENT_ENDED(
+        "about half an hour to an hour after an event of his ended", "event_ended", "An event of his that just ended.",
+    ),
+    ARRIVED("he is somewhere away from home", "arrived", "That he is somewhere away from home."),
+    DUE_SOON("something of his is due within a day", "due_soon", "Something of his that is due soon."),
 }
 
 /**

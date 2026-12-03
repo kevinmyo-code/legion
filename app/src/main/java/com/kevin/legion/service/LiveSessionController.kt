@@ -692,10 +692,7 @@ class LiveSessionController(context: Context) {
         listenHoldMs: Long = 0L,
         /** A listening check-in ([ProactiveRaise.checkIn]): the cascade session's reply window and closer. */
         checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
-        /**
-         * The raise this line is (sprint 3b T5): with the engine as the brain it, not [prompt], is what
-         * the engine is asked for, and a raise nobody heard is posted from it.
-         */
+        /** The raise this line is (T5): the engine is asked for it, not for [prompt]; unheard, it is posted. */
         raise: ProactiveRaise? = null,
         /** A named line that is no raise (Test voice, the debug text): what the engine is asked for. */
         kind: TurnKind? = null,

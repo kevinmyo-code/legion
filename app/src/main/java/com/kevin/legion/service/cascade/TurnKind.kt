@@ -34,6 +34,18 @@ sealed interface TurnKind {
     /** True for the four kinds the engine speaks first: no words of his ride them. */
     val isPrompt: Boolean get() = this !is User
 
+    /**
+     * One prompt kind's whole request on the text route: [meta] (the client, the contract, `speak: false`,
+     * `client_facts`), a fresh `turn_id`, `go: true` (there is nothing of his to hold the turn for) and
+     * the payload. Never a word of his.
+     */
+    fun request(meta: JSONObject): JSONObject {
+        val body = meta.put("kind", wire).put("turn_id", java.util.UUID.randomUUID().toString()).put("go", true)
+        val payload = fields()
+        payload.keys().forEach { body.put(it, payload.get(it)) }
+        return body
+    }
+
     /** The turn is built on outside text: it is tainted like any read of it (ADR 0090). */
     val readThrough: Boolean get() = false
 
@@ -60,7 +72,9 @@ sealed interface TurnKind {
 
         override fun fields(): JSONObject {
             val g = JSONObject()
-            if (hellos.isNotEmpty()) g.put("hellos", strings(hellos.takeLast(MAX_HELLOS).map { it.take(MAX_HELLO_CHARS) }))
+            if (hellos.isNotEmpty()) {
+                g.put("hellos", strings(hellos.takeLast(MAX_HELLOS).map { it.take(MAX_HELLO_CHARS) }))
+            }
             if (today.isNotEmpty()) g.put("today", strings(today.takeLast(MAX_TODAY)))
             last?.let { g.put("last", it.take(MAX_KIND_CHARS)) }
             place?.let { g.put("place", placeJson(it)) }
@@ -143,14 +157,20 @@ sealed interface TurnKind {
              * whose items are titles other people wrote: calendar events and due items
              * ([READ_THROUGH_SOURCES]); `says` is built from them.
              */
-            fun of(mark: CheckInMark, facts: String) = CheckIn(
-                moment = mark.moment.wire,
-                topic = mark.topic,
-                says = mark.says,
-                facts = facts,
-                source = mark.source,
-                readThrough = mark.source in READ_THROUGH_SOURCES,
-            )
+            fun of(mark: CheckInMark, facts: String): CheckIn {
+                val outside = mark.source in READ_THROUGH_SOURCES
+                return CheckIn(
+                    moment = mark.moment.wire,
+                    topic = mark.topic,
+                    // `says` sits in an instruction slot on the engine (only `facts` is fenced): a subject line
+                    // built from an event's or a task's title is replaced by the moment's own words, and
+                    // the title stays in `facts`, which the engine fences as data.
+                    says = if (outside) mark.moment.subject else mark.says,
+                    facts = facts,
+                    source = mark.source,
+                    readThrough = outside,
+                )
+            }
         }
     }
 
@@ -176,10 +196,28 @@ sealed interface TurnKind {
         companion object {
             private const val MAX_REASON_CHARS = 300
 
+            /**
+             * The engine's `rule_id` is a slug (`^[a-z][a-z0-9_]{0,39}$`); the phone's carry ids
+             * (`reminder_due:<id>`, `place_arrival:<place>`): the rule family before the colon, folded.
+             */
+            fun slug(ruleId: String): String {
+                val folded = ruleId.substringBefore(':').lowercase()
+                    .map { if (it in 'a'..'z' || it in '0'..'9') it else '_' }
+                    .joinToString("").trim('_')
+                val lead = if (folded.firstOrNull()?.let { it in 'a'..'z' } == true) folded else "rule_$folded"
+                return lead.take(MAX_RULE_CHARS).trim('_').ifEmpty { "rule" }
+            }
+
+            private const val MAX_RULE_CHARS = 40
+
             fun of(raise: ProactiveRaise) = Proactive(
-                ruleId = raise.ruleId,
+                ruleId = slug(raise.ruleId),
                 category = raise.category.key,
-                reason = raise.reason,
+                reason = if (raise.reasonHoldsOutsideText) {
+                    "${raise.category.title}: the words are in the facts, which hold text others wrote."
+                } else {
+                    raise.reason
+                },
                 facts = raise.facts,
                 readThrough = raise.carriesReadThroughContent,
                 exemptFromQuietHours = raise.exemptFromQuietHours,

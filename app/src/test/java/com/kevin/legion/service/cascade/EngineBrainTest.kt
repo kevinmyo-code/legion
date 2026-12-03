@@ -34,7 +34,7 @@ class EngineBrainTest {
     private val ran = CopyOnWriteArrayList<String>()
     private val outsideMarks = CopyOnWriteArrayList<String>()
     private val open = EngineBrainRules.DeviceState(locked = false, screenOn = true)
-    private val his = EngineBrain.RouteFacts(test = false, fromUser = true, engineHeard = true)
+    private val his = EngineBrain.RouteFacts(test = false, kind = TurnKind.User, engineHeard = true)
 
     /** The phone's offer for the tests: real relayed tools, a small invented schema each. */
     private fun offer(): EngineLimbManifest.Offer {
@@ -94,15 +94,15 @@ class EngineBrainTest {
     }
 
     @Test
-    fun `mail words go to the phone loop and the held turn is taken back`() = runBlocking {
+    fun `mail words go to the engine like any turn, the go is posted and nothing is taken back`() = runBlocking {
         wire.streamAnswers.add(heard("read my email"))
         val b = attached(brain(this))
         val u = checkNotNull(b.utterance(cloudVoice = true))
         speak(u)
-        assertNull(b.route(u, "read my email", his))
-        delay(20)
-        assertEquals("take, never go", listOf("take:${u.turnId}"), wire.decisions)
-        assertTrue(logs.any { it == "engine_route brain=phone reason=mail" })
+        assertNotNull(b.route(u, "read my email", his))
+        assertFalse(u.released)
+        assertTrue("no take was posted for a mail turn", wire.decisions.none { it.startsWith("take:") })
+        assertTrue(logs.none { it.startsWith("engine_route brain=phone") })
     }
 
     @Test
@@ -151,18 +151,34 @@ class EngineBrainTest {
     }
 
     @Test
-    fun `while the engine attaches the phone transcribes and answers, then his turns stream`() = runBlocking {
+    fun `a turn that comes while the engine attaches waits for the answer, it is not handed to the phone`() =
+        runBlocking {
+            val gate = CompletableDeferred<WireReply>()
+            val slow = object : EngineWire by wire {
+                override suspend fun attach(manifest: JSONObject): WireReply = gate.await()
+            }
+            val late = EngineBrain(slow, this, { open }, { logs.add(it) }, tail = this)
+            late.attach { offer() }
+            assertNull("the phone transcribes the audio", late.utterance(cloudVoice = true))
+            val routed = this.async { late.route(null, "what time is it", his.copy(engineHeard = false)) }
+            delay(50)
+            assertFalse("still waiting on the attach", routed.isCompleted)
+            gate.complete(json(200, """{"brain": "engine"}"""))
+            assertNotNull("posted to the engine as a transcript once it settled", routed.await())
+            assertNotNull("the engine is the brain now", late.utterance(cloudVoice = true))
+        }
+
+    @Test
+    fun `a turn that waited out an attach that failed is the phone loop's, as with the switch off`() = runBlocking {
         val gate = CompletableDeferred<WireReply>()
         val slow = object : EngineWire by wire {
             override suspend fun attach(manifest: JSONObject): WireReply = gate.await()
         }
         val late = EngineBrain(slow, this, { open }, { logs.add(it) }, tail = this)
         late.attach { offer() }
-        assertNull("the phone transcribes", late.utterance(cloudVoice = true))
-        assertNull(late.route(null, "brief me", his.copy(fromUser = false, engineHeard = false)))
-        gate.complete(json(200, """{"brain": "engine"}"""))
-        while (late.state == EngineBrain.State.ATTACHING) delay(1)
-        assertNotNull("the engine is the brain now", late.utterance(cloudVoice = true))
+        val routed = this.async { late.route(null, "what time is it", his.copy(engineHeard = false)) }
+        gate.complete(json(200, """{"brain": "phone"}"""))
+        assertNull(routed.await())
     }
 
     @Test

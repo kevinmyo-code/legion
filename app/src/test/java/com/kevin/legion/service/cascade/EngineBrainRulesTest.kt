@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 /** The engine brain's pure decisions. Invented words only. Robolectric only for `org.json`. */
 @RunWith(RobolectricTestRunner::class)
 class EngineBrainRulesTest {
-    private val his = Facts(test = false, fromUser = true)
+    private val his = Facts(test = false, kind = TurnKind.User)
 
     @Test
     fun `K3 as written, the engine unreachable at open says so and answers nothing`() {
@@ -30,39 +30,30 @@ class EngineBrainRulesTest {
     }
 
     @Test
-    fun `mail words stay on the phone loop until ticket 05`() {
-        for (words in listOf("any new email", "read my Gmail", "check the inbox", "where's my package",
-            "is my flight on time", "brief me", "what's in my mailbox", "any e-mails from work")) {
-            assertEquals(words, "mail", EngineBrainRules.phoneKeeps(words, his))
+    fun `phoneKeeps is null for every Facts (sprint 3b T5)`() {
+        val prompts = listOf(
+            TurnKind.User,
+            TurnKind.Greeting(),
+            TurnKind.CheckIn("morning", "t", "s", "f", null, false),
+            TurnKind.Proactive("rule_x", "timing", "r", "f", false, false),
+            TurnKind.Opener.brief,
+        )
+        for (kind in prompts) for (test in listOf(false, true)) for (heard in listOf(false, true)) {
+            val facts = Facts(test = test, kind = kind, engineHeard = heard)
+            val said = listOf("", "hello", "any new email", "brief me", "where's my package", "yes", "my flight")
+            for (words in said) {
+                val why = "${kind.wire} test=$test heard=$heard words=$words"
+                assertNull(why, EngineBrainRules.phoneKeeps(words, facts))
+            }
         }
-        // A word that only contains one is not one.
-        assertNull(EngineBrainRules.phoneKeeps("add milk to the shopping list", his))
-        assertNull(EngineBrainRules.phoneKeeps("what's the chatter about the game", his))
     }
 
     @Test
-    fun `with mail on the engine his email words go there and the phone keeps only its own reads`() {
-        val onEngine = his.copy(mailOnEngine = true)
-        for (words in listOf("any new email", "read my Gmail", "check the inbox", "what's in my mailbox",
-            "any e-mails from work", "show me my unread")) {
-            assertNull(words, EngineBrainRules.phoneKeeps(words, onEngine))
-        }
-        // Not moved yet (T5): the brief, parcels and flights stay on the phone.
-        for (words in listOf("where's my package", "is my flight on time", "brief me", "when is my delivery")) {
-            assertEquals(words, "mail", EngineBrainRules.phoneKeeps(words, onEngine))
-        }
-        // Without the engine's say-so nothing changed: every one of them stays.
-        assertEquals("mail", EngineBrainRules.phoneKeeps("any new email", his))
-        assertTrue(mailKept("any new email", mailOnEngine = false))
-        assertTrue(!mailKept("any new email", mailOnEngine = true))
-    }
-
-    @Test
-    fun `a test conversation and a phone prompt stay on the phone`() {
-        assertEquals("test", EngineBrainRules.phoneKeeps("hello", his.copy(test = true)))
-        assertEquals("prompt", EngineBrainRules.phoneKeeps("hello", his.copy(fromUser = false)))
-        // A reply to a phone line goes to the engine now, with the line as `prior_line` (Contract v2).
-        assertNull(EngineBrainRules.phoneKeeps("yes", his))
+    fun `only an attach that settled off is the engine being absent`() {
+        assertTrue(EngineBrainRules.engineAbsent(EngineBrain.State.OFF))
+        assertEquals(false, EngineBrainRules.engineAbsent(EngineBrain.State.ON))
+        // Still attaching is not absent: the route waits for the answer instead of handing the turn over.
+        assertEquals(false, EngineBrainRules.engineAbsent(EngineBrain.State.ATTACHING))
     }
 
     @Test

@@ -235,6 +235,26 @@ The limb attach answer (`POST /api/agents/limb`) adds `kinds`: the turn kinds th
 (`["user","say","greeting","check_in","proactive","opener"]`), so a client composes a kind itself until
 its list holds it.
 
+**What the phone sends (sprint 3b T5 PR2, `service/cascade/TurnKind.kt`).** With the engine as the brain
+the phone answers no turn itself: every greeting, check-in, raise and opener is one of these kinds, and
+every turn of his words is a `user` turn. A prompt request carries `go: true` and `speak: false`, never a
+word of his. **`says` (a check-in) and `reason` (a raise) are lines the phone AUTHORED**, because only
+`facts` is fenced as data on the engine: the phone never puts text other people wrote into them. A raise
+whose reason would carry such text (an event's title, a Claude session's result, a watched page) sends a
+fixed reason and the words in `facts` alone; a check-in whose source is an event or a due item sends the
+moment's own subject line in `says` and `read_through: true` (the title stays in `facts`). `rule_id` is
+folded to the slug (the phone's `reminder_due:<id>` is sent as `reminder_due`). The phone sends
+`client_facts.test_mode` on every turn of a test conversation, and `client_facts.place` once it has read
+his place (greeting open). The phone does not learn which topic the engine's greeting led with (`done`
+carries no `lead`), so its `today` and `last` lists are not advanced by an engine greeting; an engine that
+adds `lead` to the greeting's `done` closes that.
+
+**When the engine cannot say the line.** A `done {status: "dropped"}`, a failure, a slow engine or a kind
+missing from the attach answer's `kinds` is not the phone composing it: a greeting is the scripted line; a
+listening check-in is dropped with no outcome counted; a raise nobody asked for is posted as a phone
+notification with its facts (the raise is never lost); a line he asked for (Brief me, Test voice) says in
+words that the engine could not.
+
 ## 7. Cancel
 
 - Assistant door: `POST /api/assistant/turn/cancel`, body `turn_id`; always 204, idempotent (EXISTS `assistant/views.py:1640`). The turn checks it at stage boundaries and every 250 ms while it waits on speech (`assistant/views.py:1641-1648`).

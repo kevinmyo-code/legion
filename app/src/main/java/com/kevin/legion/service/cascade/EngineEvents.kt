@@ -58,7 +58,7 @@ internal sealed interface EngineEvent {
         val reason: String? = null,
         /** A prompt kind's `done`: the line ends with `?` (a check-in that is not a question opens no window). */
         val question: Boolean = false,
-        /** A safety raise whose line was dropped and said as the engine's fixed line instead: the code it fell back for. */
+        /** A safety raise whose line was dropped and said as the engine's fixed line: the code it fell back for. */
         val fallback: String? = null,
     ) : EngineEvent
 

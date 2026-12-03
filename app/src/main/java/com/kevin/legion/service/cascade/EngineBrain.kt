@@ -102,34 +102,31 @@ internal class EngineBrain(
         val started = now()
         scope.launch {
             try {
-                attachNow(started, offer)
+                val o = offer()
+                val reply = withTimeoutOrNull(EngineBrainRules.ATTACH_MS) { wire.attach(o.json) }
+                    ?: WireReply.Unreachable("timeout")
+                val answer = (reply as? WireReply.Json)?.takeIf { it.status in OK_RANGE }?.body
+                val brain = answer?.optString("brain")
+                // The engine's own refusals (Contract v2 12.5c): never offered, so never run here either.
+                val dropped = answer?.optJSONArray("dropped")
+                    ?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") } }.orEmpty()
+                if (dropped.isNotEmpty()) {
+                    val names = dropped.joinToString(",") { EngineCallGate.safeName(it) }
+                    log("engine_attach dropped=${dropped.size} tools=$names")
+                }
+                val offered = EngineLimbManifest.Offer(o.json, o.tools - dropped.toSet(), o.params)
+                if (brain == "engine") gate = EngineCallGate(offered)
+                state = if (brain == "engine") State.ON else State.OFF
+                // The kinds the engine builds (sprint 3b T5): absent on an older engine, so none of the four.
+                kinds = answer?.optJSONArray("kinds")?.let { EngineEventParse.strings(it).toSet() }
+                val why = (reply as? WireReply.Json)?.let { "http_${it.status}" }
+                    ?: (reply as WireReply.Unreachable).reason
+                val ms = now() - started
+                log("engine_attach state=${state.name.lowercase()} brain=${brain ?: "none"} why=$why ms=$ms")
             } finally {
                 settled.complete(Unit)
             }
         }
-    }
-
-    private suspend fun attachNow(started: Long, offer: () -> EngineLimbManifest.Offer) {
-        val o = offer()
-        val reply = withTimeoutOrNull(EngineBrainRules.ATTACH_MS) { wire.attach(o.json) }
-            ?: WireReply.Unreachable("timeout")
-        val answer = (reply as? WireReply.Json)?.takeIf { it.status in OK_RANGE }?.body
-        val brain = answer?.optString("brain")
-        // The engine's own refusals (Contract v2 12.5c): never offered, so never run here either.
-        val dropped = answer?.optJSONArray("dropped")
-            ?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name") } }.orEmpty()
-        if (dropped.isNotEmpty()) {
-            val names = dropped.joinToString(",") { EngineCallGate.safeName(it) }
-            log("engine_attach dropped=${dropped.size} tools=$names")
-        }
-        val offered = EngineLimbManifest.Offer(o.json, o.tools - dropped.toSet(), o.params)
-        if (brain == "engine") gate = EngineCallGate(offered)
-        state = if (brain == "engine") State.ON else State.OFF
-        // The kinds the engine builds (sprint 3b T5): absent on an older engine, so none of the four.
-        kinds = answer?.optJSONArray("kinds")?.let { EngineEventParse.strings(it).toSet() }
-        val why = (reply as? WireReply.Json)?.let { "http_${it.status}" } ?: (reply as WireReply.Unreachable).reason
-        val ms = now() - started
-        log("engine_attach state=${state.name.lowercase()} brain=${brain ?: "none"} why=$why ms=$ms")
     }
 
     /**
@@ -177,45 +174,28 @@ internal class EngineBrain(
     suspend fun route(utt: EngineUtterance?, words: String, facts: RouteFacts): (suspend () -> WireReply)? {
         context.newTurn()
         withTimeoutOrNull(EngineBrainRules.ATTACH_MS + SETTLE_GRACE_MS) { settled.await() }
-        if (state != State.ON || EngineBrainRules.engineAbsent(state)) {
-            utt?.release()
-            context.lastEngineTurn = null
-            return null
-        }
         val kind = facts.kind
-        // A kind the engine did not say it builds is not composed here (no fallback brain): the caller
-        // says its scripted line or posts a notification.
-        if (kind.isPrompt && kinds?.contains(kind.wire) != true) {
-            log("engine_route kind=${kind.wire} unsupported")
-            return suspend { WireReply.Unreachable("kind_unsupported") }
-        }
+        val on = state == State.ON && !EngineBrainRules.engineAbsent(state)
         val live = utt?.takeIf { !it.released && !kind.isPrompt }
-        val keeps = EngineBrainRules.phoneKeeps(words, facts.facts(engineHeard = live != null))
-        if (keeps != null) {
-            // Never today (T5): kept for the seam, so a ruling that brings one back is a change here.
+        // [EngineBrainRules.phoneKeeps] is null for every turn (T5), so the engine being absent is the only
+        // way a turn is the phone's: a held turn is taken back and the phone loop answers.
+        if (!on) {
             utt?.release()
             context.lastEngineTurn = null
-            log("engine_route brain=phone reason=$keeps")
-            return null
         }
-        if (utt?.released == true) log("engine_route re_post=1")
         return when {
+            !on -> null
+            // A kind the engine did not say it builds is not composed here (no fallback brain): the
+            // caller says its scripted line or posts a notification.
+            kind.isPrompt && kind.wire !in kinds.orEmpty() -> suspend { WireReply.Unreachable("kind_unsupported") }
             live != null -> suspend { live.go() }
-            kind.isPrompt -> suspend { wire.turnText(promptBody(kind)) }
+            kind.isPrompt -> suspend { wire.turnText(kind.request(meta())) }
             words.isBlank() -> null
             else -> suspend {
                 val id = java.util.UUID.randomUUID().toString()
                 wire.turnText(meta().put("kind", "user").put("transcript", words).put("turn_id", id))
             }
         }
-    }
-
-    /** One prompt kind's request: its payload and none of his words, `go` explicit (nothing to hold for). */
-    private fun promptBody(kind: TurnKind): JSONObject {
-        val body = meta().put("kind", kind.wire).put("turn_id", java.util.UUID.randomUUID().toString()).put("go", true)
-        val payload = kind.fields()
-        payload.keys().forEach { body.put(it, payload.get(it)) }
-        return body
     }
 
     /** What [route] needs from the session besides the words. */

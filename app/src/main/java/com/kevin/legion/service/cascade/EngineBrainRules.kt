@@ -99,7 +99,8 @@ internal object EngineBrainRules {
      * A line the phone spoke itself, a read-through line and the phone's own turns are told to the
      * engine (`prior_line`, `carry_tainted`, `phone_turns`, [EnginePhoneContext]).
      */
-    @Suppress("UNUSED_PARAMETER") // the seam keeps its signature; every input now answers null
+    // The seam keeps its signature, so a ruling that brings a keep back is a change to this one line.
+    @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
     fun phoneKeeps(words: String, facts: Facts): String? = null
 
     /**

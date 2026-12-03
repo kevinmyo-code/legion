@@ -171,6 +171,14 @@ data class ProactiveRaise(
      * Still a raise to every gate and to the history; this only picks the wire kind.
      */
     val opener: String? = null,
+    /**
+     * True when [reason] holds text other people (or a model over web pages) wrote: an event's title,
+     * a Claude session's result, a watch's page. The engine puts a raise's `reason` in an instruction
+     * slot (only `facts` is fenced as data), so such a raise sends a phone-authored reason on the
+     * wire and the words ride in [facts] alone (T5 PR1 review, round 2). It does NOT taint the turn
+     * (that is [carriesReadThroughContent]); it only keeps third-party text out of the slot.
+     */
+    val reasonHoldsOutsideText: Boolean = false,
 ) {
     init {
         require(ruleId.isNotBlank()) { "a raise must name the rule that fired it" }
