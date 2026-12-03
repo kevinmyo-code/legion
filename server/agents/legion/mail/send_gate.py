@@ -78,7 +78,7 @@ def words_sha(text: str | None) -> str:
 # "send it to Bob") and is not a mail send: it must neither route to mail nor release the draft.
 _LEAD = {
     "yes", "yeah", "yep", "yup", "ok", "okay", "alright", "sure", "go", "ahead", "and", "please",
-    "just", "then", "now", "so", "well", "kindly",
+    "just", "then", "now", "so", "well", "kindly", "on",
 }  # fmt: skip
 _ITSELF = {"it", "that", "this"}
 _DETERMINERS = {"the", "that", "this", "my"}

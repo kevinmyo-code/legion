@@ -341,7 +341,8 @@ def test_the_table_scan_reports_a_token_planted_in_a_table():
     from django.contrib.auth import get_user_model
 
     assert scan_tables() == []  # the baseline is clean, so a hit below is the plant's
-    get_user_model().objects.create(username=T["sender"] + "-planted")
+    planted = f"{T['sender']}@planted.test"
+    get_user_model().objects.create_user(email=planted, password="pw-pw-pw-pw-1")
     hits = scan_tables()
     assert any(h.endswith(":sender") for h in hits), hits
     assert not any(h.endswith(":subject") for h in hits), hits
@@ -350,7 +351,8 @@ def test_the_table_scan_reports_a_token_planted_in_a_table():
 def test_the_draft_id_allowance_is_only_for_its_one_table():
     from django.contrib.auth import get_user_model
 
-    get_user_model().objects.create(username=T["draft_id"] + "-planted")
+    planted = f"{T['draft_id']}@planted.test"
+    get_user_model().objects.create_user(email=planted, password="pw-pw-pw-pw-1")
     assert any(h.endswith(":draft_id") for h in scan_tables(allow={"draft_id"}))
 
 

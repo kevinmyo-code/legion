@@ -614,7 +614,8 @@ def test_gate_explicit_send_wording():
 SENDS = [
     "send", "Send.", "send it", "send that", "send this", "send the email", "send the mail",
     "send the reply", "send the draft", "send my reply", "yes send it", "yeah send it",
-    "go ahead and send it", "okay send it now", "please send it", "send it off", "send it please",
+    "go ahead and send it", "go on and send it", "okay send it now", "please send it",
+    "send it off", "send it please",
 ]  # fmt: skip
 NOT_SENDS = [
     "send mom a text saying i'm late", "send me tomorrow's weather", "send the sitrep to my wife",
