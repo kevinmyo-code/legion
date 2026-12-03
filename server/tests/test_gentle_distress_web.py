@@ -37,6 +37,12 @@ def test_the_web_door_says_the_line_calls_no_model_and_keeps_only_the_question(m
     assert engine.model.requests == []  # no model round, no tool
     record = _record(_of(events, "turn")[0]["conversation_id"])
     assert "hate myself" not in record and "how's my weight" in record
+    # Memory: the turn is marked in the record, so consolidation reads nothing of it, not even the
+    # question.
+    from member_memory import consolidate
+
+    assert "read_through source=gentle" in record
+    assert "weight" not in "\n".join(consolidate.transcript(record).lines)
 
 
 def test_a_yes_after_the_web_line_answers_the_question_without_the_distress_words(member, engine):

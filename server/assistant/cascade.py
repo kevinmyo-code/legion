@@ -1210,13 +1210,23 @@ def _answer(
     # has no crisis pre-check, so a crisis phrase is left to the model's crisis clause as before
     # rather than answered with the softer line. The record keeps the QUESTION, never his
     # distress words, so his next "yes" is answered from history and memory has nothing to keep
-    # (it also drops a turn whose reply is the line: `member_memory/consolidate.py`).
+    # (the turn is also marked in the record, below, so memory drops it).
     gentle = None if crisis.detect(words) else distress_phrases.detect(words)
     if gentle is not None:
         log.info("gentle_distress kind=%s", gentle.kind)
         words = gentle.question  # `record_user` reads it at call time
         report.heard = words
         record_user()
+        # The web record never holds the reply's words (`assistant kept=false chars=N`), so the
+        # line cannot mark the turn for memory the way it does on the phone's log. The record's
+        # own mark does: consolidation drops the turn whole (and, as for any read-through mark,
+        # the assistant's tool-free replies for the rest of that session). The record line only:
+        # `read_through.mark_turns` would also refuse a write on his "yes".
+        web_conversation.record_lines(
+            request,
+            conversation_id_of(door),
+            [web_conversation.engine_read_through_line(datetime.now(UTC), "gentle")],
+        )
         report.status = "done"
         report.say(distress_phrases.LINE)
         speaker.add(distress_phrases.LINE)
