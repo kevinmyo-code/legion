@@ -1,5 +1,11 @@
 from django.urls import path
 
+from agents.mail_views import (
+    MailCallbackView,
+    MailConnectView,
+    MailDisconnectView,
+    MailStatusView,
+)
 from agents.relay_views import (
     AgentToolResultView,
     AgentTurnGoView,
@@ -32,4 +38,15 @@ urlpatterns = [
     path("brain", AgentBrainView.as_view(), name="agents-brain"),
     path("warm", AgentWarmView.as_view(), name="agents-warm"),
     path("probe/sse", AgentProbeSseView.as_view(), name="agents-probe-sse"),
+    # Connecting a member's Gmail (ADR 0099): the web Settings page's four routes.
+    path("google/mail/connect", MailConnectView.as_view(), name="agents-google-mail-connect"),
+    path(
+        "google/mail/callback", MailCallbackView.as_view(), name="agents-google-mail-callback"
+    ),
+    path("google/mail/status", MailStatusView.as_view(), name="agents-google-mail-status"),
+    path(
+        "google/mail/disconnect",
+        MailDisconnectView.as_view(),
+        name="agents-google-mail-disconnect",
+    ),
 ]

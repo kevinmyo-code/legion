@@ -42,6 +42,9 @@ export interface SettingsState {
   push: PushState
   /** What `GET /api/ingest/plaid` answers; `isOwner` is filled in per request. */
   bank: Omit<BankStatus, 'is_owner'>
+  /** The member's Gmail connection (`/api/agents/google/mail/*`); `off` is an engine with mail
+   * switched off, which answers 404 on every route. */
+  google: { off: boolean; status: 'not_connected' | 'connected' | 'lapsed' }
 }
 
 export function defaultSettings(): SettingsState {
@@ -52,6 +55,7 @@ export function defaultSettings(): SettingsState {
     devices: [],
     password: 'old-password-123',
     takenEmail: 'taken@example.test',
+    google: { off: false, status: 'not_connected' },
     bank: {
       configured: true,
       configuration_problem: null,
@@ -155,6 +159,25 @@ export function handleSettings(
 ): Reply | undefined {
   const s = host.settings
   const isOwner = host.members.some((member) => member.user_id === meId && member.role === 'owner')
+
+  if (pathname.startsWith('/api/agents/google/mail/')) {
+    if (s.google.off) return { status: 404, body: { detail: 'Mail on the engine is switched off.' } }
+    const body = {
+      enabled: true,
+      status: s.google.status,
+      connected_at: s.google.status === 'not_connected' ? null : '2026-12-01T12:00:00Z',
+      last_ok_at: null,
+      scopes_ok: s.google.status !== 'not_connected',
+    }
+    if (method === 'GET' && pathname.endsWith('/status')) return { status: 200, body }
+    if (method === 'POST' && pathname.endsWith('/connect')) {
+      return { status: 200, body: { url: 'https://accounts.example.test/consent' } }
+    }
+    if (method === 'POST' && pathname.endsWith('/disconnect')) {
+      s.google.status = 'not_connected'
+      return { status: 200, body: { ...body, status: 'not_connected', connected_at: null, scopes_ok: false } }
+    }
+  }
 
   if (pathname.startsWith('/api/ingest/plaid')) {
     const status = { ...s.bank, is_owner: isOwner }

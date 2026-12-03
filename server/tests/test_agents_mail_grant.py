@@ -1,4 +1,4 @@
-"""Sprint 3b T4 step 2 (ADR 0099 rule 5): the `GoogleGrant` row and `agents_conversation.mail_draft`.
+"""Sprint 3b T4 step 2 (ADR 0099 rule 5): `GoogleGrant` and `agents_conversation.mail_draft`.
 
 A grant says which scopes a member gave the engine and whether it still works. It holds no token.
 It is private to its member (`OWNER_PATHS`, ADR 0052), guarded in the database, one per member per

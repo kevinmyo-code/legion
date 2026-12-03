@@ -67,6 +67,16 @@ class FakeGmail:
     sent: list[str] = field(default_factory=list)
     token_calls: int = 0
     stored: dict[str, str] = field(default_factory=dict)
+    # The consent's code exchange (`agents/mail_views.py`): what it answers, and what it was sent.
+    granted_scope: str = (
+        "https://www.googleapis.com/auth/gmail.readonly "
+        "https://www.googleapis.com/auth/gmail.compose"
+    )
+    new_refresh_token: str = "new-refresh-token-not-real"
+    omit_refresh_token: bool = False
+    exchange_status: int = 200
+    exchanges: list[dict] = field(default_factory=list)
+    revoked: int = 0
 
     def connect(self, user_id) -> None:
         """The member's refresh token and the household's OAuth client are in Secret Manager."""
@@ -85,8 +95,11 @@ class FakeGmail:
         parsed = urllib.parse.urlparse(url)
         host, path = parsed.netloc, parsed.path
         query = urllib.parse.parse_qs(parsed.query)
+        if host == "oauth2.googleapis.com" and path == "/revoke":
+            self.revoked += 1
+            return _json(200, {})
         if host == "oauth2.googleapis.com":
-            return self._token()
+            return self._token(body)
         if host == "secretmanager.googleapis.com":
             return self._secret(method, path, query, body)
         if host == "gmail.googleapis.com":
@@ -97,7 +110,17 @@ class FakeGmail:
             return self._gmail(method, path, query, body)
         raise TransportError("UnknownHost")
 
-    def _token(self) -> Response:
+    def _token(self, body: bytes | None = None) -> Response:
+        form = {k: v[0] for k, v in urllib.parse.parse_qs((body or b"").decode()).items()}
+        if form.get("grant_type") == "authorization_code":
+            # The consent's own code exchange (`agents/mail_views.py`).
+            self.exchanges.append(form)
+            if self.exchange_status != 200:
+                return _json(self.exchange_status, {"error": "invalid_grant"})
+            granted = {"scope": self.granted_scope, "access_token": "access-token-not-real"}
+            if not self.omit_refresh_token:
+                granted["refresh_token"] = self.new_refresh_token
+            return _json(200, granted)
         self.token_calls += 1
         if self.lapsed:
             return _json(400, {"error": "invalid_grant"})

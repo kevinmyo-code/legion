@@ -91,6 +91,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/google/mail/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where Google sends the member back after consent */
+        get: operations["api_agents_google_mail_callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/google/mail/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start the member's Google consent for mail */
+        post: operations["api_agents_google_mail_connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/google/mail/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnect the member's Gmail from the engine */
+        post: operations["api_agents_google_mail_disconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/google/mail/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the member's Gmail is connected to the engine */
+        get: operations["api_agents_google_mail_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/limb": {
         parameters: {
             query?: never;
@@ -9485,6 +9553,35 @@ export interface components {
             /** Format: uuid */
             user_id: string;
         };
+        MailConnect: {
+            /** @description Google's consent page: the browser goes there next. */
+            url: string;
+        };
+        MailStatus: {
+            /** @description Mail is switched on for this engine. */
+            enabled: boolean;
+            /**
+             * @description `lapsed`: Google ended the consent (Testing status: every 7 days).
+             *
+             *     * `not_connected` - not_connected
+             *     * `connected` - connected
+             *     * `lapsed` - lapsed
+             */
+            status: components["schemas"]["MailStatusStatusEnum"];
+            /** Format: date-time */
+            connected_at: string | null;
+            /** Format: date-time */
+            last_ok_at: string | null;
+            /** @description Both Gmail scopes were granted. */
+            scopes_ok: boolean;
+        };
+        /**
+         * @description * `not_connected` - not_connected
+         *     * `connected` - connected
+         *     * `lapsed` - lapsed
+         * @enum {string}
+         */
+        MailStatusStatusEnum: "not_connected" | "connected" | "lapsed";
         /**
          * @description Field-for-field `RemoteMaintenanceSchedule` / `MaintenanceScheduleUpload`.
          *
@@ -13378,6 +13475,130 @@ export interface operations {
             };
             /** @description Not phone or engine. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_agents_google_mail_callback: {
+        parameters: {
+            query?: {
+                code?: string;
+                error?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To Settings, with `?mail=<result>`. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    api_agents_google_mail_connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailConnect"];
+                };
+            };
+            /** @description Mail is switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description No Google client is set up. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_agents_google_mail_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailStatus"];
+                };
+            };
+            /** @description Mail is switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description The token could not be removed. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_agents_google_mail_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailStatus"];
+                };
+            };
+            /** @description Mail is switched off. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

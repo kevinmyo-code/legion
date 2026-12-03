@@ -221,6 +221,109 @@ paths:
               schema:
                 $ref: '#/components/schemas/Detail'
           description: Not phone or engine.
+  /api/agents/google/mail/callback:
+    get:
+      operationId: api_agents_google_mail_callback
+      summary: Where Google sends the member back after consent
+      parameters:
+      - in: query
+        name: code
+        schema:
+          type: string
+      - in: query
+        name: error
+        schema:
+          type: string
+      - in: query
+        name: state
+        schema:
+          type: string
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '302':
+          description: To Settings, with `?mail=<result>`.
+  /api/agents/google/mail/connect:
+    post:
+      operationId: api_agents_google_mail_connect
+      summary: Start the member's Google consent for mail
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MailConnect'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Mail is switched off.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: No Google client is set up.
+  /api/agents/google/mail/disconnect:
+    post:
+      operationId: api_agents_google_mail_disconnect
+      summary: Disconnect the member's Gmail from the engine
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MailStatus'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Mail is switched off.
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: The token could not be removed.
+  /api/agents/google/mail/status:
+    get:
+      operationId: api_agents_google_mail_status
+      summary: Whether the member's Gmail is connected to the engine
+      tags:
+      - agents
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MailStatus'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: Mail is switched off.
   /api/agents/limb:
     post:
       operationId: api_agents_limb_attach
@@ -21996,6 +22099,56 @@ components:
       required:
       - token
       - user_id
+    MailConnect:
+      type: object
+      properties:
+        url:
+          type: string
+          description: 'Google''s consent page: the browser goes there next.'
+      required:
+      - url
+    MailStatus:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Mail is switched on for this engine.
+        status:
+          allOf:
+          - $ref: '#/components/schemas/MailStatusStatusEnum'
+          description: |-
+            `lapsed`: Google ended the consent (Testing status: every 7 days).
+
+            * `not_connected` - not_connected
+            * `connected` - connected
+            * `lapsed` - lapsed
+        connected_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_ok_at:
+          type: string
+          format: date-time
+          nullable: true
+        scopes_ok:
+          type: boolean
+          description: Both Gmail scopes were granted.
+      required:
+      - connected_at
+      - enabled
+      - last_ok_at
+      - scopes_ok
+      - status
+    MailStatusStatusEnum:
+      enum:
+      - not_connected
+      - connected
+      - lapsed
+      type: string
+      description: |-
+        * `not_connected` - not_connected
+        * `connected` - connected
+        * `lapsed` - lapsed
     MaintenanceSchedule:
       type: object
       description: |-
