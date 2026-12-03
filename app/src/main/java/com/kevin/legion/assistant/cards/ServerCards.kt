@@ -1,5 +1,6 @@
 package com.kevin.legion.assistant.cards
 
+import com.kevin.legion.board.LabJson
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +31,7 @@ object ServerCards {
         is ConversationCard.Readings -> card.copy(key = key)
         is ConversationCard.StatusList -> card.copy(key = key)
         is ConversationCard.Trend -> card.copy(key = key)
+        is ConversationCard.Lab -> card.copy(key = key)
     }
 
     private fun parseKind(card: JSONObject): ConversationCard? = runCatching {
@@ -42,6 +44,7 @@ object ServerCards {
             "readings" -> GeneralCards.readings(card)
             "status_list" -> GeneralCards.statusList(card)
             "trend" -> GeneralCards.trend(card)
+            "lab" -> ConversationCard.Lab(card.getString("title"), LabJson.parse(card), note = card.str("note"))
             else -> null
         }
     }.getOrNull()

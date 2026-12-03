@@ -3,21 +3,24 @@ package com.kevin.legion.board
 import com.kevin.legion.backend.engine.EngineFailure
 import com.kevin.legion.backend.engine.EngineHttp
 import com.kevin.legion.backend.engine.EngineHttpException
+import com.kevin.legion.assistant.cards.ConversationCard
+import com.kevin.legion.assistant.cards.ServerCards
 import org.json.JSONObject
 
 /**
- * The factory board's engine copy as the phone reads it (backlog intake 1122): `GET /api/board`'s
- * short "where are we" ([BoardBrief]), and backlog intake (`/api/board/ideas`: draft, confirm,
- * drop). The engine writes every word a voice says here; the phone only speaks them.
+ * The factory board's engine copy as the phone reads it (backlog intake 1122): "where are we",
+ * which since LAB-517 T2 is `GET /api/lab` ([LabRead]: the board by project, his Claude machines and
+ * GitHub; before it, `GET /api/board`'s short brief and its cards), and backlog intake
+ * (`/api/board/ideas`: draft, confirm, drop). The engine writes every word a voice says here; the
+ * phone only speaks them.
  */
-data class BoardCardRow(val title: String, val col: String, val detail: String)
-
-data class BoardBrief(
+data class LabRead(
+    /** The engine's Lab card; null when it could not build or the phone could not read one. */
+    val card: ConversationCard.Lab?,
     /** Lines spoken word for word (code-made on the engine, card titles included). */
-    val lines: List<String>,
+    val spoken: List<String>,
     /** Freshness and counts only, no card text: what the model may read. */
     val forModel: String,
-    val cards: List<BoardCardRow>,
 )
 
 data class IdeaDraft(val id: String, val title: String, val readback: String)
@@ -29,7 +32,7 @@ sealed interface BoardOutcome<out T> {
 }
 
 interface BoardBackend {
-    suspend fun brief(): BoardOutcome<BoardBrief>
+    suspend fun lab(): BoardOutcome<LabRead>
     suspend fun draftIdea(text: String): BoardOutcome<IdeaDraft>
 
     /** His yes: the engine's own "saved" words. */
@@ -41,18 +44,12 @@ interface BoardBackend {
 
 class EngineBoardBackend(private val http: EngineHttp) : BoardBackend {
 
-    override suspend fun brief(): BoardOutcome<BoardBrief> = call(http.get(BOARD)) { body ->
+    override suspend fun lab(): BoardOutcome<LabRead> = call(http.get(LAB)) { body ->
         val json = JSONObject(body)
-        val lines = json.optJSONArray("brief")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+        val spoken = json.optJSONArray("spoken")?.let { a -> (0 until a.length()).map { a.optString(it) } }
             ?.filter { it.isNotBlank() }.orEmpty()
-        val cards = json.optJSONObject("snapshot")?.optJSONArray("cards")?.let { a ->
-            (0 until a.length()).map { i ->
-                val c = a.getJSONObject(i)
-                val detail = c.optString("ask").ifBlank { c.optString("status") }
-                BoardCardRow(c.optString("title"), c.optString("col"), detail)
-            }
-        }.orEmpty()
-        BoardBrief(lines, json.optString("brief_for_model"), cards)
+        val card = json.optJSONObject("card")?.let { ServerCards.parse(it) as? ConversationCard.Lab }
+        LabRead(card, spoken, json.optString("for_model"))
     }
 
     override suspend fun draftIdea(text: String): BoardOutcome<IdeaDraft> =
@@ -97,7 +94,7 @@ class EngineBoardBackend(private val http: EngineHttp) : BoardBackend {
         runCatching { JSONObject(body).optString("detail") }.getOrNull()?.takeIf { it.isNotBlank() }
 
     companion object {
-        private const val BOARD = "/api/board"
+        private const val LAB = "/api/lab"
         private const val IDEAS = "/api/board/ideas"
         private const val NOT_FOUND = 404
         const val OFF = "The factory board is switched off on the engine, so I can't read it or add to it."
