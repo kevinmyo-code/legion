@@ -77,6 +77,11 @@ object ProactiveBus {
         val listenHoldMs: Long = 0L,
         /** See [ProactiveRaise.checkIn]. */
         val checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+        /**
+         * The raise itself (sprint 3b T5): the engine composes the line from its rule, reason and
+         * facts, not from [prompt]; and a raise the engine cannot speak is posted from it.
+         */
+        val raise: ProactiveRaise? = null,
     )
 
     private val _requestSpeak = MutableSharedFlow<SpeakRequest>(extraBufferCapacity = 4)
@@ -219,12 +224,14 @@ object ProactiveBus {
         carriesReadThroughContent: Boolean = false,
         listenHoldMs: Long = 0L,
         checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+        raise: ProactiveRaise? = null,
     ) {
         val listens = listensForReply && ProactiveDelivery.mayListen()
         _requestSpeak.tryEmit(
             SpeakRequest(
                 prompt, listens, carriesReadThroughContent, if (listens) listenHoldMs else 0L,
                 checkIn = checkIn?.takeIf { listens },
+                raise = raise,
             ),
         )
     }
@@ -331,7 +338,7 @@ object ProactiveBus {
                 awaitingReplyFor = raise.ruleId
                 emit(
                     raise.prompt, raise.listensForReply, raise.carriesReadThroughContent, raise.listenHoldMs,
-                    raise.checkIn,
+                    raise.checkIn, raise,
                 )
                 return RaiseOutcome.Raised(rowId)
             }
@@ -361,7 +368,10 @@ object ProactiveBus {
         when {
             spoken -> {
                 awaitingReplyFor = raise.ruleId
-                emit(raise.prompt, raise.listensForReply, raise.carriesReadThroughContent, raise.listenHoldMs)
+                emit(
+                    raise.prompt, raise.listensForReply, raise.carriesReadThroughContent, raise.listenHoldMs,
+                    raise = raise,
+                )
             }
             ProactiveSettings.mayRaise(raise.category) ->
                 ProactiveDelivery.notify(context, raise, raise.notificationText ?: raise.facts)

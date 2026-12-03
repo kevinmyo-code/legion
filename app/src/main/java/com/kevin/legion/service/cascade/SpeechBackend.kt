@@ -87,9 +87,6 @@ internal class TurnUtterance(
         }
     }
 
-    /** Why the phone was waiting on his answer when he began ([EngineBrainRules.phoneAwaits]), or null. */
-    @Volatile var awaits: String? = null
-
     /** The engine hears this utterance ([EngineBrain]), else null (the phone's own transcriber). */
     val engine: EngineUtterance? get() = inner as? EngineUtterance
 
@@ -124,4 +121,17 @@ data class CascadeOpener(
      * ignores it.
      */
     val checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+    /**
+     * What the engine is asked for (sprint 3b T5): [TurnKind.Proactive], [TurnKind.CheckIn] or a named
+     * [TurnKind.Opener]. With the engine as the brain this, never [prompt], is what goes out. [prompt]
+     * stays for the phone loop that answers when the engine is absent (switch off, `brain: phone`).
+     * Null only for a line with no engine form (the debug text input): with the engine on it is
+     * refused in words, never answered on the phone.
+     */
+    val kind: TurnKind? = null,
+    /**
+     * The raise this line came from, when it came from one: a raise the engine cannot speak (it is
+     * unreachable, or dropped the line) is posted as a notification with its facts, never lost.
+     */
+    val raise: com.kevin.legion.service.ProactiveRaise? = null,
 )

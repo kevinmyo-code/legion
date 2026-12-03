@@ -39,6 +39,12 @@ object GreetingBudget {
      * name check reads all of it before any is spoken ([GreetingNames]); past this, the scripted line.
      */
     const val WHOLE_LINE_MS = 3_000L
+
+    /**
+     * The engine's greeting turn, from the post to the whole vetted line (it reads the day's facts,
+     * writes one line and checks it whole before any of it is said): past this, the scripted line.
+     */
+    const val ENGINE_LINE_MS = FIRST_OUTPUT_MS + WHOLE_LINE_MS
 }
 
 /** What a tap opens with. */
@@ -133,6 +139,36 @@ class GreetingOpening(
         log("greeting_lead source=${lead.source}")
         val block = GreetingBlock.render(pack, place, now, lead.item)
         GreetingPlan.Personal(GreetingPrompt.build(block, lead, name), lead.item.topic, name)
+    }
+
+    /**
+     * What the ENGINE's greeting turn needs from the phone (sprint 3b T5): the avoid list, the leads
+     * already used today, the place source in its three states and where he was at the last greeting.
+     * The engine reads the day's facts and composes the line itself, so no pack is fetched here; the
+     * place is the phone's own source and is bounded like [prepare]'s. [name] is his name for the
+     * phone's own name check on the whole line ([GreetingNames]).
+     */
+    data class EngineInputs(
+        val history: GreetingBlock.History,
+        val place: GreetingSource,
+        val name: String?,
+        val placeKey: String?,
+    )
+
+    suspend fun engineInputs(): EngineInputs {
+        val place = readPlace()
+        return EngineInputs(cache.history(), place, ownerName(), GreetingBlock.placeKey(place))
+    }
+
+    /**
+     * The engine's greeting [words] were spoken: they join the avoid list, and where he was is kept so
+     * place leads only when it changes. The engine records which topic it led with itself; the phone
+     * does not learn it (no `lead` on the wire yet), so [GreetingBlock.History.today] and `last` are
+     * not advanced by an engine greeting (named in the T5 report).
+     */
+    fun noteEngineOpened(inputs: EngineInputs, words: String?) {
+        cache.noteHello(words)
+        cache.notePlace(inputs.placeKey)
     }
 
     private fun scripted(where: kotlinx.coroutines.Deferred<GreetingSource>, reason: String): GreetingPlan {

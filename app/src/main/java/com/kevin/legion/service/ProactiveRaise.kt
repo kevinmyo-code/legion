@@ -164,6 +164,13 @@ data class ProactiveRaise(
      * ([ProactiveBus.RaiseOutcome.NotNow]) rather than post a question to the shade.
      */
     val checkIn: com.kevin.legion.service.checkin.CheckInMark? = null,
+    /**
+     * Set on the ONE raise that is a named opening rather than a rule firing (sprint 3b T5): the
+     * engine is asked for an `opener` of this name with these [facts], not for a `proactive` raise.
+     * Today only the startup opener ([com.kevin.legion.service.cascade.TurnKind.Opener.CAR_START]).
+     * Still a raise to every gate and to the history; this only picks the wire kind.
+     */
+    val opener: String? = null,
 ) {
     init {
         require(ruleId.isNotBlank()) { "a raise must name the rule that fired it" }

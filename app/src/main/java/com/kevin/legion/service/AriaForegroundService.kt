@@ -31,6 +31,7 @@ import com.kevin.legion.media.SpotifyController
 import com.kevin.legion.calendar.OpenerCalendarBriefing
 import com.kevin.legion.data.local.activeByKindInLocalWindow
 import com.kevin.legion.engine.dates.DatesAgenda
+import com.kevin.legion.service.cascade.TurnKind
 import com.kevin.legion.vehicle.ObdBluetoothManager
 import com.kevin.legion.vehicle.RecallCheckResult
 import com.kevin.legion.vehicle.VehicleController
@@ -262,7 +263,7 @@ class AriaForegroundService : Service() {
             ProactiveBus.requestSpeak.collect {
                 sessionController.requestSpeak(
                     it.prompt, it.listensForReply, it.carriesReadThroughContent, listenHoldMs = it.listenHoldMs,
-                    checkIn = it.checkIn,
+                    checkIn = it.checkIn, raise = it.raise,
                 )
             }
         }
@@ -354,7 +355,12 @@ class AriaForegroundService : Service() {
                 // Debug builds only, and driven by a person at a terminal - same reasoning as
                 // ACTION_TEST_SPEAK above: a refusal here has to be visible or the tool is
                 // useless for the thing it exists to diagnose.
-                sessionController.requestSpeak(text, userInitiated = true)
+                // No structured form of its own: a named opener whose facts are what he typed (data to the engine).
+                sessionController.requestSpeak(
+                    text,
+                    userInitiated = true,
+                    kind = TurnKind.Opener(TurnKind.Opener.TYPED_LINE, "He typed this line for you to answer: $text"),
+                )
             }
         }
         val filter = IntentFilter(DEBUG_SAY_ACTION)
@@ -391,6 +397,7 @@ class AriaForegroundService : Service() {
                 // than logged and dropped - the whole point of this action is finding out whether
                 // voice works, and silence is the one answer it must never give.
                 userInitiated = true,
+                kind = TurnKind.Opener.testVoice,
             )
         }
 
@@ -527,6 +534,9 @@ class AriaForegroundService : Service() {
                 reason = "the app was opened",
                 facts = situation,
                 prompt = prompt,
+                // The engine is asked for a named opener (its facts are the situation), not a rule's raise.
+                // Named for the car the opener was written for; it fires when the app comes up (2026-08-20).
+                opener = TurnKind.Opener.CAR_START,
             )
         )
     }

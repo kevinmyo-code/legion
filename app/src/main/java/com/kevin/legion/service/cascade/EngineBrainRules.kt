@@ -41,6 +41,12 @@ internal object EngineBrainRules {
      */
     const val NO_ANSWER_LINE = "I couldn't get an answer from the engine, so nothing was done."
 
+    /**
+     * A line someone asked for (Brief me, Test voice) that the engine's own checks dropped whole, so
+     * nothing was said: true as said, since nothing was dropped silently.
+     */
+    const val NOTHING_SAID_LINE = "The engine had nothing it could say for that, so nothing was done."
+
     /** The engine speaks a newer contract (409 `contract_unsupported`). */
     const val UPDATE_LINE = "The engine needs a newer version of this app, so nothing was answered."
 
@@ -78,92 +84,45 @@ internal object EngineBrainRules {
     const val CONTRACT_VERSION = 1
 
     /**
-     * Why the PHONE loop answers this turn though the engine is the brain (plan 1119 section 4b), or
-     * null for the engine:
-     * - [Facts.test]: a test conversation (no brain is built for one; kept as the rule's own guard).
-     * - not his words: openers, the greeting and check-ins stay phone prompts (4b rule 3).
-     * - mail words: the phone's own mail path answers, unless the engine says it answers mail
-     *   ([Facts.mailOnEngine], the attach answer's `mail: engine`, sprint 3b T4): then only the
-     *   brief, parcel and flight words stay on the phone ([PHONE_READ_WORDS], until T5).
-     * A line the phone spoke, a read-through line and the phone's own turns no longer hold his next
-     * turn: the engine is told them (`prior_line`, `carry_tainted`, `phone_turns`, [EnginePhoneContext]).
+     * Why the PHONE loop answers this turn though the engine is the brain: **never** (sprint 3b T5).
+     * This used to return a reason for a test conversation, a prompt (the greeting, an opener, a
+     * check-in), his mail and brief words, a turn the phone waited on, and a conversation the engine
+     * had not (yet) become the brain of. Each of those is now the engine's:
+     * - a test conversation sends `client_facts.test_mode` and the engine refuses its writes and acting
+     *   calls (the phone's `TestTurnPolicy` still guards every relayed tool as well);
+     * - a prompt is a structured kind ([TurnKind]) the engine composes;
+     * - mail and the brief are the engine's reads (it says in words when mail is not connected);
+     * - a check-in's reply and a phone tool's question go to the engine like any turn (its own confirm
+     *   window answers a "yes"); the check-in's state machine (window, closer) stays on the phone;
+     * - a conversation the engine is not the brain of is [engineAbsent], decided once at attach.
+     * What stays is the seam: callers still ask, a test pins the answer null for every [Facts].
+     * A line the phone spoke itself, a read-through line and the phone's own turns are told to the
+     * engine (`prior_line`, `carry_tainted`, `phone_turns`, [EnginePhoneContext]).
      */
-    fun phoneKeeps(words: String, facts: Facts): String? = when {
-        !facts.engineHeard -> PHONE_HEARD
-        !facts.on -> OFF
-        facts.awaits != null -> facts.awaits
-        facts.test -> "test"
-        !facts.fromUser -> "prompt"
-        mailKept(words, facts.mailOnEngine) -> "mail"
-        else -> null
-    }
+    @Suppress("UNUSED_PARAMETER") // the seam keeps its signature; every input now answers null
+    fun phoneKeeps(words: String, facts: Facts): String? = null
+
+    /**
+     * The engine is not this conversation's brain, settled at attach: no switch, no engine address,
+     * `brain: phone`, a refusal, no answer in [ATTACH_MS]. Every turn is the phone loop's, exactly as
+     * with the switch off (review A-3). An attach still in flight is NOT absent: [EngineBrain.route]
+     * waits for it (at most [ATTACH_MS]) rather than handing the turn to the phone.
+     */
+    fun engineAbsent(state: EngineBrain.State): Boolean = state == EngineBrain.State.OFF
 
     /**
      * [engineHeard]: the engine heard the turn (or may get its words: the laptop voice, a merge);
-     * false, the phone transcribed it and its own loop answers, drafts and all. [on]: the engine is
-     * this conversation's brain.
+     * false, the phone transcribed it and the words are posted as a transcript. [kind] is what the
+     * turn is ([TurnKind]); [test] a test conversation.
      */
     data class Facts(
-        val test: Boolean,
-        val fromUser: Boolean,
+        val test: Boolean = false,
+        val kind: TurnKind = TurnKind.User,
         val engineHeard: Boolean = true,
-        val on: Boolean = true,
-        /** The phone waits on his answer to its own question ([phoneAwaits]). */
-        val awaits: String? = null,
-        /** The engine answers his mail (the attach answer's `mail: engine`), so email words go to it. */
-        val mailOnEngine: Boolean = false,
     )
-
-    /**
-     * Why his next turn answers STATE the phone holds, so only the phone can act on it (review R1,
-     * narrowed in round 3), or null. Keyed on the state, never on punctuation: a line that merely ends
-     * on a question (an opener, "Anything else?") holds nothing, and his answer goes to the engine
-     * with the line as `prior_line`; a stateful question ending in a full stop still counts.
-     * - [checkIn]: a check-in line is waiting for his reply (its rules live on the phone);
-     * - [toolAsked]: a phone tool's result asked him something and holds it (`needs_answer`,
-     *   `needs_confirmation`, `draft_id`, a write's first step: `LoneWordWriteGuard.asks`);
-     * - [mailExchange]: the phone's mail exchange is open (the phone's own mail path, which still
-     *   answers until the engine says `mail: engine`, sprint 3b T4).
-     * It cannot chain: each is state a turn must leave anew (a tool result, a check-in, a mail turn).
-     */
-    fun phoneAwaits(checkIn: Boolean, toolAsked: Boolean, mailExchange: Boolean): String? = when {
-        checkIn -> "check_in"
-        toolAsked -> "phone_confirm"
-        mailExchange -> "mail_follow_up"
-        else -> null
-    }
 
     /** A go after the hold ran out, or on a cancelled turn (Contract v2 12.6). */
     const val TURN_OVER = "turn_over"
-
-    /** A turn already taken back before it was routed (it waited behind another turn, review R2). */
-    const val TAKEN = "taken"
-
-    const val PHONE_HEARD = "phone_heard"
-    const val OFF = "off"
-
-    /** Reasons worth a log line (the others are every turn of a phone conversation). */
-    val LOGGED_KEEPS = setOf("test", "prompt", "mail", "check_in", "phone_confirm", "mail_follow_up")
-
-
-    /**
-     * His words about mail and what the phone reads from mail (the brief's mail sections, parcels
-     * and flights). Whole words; "mailbox" counts, "e-mail" counts.
-     */
-    private const val EMAIL_ALTERNATIVES = "e-?mails?|g-?mail|mail(s|box)?|inbox|unread"
-    private const val PHONE_READ_ALTERNATIVES =
-        "brief(ing)?|sitrep|packages?|parcels?|deliver(y|ies)|shipping|flights?"
-
-    val MAIL_WORDS = Regex(
-        "\\b($EMAIL_ALTERNATIVES|$PHONE_READ_ALTERNATIVES)\\b",
-        RegexOption.IGNORE_CASE,
-    )
-
-    /**
-     * What the phone still reads from mail-shaped sources once the engine answers email (sprint 3b
-     * T4): the brief's sections, parcels and flights. They move with T5, not with email.
-     */
-    val PHONE_READ_WORDS = Regex("\\b($PHONE_READ_ALTERNATIVES)\\b", RegexOption.IGNORE_CASE)
 
     /** What the phone can offer a call's `needs` right now. */
     data class DeviceState(val locked: Boolean, val screenOn: Boolean)
@@ -326,16 +285,3 @@ internal object EngineBrainRules {
     const val HTTP_OK_LAST = 299
     private val HTTP_OK_RANGE = HTTP_OK..HTTP_OK_LAST
 }
-
-/**
- * Whether his [words] keep the turn on the phone as mail: the email words and the phone's reads
- * ([EngineBrainRules.MAIL_WORDS]) when the phone answers mail, only the phone's reads
- * ([EngineBrainRules.PHONE_READ_WORDS]) when the engine does ([mailOnEngine]). Top-level, not in the
- * object: `EngineBrainRules` is at detekt's function ceiling.
- */
-internal fun mailKept(words: String, mailOnEngine: Boolean): Boolean =
-    if (mailOnEngine) {
-        EngineBrainRules.PHONE_READ_WORDS.containsMatchIn(words)
-    } else {
-        EngineBrainRules.MAIL_WORDS.containsMatchIn(words)
-    }

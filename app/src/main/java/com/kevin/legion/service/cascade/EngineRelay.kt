@@ -23,7 +23,14 @@ internal data class EngineTurnEnd(
     val end: Boolean = false,
     val words: String? = null,
     val deviceActions: List<EngineCall> = emptyList(),
+    /** A prompt kind's `done` (T5): the drop reason code, whether the line asks, and a safety fallback code. */
+    val reason: String? = null,
+    val question: Boolean = false,
+    val fallback: String? = null,
 ) {
+    /** The engine vetted the prompt line whole and dropped it: nothing was said, and the caller says its own. */
+    val dropped: Boolean get() = status == EngineEvent.DROPPED
+
     companion object {
         const val FAILED = "failed"
     }
@@ -102,6 +109,7 @@ internal class EngineRelay(
                 Hop.End(
                     EngineTurnEnd(
                         done.status, turnId, done.tainted, done.end, read.failure, done.deviceActions,
+                        done.reason, done.question, done.fallback,
                     ),
                 )
             }
