@@ -2,6 +2,7 @@ package com.kevin.legion.ui.controlroom
 
 import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -14,12 +15,14 @@ import com.kevin.legion.ui.theme.soft.SoftTheme
  * one approvals queue, the factory board with the whole backlog, and the board's questions. The
  * hands path for the voice `needs` action and for every message card (ADR 0035). Reached from
  * Controls ("Claude sessions") and the home line. Tasks and workflows stay on the Claude session
- * screen ([onOpenTasks]).
+ * screen ([onOpenTasks]). The Lab opens it on the tab a tapped row belongs to ([initialTab],
+ * LAB-517 T2); null keeps the tab it was on.
  */
 @Composable
-fun ControlRoomScreen(onBack: () -> Unit, onOpenTasks: () -> Unit) {
+fun ControlRoomScreen(onBack: () -> Unit, onOpenTasks: () -> Unit, initialTab: ControlTab? = null) {
     val viewModel: ControlRoomViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(initialTab) { initialTab?.let(viewModel::pick) }
     val activity = LocalContext.current as? Activity
     val confirmer = remember(activity) {
         activity?.let(::BiometricActionConfirmer)

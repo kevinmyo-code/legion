@@ -68,6 +68,7 @@ fun cardRoute(where: CardDestination): String = when (where) {
     CardDestination.MEMORY -> com.kevin.legion.ui.LegionRoute.SETTINGS_MEMORY
     CardDestination.LAPTOP -> com.kevin.legion.ui.LegionRoute.CLAUDE_SESSION
     CardDestination.NAVIGATION -> com.kevin.legion.ui.LegionRoute.NAVIGATE
+    CardDestination.LAB -> com.kevin.legion.ui.LegionRoute.LAB
 }
 
 /**
@@ -85,8 +86,7 @@ fun cardDestination(card: ConversationCard): CardDestination? = when (card) {
     is ConversationCard.Readings -> card.open
     is ConversationCard.StatusList -> card.open
     is ConversationCard.Trend -> card.open
-    // The Lab screen's route lands with the screen itself (LAB-517 T2's next commit); until then no link.
-    is ConversationCard.Lab -> null
+    is ConversationCard.Lab -> CardDestination.LAB
 }
 
 /**

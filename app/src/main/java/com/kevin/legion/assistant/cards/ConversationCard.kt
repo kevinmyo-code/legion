@@ -242,6 +242,7 @@ enum class CardDestination(val words: String) {
     MEMORY("Open Memory"),
     LAPTOP("Open Claude"),
     NAVIGATION("Open Navigation"),
+    LAB("Open Lab"),
 }
 
 /**

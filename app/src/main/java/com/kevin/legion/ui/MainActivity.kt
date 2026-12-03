@@ -544,8 +544,10 @@ private fun LegionShell(
     // The header's QUIET toggle. Re-read on every resume, because the Quick Settings tile can flip
     // Quiet while LEGION is in the background, and a header that disagrees with the phone is a lie.
     var quietOn by remember { mutableStateOf(com.kevin.legion.quiet.QuietMode.isOn(context)) }
-    // The header's Claude sessions button and its sheet (Kevin 2026-11-04); the badge is the last read's count.
-    var claudeSheetOpen by remember { mutableStateOf(false) }
+    // The header's Claude sessions button (Kevin 2026-11-04); the badge is the last read's count. It
+    // opened a sheet until LAB-517 T2; it opens the Lab now.
+    // The control room tab a Lab row asked for; null when the control room is opened any other way.
+    var controlRoomTab by remember { mutableStateOf<com.kevin.legion.ui.controlroom.ControlTab?>(null) }
     val claudeSummary by com.kevin.legion.claude.ClaudeLiveWatch.get(context).summary.collectAsStateWithLifecycle()
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         quietOn = com.kevin.legion.quiet.QuietMode.isOn(context)
@@ -832,7 +834,7 @@ private fun LegionShell(
                             // and moved the day view (and its alarm-tag rendering) onto its own
                             // route again.
                             onOpenAlarm = { navController.navigate(LegionRoute.CALENDAR) { launchSingleTop = true } },
-                            onOpenClaude = { claudeSheetOpen = true },
+                            onOpenClaude = { navController.navigate(LegionRoute.LAB) { launchSingleTop = true } },
                             claudeRunning = claudeSummary?.running ?: 0,
                         )
                     }
@@ -967,6 +969,7 @@ private fun LegionShell(
                         },
                         // Control room (1122): Controls' "Claude sessions" and the home line open it.
                         onOpenClaudeSession = {
+                            controlRoomTab = null
                             navController.navigate(LegionRoute.CONTROL_ROOM) { launchSingleTop = true }
                         },
                         onOpenGrades = { navController.navigate(LegionRoute.GRADES) { launchSingleTop = true } },
@@ -1355,6 +1358,18 @@ private fun LegionShell(
                 com.kevin.legion.ui.controlroom.ControlRoomScreen(
                     onBack = { navController.popBackStack() },
                     onOpenTasks = { navController.navigate(LegionRoute.CLAUDE_SESSION) { launchSingleTop = true } },
+                    initialTab = controlRoomTab,
+                )
+            }
+            // LAB-517 T2: the Lab, behind the header's Claude sessions button and a Lab card's link.
+            composable(LegionRoute.LAB) {
+                com.kevin.legion.ui.lab.LabScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenControlRoom = { tab ->
+                        controlRoomTab = tab
+                        navController.navigate(LegionRoute.CONTROL_ROOM) { launchSingleTop = true }
+                    },
+                    onOpenClaude = { navController.navigate(LegionRoute.CLAUDE_SESSION) { launchSingleTop = true } },
                 )
             }
             // authOk/authNonce carry the browser round trip's outcome down from the exchange
@@ -1416,15 +1431,10 @@ private fun LegionShell(
         // (explicit only, no timer - see GeneratedViewController's own doc comment).
         GeneratedViewHost()
 
-        // The Claude task dialog and the header's Claude sheet (Kevin 2026-11-04), over any route.
-        // The dialog waits out driving mode and appears after it (see ClaudeTaskModalHost).
+        // The Claude task dialog (Kevin 2026-11-04), over any route; the header's Claude sheet drawn
+        // here went with LAB-517 T2. The dialog waits out driving mode and appears after it (see
+        // ClaudeTaskModalHost).
         val openClaudeScreen = { navController.navigate(LegionRoute.CLAUDE_SESSION) { launchSingleTop = true } }
-        if (claudeSheetOpen) {
-            com.kevin.legion.ui.claudesession.ClaudeSessionsSheetHost(
-                onDismiss = { claudeSheetOpen = false },
-                onOpenAll = openClaudeScreen,
-            )
-        }
         com.kevin.legion.ui.claudesession.ClaudeTaskModalHost(onOpenAll = openClaudeScreen, suppressed = isDrivingMode)
 
         // A call to Alfred (2026-11-24) takes the whole screen for its duration, as a dialer does:
