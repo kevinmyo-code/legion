@@ -437,9 +437,9 @@ READ_LIST = EngineTool(
 
 # Engine-brain ticket 03 adds the homes' tools (`homes/tools.py`): goals, pending transactions,
 # advice and raises, the phone's Room-only data now on the engine. Kept out of the registry alike.
+# Sprint 3b T7: the phone's `watch` voice tool, as engine tools (watches live on the engine).
 from agents.legion.car_twins import CAR_TOOLS  # noqa: E402
 from agents.legion.claude_twins import CLAUDE_TOOLS  # noqa: E402
-# Sprint 3b T7: the phone's `watch` voice tool, as engine tools (watches live on the engine).
 from agents.legion.watch_twins import WATCH_TOOLS  # noqa: E402
 from homes.tools import HOME_TOOLS  # noqa: E402
 
