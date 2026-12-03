@@ -15,6 +15,7 @@ import org.json.JSONObject
 import com.kevin.legion.service.LiveLatency
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -341,22 +342,17 @@ class SubAgent internal constructor(
     /**
      * Runs one [investigate] or [route] call on [Dispatchers.IO] with a fresh [CallState], and
      * stamps [probe] (async-lookups ticket 03). The clock starts before the caller's budget and
-     * stops in `finally`, so a call cut at its budget still reports its total.
+     * stops in `finally`, so a call cut at its budget still reports its total. Stages are timed on
+     * `System.nanoTime`, the clock the coroutine timeout runs on: `currentTimeMillis` (coarse, steppable)
+     * could read 99 ms for a call cut at a 100 ms budget (flaky SubAgentProbeTest, 2026-12).
      */
-    /**
-     * Whole ms since a [System.nanoTime] mark. The probe's stages are measured on the monotonic clock
-     * the coroutine timeout itself runs on: with the wall clock (`currentTimeMillis`, 1 to 15 ms
-     * granular and steppable) a call cut at its 100 ms budget could read 99 ms (flaky test, 2026-12).
-     */
-    private fun elapsedMs(markNanos: Long): Long = (System.nanoTime() - markNanos) / 1_000_000L
-
     private suspend fun probed(probe: LookupProbe?, block: suspend () -> AgentResult): AgentResult {
         probe?.model = model
         val startedAt = System.nanoTime()
         return try {
             withContext(Dispatchers.IO + CallState(this, model, probe)) { block() }
         } finally {
-            probe?.totalMs = elapsedMs(startedAt)
+            probe?.totalMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
         }
     }
 
@@ -542,7 +538,7 @@ class SubAgent internal constructor(
                 }.awaitAll()
             }
         } finally {
-            probe?.toolsMs = elapsedMs(fanOutAt)
+            probe?.toolsMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - fanOutAt)
         }
         val mutated = calls.zip(runs)
             .filter { (call, run) -> run.output != null && call.name in mutatingToolNames }
@@ -667,7 +663,7 @@ class SubAgent internal constructor(
             LiveLatency.log(LiveLatency.TAG, LiveLatency.fallbackLine(from, FALLBACK_MODEL, reason, probe?.tool))
             return send(FALLBACK_MODEL, body)
         } finally {
-            probe?.let { it.postMs += elapsedMs(postAt) }
+            probe?.let { it.postMs += TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - postAt) }
         }
     }
 
