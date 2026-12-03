@@ -389,7 +389,9 @@ def decide(state, spec, tool: LimbTool, args: dict, asked: frozenset = frozenset
     again = guards.repeat_refusal(state, name, args, tool, asked)
     if again is not None:
         return _refused(again, "not_allowed")
-    if acts and tool.confirm != "limb":
+    # A `HELD_TWO_STEP` name is held whatever its manifest declares: `held_args` already forced
+    # `confirmed=true`, so a limb that said `confirm: limb` would otherwise get no hold at all.
+    if acts and (tool.confirm != "limb" or name in HELD_TWO_STEP):
         held = guards.hold_for_yes(state, name, args)
         if not held.allow:
             return Decision(verdict=held)

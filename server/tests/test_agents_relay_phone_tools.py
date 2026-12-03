@@ -153,6 +153,18 @@ def test_the_call_and_the_garage_are_held_for_his_yes_by_the_engine_not_the_mode
 
 
 @pytest.mark.parametrize("name", HELD)
+def test_a_limb_declaring_confirm_limb_for_a_held_tool_still_gets_the_engine_hold(name):
+    """Engine-side classification wins: the manifest is client-declared, and `held_args` forces
+    `confirmed=true`, so honouring `confirm: limb` here would dial with no hold anywhere."""
+    t = LimbTool.from_manifest({**manifest_row(name), "confirm": "limb"})
+    assert t.confirm == "limb"
+    state = fresh_state()
+    decision = relay.decide(state, SPEC, t, relay.held_args(name, {"contact": "Sam"}))
+    assert not decision.go and decision.verdict.guard == "needs_confirm"
+    assert state.pending_confirm["args_sha256"]
+
+
+@pytest.mark.parametrize("name", HELD)
 def test_a_yes_in_a_later_turn_releases_exactly_the_held_call_and_no_other(name):
     t = tool(name)
     args = relay.held_args(name, {"contact": "Sam", "door": "left"})
