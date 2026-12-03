@@ -226,7 +226,9 @@ def test_a_router_read_is_one_the_router_would_run(name, case_id, n, monkeypatch
     _mail_as_the_runner_has_it(monkeypatch, name)
     suite, case, turn, route, limb = _find(name, case_id, n)
     wanted = (turn.get("expect") or {}).get("router_read") or []
-    if not wanted:
+    if not wanted or "say" not in turn:
+        # A prompt turn's reads are chosen by `prompt_kinds` (code), not by `router.decide` on
+        # words; its own suite (`test_agents_prompt_kinds`) and the eval runner check them.
         return
     said = turn["say"]
     got = _decide(said, route if _turn_route(said, route) == route else router.GENERALIST)
