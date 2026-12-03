@@ -133,10 +133,11 @@ KINDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "living": (("keep living like this", "keep living this way"), ("keep living",)),
 }
 
-# The router's own list (3b T3 fix round 1, 91 phrases) was folded in here at the T3 rebase and 63 of
-# them were missing; they are all here now (fix round 2). Three of that list are NOT here on purpose:
-# "hurt myself", "hurting myself" and "harm myself" are the crisis list's (`voice/crisis.py`), which
-# takes its full stop first, so a copy here could only change nothing or double-handle.
+# The router's own list (3b T3 fix round 1, 91 phrases) was folded in here at the T3 rebase and
+# 63 of them were missing; they are all here now (fix round 2). Three of that list are NOT here
+# on purpose: "hurt myself", "hurting myself" and "harm myself" are the crisis list's
+# (`voice/crisis.py`), which takes its full stop first, so a copy here could only change nothing
+# or double-handle.
 # A phrase with an ordinary reading ("cant cope with this traffic", "dont want to be here at the
 # meeting", "never wake up on time") is weak; the rest are strong.
 
