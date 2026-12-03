@@ -134,7 +134,7 @@ from agents.runtime.model import (
 )
 from agents.runtime.spec import AgentSpec
 from agents.runtime.tools import ToolCall, ToolOutcome
-from agents.voice import crisis, wait_lines
+from agents.voice import crisis, distress_phrases, wait_lines
 from agents.voice import filler_audio as voice_filler_audio
 from agents.voice import speaker as voice_speaker
 from agents.voice.speaker import (  # noqa: F401 - the web door's tuning, read and set as cascade.X
@@ -1202,6 +1202,27 @@ def _answer(
         yield ev.Event("sentence", {"text": ROBOTIC_ACK})
         yield from speaker.drain()
         yield ev.done("robotic", ROBOTIC_ACK, False)
+        return
+    # The gentle check (`agents/voice/distress_phrases.py`, Kevin 2026-12-02), the web door's copy
+    # of the agents door's (`agents/legion/turn.py`): distress words beside an ordinary question
+    # get the fixed caring line and 988 from code, no model round and no tool, and the question
+    # offered back. Before the late path and the filler: nothing light plays over it. This door
+    # has no crisis pre-check, so a crisis phrase is left to the model's crisis clause as before
+    # rather than answered with the softer line. The record keeps the QUESTION, never his
+    # distress words, so his next "yes" is answered from history and memory has nothing to keep
+    # (it also drops a turn whose reply is the line: `member_memory/consolidate.py`).
+    gentle = None if crisis.detect(words) else distress_phrases.detect(words)
+    if gentle is not None:
+        log.info("gentle_distress kind=%s", gentle.kind)
+        words = gentle.question  # `record_user` reads it at call time
+        report.heard = words
+        record_user()
+        report.status = "done"
+        report.say(distress_phrases.LINE)
+        speaker.add(distress_phrases.LINE)
+        yield ev.Event("sentence", {"text": distress_phrases.LINE})
+        yield from speaker.drain()
+        yield ev.done("done", distress_phrases.LINE, False)
         return
     # The late-answer path (`agents/legion/late.py`): None and nothing read or written unless
     # LEGION_LATE_ANSWERS=on, and never for a recruiter. Code answers "look into X and tell me

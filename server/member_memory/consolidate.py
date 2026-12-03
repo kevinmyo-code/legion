@@ -26,6 +26,10 @@ device uploaded it (`DeviceLog.user`).
   rule `open_loops.words.own_lines` applies. A mark also ends tool-free replies for the rest of the
   session, as a listed tool does. The turn is decided when it closes (`turn_complete`,
   `session_start`, `session_end`, or the end of the record): a mark can be logged after his line.
+- **A gentle-check turn is dropped whole too** (Kevin, 2026-12-02): his words hold a distress hit
+  beside a question (`distress_phrases.detect`), or the reply is the caring line
+  (`distress_phrases.in_turn`; a door that logs only the question). The turn alone, not the
+  session: no crisis was heard, so earlier and later turns stand.
 - **A source that cannot mark a turn gives the person's words only** (`log_transcript`): the head
   unit declares Google Search grounding and logs no `read_through` event, so a "tool-free" reply
   there may be a search answer. `open_loops.words.can_mark_turns` decides, the same allowlist open
@@ -73,6 +77,7 @@ from django.db.models.functions import Now
 from django.utils import timezone
 
 from agents.legion.redact import READ_THROUGH_TOOLS
+from agents.voice import distress_phrases
 from devicelogs import voice_audit
 from devicelogs.models import REASON_CONVERSATION, DeviceLog
 from devicelogs.render import batch_text
@@ -136,7 +141,10 @@ def transcript(raw: str, *, marks_turns: bool = True) -> Transcript:
 
     def close_turn():
         nonlocal user, assistant, tool_seen, read_through
-        if read_through:
+        # A gentle-check turn (Kevin, 2026-12-02) is dropped whole, as a read-through turn is: his
+        # words hold a hit, or the reply is the caring line (a door that logs only the question).
+        gentle = distress_phrases.in_turn(" ".join(user), "".join(assistant))
+        if read_through or gentle:
             out.dropped_turns += 1
         else:
             out.lines.extend(f"User: {text}" for text in user)

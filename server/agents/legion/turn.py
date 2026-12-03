@@ -324,8 +324,27 @@ def run_turn(
         # question get a fixed caring line and the 988 number from code, no model and no tool, and
         # the question offered back. The model's history keeps the question without the distress
         # words, so his next "yes" is answered as an ordinary turn. Kind only in the log.
+        #
+        # A HELD turn (`go: false`, the phone has not said the turn is the engine's) waits for the
+        # go first, only on a hit so no other held turn gains latency: without it a turn the phone
+        # then takes would have been answered here as well. No go means no line and no model: the
+        # turn ends cancelled and `store.finish` blanks it, as for any taken turn.
+        if hold.needed and hold.wait() != "go":
+            state.status = TURN_CANCELLED
+            yield ev.done("cancelled", "", False)
+            store.finish(
+                state, latency_ms=int((time.monotonic() - started) * 1000), first_sentence_ms=None
+            )
+            return state
         log.info("gentle_distress kind=%s", gentle.kind)
         state.messages[-1] = user_turn(request, now, facts, gentle.question)
+        # His words are not kept (Kevin, 2026-12-02, memory drops a gentle turn): the turn row,
+        # the checkpoints' `transcript` and the held write at the go all carry the bare question
+        # instead. A crisis turn leaves no row at all; this leaves one, minus the words.
+        state.transcript = gentle.question
+        board_ideas.set_turn(request, conversation.id, seq, gentle.question)
+        store.transcript = gentle.question
+        AgentTurn.objects.filter(pk=turn.pk).update(transcript=gentle.question)
         yield from _code_answer(
             state, store, distress_phrases.LINE, started, reason=GENTLE_DISTRESS
         )

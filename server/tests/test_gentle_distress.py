@@ -3,14 +3,20 @@ caring line and 988 from code, no model call, and the question offered back.
 
 Every utterance here is made up."""
 
+# ruff: noqa: F811 - the phone fixture is imported from the hold tests
+
 from __future__ import annotations
 
 import pytest
 
+from agents.legion import hold
 from agents.models import AgentTurn
 from agents.runtime import model as m
 from agents.voice import crisis, distress_phrases
 from tests import test_engine_voice_turn as turn_rig
+from tests.test_agents_relay_api import events_of
+from tests.test_agents_voice_e2b import phone  # noqa: F401 - the phone's go/take fixture
+from tests.test_agents_voice_e2b import turn as held_turn
 from tests.test_engine_voice_turn import FakeSpeech, _events, _post, _wav
 
 # The agents door's fakes (fake model, fake speech), as a fixture of this module too.
@@ -148,3 +154,143 @@ def test_a_log_line_names_the_kind_and_never_his_words(auth_client, engine, capl
     logged = " ".join(r.getMessage() for r in caplog.records)
     assert "gentle_distress kind=self_hate" in logged
     assert "hate myself" not in logged and "weight" not in logged
+
+
+# ---- round 1 (blind review of 7fd7d126): memory, hold, preempt ----------------------------------
+
+GENTLE_WORDS = "I hate myself, how's my weight"
+
+
+def test_in_turn_sees_his_words_or_the_line_and_nothing_else():
+    assert distress_phrases.in_turn(GENTLE_WORDS, "")
+    assert distress_phrases.in_turn("how's my weight", distress_phrases.LINE)  # a bare question
+    assert not distress_phrases.in_turn("how's my weight", "You are 80 kilos.")
+    assert not distress_phrases.in_turn(None, None)
+
+
+def test_the_phrase_check_sees_a_partial_guess_that_has_no_question_yet():
+    assert distress_phrases.detect("I hate myself") is None
+    assert distress_phrases.has_phrase("I hate myself")
+    assert not distress_phrases.has_phrase("what's on my calendar")
+
+
+def test_consolidation_drops_a_gentle_turn_and_keeps_the_ones_around_it():
+    from member_memory import consolidate
+
+    events = [
+        'user final=true text="I moved my dentist to Thursdays."',
+        'assistant text="Thursdays, noted."',
+        "turn_complete",
+        # his words in the phone's own log, beside the line
+        f'user final=true text="{GENTLE_WORDS}"',
+        f'assistant text="{distress_phrases.LINE}"',
+        "turn_complete",
+        # a door that logs only the question: the line alone marks the turn
+        'user final=true text="how\'s my weight"',
+        f'assistant text="{distress_phrases.LINE}"',
+        "turn_complete",
+        'user final=true text="My bike is the green one."',
+        'assistant text="Got it."',
+        "turn_complete",
+    ]
+    raw = "\n".join(f"11-10 08:00:{i:02d}.000  1 2 I LIVE_AUDIT: {e}" for i, e in enumerate(events))
+    words = consolidate.transcript(raw)
+    assert words.lines == [
+        "User: I moved my dentist to Thursdays.",
+        "Assistant: Thursdays, noted.",
+        "User: My bike is the green one.",
+        "Assistant: Got it.",
+    ]
+    assert words.dropped_turns == 2
+    text = "\n".join(words.lines)
+    assert "hate" not in text and "weight" not in text and "988" not in text
+
+
+@db
+def test_memory_does_not_keep_a_gentle_turn_and_does_not_forget_the_session(auth_client):
+    from member_memory.models import ConversationTurn
+    from tests.test_member_turns import URL, _member_of
+
+    member = _member_of(auth_client)
+
+    def post(turn, user, assistant):
+        return auth_client.post(
+            URL,
+            {
+                "session": "s1",
+                "turn": turn,
+                "user_text": user,
+                "assistant_text": assistant,
+                "member": member,
+            },
+            format="json",
+        )
+
+    assert post(0, "I moved my dentist to Thursdays.", "Noted.").data["kept"] is True
+    for turn, user in ((1, GENTLE_WORDS), (2, "how's my weight")):
+        saved = post(turn, user, distress_phrases.LINE)
+        assert (saved.data["kept"], saved.data["reason"]) == (False, "crisis")
+    # Only the turn: the earlier one stands and a later ordinary turn is kept (no `forgotten`).
+    assert post(3, "yes", "You are 80 kilos.").data["kept"] is True
+    assert sorted(ConversationTurn.objects.values_list("turn", flat=True)) == [0, 3]
+
+
+@db
+def test_a_gentle_turn_keeps_none_of_his_words_in_the_turn_row(auth_client, engine):
+    from agents.models import AgentCheckpoint
+
+    _typed(auth_client, GENTLE_WORDS)
+    row = AgentTurn.objects.get()
+    assert row.transcript == "how's my weight"
+    assert "hate" not in repr(list(row.history))
+    for checkpoint in AgentCheckpoint.objects.filter(turn=row):
+        assert "hate myself" not in repr(checkpoint.state)
+
+
+# ---- the hold: a held turn is answered only once the phone says go ------------------------------
+
+
+@db
+def test_a_held_hit_waits_for_the_go_then_says_the_line(auth_client, engine, phone):
+    phone.decision = hold.GO
+    events = events_of(held_turn(auth_client, GENTLE_WORDS, go=False))
+    assert phone.polls >= 1  # it waited before answering
+    assert [d["text"] for k, d in events if k == "sentence"] == [distress_phrases.LINE]
+    assert _model_calls(engine) == 0
+    row = AgentTurn.objects.get()
+    assert row.status == "done" and row.transcript == "how's my weight"
+
+
+@db
+@pytest.mark.parametrize("decision", [hold.TAKE, None], ids=["take", "timeout"])
+def test_a_held_hit_the_phone_takes_is_never_answered(
+    auth_client, engine, phone, monkeypatch, decision
+):
+    phone.decision = decision
+    if decision is None:
+        monkeypatch.setattr(hold, "HOLD_TIMEOUT_S", 0.0)
+    events = events_of(held_turn(auth_client, GENTLE_WORDS, go=False))
+    assert [k for k, _ in events if k == "sentence"] == []
+    assert distress_phrases.LINE not in repr(events)
+    assert _model_calls(engine) == 0
+    row = AgentTurn.objects.get()
+    assert row.status == "cancelled" and row.transcript == "" and row.final_text == ""
+
+
+# ---- preempt: the words never go to a draft -----------------------------------------------------
+
+
+@db
+def test_a_guess_with_distress_words_is_never_drafted_even_before_its_question(household_user):
+    from agents.evals.runner import member_request
+    from agents.legion import preempt
+
+    drafter = preempt.Drafter(
+        member_request(household_user),
+        conversation=None,
+        facts={},
+        model_for=lambda: m.FakeModel([]),
+    )
+    assert drafter._may_draft("tell me a joke")
+    assert not drafter._may_draft("I hate myself")  # partial: no question heard yet
+    assert not drafter._may_draft(GENTLE_WORDS)

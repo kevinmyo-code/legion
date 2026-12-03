@@ -66,7 +66,7 @@ from agents.legion.turn import (
 )
 from agents.models import AgentModelCall, AgentTurn
 from agents.runtime.model import ModelFailure, ModelRequest, Usage
-from agents.voice import crisis
+from agents.voice import crisis, distress_phrases
 from headunit_signin import scope as headunit_scope
 from household.models import is_recruiter
 from llm import client as llm_client
@@ -295,6 +295,11 @@ class Drafter:
         if self.wasted_before + len(self.drafts) >= MAX_WASTED_PER_CONVERSATION:
             return False
         if crisis.detect(guess) or is_stop_utterance(guess):
+            return False
+        # Never send words to the model that the gentle check will answer in code
+        # (`distress_phrases`). The guess is a partial, so the phrase alone is enough: `detect`
+        # says None until the question has been heard, and a draft would already be out.
+        if distress_phrases.has_phrase(guess):
             return False
         # A turn the router sends to a specialist (which is also where a read is run, `router.
         # run_reads`) asks the model a different first question than the generalist's draft

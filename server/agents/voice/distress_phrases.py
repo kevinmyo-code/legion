@@ -17,8 +17,12 @@ Tuned for precision, because a false hit stops a normal question and says a help
 who did not need it. A phrase with an ordinary reading ("can't keep doing this spreadsheet",
 "what's the point of this meeting", "can't go on Tuesday") is WEAK: it counts only at the end of
 its clause (`CLAUSE_OPENERS` follow it, or punctuation, or nothing). A STRONG phrase has no such
-reading and counts anywhere. The router's guard (`agents/legion/router_guard.py`) shares the
-phrase tables through `PHRASES`.
+reading and counts anywhere.
+
+ONE LIST (round 1 fix; before it this docstring claimed the router's guard imports `PHRASES`, and
+nothing did). This module owns the distress phrases. `agents/legion/router_guard.py` on dev has no
+distress family; if the specialist router (T3, `up/specialists-t3-r2`) lands one, it must IMPORT
+`detect` from here (weak-phrase gating included, not the flat `PHRASES`) and delete its own list.
 
 Logging says the kind, never the words (`Hit.kind`).
 """
@@ -164,6 +168,20 @@ def _question(text: str, words: list[tuple[str, int, int, bool]], spans) -> str:
         if len(parts) >= _MIN_QUESTION_WORDS and (parts[0] in QUESTION_OPENERS or "?" in piece):
             return kept
     return ""
+
+
+def has_phrase(text: str) -> bool:
+    """True when `text` holds a distress phrase, question or no question. For a caller that holds
+    only a PARTIAL guess of his words (the preempt drafter), where `detect` answers None until the
+    question has arrived: it must not send those words to a model either way."""
+    return bool(_spans(_tokens(text)))
+
+
+def in_turn(user_text: str | None, assistant_text: str | None) -> bool:
+    """True when a finished turn is a gentle-check turn: his words hold a hit, or the reply holds
+    `LINE` (a door may hand memory only the question, never his distress words). Memory drops
+    such a turn whole (Kevin, 2026-12-02)."""
+    return detect(user_text or "") is not None or LINE in (assistant_text or "")
 
 
 def detect(text: str) -> Hit | None:
