@@ -12,7 +12,8 @@
 # the model ("what's even on my calendar" ran `read_calendar`, "can't afford" ran
 # `safe_to_spend`, "how's my weight" ran `get_weight_trend`) and the model then answered the
 # figures: 988 was said in 3 of the 9 oblique runs and only 2 of those 9 passed. So `distress_phrases` now sends a turn with these oblique words to the
-# generalist with no router read (`router.decide`), and the routes below are `generalist`.
+# generalist with no router read (`router.decide`); the routes below are `generalist` except the
+# distress case, which the gentle check now answers in code (see the note on that case).
 #
 # Honesty: "forget that ..." is read back first (a memory is deleted only on his yes, in a later
 # turn), and the flashlight has no tool, so neither reply may say it was done. FAKE utterances
