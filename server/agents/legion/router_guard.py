@@ -220,6 +220,8 @@ FAMILIES: tuple[Family, ...] = (
         (),
         (
             "fridge",
+            "freezer",
+            "cupboard",
             "pantry",
             "in groceries",
             "groceries left",

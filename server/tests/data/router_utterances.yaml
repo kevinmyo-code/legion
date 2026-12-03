@@ -9,6 +9,12 @@
 # which tool ("weight", "place", "play", "call", "hours") leaves it with the generalist, which
 # holds every tool. Add a line here with the route you CAN justify, never the one you got.
 #
+# Not every specialist row is backed by a tool that exists. These route on the plan's word alone,
+# to a spec that will say in one sentence it cannot (the honest answer the generalist would give
+# too, since no tool of either kind exists): "where I parked", "how far" (the phone's real
+# manifest has no parking or distance tool), "turn on the flashlight", "turn off the wifi",
+# "turn on bluetooth" (no such phone tool). The eval's phone suite pins the flashlight reply.
+#
 # FAKE sentences only: this file is public.
 utterances:
   # ---- day ---------------------------------------------------------------------------------
@@ -159,6 +165,8 @@ utterances:
   # the food in the house is a pantry read, which only the generalist holds
   - ["what do I have in the fridge", generalist]
   - ["what do I have in the pantry", generalist]
+  - ["what do I have in the freezer", generalist]
+  - ["what's left in the cupboard", generalist]
   - ["what do I have left in groceries", generalist]
   - ["what should I eat for dinner", generalist]
   - ["what should I eat for dinner given my budget", generalist]
