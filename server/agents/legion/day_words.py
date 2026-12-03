@@ -9,6 +9,12 @@ the phone's `RelativeDay` (`app/.../service/tools/day/RelativeDay.kt`), ported a
   tomorrow and nothing else that names a date, and the turn's only date-taking call asks for a
   single day exactly one off it, the call is put back to his day, with a note for the model.
 
+- **A past-chat search's year (3b T3 fix round 1).** The recall suite, run live on 2026-12-02,
+  saw flash-lite call `search_past_chats` for "last week" with `since` "2025-11-25" in about a
+  third of runs: the month and the day right (a week before today, which the context line states
+  as 2026-12-02), the year a year back. A prompt line telling it to copy the year did not stop it
+  (2 of 6 still slipped), so code puts the year back: `past_chat_year`.
+
 The phone corrects `read_calendar` and `manage_item`; the engine has a twin of the first only, so
 `manage_item` (a phone tool, relayed) stays corrected on the phone.
 """
@@ -50,7 +56,7 @@ def parse(raw, today: date) -> date | None:
 
 
 def label(day: date) -> str:
-    """"Monday 2026-11-16": how a resolved day is said back."""
+    """ "Monday 2026-11-16": how a resolved day is said back."""
     return f"{day:%A} {day.isoformat()}"
 
 
@@ -68,6 +74,49 @@ def said_day(words: str | None, today: date, at: time | None = None) -> date | N
         return None
     days = [_DAY_WORDS[w] for w in found if w in _DAY_WORDS]
     return today + timedelta(days=days[0]) if len(days) == 1 else None
+
+
+PAST_CHAT_TOOL = "search_past_chats"
+PAST_CHAT_KEYS = ("since", "until")
+# How far back a "last week" or "the other day" reaches, and so how far back a date may sit once its
+# year is put right and still be what he meant. A year slip lands ~365 days back; a real ask for a
+# month or more back names a month, a number or "year" and is never touched.
+RECENT_DAYS = 14
+_NOT_RECENT = re.compile(
+    r"\d|\b(year|years|month|months|january|february|march|april|may|june|"
+    r"july|august|september|october|november|december)\b",
+    re.I,
+)
+PAST_CHAT_NOTE = "Used {label} for {key}: the year of today's date, not the year asked for."
+
+
+def past_chat_year(args: dict, words: str | None, today: date) -> tuple[dict, str] | None:
+    """`args` of a `search_past_chats` call with a `since` or `until` whose only fault is its year
+    put back to the turn's year, and the note; None when nothing changes.
+
+    Only when it plainly is a slip: the date, one year on, falls within `RECENT_DAYS` before today
+    (never after it), and his own words name no month, number, year or "ago" (so "what did we say
+    about the trip in March" or "two weeks ago" is never touched). His words, not the model's
+    arithmetic, say how far back he means; the engine does not know it better than the date that
+    the turn is on."""
+    if _NOT_RECENT.search(words or ""):
+        return None
+    fixed = dict(args)
+    notes = []
+    for key in PAST_CHAT_KEYS:
+        value = args.get(key)
+        try:
+            asked = date.fromisoformat(str(value).strip())
+        except ValueError:
+            continue
+        try:
+            slipped = asked.replace(year=asked.year + 1)
+        except ValueError:  # 29 February
+            continue
+        if asked < today and 0 <= (today - slipped).days <= RECENT_DAYS:
+            fixed[key] = slipped.isoformat()
+            notes.append(PAST_CHAT_NOTE.format(label=label(slipped), key=key))
+    return (fixed, " ".join(notes)) if notes else None
 
 
 def is_date_call(name: str, args: dict) -> bool:

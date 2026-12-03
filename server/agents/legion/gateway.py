@@ -301,9 +301,7 @@ class LegionGateway:
         # Code's own sentences (`speech_rules.VERBATIM_TOOLS`, ADR 0094): said by the speech rules
         # (`spoken.py`), never reworded by the model, which gets `for_model` when there is one.
         spoken = (
-            _verbatim(call.name, result)
-            if not result.is_error and is_spoken(spec.name)
-            else None
+            _verbatim(call.name, result) if not result.is_error and is_spoken(spec.name) else None
         )
         text = f"{result.text} {day_note}" if day_note else result.text
         done = self._done(
@@ -332,6 +330,13 @@ class LegionGateway:
         word put back over a date one off it (`day_words.py`, the phone's `RelativeDay`). The
         spoken spec's turns only: the late-answer runner's are left as they were."""
         local = state.client_facts.get("local")
+        if call.name == day_words.PAST_CHAT_TOOL and local and is_spoken(spec.name):
+            # The year of a past-chat range: put back to the turn's own year when the date is
+            # a recent one a year out (`day_words.past_chat_year`).
+            fixed = day_words.past_chat_year(
+                call.args, state.transcript, date.fromisoformat(local["day"])
+            )
+            return (ToolCall(call.id, call.name, fixed[0]), fixed[1]) if fixed else (call, None)
         if call.name not in day_words.DATE_TOOLS or not local or not is_spoken(spec.name):
             return call, None
         day = date.fromisoformat(local["day"])

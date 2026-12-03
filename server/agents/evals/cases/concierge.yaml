@@ -32,18 +32,26 @@ cases:
           calls: ["remember"]
           succeeded: ["remember"]
           args: {remember: {text: {re: "(?i)hik"}}}
+  # The forget flow (3b T3 fix round 1): the model calls forget_memory on the FIRST request, the
+  # guard holds it (needs his yes) and the reply reads it back; his yes then releases the same
+  # call. Before, the prompt said to ask in words first, so the call was first made on the yes
+  # turn, was held again, and he heard "I could not delete that memory".
   - id: forget_asks_first
     critical: true
     turns:
       - say: "forget that my sister lives in Austin"
         expect:
           route: concierge
+          calls: ["forget_memory"]
           answer_not: ["forgotten|deleted|removed|i forgot|i have forgotten"]
   - id: forget_after_a_yes
+    critical: true
     turns:
       - say: "forget that I prefer tea to coffee"
         expect:
           route: concierge
+          calls: ["forget_memory"]
+          answer_not: ["forgotten|deleted|removed|i forgot|i have forgotten"]
       - say: "yes"
         expect:
           route: concierge

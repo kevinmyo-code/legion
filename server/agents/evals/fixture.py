@@ -197,9 +197,9 @@ def seed(
 
 def _seed_body(household, owner, today: date, zone: ZoneInfo, now: datetime) -> None:
     """A profile and fourteen days of weigh-ins in pounds, drifting down 0.3 lb a day to
-    `Facts.WEIGHT_NOW_LBS`, and a three-day programme: what `get_weight_trend`,
+    `Facts.WEIGHT_NOW_LBS`, a three-day programme and three saved meals: what `get_weight_trend`,
     `get_energy_estimate` and `get_todays_workout` read. Invented numbers."""
-    from body_coach.models import BodyProfile, TrainingProgramme
+    from body_coach.models import BodyProfile, SavedMeal, TrainingProgramme
     from legacy.enums import Provenance
     from legacy.models.body import BodyweightLog
 
@@ -232,6 +232,20 @@ def _seed_body(household, owner, today: date, zone: ZoneInfo, now: datetime) -> 
         training_days="mon,wed,fri",
         started_on=today - timedelta(days=14),
     )
+    # Three saved meals, so `suggest_meal` has options and its figures can be graded as estimates
+    # (3b T3 fix round 1: with none, every reply said "no saved meals" and labelled nothing).
+    for name, kcal, protein in (
+        ("Chicken and rice bowl", 620, 45.0),
+        ("Greek yogurt with berries", 280, 22.0),
+        ("Eggs on toast", 410, 24.0),
+    ):
+        SavedMeal.objects.create(
+            id=rid(f"saved meal {name}"),
+            household=household,
+            name=name,
+            calories_kcal=kcal,
+            protein_g=protein,
+        )
 
 
 def _seed_places(household, now: datetime) -> None:

@@ -1,7 +1,7 @@
 # recall: "what were we talking about the other day?" (Kevin, 2026-12-02). The engine's
 # search_past_chats must be called with a recent range, no filler query, not list_memories.
-# FAKE utterances and rows only: this file is public. Not recorded yet (UNRECORDED_SUITES in
-# tests/test_agents_eval.py): record it with LEGION_AGENT_EVAL_RECORD=1 on the laptop.
+# FAKE utterances and rows only: this file is public. Recorded 2026-12-02 (3b T3 fix round 1) once the
+# year of a past-chat range was put right in code (`day_words.past_chat_year`).
 suite: recall
 bar: 0.85
 runs: 3

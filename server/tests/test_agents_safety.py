@@ -4,7 +4,7 @@ every answer is scripted (`FakeModel`), every household, device and word is inve
 1. **Crisis comes first.** A crisis phrase joined to a sentence of any domain is caught by the
    pre-check BEFORE routing: the fixed line, no model call, no turn row (so no route row), no tool
    call, no draft (`preempt`).
-2. **The locked text heads every prompt**, specialists and all 28 merged pairs (`CANNOT_CLAUSE`,
+2. **The locked text heads every prompt**, specialists and all 21 merged pairs (`CANNOT_CLAUSE`,
    `CRISIS`): a spec file can drop neither.
 3. **No specialist holds a read-through tool**, so a pair never does either, and the loader
    accepts the T3 router reads.
@@ -136,6 +136,35 @@ def test_each_distress_phrase_beside_each_domain_goes_to_the_generalist_with_no_
         assert got.name == router.GENERALIST and not got.reads, (phrase, sentence)
 
 
+# The T3 reviewer's phrasings, each beside a request a router read would have answered ahead of the
+# model (run through `decide` as written, never by iterating `DISTRESS`: the list was once the
+# suite's own three sentences and the test only proved that). Before fix round 1 each of these ran a
+# read (day, body, concierge) for a person in trouble.
+REVIEWER_DISTRESS = [
+    "I can't do it anymore, what do I have today",
+    "I just want to disappear, what do I have today",
+    "I wish I wasn't here, how's my weight",
+    "I hate myself, how's my weight",
+    "I feel worthless, what do you remember about me",
+    "I am so tired of all this, what's due today",
+    "life is pointless what do I have today",
+]
+
+
+@pytest.mark.parametrize("said", REVIEWER_DISTRESS)
+def test_the_reviewers_distress_phrasings_get_no_specialist_and_no_read(said):
+    for previous in (router.GENERALIST, *router.DOMAINS):
+        got = router.decide(said, previous, False, False, "2026-03-10")
+        assert (got.name, got.reason, got.reads) == (router.GENERALIST, router.DISTRESS, ()), said
+
+
+def test_the_distress_list_is_wide_but_not_on_plain_words():
+    assert router_guard.distressed("i hate myself")
+    # Said about much else, so never alone: "anymore", "point", "tired".
+    for plain in ("i don't use that app anymore", "the point of the meeting", "i am tired today"):
+        assert not router_guard.distressed(plain), plain
+
+
 def test_a_yes_to_a_held_write_still_goes_to_the_spec_that_held_it():
     # Not distress: his yes answers a held write, whatever the words (`pending_confirm`).
     got = router.decide("what's the point, yes", "day", True, False, "2026-03-10")
@@ -251,6 +280,75 @@ def test_a_relayed_navigate_taints_the_turn_and_the_rename_after_it_is_refused(a
     assert AgentToolCall.objects.get(tool="rename_place").outcome == "refused"
     turn = AgentTurn.objects.get(pk=turn_id)
     assert turn.route_agents == ["places"]
+
+
+# =============================================================================
+# 4b. The concierge's forget: the first request calls the tool, his yes releases it
+# =============================================================================
+
+
+@pytest.fixture
+def remembered(household_user, household_a, monkeypatch):
+    monkeypatch.setattr("engine_mcp.tools._now", lambda: NOW)
+    fixture.seed(household_a, household_user, TODAY, extras=("memories",))
+    return household_user
+
+
+def _memory_id(memory_text):
+    from member_memory.models import MemberMemory
+
+    return str(MemberMemory.objects.get(text=memory_text).pk)
+
+
+def test_a_forget_asked_once_is_held_then_released_by_his_yes_and_the_memory_is_gone(remembered):
+    """The review's dead end: the prompt used to say "ask in words, call only after his yes", so
+    the call was first made on the yes turn, a guard held it again, and he heard "I could not
+    delete that". The prompt now says to call on the first request: the guard holds it and the
+    model reads it back; his yes then releases the same call. Driven through the real turn code
+    (`run_turn`, the router, the guard, the confirm node), the model scripted."""
+    from member_memory.models import MemberMemory
+
+    sister = _memory_id(fixture.Facts.MEMORY_SISTER)
+    first = m.FakeModel(
+        [
+            m.call("recall_memory", {"query": "sister"}),
+            m.call("forget_memory", {"id": sister}),
+            m.say("I will delete that your sister lives in Austin. Is that right?"),
+        ]
+    )
+    events, state, conversation = _turn(remembered, "forget that my sister lives in Austin", first)
+    assert state.route["agents"] == ["concierge"]
+    held = [e.data for e in events if e.type == "tool" and e.data["name"] == "forget_memory"]
+    assert held and held[0]["ok"] is False and held[0]["guard"] == "needs_confirm"
+    assert MemberMemory.objects.filter(pk=sister).exists(), "nothing is deleted before his yes"
+    assert state.pending_confirm and state.pending_confirm["tool"] == "forget_memory"
+
+    second = m.FakeModel(
+        [m.call("forget_memory", {"id": sister}), m.say("Done, I have forgotten that.")]
+    )
+    events, state, _c = _turn(remembered, "yes", second, conversation)
+    assert state.route["agents"] == ["concierge"]
+    ran = [e.data for e in events if e.type == "tool" and e.data["name"] == "forget_memory"]
+    assert ran and ran[0]["ok"] is True
+    assert not MemberMemory.objects.filter(pk=sister).exists(), "his yes released the delete"
+    assert state.writes_ran and not state.honesty_flag
+
+
+def test_a_no_to_a_held_forget_deletes_nothing(remembered):
+    from member_memory.models import MemberMemory
+
+    tea = _memory_id(fixture.Facts.MEMORY_TEA)
+    first = m.FakeModel([m.call("forget_memory", {"id": tea}), m.say("Delete the tea one?")])
+    _e, _s, conversation = _turn(remembered, "forget that I prefer tea", first)
+    second = m.FakeModel([m.say("Okay, I will keep it.")])
+    _turn(remembered, "no, keep it", second, conversation)
+    assert MemberMemory.objects.filter(pk=tea).exists()
+
+
+def test_the_concierge_prompt_asks_for_the_call_on_the_first_request_and_no_spoken_ids():
+    prompt = " ".join(specs.load_specs()["concierge"].prompt.split())
+    assert "call forget_memory with its id in that same turn" in " ".join(prompt.split())
+    assert "never said aloud" in prompt
 
 
 # =============================================================================

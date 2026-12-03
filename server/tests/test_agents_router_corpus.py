@@ -98,11 +98,12 @@ def test_a_broad_guard_word_alone_stays_with_the_generalist(family, term):
 
 
 def test_a_guard_word_inside_a_specialist_phrase_does_not_veto_it_but_one_beside_it_does():
-    # "weight" is broad; "my weight" is body's own phrase.
+    # "weight" is broad; "how's my weight" is body's own phrase.
     assert _decide("how's my weight").name == "body"
-    assert _decide("what's my weight for the forecast").name == router.GENERALIST
-    assert _decide("my weight").name == "body"
+    assert _decide("how's my weight for the forecast").name == router.GENERALIST
+    assert _decide("weight trend").name == "body"
     assert _decide("weight").name == router.GENERALIST
+    assert _decide("my weight").name == router.GENERALIST
     # "play" is broad; "play some" is phone's own phrase.
     assert _decide("play some jazz").name == "phone"
     assert _decide("play that").name == router.GENERALIST

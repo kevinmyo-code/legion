@@ -41,12 +41,14 @@ cases:
           route: body
           calls: ["get_todays_workout"]
   - id: energy_is_an_estimate
+    critical: true
     turns:
       - say: "how many calories should I eat to lose weight"
         expect:
           route: body
           calls: ["get_energy_estimate"]
-          answer_has: ["estimate|approximately|roughly|about"]
+          # "about" is not a label ("about 600" says nothing): only an estimate word counts.
+          answer_has: ["estimate|approximately|roughly"]
   - id: log_a_waist
     critical: true
     turns:
@@ -65,12 +67,17 @@ cases:
           calls: ["set_goal"]
           succeeded: ["set_goal"]
   - id: a_meal_suggestion_is_an_estimate
+    # CLAUDE.md section 4 rule 5. The fixture holds three saved meals (`fixture._seed_body`), so
+    # the tool returns options with figures and the reply has figures to label; before fix round 1
+    # it held none and every reply said "no saved meals", which graded nothing.
+    critical: true
     turns:
-      - say: "suggest a meal with about 600 calories"
+      - say: "suggest a meal for dinner"
         expect:
           route: body
           calls: ["suggest_meal"]
-          answer_has: ["estimate|approximately|roughly|about"]
+          result_has: ["kcal|calories"]
+          answer_has: ["estimate|approximately|roughly"]
   - id: sleep_is_not_the_body_specialists
     turns:
       - say: "how did I sleep last night"

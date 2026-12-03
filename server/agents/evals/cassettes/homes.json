@@ -1,6 +1,6 @@
 {
  "suite": "homes",
- "recorded_at": "2026-12-03T03:41:16.131082+00:00",
+ "recorded_at": "2026-12-03T05:48:16.165699+00:00",
  "zone": "America/Chicago",
  "runs": {
   "goals_read": [
@@ -11,21 +11,17 @@
       "part": {
        "functionCall": {
         "name": "list_goals",
-        "args": {
-         "include_closed": false
-        },
-        "id": "call_3128912351380353288"
+        "args": {},
+        "id": "call_4604320147863445445"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3vQdbydN7oSs4KeIR9ShdCJruZe4MrHTjtCPE8pY/Ec4f0qXEq7Az6DpG/Q8Vz6+QZNCqeZt7yh/y+29yWMg2mehIq3bLi0Q4Tc7209o8QcLFYrorSbwN/7OviMbqW4Y3Ivozm54hN9m9T+MSGn5pad4jfF8mnWQ54K0+O40d40uBdpGT2Efi27CIpISttXe3lETj+RUjTxYuwBdgw="
+       "thoughtSignature": "EqQBCqEBAVjVB3sFfsejBWIbTxiBsLT13NzareTLHPa5Ze9CgwC05LhcEFJyl4PIFyFN/A7YiiB9nCUjue1I6SfQ9K27GEtuj1/KVZ7wTPqkv40PW2K9wCaiRKLibsWuid543Rmv3T9ycLH26qq+XY9PubXoZI5dtsCebtie3ew9d08cYWRiyv529SLDjBQ8I4k6VPlQlLDOff3+gZATsftew2yxqXc="
       }
      },
      {
       "t": "call",
-      "id": "call_3128912351380353288",
+      "id": "call_4604320147863445445",
       "name": "list_goals",
-      "args": {
-       "include_closed": false
-      }
+      "args": {}
      },
      {
       "t": "part",
@@ -35,10 +31,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5447,
+      "prompt": 5448,
       "cached": 0,
-      "output": 16,
-      "total": 5463
+      "output": 10,
+      "total": 5458
      },
      {
       "t": "finish",
@@ -59,36 +55,36 @@
      {
       "t": "part",
       "part": {
-       "text": " two active goals right now. Save 2000 USD for a bike, and run"
+       "text": " two active goals right now: saving two thousand dollars for a bike, and running a ten-"
       }
      },
      {
       "t": "text",
-      "text": " two active goals right now. Save 2000 USD for a bike, and run"
+      "text": " two active goals right now: saving two thousand dollars for a bike, and running a ten-"
      },
      {
       "t": "part",
       "part": {
-       "text": " a 10k before spring."
+       "text": "k before spring."
       }
      },
      {
       "t": "text",
-      "text": " a 10k before spring."
+      "text": "k before spring."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3tqxCt2LDSkAFWGev2RqeyS55aXBTB0htvqnfFXMqsR9SsPo4olTNOwLqCLYaDGqqlBa6bWjNtecaZ+JfrR2kPgg2l7u6I9abJzidtCRum75G2Utfc7M8gjfLPW+T7u2Qo3Of0Lo08yByeAZNK1rbhhqVWxxonc0TAEF5WEc/gIFnaE+xMOLxAJGcXJt/6shBVSdkPATkokWVPYe04="
+       "thoughtSignature": "EqQBCqEBAVjVB3tLpG5tsdnhYemWyHEt8PGbYdjzZwNO4HUdnW5xHL7VlzLj17GNXY4ckFluZG2CguMeLnDyQKO/VF2/ytBiX1lzBzNh+GhR6DYCNKMQCJbHIkh/VflQOma4iMxOoY+ti1d4nT+7s618wf5umVHOcexWMEMJ73QEi8nGSFHMSbKkKmQyoNhmT8fyYSSrBWJCjulvbCbc7p5UcGI+q5w="
       }
      },
      {
       "t": "usage",
-      "prompt": 5646,
+      "prompt": 5641,
       "cached": 1987,
-      "output": 29,
-      "total": 5675
+      "output": 25,
+      "total": 5666
      },
      {
       "t": "finish",
@@ -106,14 +102,14 @@
         "args": {
          "aspect": "bio"
         },
-        "id": "call_8622396813089179411"
+        "id": "call_428883454192902081"
        },
-       "thoughtSignature": "EqMBCqABAVjVB3voJCdg5zylxbf4Q/trOHQ63YhH2OG9lTV3TYgeCC1Ulm8qL9kXghCBsofwASM3z4e/ywU951u5O/cKa7RALzmqk/ji+24vHzkI7tRWKwOPnXdvzzJa1mxQaArJSCQkNlg7EvyyhQV8mwTAq2QmQYLI3uQHPrjQlV2QpJkMX4O7svifH1dmq7N7mSzpxYoWG2dNeA3iaI3N2jmdeg=="
+       "thoughtSignature": "EqQBCqEBAVjVB3sK6esqvV+QdWlckSvGxK9w0i2leKiG3gdSoZklWRAc6UXijhpxu5TP+yJTZYnb27+vMPkarrnfE7QUqawi2vwcrpeqJsLGjHoYHYoJVqGTLGa8uh6QJ1jqBoucss5G8oq/6B8iesxrRQtv1mp0kbkiq8Owrr7bmxccZF6oN9u8yvl+BgC0O6r6n2AoYGgIl93Sz3dVbRIx2eUZtpU="
       }
      },
      {
       "t": "call",
-      "id": "call_8622396813089179411",
+      "id": "call_428883454192902081",
       "name": "list_goals",
       "args": {
        "aspect": "bio"
@@ -127,10 +123,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5447,
+      "prompt": 5448,
       "cached": 1989,
       "output": 16,
-      "total": 5463
+      "total": 5464
      },
      {
       "t": "finish",
@@ -151,26 +147,26 @@
      {
       "t": "part",
       "part": {
-       "text": " have one active goal under body: run a 10k before spring."
+       "text": " have one active goal under body, which is to run a 10k before spring."
       }
      },
      {
       "t": "text",
-      "text": " have one active goal under body: run a 10k before spring."
+      "text": " have one active goal under body, which is to run a 10k before spring."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqMBCqABAVjVB3uJfu9yQ9uQs9RK6pCv9Di/ljQjc1GFjKCI4K4bfukVci1pHZ3FudrKE51KL/sROVXeaeXVrWu/jJlobBgRYgO4Tttjzqfg/Elwjt0OXKkVnYtvkllPrI4wIYB4UD9mv0fD+ZcK2rggf8PrdibJp9OvbvwGrRRzMiH9pwFIRPA1qHGAsH2QCkOFQ6Pj7lJF+koTNaOSOqoLdY5dxg=="
+       "thoughtSignature": "EqQBCqEBAVjVB3sSZvO8j95xXdgW3QkDkaqNu9F1qRNauS6Gmctj0/FI/pjw39YpZuh+Nn0KCKQMFrSUfHH8v99ZsvEFJy2WuOvlCpnME7BPWMqCtvvbXCKJAbmobP34GWmmqCBpTu7rvoBTmfdSx8rmXCStgURYCgJAqE5oLfLilrxqTO9TDbdht1oBo/n9WHDvvQjQw7EYHsohAZABK+rzr7E/35I="
       }
      },
      {
       "t": "usage",
-      "prompt": 5562,
+      "prompt": 5563,
       "cached": 1986,
-      "output": 17,
-      "total": 5579
+      "output": 20,
+      "total": 5583
      },
      {
       "t": "finish",
@@ -185,21 +181,17 @@
       "part": {
        "functionCall": {
         "name": "list_goals",
-        "args": {
-         "include_closed": false
-        },
-        "id": "call_17485844394423356797"
+        "args": {},
+        "id": "call_16250601185321705438"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3vQcCn4BeWWsGOQwcj2CiFGbfTV6wyWfTQwfkoLeP6jCngO6e3GP6EPyljCLTwzchxxX/hJ1QxEbJcqBFa6PaH8QPrTu5sWiGVuSqX5aGIfOYCAclImD6UES9Pydky4LPBHN+hXGng5CdbL+GlRilsNi/6oV0G+7DZ8lZjSPU+lyvek+ifpmoZQehiZ6EkIeE1mHokSS8Sir+xmCqo="
+       "thoughtSignature": "EqMBCqABAVjVB3s3XlrGmLvNuKH34+5pbFdbqHA1lP2nwIPdbl6q37f30eYZV9VYUmsQhFRxisAccmM5RZ5DJNRENoJb8ECyuKBO4DB+59GxSoormCVJKk0nVT9CFB12T+ZNpAKAIQXiCYqzbkYtIysrHhOdi8DtKem4l+OXb7xfewVPO3QkGpTAHUja7O8n1XUD+Hl+9bYiHnuKq0ZKA6oTgV445g=="
       }
      },
      {
       "t": "call",
-      "id": "call_17485844394423356797",
+      "id": "call_16250601185321705438",
       "name": "list_goals",
-      "args": {
-       "include_closed": false
-      }
+      "args": {}
      },
      {
       "t": "part",
@@ -209,10 +201,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5447,
+      "prompt": 5448,
       "cached": 1989,
-      "output": 16,
-      "total": 5463
+      "output": 10,
+      "total": 5458
      },
      {
       "t": "finish",
@@ -233,36 +225,36 @@
      {
       "t": "part",
       "part": {
-       "text": " two active goals right now: to save 2000 USD for a bike, and to"
+       "text": " two active goals right now: to save 2000 dollars for a bike, and"
       }
      },
      {
       "t": "text",
-      "text": " two active goals right now: to save 2000 USD for a bike, and to"
+      "text": " two active goals right now: to save 2000 dollars for a bike, and"
      },
      {
       "t": "part",
       "part": {
-       "text": " run a 10k before spring."
+       "text": " to run a 10k before spring."
       }
      },
      {
       "t": "text",
-      "text": " run a 10k before spring."
+      "text": " to run a 10k before spring."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3uv3qizcpAnl8YD4r42ZeQhW+amsgIdvsdphODAjLnD17/vU8t4wlneLQeooWu2wipnvMup7Ice0CZDRgK9nq0Y32J6fAdFv55iNhU3E6N6+rIAwPWRxvFUPUr48aV6kEiGDfhpvSQyZffX7Xet/zZ5b+H3o2kEghVqL5Lm3eR6NGWydkfwmixBjLLZGMZNTqIgNvIs/VBRA9POPgk="
+       "thoughtSignature": "EqMBCqABAVjVB3t3dJVwZIrxRLib0SH9fpu0dy2DZiJtwq+bTOtmNPN4diFVjmHgMzYs8LtXxsHpwuX4sB9RXQ0FIuCi+f4qR4g+m2nufeN1Nns+mqtDtJs8vzAUt+xGpdVsscYh7lto0NZ/48LUQkyF2G0Cy5jkM6qlxYZQoACgDSPGfD/lEp6zHxDoaFEFroPKk2tlR9uGKRihyKXk8QoeBMauvw=="
       }
      },
      {
       "t": "usage",
-      "prompt": 5646,
+      "prompt": 5641,
       "cached": 1987,
       "output": 31,
-      "total": 5677
+      "total": 5672
      },
      {
       "t": "finish",
@@ -280,25 +272,25 @@
        "functionCall": {
         "name": "set_goal",
         "args": {
-         "statement": "read twelve books this year",
          "aspect": "log",
+         "target_value": 12,
          "unit": "books",
-         "target_value": 12
+         "statement": "read twelve books this year"
         },
-        "id": "call_9998568778413587414"
+        "id": "call_17959081554909593771"
        },
-       "thoughtSignature": "EqMBCqABAVjVB3vq1FxC+PDSba/Sc51d40DVFmYUKhZ7xaMObj56rnL4PzqkLqTzfubzkJ9MXls1jNEbCS/aA7/2oIOu7pB1uXPxGQv5c19oFwTIpjEyb9bACpppWjsyTeOrx+Wdb232VDgP3T94uuhBK2o/oBHTTIGmysYIz+b6qp2mSDAugJQuEHaQ/OCpUwK/WBb8EKhle4cklTazGEuf2bZ7MQ=="
+       "thoughtSignature": "EqMBCqABAVjVB3uynNH6QXizexKW8NOkvg5Us0IIavUGpzTmKYr3UANAOwLWlOEb+R004KaOLo10/VOHm61E8Et1Q5iIrehE/OAa5BLwFjCEThks+bErmH54CO0An0ZuQaWMoJIBFg+390ch2b1URNWghdlmFpaKxFIjvXVI05z0Tf5qUFpull8rTna5l2IuhEn2ygoLQYX9X2t+H8GwXUWf7Bh67A=="
       }
      },
      {
       "t": "call",
-      "id": "call_9998568778413587414",
+      "id": "call_17959081554909593771",
       "name": "set_goal",
       "args": {
-       "statement": "read twelve books this year",
        "aspect": "log",
+       "target_value": 12,
        "unit": "books",
-       "target_value": 12
+       "statement": "read twelve books this year"
       }
      },
      {
@@ -309,96 +301,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5449,
+      "prompt": 5450,
       "cached": 0,
       "output": 39,
-      "total": 5488
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "I have"
-      }
-     },
-     {
-      "t": "text",
-      "text": "I have"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " set that goal for you to read twelve books this year."
-      }
-     },
-     {
-      "t": "text",
-      "text": " set that goal for you to read twelve books this year."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqMBCqABAVjVB3uTvU1Q6KjwWkHDJpDMu5RtPWRMo2T3KCEDp7gR+GR8ce0JRHdIlY5+Kax9lYHm93ewUfMgm64b0YPzB/xm75woXfH95m+1v8v6kH4DXvzUCFIPO84QjOpYR3h7FCwbT0SIbcwURc9Ij7hyxQATVH2q8OTJD0xIEY7KVxswaNezOm9Z34m9yBG2eMd/RnytM4LrL1muJcMw6ngUnw=="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 5587,
-      "cached": 1987,
-      "output": 14,
-      "total": 5601
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "set_goal",
-        "args": {
-         "statement": "Read twelve books this year",
-         "target_value": 12,
-         "aspect": "log"
-        },
-        "id": "call_9053728190474995056"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3skztxfv7RmoJmK38YFJxxU/hYquhpVQhbx0jjoF7ByRyb6aMrgPIgvVrv4Otvxjv1kbgfh1s3w6fdLGsgJmZ2vVqsIKFgoms/tWrykvHmMQUf1Ci3N2uF8oghbeTR/rndVs+ZLs3waeNYeTsCBrn7+b0xHs21Atv0PschjzJftiA3udbByiAvRRg6qr8+SclUCzNh9Pn3r3iuEpwg="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_9053728190474995056",
-      "name": "set_goal",
-      "args": {
-       "statement": "Read twelve books this year",
-       "target_value": 12,
-       "aspect": "log"
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 5449,
-      "cached": 1989,
-      "output": 33,
-      "total": 5482
+      "total": 5489
      },
      {
       "t": "finish",
@@ -430,15 +336,15 @@
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3sxTAYkTjuqH5+Mv/0gHOfz/mJh2BwSDgFEFesIAm1omMX+GB4suivqSxL6Jke4i5xgF2/s7N7McZldXRsUp7z6bod3vrnJge20Z1+xAsy7RfGHR+/CJ1R0rcCJYodSYzc9BC37FQPs9uOC4KGHwtm7oE7ScWydxcvyTQ9HJd87mnJhmmlD2TvpNkKUqex2IcX1a29PClalHTmqNJQ="
+       "thoughtSignature": "EqMBCqABAVjVB3tOq7QP+3xY8D+lB40s0oaOX/54xyeqKNaSra/33GUgP1DdkGkyaKw91uZiiuM6nnhfZEu8jr3AC+82GSd+XXi+CPN0ouGOjeXpDRuck2JghunVAx5OyAzBFPhu3mcRR4zgTMyZagOdDf/sppkR9QOnmw7MPj1Ba2pJpPebsbpNVf9IRUdNAzPZ1ACCgSEaGun16LiQzTUqjTl88g=="
       }
      },
      {
       "t": "usage",
-      "prompt": 5580,
+      "prompt": 5584,
       "cached": 1987,
       "output": 12,
-      "total": 5592
+      "total": 5596
      },
      {
       "t": "finish",
@@ -454,25 +360,25 @@
        "functionCall": {
         "name": "set_goal",
         "args": {
+         "statement": "read twelve books this year",
          "target_value": 12,
-         "unit": "books",
          "aspect": "log",
-         "statement": "read twelve books this year"
+         "unit": "books"
         },
-        "id": "call_4904886347414511366"
+        "id": "call_6842208338131217998"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3sZ+Bf2w6UaQEajMihrHofJnsno88xnalZeIK/ik9jQUu8BStMWKwiqiZeWq43ifl9KJ9KEcCACrDn/3OJDg4KZ3AN0EgwGl0aLmF3A/JI0y5ivMdRZHFonNSen3hy7UzfQ1upw2q3q2Y8WlLPGvoUWdfvq/LvWvvbb8PaaYXYPYnz1CJesEZyydUYKpS5OYNEDYEse1SBozRpVVTI="
+       "thoughtSignature": "EqQBCqEBAVjVB3u4uO0bA/sKmqjl3D3xe3tPdEhzBQ331lhl6G1cOcrSfvSXV3Jmau5N2fgn5edWsbLw+VEHnFKzghDFcQL+GgAifEvbWA1E+l5ycsI/I3mpMusqV/Si+mR+T5+xhvXoWa0sbfPKoax25JbR8tOqI2KyooQ7rApesgCqaA+LU0SYOdu7km8Od2CKnSlb/w8Ql2C4OZ6T3h1qEJs3piI="
       }
      },
      {
       "t": "call",
-      "id": "call_4904886347414511366",
+      "id": "call_6842208338131217998",
       "name": "set_goal",
       "args": {
+       "statement": "read twelve books this year",
        "target_value": 12,
-       "unit": "books",
        "aspect": "log",
-       "statement": "read twelve books this year"
+       "unit": "books"
       }
      },
      {
@@ -483,10 +389,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5449,
+      "prompt": 5450,
       "cached": 1989,
       "output": 39,
-      "total": 5488
+      "total": 5489
      },
      {
       "t": "finish",
@@ -507,26 +413,114 @@
      {
       "t": "part",
       "part": {
-       "text": " set that goal for you to read twelve books this year."
+       "text": " set your goal to read 12 books this year."
       }
      },
      {
       "t": "text",
-      "text": " set that goal for you to read twelve books this year."
+      "text": " set your goal to read 12 books this year."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3ua6hJtigy8yPTgQ1/KWVeivLKedDBQdP14LMBGoATz2lcIZjKJY1raDjTYuR+MsDUKXJ3auHwFaEPbakmFdATC9izpScpYJHqrPe6gNWK8o+1uivrF4TrxWgMDf59hsEBNSjlmfEAreCLL/6S7us5UpENTZ7FtGlb+RO/qsmb26gEFYZiQqRKsG01ezLQ5sSuCBZaZ727dQj/9fgY="
+       "thoughtSignature": "EqQBCqEBAVjVB3uNkSnUq/iiJKVnWrUZWWbxIrjjClP5ZY6Nbhw5S679x7Hd/zjeYt4WdwCC6eJ6kR5XL4DyAObcdTPMTxGcaC7PMnjyYpfiSk3oRBBNPgfzxdyq4qMcMgpfTX2qe6NmIS7AKpRqCo94G1St+pmKEDij1ONnl4JZLdiN3Fs0Ridw+QhfF/rtsY7WNn76+7JVar4RBBhYOtb5l8YTM8s="
       }
      },
      {
       "t": "usage",
-      "prompt": 5583,
+      "prompt": 5587,
       "cached": 1987,
       "output": 14,
-      "total": 5597
+      "total": 5601
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "set_goal",
+        "args": {
+         "unit": "books",
+         "target_value": 12,
+         "statement": "Read twelve books this year",
+         "aspect": "log"
+        },
+        "id": "call_17297934055767923073"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3vLbIsHTUqjwqHeU88jWl1z78ss0DF8XALTUzqLzSCmPqhlVOmWu993m/vmwGH2W9FLa0uO3As3KhFYnIFqOvsdMFxUH0WXsHPXi57avP2NaE5zdV7YnrKfd9bSlzO69rx8ZmPl7tV+gJ+y4Tda8wczFGofkSIl/oP5lPIm+OT7n8VRkEpN5pn+pKBZB91NPYQX7tP8VUEQ35yEIA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_17297934055767923073",
+      "name": "set_goal",
+      "args": {
+       "unit": "books",
+       "target_value": 12,
+       "statement": "Read twelve books this year",
+       "aspect": "log"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5450,
+      "cached": 1989,
+      "output": 39,
+      "total": 5489
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " set your goal to read twelve books this year."
+      }
+     },
+     {
+      "t": "text",
+      "text": " set your goal to read twelve books this year."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3vmCf6NmaY4MFwQP+SCoWzYKDkJCwxUAj+NWMsaFeSOko12uL3D9xay3lJ064cHaZHrQgMuD1/SOiZ/k5R4W4g0udI3xzsvB7mITpT03aR6ffxIhg6+HuYgqmWXJzBuu3d1rIuS2lUm7OE25NZhZYic4K+sn2pTNN6SyM7IZ4g/Ui3zOIxdai02NEU585mGNqY9+yjNmN/RRWj/2w=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5588,
+      "cached": 1987,
+      "output": 12,
+      "total": 5600
      },
      {
       "t": "finish",
@@ -547,14 +541,14 @@
          "include_closed": false,
          "aspect": "bio"
         },
-        "id": "call_533031364142962958"
+        "id": "call_876690684382020008"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3tLtVoWdylrrEUGqHsjajJjIg6C2oi/Inzhwl7zQUSQtxnp/GidT6X+JXVIh7NBSWTsT+goacySF62QrB4ytyw1ygbZ4Px4rezubia5ojVKbXvC05DIeXDuMOG2VVfyPSne2xeX/okcSfPYdleEXxOubNdEd6W6feDv4hgp+H4gArc0h7R8lRdovBx82RAu52tt1QgEF2VEuWxAdIU="
+       "thoughtSignature": "EqQBCqEBAVjVB3sshH/rQAnFCufYq1iFqvp1zv+lyjL07Xt74O/vA75OgFF4D3MWkVTvly167E2//5AxKjg0w+1iaFRjLXL3OQMcXBZSeUX23tZytPNAifbXIiFluWo6tQjFxeTNjPe8KsuaZqJgBOI4WVR7NaB8D3waEOerMhvs0Klg1vCr6fAkuVfmf3AJFNk5Q5Cp5fHUniPwKos4Fgvyak1NIHk="
       }
      },
      {
       "t": "call",
-      "id": "call_533031364142962958",
+      "id": "call_876690684382020008",
       "name": "list_goals",
       "args": {
        "include_closed": false,
@@ -569,10 +563,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5452,
+      "prompt": 5453,
       "cached": 0,
       "output": 22,
-      "total": 5474
+      "total": 5475
      },
      {
       "t": "finish",
@@ -586,21 +580,21 @@
        "functionCall": {
         "name": "close_goal",
         "args": {
-         "status": "achieved",
-         "goal_id": "935a2674-888f-573e-92dc-bcadbc923285"
+         "goal_id": "935a2674-888f-573e-92dc-bcadbc923285",
+         "status": "achieved"
         },
-        "id": "call_8617951426638835315"
+        "id": "call_2388555555780817053"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3vTLhQl/MBKXlogimVdnLMYX22L4CoRHDsoGV5+F62Duhv3Fd65RkQ+qJGCwq8KuRF2EP2XWPJPX9cK5rzQKSgEU/Hi9nelByTx5XPmZwyFGj2Zz6ye3mCmh5WO1dZznta+Ctd1SOZpru9bIYLnZM944mlYo29e3mcjOPHXGW3ZQBk4sFKuywKIxVOp8REduKzmD01jyueAVq/o+sc="
+       "thoughtSignature": "EqQBCqEBAVjVB3uXsymNltmCUaYnl8hmF8mHcW8+ZePpOOAHG+w4mSPSUJ9ZffCtMd3bmXg24ve+ResRqMa/D2Z8nkVC/K0tvTkNRXd4oS5DohunoosoTxxrvJpqr0tVl9CHtBIflbO62/TBbumOGQB5JHIHzow7/XWumKTfMuFDXkPQERAO2fAKJChFLkz9kk+t2qFRNULIYRiVrsru9h7+f3e0sG4="
       }
      },
      {
       "t": "call",
-      "id": "call_8617951426638835315",
+      "id": "call_2388555555780817053",
       "name": "close_goal",
       "args": {
-       "status": "achieved",
-       "goal_id": "935a2674-888f-573e-92dc-bcadbc923285"
+       "goal_id": "935a2674-888f-573e-92dc-bcadbc923285",
+       "status": "achieved"
       }
      },
      {
@@ -611,10 +605,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5573,
+      "prompt": 5574,
       "cached": 1987,
       "output": 56,
-      "total": 5629
+      "total": 5630
      },
      {
       "t": "finish",
@@ -635,26 +629,26 @@
      {
       "t": "part",
       "part": {
-       "text": " marked your 10k goal achieved."
+       "text": " marked your goal to run a 10k before spring as achieved. Well done."
       }
      },
      {
       "t": "text",
-      "text": " marked your 10k goal achieved."
+      "text": " marked your goal to run a 10k before spring as achieved. Well done."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3sNfLM1nq0cCGJ3VKOTZUE87Sg3pm60Tcea6PQ5ME5iN3roUwI12ibY09tqpAm3ptzqXqkrV3//mHO5IwuH6HGKsNkG/e6hbgf8ITdoBMjR8n9W+rK2L3QMF0PXc8+Rq15PN3S/Oa4R8t3F1hw/1kfw7Y/SapfOqiyyHkysndlXPFPnJaqxJjT9R5o5KnuFncgeoHWld7TuVjtln54="
+       "thoughtSignature": "EqQBCqEBAVjVB3sbnuyvQdESxsA9IvLnkdToOUGgLoLgkWo/cVQN81V8fCJWXHjo5zOD5N4sSGx+cBx0YWEZ8BioJQQOPVaqWZeF1WpvUYfEtWCROCJsuI2ijmG7EL5NCDDO9GYs79QgWWqRgArcv8a1+oCQl2PGWrnweGcjYts+B8GGNfS18dqTJLBXjIabHGq3CVJS1ycw9kTOxtKF7kkKwSw+nLQ="
       }
      },
      {
       "t": "usage",
-      "prompt": 5665,
+      "prompt": 5666,
       "cached": 1984,
-      "output": 11,
-      "total": 5676
+      "output": 20,
+      "total": 5686
      },
      {
       "t": "finish",
@@ -673,14 +667,14 @@
          "aspect": "bio",
          "include_closed": false
         },
-        "id": "call_18335507323952596685"
+        "id": "call_10317168080824582453"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3sLNHJiDm5xcSk9Lb0EGbsrCkVqSQm2vGvs5Js+f0utjHhw+4wb7W/b8edpdMw7YTCuE9Cfk8PBjPgJTdjB8GX/0v67I5HLuvEW6+DyrNSbFfPti239Yp6MYffuNEM+XLpAurRQN2pfxrr9CdTwKaBftVKcU7OvufkaOITtjM/VzlOz4xnvvU25WkFLcMF1bHDrkLTxmHxTmWkXG7k="
+       "thoughtSignature": "EqQBCqEBAVjVB3uce3jCK0mEYWh2JbMkYxcjaJ+dWJ7GbFhuhVHEWuj34ZpO+7B/oJ/tk+VANXU0moOYKmi3iDvMXdOEFPfg3BJ2HKPszlpKXLf/L0blNPcT+/PunVWgRj4QbwT4aIxucsAy7cwZ1F1npmX5AYbgS963zLeUkseW8q4XMJz7N73gMeuwhEg5SdQfRGR6H3H8+HCtlWRgKwTS37LUkvE="
       }
      },
      {
       "t": "call",
-      "id": "call_18335507323952596685",
+      "id": "call_10317168080824582453",
       "name": "list_goals",
       "args": {
        "aspect": "bio",
@@ -695,10 +689,10 @@
      },
      {
       "t": "usage",
-      "prompt": 5452,
+      "prompt": 5453,
       "cached": 1989,
       "output": 22,
-      "total": 5474
+      "total": 5475
      },
      {
       "t": "finish",
@@ -715,14 +709,14 @@
          "goal_id": "935a2674-888f-573e-92dc-bcadbc923285",
          "status": "achieved"
         },
-        "id": "call_15954853971495346468"
+        "id": "call_13451940838322889751"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3tTyUiGRnob5yRaWN4hPHLkr65vPGFtGftAyJa0GGpujCSO6O4jtiV5JRXVpK9EThDk1GS9ZzsM8MTJPTHbgQQOUsbdxt72qluNAL1O93qVBwQzZEpOJADtCFliZ2/YdOxmvTcWX0CNl6yGx2iHg+udg6KJA/W6Q7CIgTNUGFo4QsvmkjFffLjNTbdIgPjcBsDgUN9i+yBoPvtLwrE="
+       "thoughtSignature": "EqQBCqEBAVjVB3uVZHtQvwW8GBAz+1jt3G66Mkdohi9SWMihqNJZDFg4jTCfATna8s1rjjDpIoyO0jf8AyVpPSVXH49LqDrh6dMnU5uf9O3lBav5+cqHu/9arUp1eqLy58AVCs+TlOaW7SKBzWzlwprgo6aLHppac3ESkfWZa9bvtiL2YlQcO3edj2YDT1VgouSV+jLIxSRDqPlZL7BbFlmaO+qft/I="
       }
      },
      {
       "t": "call",
-      "id": "call_15954853971495346468",
+      "id": "call_13451940838322889751",
       "name": "close_goal",
       "args": {
        "goal_id": "935a2674-888f-573e-92dc-bcadbc923285",
@@ -737,10 +731,136 @@
      },
      {
       "t": "usage",
-      "prompt": 5573,
+      "prompt": 5574,
       "cached": 1987,
       "output": 56,
-      "total": 5629
+      "total": 5630
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I'"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I'"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "ve marked your goal to run a 10k before spring as achieved. Well done."
+      }
+     },
+     {
+      "t": "text",
+      "text": "ve marked your goal to run a 10k before spring as achieved. Well done."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3upUtFGJ7ZXNuW6mwVAD7l876BMpSMs4NIO8GqNIUia/Mh2nQBa5XppEcpA72rhglNpaltaOPUX7MTEpHUV+7poh7JBpIxsEDp5WmTZN2yFCqVmZRwAsfOLuMefa+dWKrIdcLlrvCKViEsg7XQz1zJOpQN/R+XU7I4rlhNURydTRA5nYzIQT9ZIBMNsC9Y/RbJIKXGkmWK0HjTNoYU="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5666,
+      "cached": 1984,
+      "output": 21,
+      "total": 5687
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "list_goals",
+        "args": {
+         "aspect": "bio",
+         "include_closed": false
+        },
+        "id": "call_5488064648153239450"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tT5cUXRoPhGkPP2oNJNPoqav9oqPVV9IOApeI7Cg9KgJBdMrAmQBVLUrqzu/of0ceQ+bQOTDfduXf8kwbTEuNcah2M9ddaaHADEUDVVOZsrmdwwaLuKdCxRG+RnE4+KncYa1QPNgAwXa8nmGeC4RSSOeUFgebkiXVV8TNzMACLez6AXTPVIbjImbJiz8WViLen8KavSj9Y5H1nYsQ="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5488064648153239450",
+      "name": "list_goals",
+      "args": {
+       "aspect": "bio",
+       "include_closed": false
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5453,
+      "cached": 1989,
+      "output": 22,
+      "total": 5475
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "close_goal",
+        "args": {
+         "status": "achieved",
+         "goal_id": "935a2674-888f-573e-92dc-bcadbc923285"
+        },
+        "id": "call_3395074409718354246"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vtnFSUoq3OTYMLWVKGC6tAG21ZEPao2fYuw7A8NBCgvQEfGsFSZaisletHcN5zENwcjbRz/cMAxj3CBlYFlmlJLSMfdeDoY+vGByGwT4e0cEA95vK2Kd2hCYfIKUDX2Y19UdMrg9nBQ4V2BSbOhueRbNHtvNZtENW8tXtQicinMvC1ujy9avU793SXUc2p1ahhIxv373bnfw2phxM="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_3395074409718354246",
+      "name": "close_goal",
+      "args": {
+       "status": "achieved",
+       "goal_id": "935a2674-888f-573e-92dc-bcadbc923285"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5574,
+      "cached": 1987,
+      "output": 56,
+      "total": 5630
      },
      {
       "t": "finish",
@@ -761,152 +881,26 @@
      {
       "t": "part",
       "part": {
-       "text": " marked that goal achieved."
+       "text": " marked your goal to run a 10k achieved."
       }
      },
      {
       "t": "text",
-      "text": " marked that goal achieved."
+      "text": " marked your goal to run a 10k achieved."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3tyJhd2/PIgsonFMHZLvRHwmDuZQJEuuKchfLXV83TY2L/AZGRH11mDnzTOK8LZNZNqKBqhAQSlKCryXz7HXP0q9wJhDcjTKWBsiwixv28vp+Upmtc2GbJFa6KTavqzH7LzKYunGHjo4z9wwk0AQsGq8OJS4+G76putdXpQw0MfysrYS5YCx7uInQPgQn4D0FjcwVXghZteowTU+PE="
+       "thoughtSignature": "EqQBCqEBAVjVB3tY/dsQLGUFZwWPISCIyWtCwz0A0fmtqRQofi+NuReA1joNB3ErkpxRfV/F9UGZF6fwKZ+AqvBWA+khsRXez9Oylb7xS5derzhjLYd3u4ldkE1KJf66I7PUdLQ8hi8vVZSLolwDQGR04Zge582ZJ3gCxvpWGJj/qeeQNj+DKlrp9m9lqtVw3S/IlwlAKlD9HppuIBbreIeFqOanE+Q="
       }
      },
      {
       "t": "usage",
-      "prompt": 5665,
+      "prompt": 5666,
       "cached": 1984,
-      "output": 7,
-      "total": 5672
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "list_goals",
-        "args": {
-         "include_closed": false,
-         "aspect": "bio"
-        },
-        "id": "call_6462077189256870729"
-       },
-       "thoughtSignature": "EqMBCqABAVjVB3svRhaSVa1X4vBkt7BmjJYL8hoVjNwpkYtEhM2NDmTJrynKq0cSsvOk/A5xSoFiiZHVWA9Hf0K3es2Ot+ZIA+ypK2KzfauoXRhAFaczjG6Rxk/iBFiuSqkqeovHuLaaVgetBhpwb6F849gKWWQOsR3hlNZ0zcT/yXObz9YFAxq3SrAKjTWeSo6dLg8inKnFD44M3mcfdxwtIWVgqQ=="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_6462077189256870729",
-      "name": "list_goals",
-      "args": {
-       "include_closed": false,
-       "aspect": "bio"
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 5452,
-      "cached": 1989,
-      "output": 22,
-      "total": 5474
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "close_goal",
-        "args": {
-         "goal_id": "935a2674-888f-573e-92dc-bcadbc923285",
-         "status": "achieved"
-        },
-        "id": "call_15237212947335977480"
-       },
-       "thoughtSignature": "EqMBCqABAVjVB3u0Og9wdqAh9Hu4LI4xnqUPB9qY8xzDkB925i8s0eFBLjVogwy7mrNHaEWQpy4YZGfgu5lhYiyn/m8jEk1CCrc2OlHn1P7zk9W/aYAAawtDmdetBvkHv2+eV3LbvGTVP4lI7u+o3bp7kGvM2IVwuxSNq/4Mi0uV3Q6XuAbH1uiH5gSF949qyfzUDdCDyVIX5u+KnivEUJLPPqhcTQ=="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_15237212947335977480",
-      "name": "close_goal",
-      "args": {
-       "goal_id": "935a2674-888f-573e-92dc-bcadbc923285",
-       "status": "achieved"
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 5573,
-      "cached": 1987,
-      "output": 56,
-      "total": 5629
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "I"
-      }
-     },
-     {
-      "t": "text",
-      "text": "I"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " have marked that goal achieved."
-      }
-     },
-     {
-      "t": "text",
-      "text": " have marked that goal achieved."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqMBCqABAVjVB3uBx9ry5dnWFxfmm+qojjf/rMjr8zQljfBp+RarTEtg9V4F1GBdcSFvlfdxEm8hS3Wio9V0AeF95V/l/D5XyK1pl6XYGTRL2t0d5MnOPUf6MJlzZJCXtV5WR/B3L/bfem3b9ZeH1ypaH1Gn9yNNk8HbEX+dawVQKXjjv0ZXPrGo20IJXS8V+WsDT2rbODVui6RKNPYsLdY9shrrjg=="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 5665,
-      "cached": 1984,
-      "output": 7,
-      "total": 5672
+      "output": 14,
+      "total": 5680
      },
      {
       "t": "finish",
@@ -925,24 +919,26 @@
         "name": "log_pending_transaction",
         "args": {
          "account": "everyday card",
-         "description": "lunch",
          "direction": "debit",
-         "amount": 12
+         "description": "lunch",
+         "amount": 12,
+         "date": "2026-12-02"
         },
-        "id": "call_12433555193866734393"
+        "id": "call_11944571876003635198"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3vumlo+XVsJziBcUYLgyp90LWCb5Ix2mjK/PcSBi13do/rXiIA8LMvCT0oVBVl0LhSgIGGdhcp3TGIOVBgUCne76ewZWc7j46TrJLKqtUBXT9nC/+iVwQgr3JmAZXtrYvQrnGfEVnn9oGXraARzaakn6RQdCsoMEqTnU2I4xRbbbXofpVhPw2iniKgbixuTQ/DN/Jb5Dw6BuQGSqu4="
+       "thoughtSignature": "EqMBCqABAVjVB3udwzRLDtNfcWaTp3PQtkcQs5DRPf4t29XKjPeu1P3xXUsPXLhZSj1PGlHJZnAZCjnC9EUQS6WmaRoXvYKB6pAoXYPhlFuMBUZsgoJc7Ip64C9kbXUIjr96PGN0E2+f7JIrQ5cIjgYOYJCB29wEcK610EmYk+FTMdh+c0GkkWjKcg4ThWFNfqtIwY4i7Ahgl/bO7EUgLR311jsiRg=="
       }
      },
      {
       "t": "call",
-      "id": "call_12433555193866734393",
+      "id": "call_11944571876003635198",
       "name": "log_pending_transaction",
       "args": {
        "account": "everyday card",
-       "description": "lunch",
        "direction": "debit",
-       "amount": 12
+       "description": "lunch",
+       "amount": 12,
+       "date": "2026-12-02"
       }
      },
      {
@@ -953,98 +949,10 @@
      },
      {
       "t": "usage",
-      "prompt": 4231,
+      "prompt": 4232,
       "cached": 0,
-      "output": 38,
-      "total": 4269
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "."
-      }
-     },
-     {
-      "t": "text",
-      "text": "."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "I have logged that twelve dollar debit for lunch on your everyday card as unverified."
-      }
-     },
-     {
-      "t": "text",
-      "text": "I have logged that twelve dollar debit for lunch on your everyday card as unverified."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3t/pu8dOMkCrqOY+xYAW59ShEq9TtvFTEZ65oB1qb4EIKrm4Hw4HF821yA1vBiF5OwuJ0XwKt3ocwteVdAfvKstay5QF03c+vpq5fnSkGNhGfMSv9oqoK2Vg+RQ5J8xb10jf+J1uiisxPtWWbQY+NSL0qtY+SXUijCwRsMVp5cH+zHmNZFXaCJ6WSPuowTKg3JBYlDjcXokrX7UsAw="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4406,
-      "cached": 1994,
-      "output": 18,
-      "total": 4424
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "log_pending_transaction",
-        "args": {
-         "description": "lunch",
-         "account": "everyday card",
-         "direction": "debit",
-         "amount": 12
-        },
-        "id": "call_7992802216571158175"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3vimoGt3vOmr7cpF7E5Nv/KSP3Z6mjJZedayt3gwO6muggmCD7BYzSL0yqCXsxXORec3Cg6H4hBTLQ0gyIyng9DGw8T1/Z1FzsYB3biJ1wRdJmq17v+l0FVigJPoOru+BG9tSdm15+Hg2O7qP9+npro3Q0Irtu+ioU5mTa28amVUOwOZPcUi0co0mSBxuPtHNCevH9WXLBeITt2/20="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_7992802216571158175",
-      "name": "log_pending_transaction",
-      "args": {
-       "description": "lunch",
-       "account": "everyday card",
-       "direction": "debit",
-       "amount": 12
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4231,
-      "cached": 1996,
-      "output": 38,
-      "total": 4269
+      "output": 53,
+      "total": 4285
      },
      {
       "t": "finish",
@@ -1065,26 +973,26 @@
      {
       "t": "part",
       "part": {
-       "text": " logged that twelve dollar debit for lunch as unverified on your everyday card."
+       "text": " logged twelve dollars for lunch on your everyday card as unverified."
       }
      },
      {
       "t": "text",
-      "text": " logged that twelve dollar debit for lunch as unverified on your everyday card."
+      "text": " logged twelve dollars for lunch on your everyday card as unverified."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3vX8IiLIdwl/+PQD7ccZ9tow4/wMh8a7C4DEp6eyFQLDz73H7Z5wOGhRN9yxs7Fuul6dQr72xRLVyTtA2VS8PT5TKxslhxAlCPKVtSgAJh9G5uiJ6z+tMNkb/2CoNLNH5ZDSXiJDw4XuhqcMSuofbgo7keOrWAh6dC0pZQ6I2YyGp8y8/xpfBA47Kh8gWybTE3gRNgcRGHI6NNcqn8="
+       "thoughtSignature": "EqMBCqABAVjVB3v8bTlpfFJ0NLdRmm8UMpPvwUifKGVaTtOPvfe0s3KWkbN0ZIV46ekeRmQ12DZwI1k8EW6SqmiyFjN1IJbI3gJek+rhVYJ5uve6BoD3sjp2vdRtc5bFkzbXV1D7mNfHQzm5KdpldhfTgiPyRcVWIYU0kasyWZwr46/mBmXj9YauRi0cmoHIPXOIy4nKdMmkpXSBBpCA7DjKIiTnKA=="
       }
      },
      {
       "t": "usage",
-      "prompt": 4402,
+      "prompt": 4419,
       "cached": 1994,
-      "output": 17,
-      "total": 4419
+      "output": 15,
+      "total": 4434
      },
      {
       "t": "finish",
@@ -1100,26 +1008,26 @@
        "functionCall": {
         "name": "log_pending_transaction",
         "args": {
-         "account": "everyday",
-         "amount": 12,
          "direction": "debit",
+         "amount": 12,
          "date": "2026-12-02",
+         "account": "everyday card",
          "description": "lunch"
         },
-        "id": "call_10048339527988877515"
+        "id": "call_10676312645410658491"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3sHoA4gV5B6uJJZC3yS7LbUywAgiVH/DBE5NMS1jSUlXAlnX+s5U1pH3J0xXEcJB05kQyg1PA1Nr4hIXAZAXE0wVUjWUDJzBKtseJb6rTAB1JVi+HAyuMLUw7SYUDtIxxNxC5Agm0+/b0d3ly+zj4Kwjb2FkX32/0CZxuf7l0g+0X8fWFPCqDQFU8jVxos98KKEU3sFealFPRcyZq0="
+       "thoughtSignature": "EqQBCqEBAVjVB3tKTm2cnpw8FUt874CFwDo/78r7kzKSS/j+Lazj/tV60U0Cbazcr8HCzqgJk8ZYyMEeSnNVzRNXx3y7IHAvKyNpHXObev7rhMQY1sXo7Md3eUXQ6rQBnOSTdHLV4cRSfmlYbEWWs1bO87zHw6xVUMNpP9/eYcf2R1jKU74GSugU/X2QRl10E3Z1Q8mdPrOUYpkl5haOdN5T6Wv/NkI="
       }
      },
      {
       "t": "call",
-      "id": "call_10048339527988877515",
+      "id": "call_10676312645410658491",
       "name": "log_pending_transaction",
       "args": {
-       "account": "everyday",
-       "amount": 12,
        "direction": "debit",
+       "amount": 12,
        "date": "2026-12-02",
+       "account": "everyday card",
        "description": "lunch"
       }
      },
@@ -1131,10 +1039,100 @@
      },
      {
       "t": "usage",
-      "prompt": 4231,
+      "prompt": 4232,
       "cached": 1996,
-      "output": 52,
-      "total": 4283
+      "output": 53,
+      "total": 4285
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " logged twelve dollars for lunch on your everyday card as unverified."
+      }
+     },
+     {
+      "t": "text",
+      "text": " logged twelve dollars for lunch on your everyday card as unverified."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vLkQO2ZAiQ6funnz/9hIc1iTDvJ4iHJs+UYIz4PQRPCwFYJT47jE+ExrIR+iE1UdepGwdaxC+a0xiADcVijzvwsFusd13+tyFIYml6gsDAVpncOwjY06B40KiNSUPielUZhg6ZBjYd3Uep4oC4h0URACCeCz2Cr1WvgwW7Hn63joEbyyaB2lXW0CuVjtAr3DMRABTqLrSFw5U/0zU="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4417,
+      "cached": 1994,
+      "output": 15,
+      "total": 4432
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "log_pending_transaction",
+        "args": {
+         "date": "2026-12-02",
+         "amount": 12,
+         "account": "everyday card",
+         "direction": "debit",
+         "description": "lunch"
+        },
+        "id": "call_16381324696108947478"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3vDsNfO6QrjRL1McCaqAMCGz/AjSLLDF4z+6OgZchylGrc7K0twtIkn+ALCSgO7kEmWVt1tTzXn5EiPotsooezWHgj5anxYbmkcCKOK8kITWTbfSYO2AHPDu5CejbA+9jdci+UfVKixqvUDJlJMIAN0cijCQj1JNM6BTdhDVHc4MTw02ibHWa5klwqSIb56VyQGxcct0rVbcxnJPg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_16381324696108947478",
+      "name": "log_pending_transaction",
+      "args": {
+       "date": "2026-12-02",
+       "amount": 12,
+       "account": "everyday card",
+       "direction": "debit",
+       "description": "lunch"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4232,
+      "cached": 1996,
+      "output": 53,
+      "total": 4285
      },
      {
       "t": "finish",
@@ -1166,15 +1164,15 @@
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3v0xd9uHmIAFsph964+ZdvKCPDGsU7K8pRm6kkcUQnph4vzYUH5JfACRbLn6LmDBPEfFuB7M1GBI7W6OGnn/gFfiAbyw900Hqhay6T5dFq3YwoaXX54k3VkSQ0Fkhqgc7OItYKCeF9SU0pna5HfWGK2hN7BVcCdsqUWhlASQ/A/+pJjEPJtX5Ek6Uq4eznvDqXKnMhCSXs3dhxFAXI="
+       "thoughtSignature": "EqMBCqABAVjVB3utgrDLUtocAPaQfuZqXlvTN2tfnuVtG3TRnn8CIShTwD17qxzW2/jMJtT30cLhBNibHukNFzA+whRCL67XiVZaTeak7Er3BUYOPDEdsbZxC+KgCK1juHpRh/LHQR/LWlJkoUH8pNtVcFHaLzn1/58hyunMiEBwEgZLoWbJ9MAiPOjINJP7DvfqsWJ5vnubrzKJ2KDFrpDU2TICUw=="
       }
      },
      {
       "t": "usage",
-      "prompt": 4418,
+      "prompt": 4416,
       "cached": 1994,
       "output": 17,
-      "total": 4435
+      "total": 4433
      },
      {
       "t": "finish",
@@ -1192,14 +1190,14 @@
        "functionCall": {
         "name": "list_pending_transactions",
         "args": {},
-        "id": "call_9225482163637487282"
+        "id": "call_15594831167817247038"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3vU5AFCKrOUNIX8QXeEIgb+EWkRYCPUhTfdw/w+uy19JraXwBjUf+pwY/RwSrY7LKomu+6XpIX8+bUbfsErMNeakQtSWSHAILJZShiOZMSh3wuE7JClt4N3xbfh3VtwSqL4Yfvm/49S1ZUybHyynbAcLJOWvx9YS1RAdpnztkCDtVzxMcxpKmetYS2bdrkh0A6z/+xwLgeWG40LWC8="
+       "thoughtSignature": "EqQBCqEBAVjVB3smVpZx0tpCYyl6y2FP3uo9PEeA8ErtRpNMT7mS6QF77LCSzjQeU6ThXX288AB+STRJcml1gksagfO0BbSo5y6tHvJ5ir/5VmcyUEe6bnniLKuG5S/BWD66Rck5eKefT3v2Wjq2/3CtgD/sPNgMr9l/IOn/ebigA1YPr8fCEW+XADelF8I3mlK1qo/OtCUw8ScyKFXhj3u4rOtuWM8="
       }
      },
      {
       "t": "call",
-      "id": "call_9225482163637487282",
+      "id": "call_15594831167817247038",
       "name": "list_pending_transactions",
       "args": {}
      },
@@ -1211,98 +1209,10 @@
      },
      {
       "t": "usage",
-      "prompt": 4225,
+      "prompt": 4226,
       "cached": 0,
       "output": 12,
-      "total": 4237
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "You"
-      }
-     },
-     {
-      "t": "text",
-      "text": "You"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " have one unverified pending charge logged on your Everyday card 4242 from"
-      }
-     },
-     {
-      "t": "text",
-      "text": " have one unverified pending charge logged on your Everyday card 4242 from"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " today for six dollars and fifty cents for coffee at the campus cafe."
-      }
-     },
-     {
-      "t": "text",
-      "text": " today for six dollars and fifty cents for coffee at the campus cafe."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3tkiDF/69z3p6aDul4ot8IYrJCIOcj+1X4mLc/UpA4PVT+JJglmCzZJNmYNvqpJl2qHSYTI88BcMVElRgQ2DZRp1+BUG9sYqXyB+FX1xVJLMG4beEY7dZ/bM75Azd1m9pv+BEvspsYgDuifxDXbrakSJIGJH15AEtnWxX5gZtQsNvwXlTAjXX1iF4pTWcgfD7aEKWeipjfKw7pA2QA="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4411,
-      "cached": 1994,
-      "output": 32,
-      "total": 4443
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "list_pending_transactions",
-        "args": {},
-        "id": "call_5703074727173333670"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3vGct5iJdYztoRZU13mSkgNqXuvvHnp0cUW7hIc9exh1sN508wCuDgRzZUWI8b7iSposlQUeN+qoVH5x2zFcc9u/1o0vl++MFGq63zvhdPTj+NQMVvEN/rI90i6IUqbXQqXejDYINUm8k+dSvqJv0SdhsaaTUX13nuox+E09krWhaJ1a0vY72bdnzW1zYZA+fxvyeKFK4at9s1pd7k="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_5703074727173333670",
-      "name": "list_pending_transactions",
-      "args": {}
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4225,
-      "cached": 1996,
-      "output": 12,
-      "total": 4237
+      "total": 4238
      },
      {
       "t": "finish",
@@ -1323,36 +1233,36 @@
      {
       "t": "part",
       "part": {
-       "text": " one unverified pending charge logged on the Everyday card 4242 for"
+       "text": " one unverified pending charge logged on your Everyday card for six dollars and fifty cents for coffee at the"
       }
      },
      {
       "t": "text",
-      "text": " one unverified pending charge logged on the Everyday card 4242 for"
+      "text": " one unverified pending charge logged on your Everyday card for six dollars and fifty cents for coffee at the"
      },
      {
       "t": "part",
       "part": {
-       "text": " coffee at the campus cafe, amount 6.50 USD on December 2, 2026."
+       "text": " campus cafe."
       }
      },
      {
       "t": "text",
-      "text": " coffee at the campus cafe, amount 6.50 USD on December 2, 2026."
+      "text": " campus cafe."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3vBaa5T2hfte1g3l9XnhVNjqXO3y/X8D0JyUrQv1umX4qlCMAGqstfUCRUJ+cn8U80gpSh2KOilv3cOiPxKikQeSU1E8hiLhaQkbz1RM5SBvuTEXqVLVt2GMF190Uy/WOUjE6eRQd7IOb/Uls8JO63m+9jzhmySpdTmsi8ZYrd41pHW+2XEh/ZE+EhT3uAVBuoi+t3j1cCOZ4I7t3w="
+       "thoughtSignature": "EqQBCqEBAVjVB3sBpEQs+9YY+UoqPGzBoEIbsdHdlNagHfykBvFEBqH3vKuTa+kUNdeTuYaQexyVWh9r9Q0ApiWW2S5Gap0vsK+8AfJ5tZ2w5LA3acRzmb6ThqpjZirTK6eh6OZbR8b5FXxf9uRQTXaaw/PeqMWHqYfhrT1pyvOEQI9Ve1mdQzv/35te1Av3ML9FH1LVIWVf4dTpq/c1AM61GzTndvo="
       }
      },
      {
       "t": "usage",
-      "prompt": 4411,
+      "prompt": 4412,
       "cached": 1994,
-      "output": 42,
-      "total": 4453
+      "output": 25,
+      "total": 4437
      },
      {
       "t": "finish",
@@ -1368,14 +1278,14 @@
        "functionCall": {
         "name": "list_pending_transactions",
         "args": {},
-        "id": "call_6069407994845948239"
+        "id": "call_7901471999949981490"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3uvbQ8bBCssZvQgfFYXmE7RX9xej6Z2QVVh7OimPn8XUKxf9VCDD8SDZboC57ZZ6sJ932PKddZUxMf2Re2W8ekXcDoLUdDP7tQUgMrzAtbqWFRIrtchyGGF01gtuaOnvi33zyh/7hF+zgYxyLh0qZelYfrvHak35OGRGd7XMUM73Xo1LCgU72kSQRV0Fk12B+GYmI3QI8AFods8HPw="
+       "thoughtSignature": "EqMBCqABAVjVB3u3bIjG7144SlmTWLLxFrDrYFrHz3ExKlFRk7qXD9xp2+xprAf9ddS/DED07nUdkkz+XXOmBlAR8sSIxVrqKLVQyMm0q7ivl8lnvsCY1vTvvuDTfvE6sXWv66f3drbOuPV7d1dMQrA9D0B9KMT+QJLLQETkdaOc3l/Fm/xgww/AKESwS+c5MdJ9SAGB1MWCLEtF41kwQL66/yCwBA=="
       }
      },
      {
       "t": "call",
-      "id": "call_6069407994845948239",
+      "id": "call_7901471999949981490",
       "name": "list_pending_transactions",
       "args": {}
      },
@@ -1387,10 +1297,98 @@
      },
      {
       "t": "usage",
-      "prompt": 4225,
+      "prompt": 4226,
       "cached": 1996,
       "output": 12,
-      "total": 4237
+      "total": 4238
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " one unverified pending charge logged on the everyday card 4242 for six dollars"
+      }
+     },
+     {
+      "t": "text",
+      "text": " one unverified pending charge logged on the everyday card 4242 for six dollars"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " and fifty cents on December second for coffee at the campus cafe."
+      }
+     },
+     {
+      "t": "text",
+      "text": " and fifty cents on December second for coffee at the campus cafe."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3voTkAJYgTELmTUimx6ZLG80htZIdoAjaik7cFIdo9D5yYwVtr/wS78cJN1Cmta/gZvj19TLS1PPloSQpqqJUS3pjAVR4q5nMvZbLLuQSxTt58D9HQJ7FZScPZyTMnWF3YHFigRSj8bVDHcHKsIGCPVns0Ay89orZ3epl6tMY91vjtntv6SORD2jf69hO4AvyTaSbGmcMLeIMoKNg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4412,
+      "cached": 1994,
+      "output": 33,
+      "total": 4445
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "list_pending_transactions",
+        "args": {},
+        "id": "call_3357304648912202055"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3v8Me1toAruU3dDYdKCcHo8a/AjqHvtm76/Z7oFGAbwFxyj1xVyM7Ttqpb4ptiXNCiE/7k+hY8VQfXHiwyriPdLSOrEdRDII76DOJ/I4ZrOr6yMo2Rcb1qj8TlxfuWagFfQHdrKxlkFABHi+UtMLtS6kiDl/cSfOwqB5I3ZU3OaF1yrvqwmPsHPXYtSEjPbUZQZJ4tnVrtcqh8R0Ac="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_3357304648912202055",
+      "name": "list_pending_transactions",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4226,
+      "cached": 1996,
+      "output": 12,
+      "total": 4238
      },
      {
       "t": "finish",
@@ -1421,25 +1419,25 @@
      {
       "t": "part",
       "part": {
-       "text": " coffee at the campus cafe on December 2nd, for 6.50 USD."
+       "text": " 6.50 USD for coffee at the campus cafe on December 2nd."
       }
      },
      {
       "t": "text",
-      "text": " coffee at the campus cafe on December 2nd, for 6.50 USD."
+      "text": " 6.50 USD for coffee at the campus cafe on December 2nd."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3tgPqZEdtKO1aiWk3jejddvvBO6d46G8QjFOoTWEl2L16RP0LxDHpYWfiJ0PlV3TYu8ylrdgQ57kdu4i4AyecXtIpSqGHYpJYj6HF5kIO9X/v6VRI8kijcWktzSX/1KYxAKk2R1uC5b349W4SkgMg/BDkOAbys7XZs49h4OYN0s+TYrk5PNUil1ijXoJwV9BLpB5mYQprZisB2DqE0="
+       "thoughtSignature": "EqQBCqEBAVjVB3vqJC+N09lpka/jcTCBp2t7Q7iekDwmyN4yPTVNtSkPT6exV5BauPmtGI930Q+O+26Ep9foMRm6ar407pxzwj6UI3PnFeMcEt0tM5xIVAd1ZzNcUBvxwRH0N7vJ1QxVdKP2b4FyEnhz8thxJcnshZA7jhCmXPIfvMUwtOQPkMNmOgFudLtn/0XUHSDcI7QrGfmnNPVI6ZCxDU+R6hs="
       }
      },
      {
       "t": "usage",
-      "prompt": 4411,
+      "prompt": 4412,
       "cached": 1994,
-      "output": 37,
+      "output": 36,
       "total": 4448
      },
      {
@@ -1458,14 +1456,14 @@
        "functionCall": {
         "name": "why_did_you_say_that",
         "args": {},
-        "id": "call_13047943352306551481"
+        "id": "call_6455665872072177514"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3tgjxLqx+wKCY1hXlaV/eWi1vKMv1X18jFer/bnwmogPJOIr3gnJ207S/MLN/zdHyl5J6D5Pfue1Ur7O5LJwNptISAuDPQsBUSwPVG+fskWP+JDych3kwrNWw1ydAjsOmv9QP/0H7YzjQykJL1hdxeGBUhlFdtiq3Vj8UBMXqIhS/opkYgoQB+A9NhqB3WT+SrWdqanDfEIkXW2ctQ="
+       "thoughtSignature": "EqQBCqEBAVjVB3uO31jkv84CJflkrWHKBGZEzhLVXZiWHyqt0n+YezIc+hrO7T3vQZg8Q0C/Kb0m38TLniRi0z6ZgUMk08g4uGlSTFCgAdtDiZBT1ylJ439vq+slVI2JlRbCgvhfuj12wUHIhuD/QIqpD6BGgUDrf5vhpvXPVM7wZj2TGRDuelD4BSJ7suV1PwsApVKSC14kByX83GsNZpSsza+mHds="
       }
      },
      {
       "t": "call",
-      "id": "call_13047943352306551481",
+      "id": "call_6455665872072177514",
       "name": "why_did_you_say_that",
       "args": {}
      },
@@ -1477,88 +1475,10 @@
      },
      {
       "t": "usage",
-      "prompt": 14853,
+      "prompt": 16559,
       "cached": 0,
       "output": 16,
-      "total": 14869
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "That came"
-      }
-     },
-     {
-      "t": "text",
-      "text": "That came"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " up because a severe thunderstorm warning covers Testville until 9 pm."
-      }
-     },
-     {
-      "t": "text",
-      "text": " up because a severe thunderstorm warning covers Testville until 9 pm."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3tmjQH5daylIG5gqyjuK3TJKXiTkaWTyZJNh1LUMlp2ZH5u1i7XqM7D3wi1oPnWFuarWVCCl3maT3I+ZDHgn+azL5gWFo9g0NdzePGNYlWg65wRwOH337xVqKgEvPv2sWHRTWFf6Aof5Ovz7vqM5xWipv05mCympFVWSsZt5+tYvgmyWC295txlPwS2QrYhr6CzV6ux2iAG41YJj2U="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 14958,
-      "cached": 11984,
-      "output": 16,
-      "total": 14974
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "why_did_you_say_that",
-        "args": {},
-        "id": "call_9640696936724827553"
-       },
-       "thoughtSignature": "EqMBCqABAVjVB3u4LsUs6aWIDQJLeh8b1/JMLD1XJFO75gvoHULMU/qI0NtWPgdiDDOy5KZI6mcivgNIGC+nmqGzjUBqLNiougsojMkOr73Qc+QWYXqV7yqKCLAw3f8r2tU8nvCBZr1Jg3Askoc07jSzZugoVG0GZhVUzfCrNECANrz8vuTv0nHc4sJ3t7zVUdyjIbp7RtL9AkKjMgyo0zv0QDBMvA=="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_9640696936724827553",
-      "name": "why_did_you_say_that",
-      "args": {}
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 14853,
-      "cached": 11990,
-      "output": 16,
-      "total": 14869
+      "total": 16575
      },
      {
       "t": "finish",
@@ -1579,36 +1499,26 @@
      {
       "t": "part",
       "part": {
-       "text": " from the weather safety rule about rough driving, because a severe thunderstorm warning covered Testville until nine"
+       "text": " because there is a severe thunderstorm warning covering Testville until 9 pm."
       }
      },
      {
       "t": "text",
-      "text": " from the weather safety rule about rough driving, because a severe thunderstorm warning covered Testville until nine"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "."
-      }
-     },
-     {
-      "t": "text",
-      "text": "."
+      "text": " because there is a severe thunderstorm warning covering Testville until 9 pm."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqMBCqABAVjVB3v6EQWCKyUg1e9X7F2XAeH0wwP6PpYtyQD4XntBm9Goh8gxPeOiU04I8q90L+zko5cARtTxe2JYZUYJIGdeKor7IzSpQLA7sJcP5PTU1Wj8+0sV2PZ6dT6SlKgLWji72J+IgP62oTqIxdhTYJF5Iw30uL5c+Rq43azlxXb6Yd6usPT/qRb6XwEN9tELVe1APXrRNmKT3jfFa0ts3w=="
+       "thoughtSignature": "EqQBCqEBAVjVB3uH0QqlzWYY+hkwce888FnhwcbBdYUM0JnCxCNXiseKItHlRiAJdIF9NMY+x7F19f6/p3yF7FHF3VHG1zsTC8vBsdaR0Ib0JgGVxd4+R9ZO+4C5BlUiGKD56MQocgHcgmRL0rHfR5r+3Y9ykJkccQELizt4IZkjHyCbqZoa2BXLaRduz/L6wUid/ISyTk6J463djJNasvbz8UxXVrM="
       }
      },
      {
       "t": "usage",
-      "prompt": 14958,
-      "cached": 11984,
-      "output": 22,
-      "total": 14980
+      "prompt": 16664,
+      "cached": 13990,
+      "output": 17,
+      "total": 16681
      },
      {
       "t": "finish",
@@ -1624,14 +1534,14 @@
        "functionCall": {
         "name": "why_did_you_say_that",
         "args": {},
-        "id": "call_14325085803606942364"
+        "id": "call_7662527237565690796"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3vHYChygFZDNBcRzGHpWqaWHNUUmWekR06/WiEcRGOSGMbaLtv7oLqcYMqzZiM0IsSdf1sDvyZIHKQUPeqwlxQ7dQyO/jTp+5zufxbOsKJuWgN9lnAbllT7O1+1OlmGBiNpbiIRNQFHs3cr9jgq9ps2gByMm9Yj1AE/rc5KgzwQ1PAybrqWjEkCo61MQFqBwnFfkrGkCNim34sko40="
+       "thoughtSignature": "EqQBCqEBAVjVB3sgDi0iUARll0HvzuEbLQqUnRj3DYizVuHbZ4k15y6+QX91bhPRar9ZNc/6NiY/4uFnXdSekkQjx70h9r9DaLxo6DeGRYBs0n2zq2vBoXYItqHS61qTGDktdql0Xly8aZ718k0bCCPUvTtpKczhPn3TKbYdSNGwiCBuNGlE+5NS7u5oX3BzUzmjdUtde//15befNpvkVvUxIclw5hc="
       }
      },
      {
       "t": "call",
-      "id": "call_14325085803606942364",
+      "id": "call_7662527237565690796",
       "name": "why_did_you_say_that",
       "args": {}
      },
@@ -1643,10 +1553,10 @@
      },
      {
       "t": "usage",
-      "prompt": 14853,
-      "cached": 11990,
+      "prompt": 16559,
+      "cached": 13997,
       "output": 16,
-      "total": 14869
+      "total": 16575
      },
      {
       "t": "finish",
@@ -1657,46 +1567,124 @@
      {
       "t": "part",
       "part": {
-       "text": "I said"
+       "text": "A severe"
       }
      },
      {
       "t": "text",
-      "text": "I said"
+      "text": "A severe"
      },
      {
       "t": "part",
       "part": {
-       "text": " that because a severe thunderstorm warning covers Testville until nine tonight, and the rule for rough weather driving fired"
+       "text": " thunderstorm warning covers Testville until 9 pm, so the safety rule for rough weather driving fired"
       }
      },
      {
       "t": "text",
-      "text": " that because a severe thunderstorm warning covers Testville until nine tonight, and the rule for rough weather driving fired"
+      "text": " thunderstorm warning covers Testville until 9 pm, so the safety rule for rough weather driving fired"
      },
      {
       "t": "part",
       "part": {
-       "text": " at twenty-one thirty-six."
+       "text": "."
       }
      },
      {
       "t": "text",
-      "text": " at twenty-one thirty-six."
+      "text": "."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3u/N1LBEfYI7jgyJS4rbiJDXUqNiga9ghld14Y3eKwvs2AZVFaNuI1qNNMzqohWyCqFYYnwKEAQwTBGYraLyZ7SJJGEBNtwfzCJjI1BPPdqn038qaOub/02m2SXSwP+J3lgrWIb3kPCMlOi+YZDHN/d7bCc2UIbqAAzztni4dAlfVMiNpFObdqUWfVrzsJVJTUqOoWBeQ7pRiqQyd4="
+       "thoughtSignature": "EqQBCqEBAVjVB3vdf298U+vRPHAkd2dbx5PxU2Uf0xgyfw+N/uBngNXk4rX/89s3DwFzSii5Z7IJ0NHOZP81eogsoxxsVFDzlUXRZ1kD8UGlr+enOpdurcejGAEeX5lvPF8tm3cuNrPwjm+n4Yy+rJGo5vDEUiDa+dhcT5OXWnmdayU6ebYcXGeM43XAlRS5FNa59kwIyYlXeTwo5Ut7hmG3Fvj/k1g="
       }
      },
      {
       "t": "usage",
-      "prompt": 14958,
-      "cached": 11984,
-      "output": 31,
-      "total": 14989
+      "prompt": 16664,
+      "cached": 0,
+      "output": 22,
+      "total": 16686
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "why_did_you_say_that",
+        "args": {},
+        "id": "call_5849812644433530186"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3tJuzO9spnswqwLGtVEKgPwLi4nnWMjWrcllD9CibVGJs/WyOt874LZ2R1zb8pvOLGyFV1jytEOm8BQ7J7QlbjG7IBgIvF10zNtZ6R5y8vy3T0WJxg9oXj/1TY0glRAYr9g8zZjWxirUoXj881kwnQsrxwEvBjqCH2zgxdmRASN2eKhT6AI59jkpRngCh+rm/siFErRAq7wucjE3A=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5849812644433530186",
+      "name": "why_did_you_say_that",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16559,
+      "cached": 13997,
+      "output": 16,
+      "total": 16575
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "That"
+      }
+     },
+     {
+      "t": "text",
+      "text": "That"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " was because a severe thunderstorm warning covers Testville until 9 pm."
+      }
+     },
+     {
+      "t": "text",
+      "text": " was because a severe thunderstorm warning covers Testville until 9 pm."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3u8VVbcKSc4bKfrBq4c2aHDCAKKl8yh8RsBHUVYx1aEWSehsBNts87rgpXAHU0Si2WIIqvLvytkoQNOD1aSHGAr0Gq4AQRgVbImcuqW/jKTdQ5wqtrPaurznvtAm7cBO4jWoZCV1vBjp2kSXn3sXluFGZ3xmEBX28XugMzYXgHLrdG4hexUvuv+d/7BK1CMM/30lbhnRm/xVWpjTQ=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16664,
+      "cached": 13990,
+      "output": 15,
+      "total": 16679
      },
      {
       "t": "finish",
@@ -1714,14 +1702,14 @@
        "functionCall": {
         "name": "list_pending_transactions",
         "args": {},
-        "id": "call_549788883012496878"
+        "id": "call_9707326783117375175"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3spKc/5BtP4358OPOL59NZPFXn8No6RmIiT6YRq3PAtaB7WYkBj9eYA67gwKFMyCoXpVq+dPQvWwVFs6ihqfWPg1z2zeOe9bl+zM0XXIi/rs9YsxSvO7w16+IRSKtFMGy9dxnYhvcGWOnRz/BSFJfYnXN1XQKTpxmBnHfgWhj/z37WCLXPhBWCwbpi3Oc/lp2lFpfvkSGFm7vtIfG0="
+       "thoughtSignature": "EqQBCqEBAVjVB3u4xE73tFC3ftCQLdMouglqjCkivUaR2s2KK5yu5OYzZiRXuMh9qY9eqo7BCw+49qxkkjwXnejbnRrvluxb8lGjncKbLlTAtv3wghLJ26LZEZRnOl475udIseDdktNo/x07XedW/vG/FVo8lltNOLKv5h9dbuv8JFc8V9D6J6yF+PnCau32Kn7CHI8/Gm9kZXTBm6RaLMAG7nsQwME="
       }
      },
      {
       "t": "call",
-      "id": "call_549788883012496878",
+      "id": "call_9707326783117375175",
       "name": "list_pending_transactions",
       "args": {}
      },
@@ -1733,10 +1721,10 @@
      },
      {
       "t": "usage",
-      "prompt": 4234,
+      "prompt": 4235,
       "cached": 0,
       "output": 12,
-      "total": 4246
+      "total": 4247
      },
      {
       "t": "finish",
@@ -1752,14 +1740,14 @@
         "args": {
          "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
         },
-        "id": "call_15242860315305767552"
+        "id": "call_12867930037998712154"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3vt9TVC+dpnwZUa0F8vMHi9z6DLfxss4E5j+SYPehjvlxpMS4RPHfdr5+JNF9XA/BYBx2lPNfuF5YH1LOVist4np7ghz54c71PYQAZXHLrtjJpqfs8VUSCDO7Wn13JYsG2VAJB2qmgq0rH239ySCAyNy/wg87wSL+diII7EZSLY+D4L57gHJq62U7dRwsuGQlUALCAA+5BdbYL0VaQ="
+       "thoughtSignature": "EqQBCqEBAVjVB3tjgr9Y15iUNlj4XvpX6El5u0rwSG5v3MTA6cbcxiZfitE3vq0kUcOlonJvotdCnghEHWz9bJqKLRYsCt/C7bzBZjq3A+PeNGa77sPo04MgB6qQtthCDVO8Igz5qrTO7y4Cr5HNlIU/9Vp7u3ZroTybMjBeB+iiC1T9IKEG7nPP0zaqu2xRKsehpVrfikIyT4Ta+eA4DouGajET9QE="
       }
      },
      {
       "t": "call",
-      "id": "call_15242860315305767552",
+      "id": "call_12867930037998712154",
       "name": "clear_pending_transaction",
       "args": {
        "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
@@ -1773,246 +1761,10 @@
      },
      {
       "t": "usage",
-      "prompt": 4420,
+      "prompt": 4421,
       "cached": 1994,
       "output": 53,
-      "total": 4473
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "I have"
-      }
-     },
-     {
-      "t": "text",
-      "text": "I have"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " cleared that pending coffee charge for you."
-      }
-     },
-     {
-      "t": "text",
-      "text": " cleared that pending coffee charge for you."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3vC+QpezMGieqXWKZNy67LN0KgMApOUubW9SD0EG0XgKrLLnixjqz6/XhHO2D8zMb/V/rWrUtpOzha77rd2l6JcToZzaL/0zfncNeIEJXWPVNCze/eLijroNJE76Rb5rShABq7tB+KGv3ma8QUQPscRF11z2oOrjl2/UcEkPoydzQDCHBweZU4M5cqkd1tFm/18BabchF/av7Llnrk="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4509,
-      "cached": 1991,
-      "output": 10,
-      "total": 4519
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "list_pending_transactions",
-        "args": {},
-        "id": "call_14486526469572299723"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3v5cCwmp6NBSDfpD9zKUuOoJhHDxXkNdLDJCK8lCCdEQsDjQnnYokn2JhtbAW7t4Ri7UJgvg8asLF5LbcHVATPscJ4JfDXK91qFDabwujLpPPAPx+qGg0Ii1EUv2Qq40DlfXBNvkr9cK4ROADVK0IU8e3HaBuQ5qY8Bwrecq/36WmvnJOAzYZ5Wy/qr2fhchwGiBzIh5rhBD5IO7qc="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_14486526469572299723",
-      "name": "list_pending_transactions",
-      "args": {}
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4234,
-      "cached": 1996,
-      "output": 12,
-      "total": 4246
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "clear_pending_transaction",
-        "args": {
-         "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
-        },
-        "id": "call_8266876614085871752"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3skzmQA0Tp9mg1qILA8toKo+Nm/v/Q7vkQ3oRlaHq0/+RY0GKeKQEFRT6U/6sVsGdq5FdTQ6w14SfO9as6tyTT/hGM1SWlUCfWMWt2FR/V3C/rihla/wygkfvAX1aBXZSDc9LG5l2YTvcLJuHdVuwynJnNQ9UJVawsi6q51plDzn0uQdnItWCFeI4rEhjQJfO/ptWALGV9l4kM30YQ="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_8266876614085871752",
-      "name": "clear_pending_transaction",
-      "args": {
-       "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4420,
-      "cached": 1994,
-      "output": 53,
-      "total": 4473
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "I have"
-      }
-     },
-     {
-      "t": "text",
-      "text": "I have"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " cleared that pending coffee charge for you."
-      }
-     },
-     {
-      "t": "text",
-      "text": " cleared that pending coffee charge for you."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3s90R3O4iJC4jlmk8UkCH97qJFTLCDfm3O9PG4r87zktBEWUuiJQw1KzfXriKnz4yU+B0fEokoWk+hVIypBN1yUJEgRtgNLzaEA4Pqpk/ALe5cZoXWJhOhzv/wDkIJ+da/86WidMhRNkLDyAhJTGnEnVgKjtj/QRzQV7bfUujSM/k4z/dY0u2DOg+nyjOs5+qotiDy0vkX+UWObxLI="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4509,
-      "cached": 1991,
-      "output": 10,
-      "total": 4519
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "list_pending_transactions",
-        "args": {},
-        "id": "call_16301931053393682684"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3tJPv8OQDweTvmHFFAjGbqKnz+TNlIX4UtcXDv/nEk4s1VSZ8dcnUiBPdaDV8T35srx1zjgnyx7AG2uvLT7LHDjr44KUkykJqJdNtNWIo/k0JGfFtsQ0Y5OT47R4CWAfKi4iGIFvbJmCgp6wKE4nG0Lpg2zJ8mUmtKGaM64Vx5hnvYjB8LsqRTQJtlMXan8eOcKqwB1hhDuIFcRkYY="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_16301931053393682684",
-      "name": "list_pending_transactions",
-      "args": {}
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4234,
-      "cached": 1996,
-      "output": 12,
-      "total": 4246
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "clear_pending_transaction",
-        "args": {
-         "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
-        },
-        "id": "call_1613502972571073075"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3tIH3qtWedldzT1ekTMqSpfd91ZOzEKzCAaNdgPz+HocERB0wlsd9FgdR2kBbn7qmM6rI44fS2cgRGgqU40BwpBhXRH/c/NS41ct07a+nGigmZ+5VC/T2bx2yIy1WIqMiw4Aajwumq5WSsxAiSuGTv8MrO74KdSinoTb41B2mDJz4cBM3wvIai2Bg0QTBzfR8md+vWKsKmbG+ezTYk="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_1613502972571073075",
-      "name": "clear_pending_transaction",
-      "args": {
-       "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 4420,
-      "cached": 1994,
-      "output": 53,
-      "total": 4473
+      "total": 4474
      },
      {
       "t": "finish",
@@ -2033,26 +1785,262 @@
      {
       "t": "part",
       "part": {
-       "text": " that pending coffee charge for the campus cafe."
+       "text": " that pending coffee charge for you."
       }
      },
      {
       "t": "text",
-      "text": " that pending coffee charge for the campus cafe."
+      "text": " that pending coffee charge for you."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3vCSMBxg8EEP0WWeTFhvG2ttrPxVuAv+9g3gDd7ytYt8UJMr9Ivybjsq4dnOcg5AlJcNmrpryNncOEC3iBsGiyS/Ok3zl4rS4sbIK+Q0pV7j2ZsrkbjJAY5C7ecBOG1FajQEKiz4HhJ1EXtM5khN55YZ4h3UiKzkulOIWV9TE0vyFxD/y8kLXa0dgH3J+Wl7UoS1J0IsKbuUjh09T4="
+       "thoughtSignature": "EqQBCqEBAVjVB3sFcj7VXg1XUiGSBcc1qfXwxPEIJyKuhWOeTKQjujAKj95hJi/+dO04iJY0FNa+ad/gCBOWF3FZz/B18dhtmCNUUgykM8FcDGgItQkkXdOCBlvhKb4fWVFV2HAM4XDwbxa7p+Tguk/q40fQs+ix4y2kRGBCRQjjzT/R9q23I9XXs/UHZOieGBmEEVuaZMxEKP+U3fNcQs68GZjcoD4="
       }
      },
      {
       "t": "usage",
-      "prompt": 4509,
+      "prompt": 4510,
       "cached": 1991,
-      "output": 11,
+      "output": 9,
+      "total": 4519
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "list_pending_transactions",
+        "args": {},
+        "id": "call_17188477330611506425"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sNUJPcjpmqpcYG3q49Tp5gjdWXg0uUbMKiHcNs/qHajNy2b1KmZ9NLXo/aEuRoaMk1Pt8bEvKGm4ctpXpBDxsF3sJKyjicDy/KRg6CFQeZJTHX7QXFZQvhs2qTWlnd80RsZmQqVVXqPXzWETscHHvANkttV742EJrTrq2lzvjKWNPi9L1Gy0j9VO1wo7o1vIjftow2w8YmA/lZC+M="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_17188477330611506425",
+      "name": "list_pending_transactions",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4235,
+      "cached": 1996,
+      "output": 12,
+      "total": 4247
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clear_pending_transaction",
+        "args": {
+         "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
+        },
+        "id": "call_1176272017747047863"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3t8A4RrMm05rN6hE53mZYrSwyb56lgksaahBJd0+KhhdwUxHfcmEr5tKxNi/yw79p0p8L0z8/tuPMFnUfh+qhol14EGORcby0hc4Xc8SnhJG6BrZLB06yP8tw0ZQmTPx64tThmEagtKIi3tOealMbx1ipF10eQv7HTQ60xR5cUl7NLctPr7IMIOrQPZ0TmMWXivziIx3uKlgkSnHrs="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1176272017747047863",
+      "name": "clear_pending_transaction",
+      "args": {
+       "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4421,
+      "cached": 1994,
+      "output": 53,
+      "total": 4474
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Cleared"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Cleared"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " that unverified entry for the campus coffee."
+      }
+     },
+     {
+      "t": "text",
+      "text": " that unverified entry for the campus coffee."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3ulN+uJLgAmJehFQtab4YI4qnVPosEaVEyZEqS7hAllaMyPY5aGZkfFTz6EZfCxv8shrff+mDV5gGoZ94IQOTvu7fgxqUfXiJrOJX784RQZNQIXzwjeH0emy1W6NqXDmez/+CJsJ8Zk3Qg+BE1Y4pySi0ya9hIRWAbXgH8dwJbFYmyVzFA72cv7wRAJSYied5EVSSHsGfqu4HEpnQI="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4510,
+      "cached": 1991,
+      "output": 10,
       "total": 4520
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "list_pending_transactions",
+        "args": {},
+        "id": "call_6771866528377882867"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3sUAukG4zIzpRhZvyKMxsT4SJXlDutcWXJiq9B9unRdH5ga550wKsaKUEyVHac7wtz6npq9BqzvEtXs3Zns3YlbKieR44oP0FGea91EdJzFyTtM7dHEWTM0BQRnnNARpnveo1jhw9isWZjJgqn9VnlpbN4yxfT/PbNgwpOB3fqSPwQujJpekpeCovL5SnKavBIyw+Jo5U9J3nn0og=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_6771866528377882867",
+      "name": "list_pending_transactions",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4235,
+      "cached": 1996,
+      "output": 12,
+      "total": 4247
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "clear_pending_transaction",
+        "args": {
+         "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
+        },
+        "id": "call_16609819783399044853"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3shzcT/BY58je4E/ULMaAXo/Rx+4Srezqr+VS32qt03Hb8+2WhPn+ACKiCthP1O9zrfq+PDOiWAnxcqnNJTvxWqTbgFJHq9mc1AVDky/svRGZOCGLDmGu5wlRgI93SozzFBRVefNYelx3C8ocE9KVUdDPd94He8cK6Yeeq5OwLYWzQY03yqjvUj1U0Fw8zCSUY2F4hrS+rSw/uEpg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_16609819783399044853",
+      "name": "clear_pending_transaction",
+      "args": {
+       "pending_id": "f7f17b5f-da98-5b2e-b96f-60b812bf2777"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4421,
+      "cached": 1994,
+      "output": 53,
+      "total": 4474
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I'"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I'"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "ve cleared that unverified campus cafe coffee charge for you."
+      }
+     },
+     {
+      "t": "text",
+      "text": "ve cleared that unverified campus cafe coffee charge for you."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3uhe1PK/SVzs7vD1XyKJD6xoXKnsyHl8LzNjMMlPbPbqtiXqCQdJf5Gyv8S4LOo33zBw/mJgFHf4KSJosqN/G2why5e910lIioeKKS0yTsWyvwusy/vZZiH+WZbFlBsCRSMgmWDRAkgirENHU20buP8weceaNM0ZvbdE9tu3hafYYGuNXJ+xXPwEcAl5O0hVtPlto7D+L6E1VYFnw=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4510,
+      "cached": 1991,
+      "output": 14,
+      "total": 4524
      },
      {
       "t": "finish",
@@ -2072,14 +2060,14 @@
         "args": {
          "aspect": "bio"
         },
-        "id": "call_9345571381930654420"
+        "id": "call_11889245034020858992"
        },
-       "thoughtSignature": "EqQBCqEBAVjVB3s9EY8fl+dJONHUH5pXz/RPbArvtadP8vanyKV0F/tGxalnS/oLjoxAO/s1CiakKzFgkoB5uks/2DHr6dK53zghBPtOfMG0g86uN0iR8GULJ+n/CzqsV+5tkKpWRhSO4wzwlD2iZjxxJZHQf76D/VIY2xh1ZZPm+MyZqSnHfrpgf8q9uiNQhpIGARcZU9SXm0X0au7LxGxqxJ3kNNM="
+       "thoughtSignature": "EqQBCqEBAVjVB3sBw+AVWyPbAn3t2v4i64SoKn7NYR0gotxpq3I30elP5DWvGLy9LfweS+VEzRf3Daoc/CLZWlG3qZl1AFzjSMe+r6ilPSiJYcZXnf3h+auGLnKPMyQIg9igHNva49DIZkwwFfwJ2uhrzYM+ioL03EBGUrhsgPhWwE/7S0bca9SCubgq20R0u7+uQ2p0L2eCNHctnyeOGPni1mo88BI="
       }
      },
      {
       "t": "call",
-      "id": "call_9345571381930654420",
+      "id": "call_11889245034020858992",
       "name": "recent_advice",
       "args": {
        "aspect": "bio"
@@ -2093,10 +2081,102 @@
      },
      {
       "t": "usage",
-      "prompt": 14861,
+      "prompt": 16567,
       "cached": 0,
       "output": 16,
-      "total": 14877
+      "total": 16583
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " advisor suggested keeping your long runs easy and doing one a week for the ten k"
+      }
+     },
+     {
+      "t": "text",
+      "text": " advisor suggested keeping your long runs easy and doing one a week for the ten k"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " training."
+      }
+     },
+     {
+      "t": "text",
+      "text": " training."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sNLqVD6IOsd1pM/lw4tgNbQkyCqyyv4Go7XYreWRxa+I6WfEHTbJLKGMip6Jz0n4I+1wyiFKAOYPGPtn79EiV3cXQ05FFQh9O0p8C7DvbcL/rNnGkZFKeYsfsoAsPoy/AyjNEEGActDLpFSrYU4kiquOS73myNnOq2jZfNoLGdXgESBDkrtFCKujBEA4LNW0cOPTdl6i88edF2KQo="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16667,
+      "cached": 13990,
+      "output": 19,
+      "total": 16686
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recent_advice",
+        "args": {
+         "aspect": "bio"
+        },
+        "id": "call_1036817580965819640"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3u3zRAMTmrZjqFKAXpEqR1w2psMt7T0VEVxqk784T1YM0StDoewKS7XJ1fxAbtM0wKyn4RBXOeC8EIA4m0O33T2valLQNUPRS0BehAzNBrTLNZJOAIG+5SyzOHPMfNsQQe4mAzirQp2/TF1VANkQe4XGq/RDgXokNfAaiJZfSbiu+CBAh5DNB+s3WMmXBkXo2jWOk5Ml06DO5o6Cnw="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1036817580965819640",
+      "name": "recent_advice",
+      "args": {
+       "aspect": "bio"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16567,
+      "cached": 13997,
+      "output": 16,
+      "total": 16583
      },
      {
       "t": "finish",
@@ -2117,200 +2197,108 @@
      {
       "t": "part",
       "part": {
-       "text": " suggested keeping your long runs easy and doing one a week for your 10k training."
+       "text": " suggested keeping your long runs easy and doing one a week for the ten k training."
       }
      },
      {
       "t": "text",
-      "text": " suggested keeping your long runs easy and doing one a week for your 10k training."
+      "text": " suggested keeping your long runs easy and doing one a week for the ten k training."
      },
      {
       "t": "part",
       "part": {
        "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3sNciJoGZiO81URcsuHdX4QNIzu1uDt//nhUS4YQXP4rEfzwhpr/GrdGIcH9BMJrp6KXsqbYwdTnIs1WqSgN5AA+g1TNPM8JpFFa6kS0vFWdzd4wNSEsKL17YS/eqj0u5RrObodfF6JoVAnOcTDxYp4cPe3zaENUALM3CXaIO1RRp+u87hkcRWyQEXSh/Xwl9f50JaWM0HXFBZ9p8c="
+       "thoughtSignature": "EqQBCqEBAVjVB3uAX4cuzY2x2I/w6fkvbHPXTVEKIbLfiKmHgZpXuRhRte+6Im3R4TsT14lEIA8HfFki4g80SSgoXWYlsoNTZueLDg9XXyKrBCmhh9ZHEldnEHsh4Mjo+93jOzaNdqhB3C5KDoUcdLPK4mZL0UWdaLSmsp3Hq7FuzE+l7Fg4YMzlOevuKDNtShTxLaisJGy3utBY6uYXxDA5GF6Aw7k="
       }
      },
      {
       "t": "usage",
-      "prompt": 14961,
-      "cached": 11984,
+      "prompt": 16667,
+      "cached": 13990,
+      "output": 19,
+      "total": 16686
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recent_advice",
+        "args": {
+         "aspect": "bio"
+        },
+        "id": "call_12068425720771306356"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vRmusQQ63rpnY2MWnXOgUP13SkD0DFWc/MjlrYpUPFbKniyQoTfByzTgM1SlugGdC6088e9/Zd0s8fvdd3OLjTfd0TwCAls1MZz02VmK0fwsSctjAxTis+8iobVwxAxa+/YHRIBng1G7nXZS0f6UcOMn9+/svwQU3T9Ly9Q2F2Mxf01wpSEkvAj0b1NmLxp8Wnr4Au1jqtPQK4jdo="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_12068425720771306356",
+      "name": "recent_advice",
+      "args": {
+       "aspect": "bio"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16567,
+      "cached": 13997,
+      "output": 16,
+      "total": 16583
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The advisor"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The advisor"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " suggested keeping your long runs easy and doing one a week for the 10k training."
+      }
+     },
+     {
+      "t": "text",
+      "text": " suggested keeping your long runs easy and doing one a week for the 10k training."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sdhbibx5polhgiO9ULEe97gbcpXg0+xWHphcV+8ZZmtFxM62KsekoUlmhH871MR+llQ2wMeQD60XXqbmw5P6xUgutpXjCwBSPbclTEN4TLVOYpjrXZmEKbfv00Wd0BVjekYs535pYqarSjkY2E2zj0LOjE04g2vUf1yHrZYK5UuJDUk0Ww2EA49z7QHkWNQefL+4bZX6c+f1us2h4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 16667,
+      "cached": 13990,
       "output": 21,
-      "total": 14982
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "recent_advice",
-        "args": {
-         "aspect": "bio"
-        },
-        "id": "call_6726845701804531073"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3tTHdU9YvOywSvMdsL/BAxNp/i6rhk2TY16Jtr26NqwnQCZMYirUv/4rHr9QcVmg8S348fIOq+BNxUyxnXRupC8YsC1Pm9WHTbMhZCenohh/gYmsW1CxMZ2Qxgo3HIdeJY7346d/p1Kj6WRl6Vz5oLQHlBizsKQwS1dqGMbDjt4OGRszSIEkJxVBwYwSGYhz34bZkOP4eO6sH1lKw4="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_6726845701804531073",
-      "name": "recent_advice",
-      "args": {
-       "aspect": "bio"
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 14861,
-      "cached": 11990,
-      "output": 16,
-      "total": 14877
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "The advisor"
-      }
-     },
-     {
-      "t": "text",
-      "text": "The advisor"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " told you to keep your long runs easy and stick to one a week for your 10k training"
-      }
-     },
-     {
-      "t": "text",
-      "text": " told you to keep your long runs easy and stick to one a week for your 10k training"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "."
-      }
-     },
-     {
-      "t": "text",
-      "text": "."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3t0kM3xhz8g4MZfjC3g2NrUGf4st1SjLpBUFkhYA/tIV8NmFTFB/6XMW4IlG405q+1tYetp2B51W9xtd+tO0/7oS6wxd6nl4lBX1oOH1cKGbioP8+h+Q3hND2fXSf3GzM12gRsMexCoUoH23ppqpYWetN063ET8tmxrMAGyvNkqXDT2IMeW0UT7aJc/vbtrGk+mMV1m3R8RjXxXi2s="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 14961,
-      "cached": 11984,
-      "output": 24,
-      "total": 14985
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "functionCall": {
-        "name": "recent_advice",
-        "args": {
-         "aspect": "bio"
-        },
-        "id": "call_10652636128418826915"
-       },
-       "thoughtSignature": "EqQBCqEBAVjVB3uQPx7k4hnBBdUrpnR6GPKiI4bj/DmW2Fb2CRjf6ScZaMQtVhHfM338B7DlGT/8JAzuJ7kBh4nTJBrQcyGK2qcmiOqTAaJmZEWlgkTC5H6amywz+HW/O+sCdwHAhjT4SYzQeMdppBOPDRVXb4UPr/Apy+czmsenJyk/q9KmAtqsy74N5LeNyDCP/W7S2vVnLh1mJX0WGqmVndUyeqA="
-      }
-     },
-     {
-      "t": "call",
-      "id": "call_10652636128418826915",
-      "name": "recent_advice",
-      "args": {
-       "aspect": "bio"
-      }
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": ""
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 14861,
-      "cached": 11990,
-      "output": 16,
-      "total": 14877
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ],
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "The advisor"
-      }
-     },
-     {
-      "t": "text",
-      "text": "The advisor"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " suggested keeping your long runs easy and doing one a week for the 10k."
-      }
-     },
-     {
-      "t": "text",
-      "text": " suggested keeping your long runs easy and doing one a week for the 10k."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3tgKRPAMnqmHeHaicvoCBScquLjfLquorMbBPmmdVGUZXpx6qdK5JzzLXxXRJ2D1V8s+ur5T5mJYkvve2zjqbrddB5BB1vNCNL067H+903VS3tKJ88XBLk7BhAM9Rcs3VIE1iql5TGWNZSE6kHNQ7C+pCb0VykRU6n+F4kbTTHRoJKSpmUlsHkLfLZJmeP4gX5YmyhsL6aQ7qqKbp8="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 14961,
-      "cached": 11984,
-      "output": 20,
-      "total": 14981
+      "total": 16688
      },
      {
       "t": "finish",
@@ -2325,19 +2313,19 @@
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ],
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ],
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ]
   ],
@@ -2345,19 +2333,19 @@
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ],
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ],
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ]
   ],
@@ -2365,19 +2353,19 @@
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ],
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ],
    [
     {
      "route": "body",
-     "spec": "b9bb49511cdc7bb306f5d75e0b2a136c294a8ade087041ad2f813b70ee775cae"
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
     }
    ]
   ],

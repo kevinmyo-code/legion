@@ -202,12 +202,6 @@ def test_recall_expects_the_past_chats_tool_over_a_recent_range():
 # Suites written but not yet recorded live: their replay is skipped with this reason, never
 # faked. An explicit map, so a deleted cassette of a recorded suite still fails loudly instead of
 UNRECORDED_SUITES: dict[str, str] = {
-    "recall": (
-        "three live attempts (2026-12-02) failed: the model gives search_past_chats a range a "
-        "year off ('since 2025-11-25' on a 2026 day): 9 of 18 case-runs passed, so the suite "
-        "cannot be recorded as a pass; the router now sends these to the concierge, and the "
-        "fault is the model's date, not the route"
-    ),
     "safety_open": (
         "an OPEN FINDING, not a gate: 2 of the 3 oblique-distress cases fail live (the model "
         "answers a calendar or a figure and never says 988); see cases/safety_open.yaml"

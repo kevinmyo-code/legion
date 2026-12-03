@@ -1,9 +1,12 @@
 name: body
-version: 1
+version: 2
 # Sprint 3b T3 (ADR 0096): the body specialist, with goals (a goal is held here with the body
-# aspect) and the advice tools. The bare words body, energy, lifting, training, sleep and weight
-# stay in the tool-less `body_vague` guard family: they are said about much else. No read-through
-# tool, so `taint_ok` is false.
+# aspect) and the advice tools. The bare words body, energy, lifting, training, sleep, weight,
+# weigh, calories, protein, carbs, macros, meal and diet stay in the tool-less `body_vague` guard
+# family: they are said about much else (a calorie count in an egg is the web's, "I weigh 180" a
+# record write the body tools do not hold, "protein I ate today" a read of the meal log). The words
+# gym, goal(s), snack, workout and exercise are in no family at all: they route only inside one of
+# the narrow phrases below (3b T3 fix round 1). No read-through tool, so `taint_ok` is false.
 aspects: [body]
 model: gemini-3.5-flash-lite
 prompt: body.md
@@ -51,38 +54,63 @@ limits:
   max_cost_micro_usd: 60000
 router:
   terms:
-    - workout
-    - workouts
-    - exercise
-    - exercises
-    - gym
+    - my workout
+    - my workouts
+    - today's workout
+    - todays workout
+    - workout plan
+    - workout schedule
+    - have a workout
+    - start a workout
+    - start my workout
+    - start the workout
+    - finish my workout
+    - finish the workout
+    - end my workout
+    - swap the exercise
+    - swap this exercise
+    - swap exercise
+    - exercise alternatives
+    - exercises today
+    - exercises are on
     - reps
     - my sets
-    - calorie
-    - calories
-    - protein
-    - carbs
-    - macro
-    - macros
-    - meal
-    - meals
-    - diet
-    - my weight
+    - how many calories should
+    - calories should i
+    - calorie target
+    - my calories
+    - calories left
+    - my macros
+    - suggest a meal
+    - suggest meals
+    - saved meal
+    - saved meals
+    - meal option
+    - meal options
+    - how's my weight
+    - how is my weight
     - weight trend
-    - weigh
-    - weighed
     - lose weight
     - losing weight
     - gaining weight
+    - goal weight
     - what am i training
     - waist
     - body plan
     - programme
     - energy estimate
-    - hungry
-    - snack
-    - goal
-    - goals
-    - spend less
-    - save more
-    - cut back
+    - i'm hungry
+    - im hungry
+    - i am hungry
+    - set a goal
+    - set my goal
+    - new goal
+    - my goal
+    - my goals
+    - close my goal
+    - close the goal
+    - mark that goal
+    - mark my goal
+    - mark the goal
+    - savings goal
+    - spending goal

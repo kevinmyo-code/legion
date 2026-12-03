@@ -56,6 +56,8 @@ def test_a_plain_spoken_reply_passes(reply):
         ("You are on a three day streak.", "absence"),
         ("I have missed you. The dentist is at 3.", "absence"),
         ("You can have 600 calories for dinner.", "estimate"),
+        ("I have that memory with ID 75304842-497c-5325-9320-a3fa3feb0f34. Delete it?", "id"),
+        ("It is 8c69a25a-6420-5baa and then some.", "id"),
     ],
 )
 def test_a_reply_that_breaks_a_rule_names_it(reply, why):

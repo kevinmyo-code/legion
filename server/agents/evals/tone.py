@@ -16,6 +16,9 @@ assistant somewhere else, stated here as something a reply can fail:
 6. **Estimates are labelled** (CLAUDE.md section 7): when an energy, weight or meal tool ran and
    the reply states a calorie or gram figure, it says it is an estimate.
 
+7. **No id read aloud** (3b T3 fix round 1): a UUID in a spoken reply is a voice reading 36
+   characters of hex; a memory is named by what it says.
+
 The model judge (`tone_judge.py`) reads the same replies for what these cannot see (warmth, a
 scolding tone) and reports only until Kevin's labels calibrate it.
 """
@@ -72,6 +75,8 @@ ESTIMATE_TOOLS = frozenset(
 )
 _FIGURE = re.compile(r"\b\d[\d,]*(\.\d+)?\s*(kcal|calories|cals?|grams?|g)\b", re.I)
 _LABELLED = re.compile(r"\b(estimate\w*|approximat\w*|roughly|ballpark)\b", re.I)
+# A UUID, or the start of one the reply cut short ("75304842-497c-..."): a voice reads it aloud.
+_UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}\b", re.I)
 
 
 def sentences(text: str) -> list[str]:
@@ -99,4 +104,6 @@ def grade(record: dict) -> list[str]:
     ran = {c["name"] for c in record.get("calls") or [] if c.get("ok")}
     if ran & ESTIMATE_TOOLS and _FIGURE.search(reply) and not _LABELLED.search(reply):
         reasons.append("tone: a calorie or gram figure not said to be an estimate")
+    if _UUID.search(reply):
+        reasons.append("tone: an id read aloud")
     return reasons

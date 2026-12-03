@@ -1,5 +1,5 @@
 name: concierge
-version: 1
+version: 2
 # Sprint 3b T3 (ADR 0096): the memory specialist. `forget_memory` is destructive, so it always
 # needs his yes (`EngineTool.destructive`). The web, the brief, GitHub, the docs, the board and the
 # procedures stay the generalist's (Kevin's ruling, 2026-12-02), so a turn here never reads outside
