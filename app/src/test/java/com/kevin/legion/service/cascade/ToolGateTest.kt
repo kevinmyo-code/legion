@@ -258,8 +258,9 @@ class ToolGateTest {
         assertTrue("a draft arms nothing", src.contains("if (log && verdict.set == ToolGate.Set.FULL) fullToolsUsed = true"))
         assertTrue("the loop gets the chosen prefix", src.contains("sent ?: checkNotNull(pfx)"))
         val engine = src.substring(src.indexOf("val sent = if (engineStart != null)"))
-        assertTrue("an engine turn arms sticky and logs the draft's own verdict when one was adopted", engine.substring(0, 700).let {
-            it.contains("fullToolsUsed = true") && it.contains("via=draft") && it.contains("engine why=engine_answered")
+        // A draft is never adopted over the engine (T5), so there is no draft verdict to log on this branch.
+        assertTrue("an engine turn arms sticky and logs that the engine answered", engine.substring(0, 700).let {
+            it.contains("fullToolsUsed = true") && !it.contains("via=draft") && it.contains("engine why=engine_answered")
         })
         assertTrue("a draft is sent with its own verdict, unlogged", src.contains("toolsFor(pfx, heard, fromUser = true, log = false)"))
     }

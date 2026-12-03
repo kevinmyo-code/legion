@@ -700,10 +700,8 @@ class LiveSessionController(context: Context) {
         // Live retired (2026-11-15): every proactive line is the cascade's, folded into a cascade
         // conversation already open or opening one of its own. Any refusal is said, never dropped.
         if (VoiceEngineSettings.LIVE_RETIRED || cascade != null) {
-            speakOnCascade(
-                prompt, listensForReply, carriesReadThroughContent, userInitiated, checkIn,
-                kind ?: raise?.let { TurnKind.of(it) }, raise,
-            )
+            val asked = kind ?: raise?.let { TurnKind.of(it) }
+            speakOnCascade(prompt, listensForReply, carriesReadThroughContent, userInitiated, checkIn, asked, raise)
             return
         }
         // Mark BEFORE the line is spoken, and on every branch below, so a reply that arrives fast

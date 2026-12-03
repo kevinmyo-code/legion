@@ -40,7 +40,7 @@ class VoiceSpeedWiringTest {
         assertTrue(chimeAt < openNow.indexOf("speakGreeting("))
         assertTrue(chimeAt < openNow.indexOf("speakScripted("))
         // No greeting pack is even fetched for a tap.
-        assertTrue(openNow.contains("if (opening == OpeningRule.Opening.GREETING)"))
+        assertTrue(openNow.contains("val greetingOn = opening == OpeningRule.Opening.GREETING"))
         val micNowBody = bodyOf(s, "openMicNow")
         assertTrue("route first", micNowBody.indexOf("enterRoute(") < micNowBody.indexOf("startMic(chime = true)"))
         assertTrue(micNowBody.indexOf("backlog = MicBacklog()") < micNowBody.indexOf("startMic(chime = true)"))
