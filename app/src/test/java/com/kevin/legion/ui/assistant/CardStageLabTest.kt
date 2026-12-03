@@ -20,9 +20,11 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Lab card on the card stage (LAB-517 T2), drawn from `shared/cards/lab.json`: per project its
- * name, counts and the questions under it, where work runs, GitHub's lines, and GitHub not set up
- * said in the engine's words, and its link, "Open Lab". A board never sent is said in the note and
- * never as "nothing open". Made-up data only.
+ * name, counts and the questions under it, where work runs with what waits on him under each
+ * machine (an approval on no machine of his included), GitHub's lines, and GitHub not set up said
+ * in the engine's words, and its link, "Open Lab". A board never sent is said in the note and never
+ * as "nothing open", and a project whose cards all wait on him is never "Nothing open" either.
+ * Made-up data only.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -42,15 +44,25 @@ class CardStageLabTest {
         rule.onNodeWithText("Lab").assertExists()
         rule.onNodeWithText("The laptop's board, sent 3 minutes ago.").assertExists()
         rule.onNodeWithText("LEGION phone").assertExists()
-        rule.onNodeWithText("2 working, 1 testing or shipping, 3 done today").assertExists()
+        rule.onNodeWithText("2 working, 1 testing or shipping, 1 waiting on you, 3 done today").assertExists()
         rule.onNodeWithText("Pick a teapot colour").assertExists()
         rule.onNodeWithText("Question, waiting 1 h").assertExists()
         rule.onNodeWithText("Jeep").assertExists()
-        rule.onNodeWithText("Nothing open").assertExists()
+        // Its cards all wait on him: counted, never "Nothing open" above its own questions.
+        rule.onNodeWithText("3 waiting on you, 1 answer not picked up yet").assertExists()
+        rule.onNodeWithText("Nothing open").assertDoesNotExist()
         rule.onNodeWithText("And 2 more.").assertExists()
         rule.onNodeWithText("WHERE WORK RUNS").assertExists()
         rule.onNodeWithText("Workshop PC").assertExists()
         rule.onNodeWithText("On, busy. 2 sessions, 1 task running.").assertExists()
+        rule.onNodeWithText("garden planner").assertExists()
+        rule.onNodeWithText("Waiting on you, 12 min").assertExists()
+        rule.onNodeWithText("Claude task 41").assertExists()
+        rule.onNodeWithText("Waits for your yes, 30 min").assertExists()
+        // An approval on no machine of his is drawn under "No machine", never a blank row.
+        rule.onNodeWithText("No machine").assertExists()
+        rule.onNodeWithText("Claude task 7").assertExists()
+        rule.onNodeWithText("Waits for your yes, 3 h").assertExists()
         rule.onNodeWithText("GITHUB").assertExists()
         rule.onNodeWithText("The latest builds passed. 2 open pull requests, 1 open issue.").assertExists()
         rule.onNodeWithText(LabFixture.words.getJSONArray("repos").getString(2)).assertExists()

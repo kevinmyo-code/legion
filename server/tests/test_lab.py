@@ -239,6 +239,10 @@ def test_projects_count_per_project_in_the_laptops_order_with_their_own_question
     assert [n["title"] for n in jeep["needs"]] == ["Order the softer pads?"]
     assert (jeep["queued"], jeep["more"]) == (1, 0)
     assert "Toast level" not in json.dumps(card["projects"])
+    # Counted as well as listed, so a project whose cards all wait on him is never "nothing open";
+    # the answer he gave and nobody picked up is open too.
+    assert (phone["waiting"], phone["answered"]) == (2, 1)
+    assert (jeep["waiting"], jeep["answered"]) == (1, 0)
 
 
 def _client_get_card(client) -> dict:
@@ -272,6 +276,10 @@ def test_a_members_machines_sessions_and_approvals_are_his_alone(
     assert workshop["needs"][0]["age_min"] == 12
     assert nowhere["name"] == lab.NO_MACHINE and nowhere["state"] == "unknown"
     assert [n["title"] for n in nowhere["needs"]] == [f"Claude task {stray.id}"]
+    # Said and handed to the model as a count, the one on no machine included.
+    body = auth_client.get(LAB).json()
+    assert "2 Claude tasks wait for your yes." in body["spoken"]
+    assert "2 Claude tasks wait for your yes." in body["for_model"]
 
     member_b = _member(household_a, "b@example.com")
     as_b = _client_for(member_b)
@@ -286,6 +294,7 @@ def test_a_members_machines_sessions_and_approvals_are_his_alone(
         f"Claude task {stray.id}",
         "Pick a teapot",
         "teapot",
+        "for your yes",
     ):
         for seen in seen_by_b:
             assert words not in seen, words
