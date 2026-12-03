@@ -35,8 +35,8 @@ NOT_THIS_RUNNER = {"garage_gate": "the web cascade's live gate, not the agents d
 BARE_ANSWER = {"yes", "no", "yeah", "nope"}
 
 
-def _decide(said: str, previous: str = router.GENERALIST):
-    return router.decide(said, previous, False, False, DAY)
+def _decide(said: str, previous: str = router.GENERALIST, mail_draft_live: bool = False):
+    return router.decide(said, previous, False, False, DAY, mail_draft_live)
 
 
 # =============================================================================
@@ -143,7 +143,9 @@ def _turn_route(said: str, previous: str) -> str:
     it keeps that turn's spec (`router.decide(pending_confirm=True)`), as the runner's does."""
     if said.strip().lower().rstrip(".!") in BARE_ANSWER:
         return previous
-    return _decide(said, previous).name
+    # A turn after one the mail specialist answered holds a draft in these suites (`mail.yaml`:
+    # draft, then "send"), as `turn.py` tells the router (`mail_draft_live`).
+    return _decide(said, previous, mail_draft_live=previous == router.MAIL).name
 
 
 def _tools_of(route: str) -> set[str]:
@@ -183,7 +185,9 @@ def test_the_garage_gate_is_skipped_for_a_named_reason():
 
 
 @pytest.mark.parametrize("name, case_id, n", _every_turn())
-def test_a_case_never_asks_a_spec_for_a_tool_it_lacks(name, case_id, n):
+def test_a_case_never_asks_a_spec_for_a_tool_it_lacks(name, case_id, n, monkeypatch):
+    # The mail suite runs with mail on (`runner._world`); its routes exist only then.
+    monkeypatch.setenv("LEGION_MAIL", "on")
     suite, case, turn, route, limb = _find(name, case_id, n)
     held = _tools_of(route)
     phone = {t["name"] for t in limb_manifest.TOOLS} if limb else set()
@@ -205,7 +209,8 @@ def test_a_case_never_asks_a_spec_for_a_tool_it_lacks(name, case_id, n):
 
 
 @pytest.mark.parametrize("name, case_id, n", _every_turn())
-def test_a_router_read_is_one_the_router_would_run(name, case_id, n):
+def test_a_router_read_is_one_the_router_would_run(name, case_id, n, monkeypatch):
+    monkeypatch.setenv("LEGION_MAIL", "on")
     suite, case, turn, route, limb = _find(name, case_id, n)
     wanted = (turn.get("expect") or {}).get("router_read") or []
     if not wanted:
