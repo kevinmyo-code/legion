@@ -1972,7 +1972,10 @@ def test_every_mcp_tool_is_scoped_by_household(
         course_label="ALPHA 1001 alpha course", current_score=91, current_grade="A-",
         read_at=timezone.now(),
     )
-    a_marks = (*a_marks, "alpha course", "9101")
+    # Marks are plain substrings of every tool text: a bare course id ("9101") matched digits in
+    # UUIDs and times of unrelated rows (flaky since 1b1dbdd56), so the mark is label text that
+    # only this row can produce.
+    a_marks = (*a_marks, "alpha course", "ALPHA 1001")
     assert "real empty result" in b_reads("canvas_grades", {})
     assert "No Canvas grades are on file for you" in b_reads("canvas_grades", {"course": "9101"})
     covered.add("what_i_need")
