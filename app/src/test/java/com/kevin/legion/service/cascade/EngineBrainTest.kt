@@ -38,11 +38,14 @@ class EngineBrainTest {
 
     /** The phone's offer for the tests: real relayed tools, a small invented schema each. */
     private fun offer(): EngineLimbManifest.Offer {
-        val names = listOf("clock", "show_agenda_modal", "clear_codes", "get_current_location")
+        val names = listOf("clock", "show_agenda_modal", "clear_codes", "get_current_location") + REAL_SCHEMA
         val tools = names.associateWith { EngineLimbManifest.tool(it, EngineLimbManifest.RELAYED.getValue(it)) }
         val action = JSONObject().put("type", "STRING").put("enum", org.json.JSONArray(listOf("set", "left")))
         val schema = JSONObject().put("type", "OBJECT").put("properties", JSONObject().put("action", action))
-        return EngineLimbManifest.Offer(JSONObject(), tools, names.associateWith { schema })
+        // The phone-only voice tools (T7) carry their own declarations, so the argument check is the real one.
+        val declared = EngineLimbManifest.offer("test")
+        val params = names.associateWith { if (it in REAL_SCHEMA) declared.params.getValue(it) else schema }
+        return EngineLimbManifest.Offer(JSONObject(), tools, params)
     }
 
     private fun brain(scope: CoroutineScope, state: EngineBrainRules.DeviceState = open) =
@@ -185,6 +188,39 @@ class EngineBrainTest {
         assertEquals(listOf("Timer set."), SentenceSplitter().feed(heardText.toString()))
         assertTrue(logs.any { it.startsWith("engine_turn route=stream") && it.contains("relayed=1") })
         assertFalse("no words in the timing line", logs.any { it.startsWith("engine_turn") && it.contains("imer") })
+    }
+
+    @Test
+    fun `a ringing call is answered through the relay on a locked phone, at once, with no screen need`() = runBlocking {
+        val locked = EngineBrainRules.DeviceState(locked = true, screenOn = false)
+        relayed("pick it up", request("k1", "answer_call", args = """{"speaker": true}"""), state = locked)
+        assertEquals(listOf("answer_call"), ran)
+        assertEquals("ok", wire.posts.single().second.getString("outcome"))
+        // A tool of the offer with an argument its own schema does not have is refused: no guessing.
+        relayed("pick it up", request("k2", "answer_call", args = """{"volume": 3}"""), state = locked)
+        assertEquals(listOf("answer_call"), ran)
+        assertEquals("refused", wire.posts.last().second.getString("outcome"))
+    }
+
+    @Test
+    fun `place_call relays both steps as the phone's own two-step, and a call without confirmed is refused`() =
+        runBlocking {
+            relayed("call Sam", request("k1", "place_call", writes = true, args = callArgs(confirmed = false)))
+            relayed("yes", request("k2", "place_call", writes = true, args = callArgs(confirmed = true)))
+            assertEquals(listOf("place_call", "place_call"), ran)
+            relayed("call Sam", request("k3", "place_call", writes = true, args = """{"contact": "Sam"}"""))
+            assertEquals("the schema requires confirmed", 2, ran.size)
+            assertEquals(listOf("ok", "ok", "refused"), wire.posts.map { it.second.getString("outcome") })
+        }
+
+    @Test
+    fun `a call or the garage in a turn that read outside text is refused on the phone`() = runBlocking {
+        val sure = callArgs(confirmed = true)
+        relayed("call Sam", request("k1", "place_call", writes = true, tainted = true, args = sure))
+        val door = """{"confirmed": true}"""
+        relayed("hit door", request("k2", "activate_garage", writes = true, tainted = true, args = door))
+        assertTrue("neither ran", ran.isEmpty())
+        assertEquals(listOf("refused", "refused"), wire.posts.map { it.second.getString("outcome") })
     }
 
     @Test
@@ -351,6 +387,13 @@ class EngineBrainTest {
     }
 
     // --- fixtures ----------------------------------------------------------------------------------
+
+    private fun callArgs(confirmed: Boolean) = """{"contact": "Sam", "confirmed": $confirmed}"""
+
+    private companion object {
+        /** Relayed tools the offer builds with their real declarations (sprint 3b T7). */
+        val REAL_SCHEMA = listOf("answer_call", "place_call", "activate_garage")
+    }
 
     private fun executor() = TextToolExecutor { name, _, _ ->
         ran.add(name)

@@ -51,7 +51,8 @@ class EngineLimbManifestTest {
 
     @Test
     fun `every relayed tool has its pinned class and confirm, and nothing else is offered`() {
-        assertEquals(pinned.keys, byName.keys)
+        // Beside these: the phone-only voice capabilities (T7), pinned in the shared census file.
+        assertEquals(pinned.keys + CENSUS.keys, byName.keys)
         for ((name, want) in pinned) {
             val t = byName.getValue(name)
             assertEquals(name, want.first, t.getString("tool_class"))
@@ -81,18 +82,74 @@ class EngineLimbManifestTest {
         }
     }
 
+    /**
+     * Every tool that acts and is NOT held for his yes on the engine, with the reason it may skip
+     * the hold. Changing a row is a decision: a new acting tool must name its reason here, and the
+     * assertion below is not relaxed for a new name.
+     */
+    private val limbConfirmed = mapOf(
+        // The phone runs its own gate.
+        "clear_codes" to "its own read-back and his heard yes (ClearCodesVoiceGate)",
+        "place_call" to "its own two-step: confirmed=false reads the name or digits back, confirmed=true dials; " +
+            "the flag is the model's, not a heard yes (the phone's own loop trusts it the same way)",
+        "activate_garage" to "its own two-step, the same model-flag shape as place_call",
+        // A moment's action he asked for in the same breath, no state that lasts.
+        "clock" to "moment", "control_music" to "moment", "play_music" to "moment",
+        "control_volume" to "moment", "show_app" to "moment", "show_agenda_modal" to "moment",
+        "show_saved_places" to "moment", "navigate" to "moment", "change_trip" to "moment",
+        "end_trip" to "moment",
+        "answer_call" to "moment: a ringing call, and a later-turn hold would outlast the ringing",
+        "decline_call" to "moment: the same",
+        "books" to "moment: opens the reader",
+        // A small durable write he asked for in the same breath, undone by hand on the same screens.
+        "set_reminder" to "asked in the same breath; deleted by hand in the Calendar day view",
+        "start_voice_note" to "asked in the same breath (ADR 0041: a recording he deliberately starts)",
+        "stop_voice_note" to "asked in the same breath; it only ends and saves a recording",
+    )
+
     @Test
     fun `a write or action the phone does not gate itself waits for his yes on the engine`() {
-        val phoneGated = setOf(
-            "clock", "control_music", "play_music", "control_volume", "show_app", "show_agenda_modal",
-            "show_saved_places", "navigate", "change_trip", "end_trip", "clear_codes",
-        )
         for ((name, t) in byName) {
             val acts = t.getBoolean("writes") || t.getBoolean("actuates")
-            if (acts) assertTrue("$name acts: confirm limb only if the phone gates it", name in phoneGated)
+            if (acts) assertTrue("$name acts: confirm limb only with a reason on record", name in limbConfirmed)
             val limb = t.getString("confirm") == "limb"
-            if (limb) assertTrue("$name is limb-confirmed but not gated", name in phoneGated)
+            if (limb) assertTrue("$name is limb-confirmed with no reason on record", name in limbConfirmed)
         }
+        val orphans = limbConfirmed.keys - byName.keys
+        assertEquals("a reason on record for a tool nobody relays", emptySet<String>(), orphans)
+    }
+
+    @Test
+    fun `the phone-only voice tools are exactly the census the engine's test reads, flag for flag`() {
+        // The flags are derived from the phone's own lists (the flags test); this pins the result by
+        // name, in the file the engine's test reads too, so a list edit that would turn a call into
+        // a write, or a read into an action, is seen on both sides.
+        for ((name, want) in CENSUS) {
+            val t = byName.getValue(name)
+            for (key in listOf("tool_class", "confirm")) {
+                assertEquals("$name $key", want.getString(key), t.getString(key))
+            }
+            for (key in listOf("writes", "actuates", "read_through")) {
+                assertEquals("$name $key", want.getBoolean(key), t.getBoolean(key))
+            }
+            assertEquals("$name needs", want.getJSONArray("needs").toString(), t.getJSONArray("needs").toString())
+        }
+        // None reads outside text, so none taints the turn (a contact name is his own data; a
+        // `contacts` class on place_call would refuse the second step of its own confirm).
+        for ((name, want) in CENSUS) assertFalse("$name read_through", want.getBoolean("read_through"))
+    }
+
+    @Test
+    fun `what the census says is not relayed is not offered`() {
+        val gone = SHARED_CENSUS.getJSONObject("not_relayed")
+        assertEquals(setOf("look", "watch"), gone.keys().asSequence().toSet())
+        for (name in gone.keys()) assertFalse("$name is relayed", name in byName)
+    }
+
+    @Test
+    fun `look is not relayed, and no relayed tool needs a Live session`() {
+        assertFalse("look streams frames into a Live session; the engine has no frame path", "look" in byName)
+        for (name in byName.keys) assertFalse(name, name in LiveToolbox.VOICE_SESSION_TOOLS)
     }
 
     @Test
@@ -158,14 +215,24 @@ class EngineLimbManifestTest {
          * The engine's own rule file (`server/contracts/limb/v1/tool_classes.json`, read by
          * `agents/legion/relay.py` at import): one list both suites read, never a hand-kept copy.
          */
-        val SHARED: JSONObject = run {
+        val SHARED: JSONObject = readContract("tool_classes.json")
+
+        private fun readContract(file: String): JSONObject {
+            val path = "server/contracts/limb/v1/$file"
             var dir: java.io.File? = java.io.File("").absoluteFile
             var found: java.io.File? = null
             while (dir != null && found == null) {
-                found = java.io.File(dir, "server/contracts/limb/v1/tool_classes.json").takeIf { it.isFile }
+                found = java.io.File(dir, path).takeIf { it.isFile }
                 dir = dir.parentFile
             }
-            JSONObject(checkNotNull(found) { "server/contracts/limb/v1/tool_classes.json not found" }.readText())
+            return JSONObject(checkNotNull(found) { "$path not found" }.readText())
+        }
+
+        /** The phone-only voice tools (T7), `contracts/limb/v1/phone_only_tools.json`: one file, both suites. */
+        val SHARED_CENSUS: JSONObject = readContract("phone_only_tools.json")
+
+        val CENSUS: Map<String, JSONObject> = SHARED_CENSUS.getJSONArray("tools").let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("name") }
         }
 
         fun list(key: String): Set<String> =
