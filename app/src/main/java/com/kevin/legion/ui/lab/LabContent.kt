@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.kevin.legion.ui.claudesession.ClaudeTaskRowUi
 import com.kevin.legion.ui.controlroom.Masthead
 import com.kevin.legion.ui.controlroom.Ruled
 import com.kevin.legion.ui.controlroom.gutter
@@ -24,19 +25,17 @@ import com.kevin.legion.ui.theme.soft.TypesetType
 /**
  * The Lab (LAB-517 T2), Typeset with the control room's parts: the masthead and when the board was
  * read; Projects, each with its questions indented under it; GitHub, rows that open nothing; Where
- * work runs, each machine with its waiting sessions and approvals under it. Nothing else: no start,
- * no merge or deploy. Stateless; [LabScreen] wires the ViewModel and where each tap goes.
+ * work runs, each machine with its running tasks (each opens the task dialog, as the header sheet's
+ * rows did) and its waiting sessions and approvals under it, then "Open Claude sessions", drawn
+ * whatever the read said so the Claude session screen is one tap away even with no machine or a
+ * failed read. Nothing else: no start, no merge or deploy. Stateless; [LabScreen] wires the
+ * ViewModel and where each tap goes.
  */
 @Composable
-fun LabContent(
-    state: LabUiState,
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpen: (LabTarget) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun LabContent(state: LabUiState, actions: LabActions, modifier: Modifier = Modifier) {
+    val onOpen = actions.onOpen
     Column(modifier.fillMaxSize().background(SoftColors.ground).testTag(ROOT_TAG)) {
-        Masthead("Lab", onBack, onRefresh)
+        Masthead("Lab", actions.onBack, actions.onRefresh)
         state.readLine?.let {
             val at = gutter.padding(vertical = 8.dp)
             Text(it, style = TypesetType.smallItalic, color = SoftColors.text2, modifier = at)
@@ -55,9 +54,19 @@ fun LabContent(
             state.placesNote?.let { note(it) }
             state.places.forEach { p ->
                 item { Ruled(p.name, p.line, flag = p.flag, onClick = { onOpen(LabTarget.CLAUDE) }) }
+                tasks(p.tasks, actions.onOpenTask)
                 needs(p.needs, onOpen)
             }
+            item { Ruled(OPEN_CLAUDE, onClick = { onOpen(LabTarget.CLAUDE) }) }
         }
+    }
+}
+
+/** His running tasks, indented under their machine; each opens its task dialog. */
+private fun LazyListScope.tasks(tasks: List<ClaudeTaskRowUi>, onOpenTask: (Int) -> Unit) {
+    tasks.forEach { t ->
+        val detail = "${t.statusText}, ${t.age}"
+        item { Box(Modifier.padding(start = INDENT)) { Ruled(t.doing, detail, onClick = { onOpenTask(t.taskId) }) } }
     }
 }
 
@@ -71,3 +80,6 @@ private fun LazyListScope.needs(needs: List<LabNeedUi>, onOpen: (LabTarget) -> U
 private val INDENT = 16.dp
 
 internal const val ROOT_TAG = "lab"
+
+/** The header sheet's link to the Claude session screen, kept in the Lab (LAB-517 T2 review). */
+internal const val OPEN_CLAUDE = "Open Claude sessions"

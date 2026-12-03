@@ -32,8 +32,9 @@ interface ClaudeModalMemory {
  * **Not in the foreground when it started** (the screen off in the car): the dialog appears the next
  * time the app is opened, but only within [FRESH_FOR] of the send and only if Kevin has not closed it.
  * After that it is dropped unseen; a stale dialog popping up an hour later is noise, and the result
- * announcement and the Home line already carry the outcome. A dialog opened by hand from the header
- * sheet ([open]) is seen at once and never expires.
+ * announcement and the Home line already carry the outcome. A dialog opened by hand ([open], a
+ * running task's row in the Lab; the header sheet's row until LAB-517 T2) is seen at once and never
+ * expires.
  *
  * A plain process singleton ([get]), the [ClaudeLiveWatch] shape: Hilt is not wired into this build.
  */
@@ -52,8 +53,9 @@ class ClaudeModalHolder(
     fun show(taskId: Int) = set(ClaudeModalPending(taskId, now(), seen = false))
 
     /**
-     * The header sheet's door: Kevin tapped a task, so it is on screen already. The sheet went with
-     * LAB-517 T2, so nothing in the app calls this today; kept for the next tap-to-open door.
+     * The tap door: Kevin tapped a task, so it is on screen already. The header sheet's rows called
+     * this until LAB-517 T2; the Lab's running task rows do now (`ui.lab.LabViewModel.openTask`).
+     * For a while after T2 nothing called it, and this comment said so.
      */
     @Synchronized
     fun open(taskId: Int) = set(ClaudeModalPending(taskId, now(), seen = true))

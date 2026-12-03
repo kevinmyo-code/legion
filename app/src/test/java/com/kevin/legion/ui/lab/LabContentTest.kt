@@ -1,6 +1,9 @@
 package com.kevin.legion.ui.lab
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import com.kevin.legion.ui.claudesession.ClaudeTaskRowUi
 import com.kevin.legion.ui.theme.soft.SoftTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -21,8 +25,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Lab screen (LAB-517 T2), stateless over a made-up state: each row opens where its thing is
- * done (a project the board, a question the decisions, a machine the Claude screen, a waiting
- * session or an approval its control room tab), a repo row opens nothing, and every note is drawn
+ * done (a project the board, a question the decisions, a machine the Claude screen, a running task
+ * its dialog, a waiting session or an approval its control room tab), a repo row opens nothing,
+ * "Open Claude sessions" is there with no machine and after a failed read, and every note is drawn
  * in words. Made-up data only.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -49,12 +54,16 @@ class LabContentTest {
                     LabNeedUi("garden planner", "Waiting on you, 12 min", LabTarget.SESSIONS),
                     LabNeedUi("Claude task 41", "Waits for your yes, 30 min", LabTarget.APPROVALS),
                 ),
+                tasks = listOf(ClaudeTaskRowUi(52, "reading Downloads", "Running", "just now")),
             ),
         ),
     )
 
+    private val tasksOpened = mutableListOf<Int>()
+
     private fun show(s: LabUiState, opened: MutableList<LabTarget> = mutableListOf()): MutableList<LabTarget> {
-        rule.setContent { SoftTheme { LabContent(s, onBack = {}, onRefresh = {}, onOpen = { opened += it }) } }
+        val actions = LabActions(onOpen = { opened += it }, onOpenTask = { tasksOpened += it })
+        rule.setContent { SoftTheme { LabContent(s, actions) } }
         return opened
     }
 
@@ -71,6 +80,30 @@ class LabContentTest {
             listOf(LabTarget.BOARD, LabTarget.DECISIONS, LabTarget.CLAUDE, LabTarget.SESSIONS, LabTarget.APPROVALS),
             opened,
         )
+    }
+
+    @Test
+    fun `a running task sits under its machine and opens its own dialog, as the sheet's row did`() {
+        val opened = show(state)
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("reading Downloads"))
+        rule.onNodeWithText("Running, just now").assertExists()
+        tap("reading Downloads")
+        assertEquals(listOf(52), tasksOpened)
+        assertEquals(emptyList<LabTarget>(), opened)
+    }
+
+    @Test
+    fun `Open Claude sessions is there with no machine and after a failed read`() {
+        val noMachine = LabUiState(loading = false, placesNote = "No laptop has connected to Claude yet.")
+        val failed = noMachine.copy(placesNote = "The engine could not be reached. Nothing was read.")
+        var shown by mutableStateOf(noMachine)
+        val opened = mutableListOf<LabTarget>()
+        rule.setContent { SoftTheme { LabContent(shown, LabActions(onOpen = { opened += it })) } }
+        tap(OPEN_CLAUDE)
+        shown = failed
+        rule.onNodeWithText("The engine could not be reached. Nothing was read.").assertExists()
+        tap(OPEN_CLAUDE)
+        assertEquals(listOf(LabTarget.CLAUDE, LabTarget.CLAUDE), opened)
     }
 
     @Test

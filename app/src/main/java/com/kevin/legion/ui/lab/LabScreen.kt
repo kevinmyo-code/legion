@@ -15,8 +15,9 @@ import com.kevin.legion.ui.theme.soft.SoftTheme
  * The Lab route (`LegionRoute.LAB`, LAB-517 T2), behind the header's terminal icon: per project
  * what is moving and what waits on him, GitHub's counts, and where work runs. The hands path for
  * the voice `where` (ADR 0035). Read only: every tap opens the screen where the thing is done, a
- * control room tab ([onOpenControlRoom]) or the Claude session screen ([onOpenClaude]). It reads
- * again every [LabViewModel.POLL] while it is started, and stops when it is not.
+ * control room tab ([onOpenControlRoom]), the Claude session screen ([onOpenClaude]), or a running
+ * task's dialog over the Lab ([LabViewModel.openTask]). It reads again every [LabViewModel.POLL]
+ * while it is started, and stops when it is not.
  */
 @Composable
 fun LabScreen(onBack: () -> Unit, onOpenControlRoom: (ControlTab) -> Unit, onOpenClaude: () -> Unit) {
@@ -29,17 +30,20 @@ fun LabScreen(onBack: () -> Unit, onOpenControlRoom: (ControlTab) -> Unit, onOpe
     SoftTheme {
         LabContent(
             state = state,
-            onBack = onBack,
-            onRefresh = viewModel::refresh,
-            onOpen = { target ->
-                when (target) {
-                    LabTarget.BOARD -> onOpenControlRoom(ControlTab.BOARD)
-                    LabTarget.DECISIONS -> onOpenControlRoom(ControlTab.DECISIONS)
-                    LabTarget.SESSIONS -> onOpenControlRoom(ControlTab.SESSIONS)
-                    LabTarget.APPROVALS -> onOpenControlRoom(ControlTab.APPROVALS)
-                    LabTarget.CLAUDE -> onOpenClaude()
-                }
-            },
+            actions = LabActions(
+                onBack = onBack,
+                onRefresh = viewModel::refresh,
+                onOpen = { target ->
+                    when (target) {
+                        LabTarget.BOARD -> onOpenControlRoom(ControlTab.BOARD)
+                        LabTarget.DECISIONS -> onOpenControlRoom(ControlTab.DECISIONS)
+                        LabTarget.SESSIONS -> onOpenControlRoom(ControlTab.SESSIONS)
+                        LabTarget.APPROVALS -> onOpenControlRoom(ControlTab.APPROVALS)
+                        LabTarget.CLAUDE -> onOpenClaude()
+                    }
+                },
+                onOpenTask = viewModel::openTask,
+            ),
         )
     }
 }
