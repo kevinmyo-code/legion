@@ -266,6 +266,51 @@ Off until you do this; `github_status` says GitHub is not set up. Round 5, 2026-
    is what mounts the secret, so do step 2 first or the deploy fails.
 4. `python deploy.py`.
 
+## Mail (optional: Alfred reads, drafts and sends your Gmail)
+
+Sprint 3b T4, ADR 0099. Off (`LEGION_MAIL` unset) until you do this, and a stranger's clone works
+without it: the engine boots, ships and answers with mail simply absent. The engine reads Gmail only
+to answer you and never stores what it read (`server/agents/legion/mail/`); the one thing it keeps is
+Gmail's opaque draft id, on the conversation row, for 15 minutes. No `LEGION_GMAIL_*` is an
+environment variable or a mounted secret: the engine reads its secrets from Secret Manager at use.
+
+1. **The Google project.** Use the project that holds the household's web OAuth client (clone-and-run:
+   your own project). Enable the **Gmail API** (APIs and services, Library, Gmail API, Enable).
+2. **The OAuth client.** APIs and services, Credentials: a client of type **Web application**. Add
+   the authorized redirect URI `https://<your engine host>/api/agents/google/mail/callback` (exactly,
+   https, no trailing slash). The consent screen's scopes are the two restricted ones
+   `https://www.googleapis.com/auth/gmail.readonly` and
+   `https://www.googleapis.com/auth/gmail.compose` (`compose` also sends a draft; `gmail.send` is not
+   needed). **Read the consent screen's Publishing status.** In *Testing*, add yourself under Test
+   users, and know that a restricted-scope consent in Testing lapses every 7 days: Alfred then says
+   "mail access lapsed" and Settings, Google offers Connect again (a minute). Moving the app to
+   *In production* needs Google's verification for restricted scopes; whether an unverified
+   production app avoids the 7-day lapse is not verified here.
+3. **The client secret in Secret Manager** (JSON, one line; never in git or `.env`):
+   ```
+   echo -n '{"client_id":"<ID>","client_secret":"<SECRET>"}' | gcloud secrets create LEGION_GMAIL_OAUTH_CLIENT --data-file=-
+   gcloud secrets add-iam-policy-binding LEGION_GMAIL_OAUTH_CLIENT --member=serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com --role=roles/secretmanager.secretAccessor
+   ```
+4. **Let the runtime account keep each member's refresh token.** The engine creates one secret per
+   member, `LEGION_GMAIL_TOKEN_<member id>`, when they connect, and adds a version on each consent.
+   That needs permission to create secrets and add and read versions, limited to that name prefix:
+   ```
+   gcloud projects add-iam-policy-binding PROJECT_ID --member=serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com --role=roles/secretmanager.admin --condition='expression=resource.name.startsWith("projects/PROJECT_NUMBER/secrets/LEGION_GMAIL_TOKEN_"),title=legion-gmail-tokens'
+   ```
+   If Google refuses a condition on secret creation, grant the role without it and say so in the ADR:
+   the engine only ever touches the two names above.
+5. **Switch it on:** change `LEGION_MAIL: null` to `LEGION_MAIL: "on"` in `deploy/cloudrun/flags.yaml`
+   in its own reviewed commit, and ship. Then, in the web app, **Settings, Google, Connect Gmail**,
+   and allow both permissions on Google's page (a locked-down or unverified-app warning is expected
+   in Testing: Advanced, continue).
+6. **On the phone**, in Settings choose the engine as the brain. Mail goes to the engine only when
+   the engine has mail on and the person has connected Gmail (even a lapsed one: the engine then
+   says it lapsed); otherwise the phone's own mail path answers.
+
+Disconnecting (Settings, Google) revokes the grant at Google, deletes the member's secret and their
+`agents_google_grant` row. Nothing in this section is run by a ship: every `gcloud` line above is
+Kevin's, once.
+
 ## What is pure standard library and what is not
 
 `deploy.py`, `deploy_job.py`, `install_schedule.py` and `_common.py` import only `argparse`,

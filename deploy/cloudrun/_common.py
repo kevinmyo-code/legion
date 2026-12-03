@@ -146,6 +146,10 @@ OPTIONAL_PLAIN_ENV_VARS = (
     # Engine brain (sprint 3b T0): the engine answers turns for a member who chose it. A ship
     # carries it as `on` from `deploy/ship_checks.py` SWITCHED_ON, never the CLOUDRUN_ENV secret.
     "LEGION_AGENTS_TURN",
+    # Mail on the engine (sprint 3b T4, ADR 0099): `on` opens the mail routes, the mail specialist
+    # and the phone's mail field. Dark in `flags.yaml` until the Google client exists
+    # (README "Mail"); no GMAIL secret is mounted here, the engine reads Secret Manager at use.
+    "LEGION_MAIL",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because

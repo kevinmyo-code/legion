@@ -54,3 +54,10 @@ flags:
   # unset (off) until Kevin rules on the deploy path's settings rule; switching it on is its own
   # reviewed change here.
   LEGION_BOARD_ACTIONS: null
+  # Mail on the engine (ADR 0099, sprint 3b T4): Alfred reads, drafts and sends the member's Gmail,
+  # the mail routes answer, the router picks the mail specialist and the phone's attach says
+  # `mail: engine`. Must stay unset (off) until the Google client and its secrets exist and Kevin
+  # has connected (deploy/cloudrun/README.md, "Mail"): turning it on is a one-line change here to
+  # "on", in its own reviewed commit. Deliberately not `{secret: ...}`: that would MOUNT the OAuth
+  # client as an environment variable, and the engine reads it from Secret Manager at use instead.
+  LEGION_MAIL: null
