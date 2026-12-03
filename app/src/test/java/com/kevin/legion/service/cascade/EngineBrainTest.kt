@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +138,26 @@ class EngineBrainTest {
             b.context.engineAnswering()
             assertFalse(b.context.facts().has("phone_turns"))
         }
+
+    @Test
+    fun `a closed test conversation is scrubbed on the engine and no other one is posted`() = runBlocking {
+        val test = attached(brain(this))
+        test.context.testMode = true
+        val first = event("turn", """{"turn_id": "t1", "conversation_id": "c9", "seq": 1}""")
+        wire.textAnswers.add(stream(first, sentence("Sure."), doneEvent))
+        test.closeTestConversation() // no conversation yet: nothing to post
+        test.answer(checkNotNull(test.route(null, "add stamps", his)), null, executor(), listener())
+        test.closeTestConversation()
+        withTimeoutOrNull(2_000) { while (wire.closed.isEmpty()) delay(1) }
+        assertEquals(listOf("c9"), wire.closed.toList())
+
+        val real = attached(brain(this))
+        wire.textAnswers.add(stream(first, sentence("Sure."), doneEvent))
+        real.answer(checkNotNull(real.route(null, "add stamps", his)), null, executor(), listener())
+        real.closeTestConversation()
+        delay(50)
+        assertEquals("a conversation that is not a test is never scrubbed", 1, wire.closed.size)
+    }
 
     @Test
     fun `a cut-off engine reply is reported on the next turn as heard_until`() = runBlocking {

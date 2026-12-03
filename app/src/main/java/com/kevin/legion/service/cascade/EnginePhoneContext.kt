@@ -23,7 +23,8 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
 
     /**
      * A test conversation (`TestTurnPolicy`): every turn says so (`client_facts.test_mode`), and the
-     * engine refuses its writes and acting calls and keeps no words of it (sprint 3b T5).
+     * engine refuses its writes and acting calls and keeps its words only while the conversation runs: the
+     * phone's close ([EngineBrain.closeTestConversation]) and an idle sweep scrub them (sprint 3b T5).
      */
     @Volatile var testMode = false
 

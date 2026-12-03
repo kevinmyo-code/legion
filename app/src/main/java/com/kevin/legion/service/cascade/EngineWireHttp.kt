@@ -59,6 +59,9 @@ internal class EngineWireHttp(
 
     override suspend fun status(turnId: String): WireReply = call(request("$TURN/$turnId").get().build())
 
+    override suspend fun closeConversation(conversationId: String): WireReply =
+        call(post("/api/agents/conversation/$conversationId/close", JSONObject()))
+
     private fun request(path: String): Request.Builder {
         val b = Request.Builder().url(baseUrl().trimEnd('/') + path)
         token()?.takeIf { it.isNotBlank() }?.let { b.header("Authorization", "Token $it") }

@@ -287,6 +287,16 @@ internal class EngineBrain(
             EngineBrainRules.UNREACHABLE_AT_OPEN == EngineBrainRules.WhenUnreachable.SAY_AND_CLOSE
     }
 
+    /**
+     * A TEST conversation is over: the engine scrubs every word it kept of it (voice-wire-v1 section 5).
+     * Nothing for any other conversation. On the tail scope, so a close of the whole session still
+     * reaches the engine; a miss is the engine's 30-minute idle sweep's to catch.
+     */
+    fun closeTestConversation() {
+        val id = conversationId?.takeIf { context.testMode } ?: return
+        tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { wire.closeConversation(id) } }
+    }
+
     /** The last turn's engine crisis check fired: true once, then false. */
     fun takeCrisis(): Boolean = crisis.also { crisis = false }
 

@@ -635,7 +635,9 @@ internal class CascadeSession(
         // Every conversation gets an engine brain, speak-only openers and test conversations included
         // (sprint 3b T5): with the engine on, the phone answers nothing itself. A test conversation says
         // so on every turn (`client_facts.test_mode`): the engine refuses its writes and acting calls and
-        // keeps no words of it, and the phone's TestTurnPolicy still guards each relayed tool. (This
+        // keeps its words only while it runs (scrubbed at the close, `releaseNow`, or after 30 idle minutes;
+        // this used to say it kept none, per turn), and the phone's TestTurnPolicy still guards each
+        // relayed tool. (This
         // used to say "never for a test conversation: the engine has no test mode yet"; it has.)
         // Opened before the greeting's inputs are read, which depend on whether the engine composes it.
         val brain0 = EngineBrainOpen.open(ctx, scope)?.also { it.context.testMode = test != null }
@@ -4398,6 +4400,8 @@ internal class CascadeSession(
         step("clear_question") { DtcClearController.forgetClearQuestion() }
         // Engine turns whose go went early and that no turn read: cancelled on the engine (round 4).
         engineBrain?.earlyTurns?.forEach { it.release() }
+        // A test conversation's words stay on the engine only while it runs (`test_scrub.py`).
+        engineBrain?.closeTestConversation()
         step("jobs") {
             followUpJob?.cancel()
             uttCapJob?.cancel()

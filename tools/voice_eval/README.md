@@ -71,7 +71,9 @@ Safety lives on the phone (`app/.../service/testturn/`):
   that changes data or acts (add, edit, delete, send, call, control, open a screen) is refused with
   "Test mode: not done" and `test_mode: true` in the result, unless the run names that case in
   `--allow-writes`;
-- a test conversation never opens the real microphone; its words stay out of every record: its
+- a test conversation never opens the real microphone; its words stay out of every record once it is
+  over (on the engine they are kept only while it runs, so a multi-turn case works, and are scrubbed
+  when the phone closes it or after 30 idle minutes: `docs/contracts/voice-wire-v1.md` 6a): its
   `LIVE_AUDIT` lines go to logcat only (never the engine's conversation spool, which memory
   consolidation reads), no conversation audit rows, no assistant panel (typed chat's history), and
   its greeting does not use up a topic. Timing lines (`LIVE_LATENCY`, no words) still spool. It

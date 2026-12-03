@@ -30,7 +30,8 @@ import org.json.JSONObject
  *
  * **When the engine is not this phone's brain** (the switch off, not signed in, `brain: phone`, an attach
  * that got no answer) [phone] answers, as the phone loop does for a spoken turn: K3 is untouched here.
- * Once the engine has taken a turn, a failure is said in words and never answered by the phone.
+ * Once the engine has taken a turn of a typed conversation, a failure, or the engine not being the brain any
+ * more on the next message, is said in words and never answered by the phone ([EngineBrainRules.UNREACHABLE_LINE]).
  */
 internal class EngineTypedTurns(
     private val phone: TypedTurns,
@@ -39,7 +40,12 @@ internal class EngineTypedTurns(
     /** A read-through mark the engine's turn made (a tool's name, or `engine`): for the audit and the ledger. */
     private val readThroughMark: (String) -> Unit = {},
 ) : TypedTurns {
-    @Volatile private var brain: EngineBrain? = null
+    /** One typed conversation: its brain, and whether the engine has taken a turn of it ([took]). */
+    private class Conversation(val brain: EngineBrain) {
+        @Volatile var took = false
+    }
+
+    @Volatile private var current: Conversation? = null
 
     constructor(
         context: Context,
@@ -53,23 +59,30 @@ internal class EngineTypedTurns(
         readThroughMark = readThroughMark,
     )
 
-    override fun needsKey(): Boolean = brain == null && !switchedOn()
+    override fun needsKey(): Boolean = current == null && !switchedOn()
 
     override fun newConversation() {
-        brain = null
+        current = null
         phone.newConversation()
     }
 
     @Suppress("ReturnCount") // one exit per way a typed turn ends
     override suspend fun answer(call: TypedTurnCall): TextTurnResult {
         if (call.text.length > MAX_CHARS && switchedOn()) return failed(TOO_LONG)
-        val engine = brain ?: open()?.also { brain = it } ?: return phone.answer(call)
+        val conversation = current ?: open()?.let { Conversation(it) }?.also { current = it }
+            ?: return phone.answer(call)
+        val engine = conversation.brain
         val start = engine.route(null, call.text, EngineBrain.RouteFacts(false, TurnKind.User, engineHeard = false))
         if (start == null) {
-            // The engine is not this conversation's brain: the next message tries the attach again.
-            brain = null
+            // Once the engine has taken a turn of this conversation, the phone loop never answers the
+            // next one (no fallback brain, ADR 0095): it is said in words and a new conversation starts
+            // clean. Before that the engine was never the brain: the next message tries the attach again.
+            if (conversation.took) return failed(EngineBrainRules.UNREACHABLE_LINE)
+            // Only if a New conversation has not already replaced it (the panel can start one mid-turn).
+            if (current === conversation) current = null
             return phone.answer(call)
         }
+        conversation.took = true
         return ask(engine, start, call)
     }
 

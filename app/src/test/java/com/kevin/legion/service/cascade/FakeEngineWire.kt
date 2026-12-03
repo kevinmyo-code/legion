@@ -67,6 +67,13 @@ internal class FakeEngineWire : EngineWire {
         return json(200, """{"detail": "Cancelled."}""")
     }
 
+    val closed = CopyOnWriteArrayList<String>()
+
+    override suspend fun closeConversation(conversationId: String): WireReply {
+        closed.add(conversationId)
+        return WireReply.Json(204, JSONObject())
+    }
+
     override suspend fun status(turnId: String): WireReply {
         statusAsked.add(turnId)
         return statusAnswers.removeFirstOrNull() ?: json(404, """{"code": "no_turn"}""")

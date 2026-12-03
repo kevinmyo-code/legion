@@ -149,7 +149,7 @@ behaviour (no line ids, no ledger) until the web alignment step.
 - `played`: the line ids that played to the end since the client's last report, from any stream of any turn;
 - `cut_off`: true if the client stopped any line of the last turn before its end (tap, barge-in, stop word, voice failure).
 
-**Close.** When the conversation closes with no further turn (follow-up window lapsed, dismissal, too many misses), the client posts `POST /api/agents/conversation/<conversation_id>/close` with `played` and `cut_off` (NEW). Same auth as the turn door. 204. The engine writes into the conversation record, once and silently, everything owed **plus every unconfirmed fact not heard, cut off or not**: no close drops an unconfirmed or timed-out write. CHANGE from the phone's `OwedWrites.writeDown`, which writes only what is owed, so an unconfirmed write not cut off was never written down. A second close writes nothing and answers 204.
+**Close.** When the conversation closes with no further turn (follow-up window lapsed, dismissal, too many misses), the client posts `POST /api/agents/conversation/<conversation_id>/close` with `played` and `cut_off` (NEW). Same auth as the turn door. 204. The engine writes into the conversation record, once and silently, everything owed **plus every unconfirmed fact not heard, cut off or not**: no close drops an unconfirmed or timed-out write. CHANGE from the phone's `OwedWrites.writeDown`, which writes only what is owed, so an unconfirmed write not cut off was never written down. A second close writes nothing and answers 204. **Built so far (sprint 3b T5 PR3, fix round 1): the route and ONE of its effects.** `POST /api/agents/conversation/<id>/close` answers 204 for any id and, for a conversation marked a test (`client_facts.test_mode`), scrubs every word the engine kept of it; the body (`played`, `cut_off`) is accepted and ignored, and the owed-facts write above is NOT built yet.
 
 ## 6. Turn kinds
 
@@ -225,7 +225,9 @@ A line that passes ends `done {status: "done", kind, question}`, `question` true
 waiting for his yes, and never resets the spec a follow-up keeps: the engine's confirm window and carry
 count turns of kind `user` only. It skips every check that reads his words (gentle distress, router,
 late answers, the board's turn marker). Its row has `route_reason` = the kind (set when the row is made and **never overwritten by the route's own reason**, whichever way the turn ends: a refused, failed or dropped prompt turn is still a prompt row)
-and a blank `transcript`; with `client_facts.test_mode` the row keeps no words at all.
+and a blank `transcript`; with `client_facts.test_mode` the row keeps no words at all, from the moment it finishes.
+
+**A test conversation's words (sprint 3b T5 PR3, fix round 1).** A conversation whose turns say `client_facts.test_mode` is marked a test on the engine (`agents_conversation.test_mode`, set before its first turn row is written and never lowered). While it runs its turns are stored like any other, so a confirm, a follow-up and a relayed read work as on the phone. **When it is over nothing it said stays:** the phone's close (`POST .../close`, section 5) scrubs it at once, and a backstop scrubs any test conversation idle for 30 minutes (checked at the start of every engine turn and in the hourly prune job; no new schedule). The scrub blanks every turn's transcript, final text, history and pause, deletes every checkpoint, blanks every tool call's arguments and result, and clears the conversation's waiting write and mail draft id. Ids, times, route, status and the cost numbers stay. It covers a relayed turn's resumed half and a turn that died mid-way, because it works from the conversation, not from the turn. A close that finds a turn still running cancels it and leaves the conversation for the idle sweep. Until it is over the words ARE on the engine; nothing reads them but that conversation's own later turns.
 
 `client_facts.place` (any turn): `{state: "facts", says}`, `{state: "empty"}` or `{state: "unreadable",
 reason?}`: three states, three different context notes. Empty (read, nothing worth saying) is never
@@ -260,7 +262,11 @@ same `client_facts`, the conversation's own `conversation_id` (one engine conver
 conversation, reset by "New conversation"). The phone runs its own crisis check first, as for speech, and
 the engine's check applies as well (a `crisis` event shows the crisis card and nothing else). The carry,
 the confirm window and every write guard are the engine's, exactly as for a spoken turn. A typed turn
-does not share a conversation with a spoken one.
+does not share a conversation with a spoken one. **No fallback mid-conversation:** once the engine has taken a
+turn of a typed conversation, a later message the engine cannot take (it is no longer this phone's brain) is
+said in words (`I couldn't reach the engine, so nothing was answered.`) and never answered by the phone's
+own loop; "New conversation" starts clean. Before the engine has taken any turn, the phone loop answers as
+with the switch off.
 
 **When the engine cannot say the line.** A `done {status: "dropped"}`, a failure, a slow engine, or an
 attach that got no answer (no network, a 5xx) is not the phone composing it: a greeting is the scripted

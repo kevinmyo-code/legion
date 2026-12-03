@@ -1,7 +1,13 @@
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.service.ChatEntry
+import com.kevin.legion.service.ChatTranscript
+import com.kevin.legion.service.ReadThroughLedger
 import com.kevin.legion.service.TextTurnResult
+import com.kevin.legion.service.TypedChat
 import com.kevin.legion.service.TypedTurnCall
+import com.kevin.legion.service.TypedTurnPolicy
+import com.kevin.legion.service.TypedTurnRecord
 import com.kevin.legion.service.TypedTurns
 import com.kevin.legion.service.cascade.FakeEngineWire.Companion.event
 import com.kevin.legion.service.cascade.FakeEngineWire.Companion.json
@@ -174,5 +180,101 @@ class EngineTypedTurnsTest {
         val result = turns(brain(this, wire)).answer(call("x".repeat(EngineTypedTurns.MAX_CHARS + 1)))
         assertEquals(EngineTypedTurns.TOO_LONG, (result as TextTurnResult.Failed).words)
         assertTrue(wire.texts.isEmpty())
+    }
+
+    @Test
+    fun `after an engine turn, a message it cannot route is said in words, not the phone loop`() = runBlocking {
+        val wire = FakeEngineWire().also { it.textAnswers.add(said("One.")); it.textAnswers.add(said("Three.")) }
+        val t = turns(brain(this, wire))
+        assertTrue(t.answer(call("first")) is TextTurnResult.Reply)
+        // A blank message is one the engine's route will not post: the same null as an engine that went away.
+        val gone = t.answer(call("   "))
+        assertEquals(EngineBrainRules.UNREACHABLE_LINE, (gone as TextTurnResult.Failed).words)
+        assertTrue("the phone loop never answers mid-conversation", phoneCalls.isEmpty())
+        // The conversation is kept: the next message is still the engine's, in the same conversation.
+        assertEquals("Three.", (t.answer(call("third")) as TextTurnResult.Reply).text)
+        assertEquals("c1", wire.texts[1].getString("conversation_id"))
+        assertTrue(phoneCalls.isEmpty())
+    }
+
+    @Test
+    fun `before any engine turn, a message it cannot route is the phone loop, as with the switch off`() = runBlocking {
+        val wire = FakeEngineWire().also { it.textAnswers.add(said("Engine.")) }
+        val t = turns(brain(this, wire))
+        assertEquals("phone loop", (t.answer(call("   ")) as TextTurnResult.Reply).text)
+        assertEquals(listOf("   "), phoneCalls)
+    }
+
+    @Test
+    fun `a typed turn that read outside text marks it and the next stays in that conversation`() = runBlocking {
+        val marks = mutableListOf<String>()
+        val wire = FakeEngineWire().also {
+            it.textAnswers.add(
+                stream(
+                    event("turn", """{"turn_id": "t1", "conversation_id": "c1", "seq": 1}"""),
+                    event("sentence", """{"text": "A page says so.", "line_id": "1.1.1", "role": "answer"}"""),
+                    event("done", """{"status": "done", "tainted": true}"""),
+                ),
+            )
+            it.textAnswers.add(said("Nothing was changed."))
+        }
+        val queue = ArrayDeque(listOf(brain(this, wire)))
+        val t = EngineTypedTurns(
+            phone,
+            switchedOn = { true },
+            open = { queue.removeFirstOrNull() },
+            readThroughMark = { marks.add(it) },
+        )
+        val first = t.answer(call("look it up")) as TextTurnResult.Reply
+        assertTrue("the outside read is carried to the panel's ledger", first.readThroughTouched)
+        assertTrue(marks.isNotEmpty())
+        // His "yes" is the second turn of the SAME engine conversation, which is where the engine's
+        // carry (no write after outside text) and its waiting confirm live.
+        t.answer(call("yes"))
+        assertEquals("c1", wire.texts[1].getString("conversation_id"))
+        assertEquals("yes", wire.texts[1].getString("transcript"))
+        val facts = wire.texts[1].getJSONObject("client_facts")
+        assertEquals("a typed turn is never a test turn", false, facts.optBoolean("test_mode"))
+    }
+
+    @Test
+    fun `the engine crisis check through typed chat shows the card, records nothing, shows no reply`() = runBlocking {
+        val wire = FakeEngineWire().also {
+            it.textAnswers.add(
+                stream(
+                    event("turn", """{"turn_id": "t1", "conversation_id": "c1", "seq": 1}"""),
+                    event("sentence", """{"text": "Please call.", "line_id": "1.1.1", "role": "answer"}"""),
+                    event("crisis", """{"text": "Please call."}"""),
+                    event("done", """{"status": "crisis", "end": true}"""),
+                ),
+            )
+        }
+        var panel = ChatTranscript()
+        var crises = 0
+        val records = mutableListOf<TypedTurnRecord>()
+        val chat = TypedChat(
+            scope = this,
+            turns = turns(brain(this, wire)),
+            hasKey = { false },
+            isOnline = { true },
+            isCrisis = { false }, // the phone's own check did not fire: only the engine's does
+            runTool = { _, _, _, _, _, _ -> JSONObject() },
+            speakerName = { "Alfred" },
+            onCrisis = { crises++ },
+            record = { records.add(it) },
+            readPanel = { panel },
+            updatePanel = { panel = it(panel) },
+            ledger = ReadThroughLedger(),
+        )
+        assertEquals(TypedTurnPolicy.Decision.Send, chat.onTyped("made up words"))
+        while (chat.inFlight) delay(1)
+        delay(20) // the result is shown just after the turn's last in-flight edge
+        assertEquals(1, crises)
+        assertTrue(records.isEmpty())
+        assertTrue(
+            "no assistant reply is shown for a crisis",
+            panel.entries.none { it.kind == ChatEntry.Kind.ASSISTANT },
+        )
+        assertTrue(phoneCalls.isEmpty())
     }
 }

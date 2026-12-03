@@ -67,4 +67,10 @@ internal interface EngineWire {
 
     /** `GET /api/agents/turn/<id>`: the calls still waited for, after a dropped stream. */
     suspend fun status(turnId: String): WireReply
+
+    /**
+     * `POST /api/agents/conversation/<id>/close`: the conversation is over. Posted for a TEST
+     * conversation only, which has every word it left on the engine scrubbed (voice-wire-v1 section 5).
+     */
+    suspend fun closeConversation(conversationId: String): WireReply
 }
