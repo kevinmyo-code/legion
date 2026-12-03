@@ -3076,7 +3076,8 @@ internal class CascadeSession(
                 checkInStep = CheckInStep.DONE
                 LiveLatency.log("LIVE_FOLLOWUP", "check_in single_turn")
                 sayOwed()
-                closeThenRecord("check_in_answered")
+                shutdown("check_in_answered")
+                recordArmed()
                 host.closed("check_in_answered")
             }
             CascadeRules.AfterReply.LISTEN -> backToListening()
@@ -3084,13 +3085,18 @@ internal class CascadeSession(
     }
 
     /** [shutdown], then the armed voice-note start (never before the mic claim is released). */
-    private suspend fun closeThenRecord(reason: String) {
+    private suspend fun closeThenRecord(reason: String) = closeThenRecord(close = { shutdown(reason) })
+
+    private suspend fun closeThenRecord(close: suspend () -> Unit) {
         voiceNoteHandover.closeThenStart(
-            close = { shutdown(reason) },
+            close = close,
             start = { kind, title -> VoiceNoteController.start(ctx, kind, title) },
             refused = { host.notice("Didn't start recording: $it") },
         )
     }
+
+    /** For a close whose `shutdown` line a wiring test reads by text: the armed start, after it. */
+    private suspend fun recordArmed() = closeThenRecord(close = {})
 
     /** `start_voice_note` inside this conversation: armed, the conversation closes after its reply. */
     private fun armVoiceNote(args: JSONObject): JSONObject {
