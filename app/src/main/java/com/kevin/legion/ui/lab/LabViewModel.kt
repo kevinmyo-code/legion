@@ -9,6 +9,8 @@ import com.kevin.legion.board.BoardBackend
 import com.kevin.legion.board.BoardOutcome
 import com.kevin.legion.board.EngineBoardBackend
 import com.kevin.legion.board.LabWords
+import com.kevin.legion.claude.ClaudeLiveWatch
+import com.kevin.legion.claude.ClaudeModalHolder
 import com.kevin.legion.claude.ClaudeOutcome
 import com.kevin.legion.claude.ClaudeSessionController
 import com.kevin.legion.claude.ClaudeWording
@@ -28,14 +30,18 @@ import kotlinx.coroutines.launch
  * - the engine's Lab card (`GET /api/lab`, the read voice's `where` speaks): projects and GitHub.
  *   Dark with the board: off, both say so in [EngineBoardBackend.OFF]'s words.
  * - "Where work runs" through [ClaudeSessionController], the controller `claude_session` calls
- *   (ADR 0035), so it still works while the board is off.
+ *   (ADR 0035), so it still works while the board is off. Every read goes to [live] as the header
+ *   sheet's did, so the badge and the "Claude: N running" notification agree with what is drawn.
  *
  * No `init` read: [LabScreen] runs [poll] while the screen is started, and Refresh calls [refresh].
+ * A running task's row opens its dialog through [holder] ([openTask]).
  */
 class LabViewModel(
     application: Application,
     private val board: BoardBackend,
     private val controller: ClaudeSessionController,
+    private val live: ClaudeLiveWatch,
+    private val holder: ClaudeModalHolder,
     private val now: () -> Instant = Instant::now,
 ) : AndroidViewModel(application) {
 
@@ -43,6 +49,8 @@ class LabViewModel(
         application,
         EngineBoardBackend(EngineHttp(EngineConfig(application))),
         ClaudeSessionController.forContext(application),
+        ClaudeLiveWatch.get(application),
+        ClaudeModalHolder.get(application),
     )
 
     private val _state = MutableStateFlow(LabUiState())
@@ -53,6 +61,9 @@ class LabViewModel(
     fun refresh() {
         viewModelScope.launch { load() }
     }
+
+    /** A running task's row: its dialog opens over the Lab, already seen (the header sheet's door). */
+    fun openTask(id: Int) = holder.open(id)
 
     /** Reads both sources, then again every [every], for as long as the caller keeps it running. */
     suspend fun poll(every: Duration = POLL) {
@@ -111,14 +122,21 @@ class LabViewModel(
 
     private suspend fun loadClaude() {
         when (val out = controller.overview()) {
-            is ClaudeOutcome.Ok -> _state.update {
-                it.copy(
-                    placesNote = LabWords.NO_MACHINE.takeIf { out.value.status.machines.isEmpty() },
-                    places = LabRows.places(out.value, now(), wording),
-                )
+            is ClaudeOutcome.Ok -> {
+                live.seen(out.value)
+                _state.update {
+                    it.copy(
+                        placesNote = LabWords.NO_MACHINE.takeIf { out.value.status.machines.isEmpty() },
+                        places = LabRows.places(out.value, now(), wording),
+                    )
+                }
             }
-            else -> _state.update {
-                it.copy(placesNote = ClaudeWording.failed(out, "read your Claude machines"), places = emptyList())
+            else -> {
+                // A count nobody could confirm comes down (the watch's own rule, CLAUDE.md section 7).
+                live.unreadable()
+                _state.update {
+                    it.copy(placesNote = ClaudeWording.failed(out, "read your Claude machines"), places = emptyList())
+                }
             }
         }
     }

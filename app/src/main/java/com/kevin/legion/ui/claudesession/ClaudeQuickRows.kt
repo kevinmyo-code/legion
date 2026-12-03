@@ -32,9 +32,17 @@ data class ClaudeTaskModalUi(
 )
 
 /**
- * Pure: the engine's rows to the task dialog. Every status word from [ClaudeSessionRows]. The
- * header's Claude sheet and its rows were here until LAB-517 T2, which put the Lab behind the
- * header button instead.
+ * One running task as a row: what it is doing, its status in words and its age. The header's
+ * Claude sheet drew these until LAB-517 T2; the Lab draws them under the machine they run on, and
+ * a tap opens the task dialog.
+ */
+data class ClaudeTaskRowUi(val taskId: Int, val doing: String, val statusText: String, val age: String)
+
+/**
+ * Pure: the engine's rows to the task dialog and to a task's row ([taskRow]). Every status word
+ * from [ClaudeSessionRows]. The header's Claude sheet was here until LAB-517 T2, which put the Lab
+ * behind the header button instead; its task row moved to the Lab (the T2 review: it had been
+ * dropped, and nothing opened the task dialog by hand).
  */
 object ClaudeQuickRows {
     const val REQUEST_WORDS = 10
@@ -82,6 +90,13 @@ object ClaudeQuickRows {
                 summary?.let { "Summary: $it" } ?: question?.let { "Question: $it" } ?: "No summary was given."
             else -> null
         }
+    }
+
+    /** The sheet's task row: the live step while it runs, else the request in a few words. */
+    fun taskRow(t: ClaudeTask, wording: ClaudeWording): ClaudeTaskRowUi {
+        val step = if (t.status == ClaudeTask.RUNNING) currentStep(t) else null
+        val doing = step ?: fewWords(t.request)
+        return ClaudeTaskRowUi(t.id, doing, ClaudeSessionRows.statusText(t), wording.age(t.createdAt))
     }
 
     /** "Alienware: online, CPU 61 C, ..." for each machine that sends health. */

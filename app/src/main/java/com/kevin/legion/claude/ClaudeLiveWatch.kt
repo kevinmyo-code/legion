@@ -19,7 +19,8 @@ interface ClaudeLivePoster {
 /**
  * The latest [ClaudeWatchSummary] for the process, and the one ongoing notification that follows it.
  * Fed by every read of the engine's rows that already happens: [ClaudeResultWatcher]'s poll, the
- * Claude session screen's refresh and the Home line's poll ([seen]), so nothing here starts a loop.
+ * Claude session screen's refresh, the Lab's poll (the header sheet's, until LAB-517 T2) and the
+ * Home line's poll ([seen]), so nothing here starts a loop.
  *
  * **Polling stays bounded.** [ClaudeResultWatcher] asks the engine only while a task this phone sent
  * is out, or while [active] (the notification is up). The notification comes down the moment a read

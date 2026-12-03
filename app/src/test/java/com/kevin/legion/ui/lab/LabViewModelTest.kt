@@ -11,7 +11,12 @@ import com.kevin.legion.board.LabFixture
 import com.kevin.legion.board.LabRead
 import com.kevin.legion.board.LabWords
 import com.kevin.legion.claude.ClaudeCodeSession
+import com.kevin.legion.claude.ClaudeLivePoster
+import com.kevin.legion.claude.ClaudeLiveWatch
+import com.kevin.legion.claude.ClaudeModalHolder
+import com.kevin.legion.claude.ClaudeModalPending
 import com.kevin.legion.claude.ClaudeOutcome
+import com.kevin.legion.claude.ClaudeOverview
 import com.kevin.legion.claude.ClaudeSessionController
 import com.kevin.legion.claude.ClaudeStatus
 import com.kevin.legion.claude.ClaudeTask
@@ -20,6 +25,8 @@ import com.kevin.legion.claude.FakeClaudeBackend
 import com.kevin.legion.claude.FakeClaudeBackend.Companion.NOW
 import com.kevin.legion.claude.FakeClaudeBackend.Companion.machine
 import com.kevin.legion.claude.FakeClaudeBackend.Companion.task
+import com.kevin.legion.claude.InMemoryClaudeModalMemory
+import com.kevin.legion.ui.claudesession.ClaudeTaskRowUi
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,14 +52,24 @@ import org.robolectric.RuntimeEnvironment
 /**
  * The Lab's ViewModel (LAB-517 T2) over fakes: the engine's Lab card and the Claude controller are
  * read on their own, so one failing never blanks the other; unreadable and empty never share a
- * sentence; what waits on him sits under its project and its machine; poll reads both again.
- * Made-up data only.
+ * sentence; what waits on him sits under its project and its machine, and what runs there under
+ * its machine; every Claude read feeds the live watch; a task's row opens its dialog; poll reads
+ * both again. Made-up data only.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LabViewModelTest {
     private val claude = FakeClaudeBackend()
     private val board = FakeBoard()
+    private val live = ClaudeLiveWatch(
+        object : ClaudeLivePoster {
+            override fun show(title: String, text: String, at: java.time.Instant) = Unit
+            override fun clear() = Unit
+            override fun showing() = false
+        },
+        now = { NOW },
+    )
+    private val holder = ClaudeModalHolder(InMemoryClaudeModalMemory(), now = { NOW })
 
     @Before
     fun main() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -64,6 +81,8 @@ class LabViewModelTest {
         RuntimeEnvironment.getApplication() as Application,
         board,
         ClaudeSessionController(claude),
+        live,
+        holder,
         now = { NOW },
     )
 
@@ -77,7 +96,7 @@ class LabViewModelTest {
     private fun workshop() {
         claude.statusOut = ClaudeOutcome.Ok(
             ClaudeStatus(
-                listOf(machine("Workshop PC", state = "busy", running = listOf(41))),
+                listOf(machine("Workshop PC", state = "busy", running = listOf(52))),
                 listOf(
                     ClaudeCodeSession(
                         "workshop pc", "garden", ClaudeCodeSession.STATE_WAITING, null, NOW,
@@ -93,6 +112,7 @@ class LabViewModelTest {
                     .copy(createdAt = NOW.minusSeconds(30 * 60)),
                 task(7, ClaudeTask.NEEDS_CONFIRMATION, machine = "Gone laptop", question = "Ship it?")
                     .copy(createdAt = NOW.minusSeconds(200 * 60)),
+                task(52, ClaudeTask.RUNNING, machine = "Workshop PC", progress = "reading Downloads"),
             ),
         )
     }
@@ -119,9 +139,37 @@ class LabViewModelTest {
             ),
             workshop.needs,
         )
+        // Its running task, as the header sheet drew it: the live step, the status, the age.
+        assertEquals(listOf(ClaudeTaskRowUi(52, "reading Downloads", "Running", "just now")), workshop.tasks)
         assertEquals(LabRows.NO_MACHINE, homeless.name)
         assertEquals(listOf(LabNeedUi("Claude task 7", "Waits for your yes, 3 h", LabTarget.APPROVALS)), homeless.needs)
         assertEquals(listOf("sample", "busy", "gone"), s.repos.map { it.name })
+    }
+
+    @Test
+    fun `a running task older than the tasks read is still a row, by its number`() {
+        val overview = ClaudeOverview(
+            ClaudeStatus(listOf(machine("Workshop PC", running = listOf(99))), emptyList()),
+            emptyList(),
+        )
+        val tasks = LabRows.places(overview, NOW, ClaudeWording(now = { NOW })).single().tasks
+        assertEquals(listOf(ClaudeTaskRowUi(99, "Claude task 99", "Running", "time unknown")), tasks)
+    }
+
+    @Test
+    fun `a task's row opens its dialog over the Lab, already seen`() {
+        viewModel().openTask(52)
+        assertEquals(ClaudeModalPending(52, NOW, seen = true), holder.pending.value)
+    }
+
+    @Test
+    fun `every Claude read feeds the live watch, and a failed one takes its count down`() {
+        workshop()
+        read()
+        assertEquals(1, live.summary.value?.running)
+        claude.statusOut = ClaudeOutcome.Unreachable("down")
+        read()
+        assertNull(live.summary.value)
     }
 
     @Test

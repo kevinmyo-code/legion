@@ -328,7 +328,7 @@ What LEGION opens to: the Typeset front page (the glance, the orb, then the cont
 <a id="s-lab"></a>
 ### Lab
 
-Per board project what is moving and what waits on Kevin, GitHub's counts, and where work runs; each row opens its control room tab or the Claude session screen.
+Per board project what is moving and what waits on Kevin, GitHub's counts, and where work runs; each row opens its control room tab or the Claude session screen, and a running task's row its task dialog.
 
 - **Id:** `lab` (`LegionRoute.LAB`)
 - **Code:** `ui/lab/LabScreen.kt`
