@@ -235,7 +235,7 @@ def test_say_speaks_the_line_with_no_model_and_no_turn_row(auth_client, engine):
 def test_prompt_kinds_are_built_and_refuse_a_missing_payload_in_words(auth_client, engine, kind):
     """Sprint 3b T5 PR1 built the four kinds the door once refused as `kind_not_built`; one posted
     with no payload object is a plain 400 and nothing is heard or sent to a model."""
-    response = _post(auth_client, kind)
+    response = _post(auth_client, kind=kind)
     assert response.status_code == 400 and response.data["code"] == "bad_request"
     assert engine.speech.transcribed == [] and engine.models == []
 
