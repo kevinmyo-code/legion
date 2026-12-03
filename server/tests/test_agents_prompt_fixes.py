@@ -335,8 +335,9 @@ def test_the_safety_fallback_does_not_say_a_line_twice_when_reason_is_the_facts(
         assert line.lower().count("example warning") == 1, line
         assert line == alert
     # A distinct reason still leads, as before.
-    distinct = prompt_kinds.safety_fallback({"reason": "A severe weather alert is active", "facts": alert})
-    assert distinct == f"A severe weather alert is active. {alert}"
+    reason = "A severe weather alert is active"
+    distinct = prompt_kinds.safety_fallback({"reason": reason, "facts": alert})
+    assert distinct == f"{reason}. {alert}"
 
 
 # ---- the compulsion check: what it keeps and what it lets through ---------------------------

@@ -190,7 +190,8 @@ internal class EngineBrain(
         val kind = facts.kind
         val on = state == State.ON && !EngineBrainRules.engineAbsent(state)
         val live = utt?.takeIf { !it.released && !kind.isPrompt }
-        // The engine being absent is the only way a turn is the phone's: a held turn is taken back and the phone loop answers.
+        // The engine being absent is the only way a turn is the phone's: a held turn is taken back and
+        // the phone loop answers.
         if (!on) {
             utt?.release()
             context.lastEngineTurn = null
