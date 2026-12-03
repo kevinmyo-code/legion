@@ -8,8 +8,9 @@ A send goes ahead only when ALL of these hold:
    (the phone compared the two turns' words; the engine keeps no words, so the sequence number
    stands in);
 3. his own words of this turn are an explicit send (`is_explicit_send`): the word "send", no hedge,
-   no negation, not a question. **A bare "yes" is not a send** (the offer was "check it in Gmail,
-   or say send"; Kevin, 2026-12-02 ruled it again);
+   no negation, not a question, and nothing else (no number, no other object: "send $20" is not
+   a send). **A bare "yes" is not a send** (the offer was "check it in Gmail, or say send";
+   Kevin, 2026-12-02 ruled it again);
 4. those words have not already tried (`tried_sha256`, a hash: the words themselves are not kept).
 
 Words that cannot be heard (an empty transcript) are not a send. A send that went through consumes
@@ -59,9 +60,18 @@ _NOT_SEND_WORDS = {
 _QUESTION_OPENERS = {"can", "could", "would", "will", "should", "is", "are", "did", "does"}
 
 
+# Only whitespace and plain punctuation stand BETWEEN words. Every other character (a digit, a
+# currency sign, "+", "#", a non-Latin letter, an emoji) stays IN its token, so the token matches
+# no word below and the line is not a send: "send $20", "send 2", "send it 555-1234" are not "send
+# it". These characters were once dropped as spaces, which read all of those as a bare send and
+# released the draft. Errs to refusing: an unexpected mark costs one more "send". The escapes are a
+# phone keyboard's curly quotes, ellipsis and dashes, punctuation like their plain forms.
+_BETWEEN_WORDS = re.compile(r"[\s.,!?;:\"()\-“”…–—]+")
+
+
 def tokens(text: str) -> list[str]:
-    cleaned = re.sub(r"[^a-z' ]", " ", (text or "").lower().replace("’", "'"))
-    return [t for t in (w.strip("'") for w in cleaned.split(" ")) if t]
+    lowered = (text or "").lower().replace("’", "'")
+    return [t for t in (w.strip("'") for w in _BETWEEN_WORDS.split(lowered)) if t]
 
 
 def normalise(text: str | None) -> str:
@@ -87,8 +97,11 @@ _CLOSERS = {"now", "please", "off", "out", "away", "already", "then"}
 # A nicety may follow the draft ("send it, thanks"), never stand as the thing sent ("send thanks",
 # "send you the link" name another message).
 _THANKS = {"thanks", "thank", "you"}
-# Hedge and question words are not "other objects": for ROUTING they are ignored so a hedged line
-# still reaches the mail specialist, whose gate then refuses it in words.
+# Hedge and question words BEFORE "send" are not "other objects": for ROUTING they are ignored so
+# a hedged line ("can you send it", "wait, send it") still reaches the mail specialist, whose gate
+# then refuses it in words. AFTER "send" they are content like any other word, so "send it later"
+# does not route to mail at all (it goes to the generalist, and nothing is released). This comment
+# once said hedge words are ignored for routing without the "before".
 _HEDGE_FILLER = _NOT_SEND_WORDS | _QUESTION_OPENERS | {"do", "you", "we", "i"}
 
 
@@ -113,8 +126,10 @@ def _names_the_draft(found: list[str]) -> bool:
 
 def sends_the_draft(text: str) -> bool:
     """Whether the words are about sending the pending draft (for routing): "send", "send it",
-    "go ahead and send the email" yes; "send mom a text", "send it to Bob" no. Hedges and
-    questions do not change the answer here; `is_explicit_send` refuses those."""
+    "go ahead and send the email" yes; "send mom a text", "send it to Bob", "send $20" no.
+    Hedges and questions BEFORE "send" do not change the answer here ("can you send it" is yes,
+    and `is_explicit_send` refuses it); after "send" they count as content, so "send it later"
+    is no and routes elsewhere. (This used to say hedges never change the answer.)"""
     found = tokens(text)
     if "send" not in found:
         return False

@@ -643,6 +643,40 @@ def test_the_old_refusals_still_hold(words):
     assert not send_gate.is_explicit_send(words), words
 
 
+# ---- a number or a non-Latin word after "send" is not a bare send --------------------------------
+# The tokens once dropped every character outside a-z and the apostrophe, so each of these read as
+# a bare "send" (or "send it") and released the pending draft.
+
+SEND_PLUS_A_NUMBER = ["send $20", "send 20", "send 2", "send it 555-1234"]
+SEND_PLUS_OTHER_MARKS = [
+    "send 妈妈", "send it مرحبا", "send +1", "send it #2",
+    "yes send it 20", "send it €5", "2 send it",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("words", SEND_PLUS_A_NUMBER + SEND_PLUS_OTHER_MARKS)
+def test_send_with_a_number_or_other_marks_does_not_release_the_draft(words, monkeypatch):
+    monkeypatch.setenv("LEGION_MAIL", "on")
+    assert not send_gate.is_explicit_send(words), words
+    decision = _check(words)
+    assert not decision.go, words
+    # Refused in words, the way the gate refuses any other not-a-send.
+    assert decision.words == send_gate.not_a_send(words), words
+    assert router.decide(words, mail_draft_live=True).reason != router.MAIL_SEND, words
+
+
+@pytest.mark.parametrize("words", ["send", "yes send it", "send it", "Send it!", "send\n"])
+def test_a_plain_send_still_releases_the_draft(words):
+    assert _check(words).go, words
+
+
+def test_the_words_hash_and_unheard_are_unchanged_for_plain_words():
+    assert send_gate.words_sha("Send it!") == send_gate.words_sha("send it")
+    assert send_gate.words_sha("send-it") == send_gate.words_sha("send it")
+    assert _check("  ... ").words == send_gate.UNHEARD
+    assert send_gate.words_sha("send it 2") != send_gate.words_sha("send it")
+
+
 # ---- fix round 1: the read-back says when it is shortened ---------------------------------------
 
 
