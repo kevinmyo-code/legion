@@ -159,7 +159,7 @@ def vet(
                 # a prompt kind needs: the kind, and whether the line asked something (a check-in
                 # that did not is a statement: no window opens).
                 data = {**event.data, "kind": kind, "question": question}
-                if lead:
+                if lead in prompt_kinds.LEAD_KINDS:
                     data["lead"] = lead
                 event = ev.Event("done", data)
             yield event

@@ -269,6 +269,13 @@ def run_turn(
         board_ideas.set_turn(request, conversation.id, seq, transcript)
     # What he heard of an earlier answer, before that history is read into this turn.
     facts_of.trim_heard(conversation, facts)
+    if facts.get("test_mode"):
+        # The conversation is a test from its first turn row on, so the scrub reaches a turn that
+        # dies before it finishes and the resumed half of a relayed one (`test_scrub.py`).
+        AgentConversation.objects.filter(pk=conversation.pk).update(
+            test_mode=True, test_scrubbed_at=None
+        )
+        conversation.test_mode, conversation.test_scrubbed_at = True, None
     try:
         with transaction.atomic():
             turn = AgentTurn.objects.create(
@@ -499,10 +506,13 @@ def run_turn(
         hold.wait()
     if prompting:
         state.pending_confirm = kept_pending
-    # A test conversation keeps none of its words on the engine, of any kind: the voice test
-    # promises its words stay out of every record (T5 PR3). Cost: a later turn of the same test
-    # conversation finds no stored history of the earlier ones (each test turn stands alone).
-    store.keep_words = not facts.get("test_mode")
+    if prompting:
+        # A test-mode prompt turn keeps no words at all (PR1): a test greeting is never history.
+        store.keep_words = not facts.get("test_mode")
+    # Any other test turn keeps its words while its conversation runs (a confirm and a follow-up
+    # need them) and loses them when it is over (`test_scrub.py`, fix round 1). This used to blank
+    # every test turn's words at its end ("each test turn stands alone"), which broke the 13
+    # multi-turn eval cases.
     store.finish(
         state,
         latency_ms=int((time.monotonic() - started) * 1000),

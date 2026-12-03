@@ -10,6 +10,8 @@ phone client's gap G3): `client_facts` in the turn request or the stream's metad
   `carry_tainted` instead). It goes in the bracketed context, never in history as the model's.
 - `test_mode`: the phone's test door (`TestTurnPolicy`): every write and every acting limb call
   is refused in words; reads run. Also skips the late-answer path (a background task is a write).
+  The conversation is marked a test (`AgentConversation.test_mode`) and keeps its words only while
+  it runs: the phone's close and a 30-minute idle sweep scrub them (`test_scrub.py`).
 - `utc_offset_minutes`: the device's own clock offset, used for "today" and "tomorrow" (the
   household's zone otherwise). The engine's own clock stays the time: only the offset is taken.
 - `phone_turns`: the turns the PHONE answered itself since the engine's last turn here (at most

@@ -126,13 +126,28 @@ class AgentConversation(_Owned):
     # nowhere else (`tests/mail_canary.py`). Never the recipient, subject or body, and never a
     # message id. Null when none; cleared when sent or stale.
     mail_draft = models.JSONField(null=True, blank=True)
+    # A voice test conversation (`client_facts.test_mode`, sprint 3b T5 PR3 fix round 1). Its words
+    # are kept while it runs, so a confirm or a follow-up works, and scrubbed when the phone closes
+    # it or it sits idle `agents.legion.test_scrub.IDLE` (`test_scrub.py`). Sticky: set before the
+    # first turn row is written (so a turn that dies mid-way is covered) and never lowered.
+    # `db_default`, not `default`: the previous revision's inserts never name it.
+    test_mode = models.BooleanField(db_default=False)
+    # Set once the scrub has run and no turn was still running; cleared if the conversation takes
+    # another test turn. Null on a live test conversation: the idle sweep's one cheap filter.
+    test_scrubbed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "agents_conversation"
         indexes = [
             models.Index(
                 fields=["household", "owner_user", "last_turn_at"], name="agents_conv_owner_idx"
-            )
+            ),
+            # The idle sweep reads only live test conversations (`test_scrub.sweep_idle`).
+            models.Index(
+                fields=["last_turn_at"],
+                name="agents_conv_test_live_idx",
+                condition=models.Q(test_mode=True, test_scrubbed_at__isnull=True),
+            ),
         ]
 
 

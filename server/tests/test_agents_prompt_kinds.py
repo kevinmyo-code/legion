@@ -318,8 +318,11 @@ def test_a_test_mode_prompt_row_keeps_no_words(seeded):
     assert row.route_reason == "check_in" and row.status == "done"
 
 
-def test_a_test_mode_user_turn_keeps_no_words(seeded):
-    """The voice test promises its words stay out of every record: a `user` turn too."""
+def test_a_test_mode_user_turn_keeps_its_words_until_the_conversation_is_scrubbed(seeded):
+    """The voice test's words stay while it runs (a follow-up needs them) and go with its scrub
+    (`test_scrub.py`, T5 PR3 fix round 1). This used to blank them at the turn's end."""
+    from agents.legion import test_scrub
+
     conversation = open_conversation(member_request(seeded), None, "test")
     request = member_request(seeded)
     _drive(
@@ -333,11 +336,11 @@ def test_a_test_mode_user_turn_keeps_no_words(seeded):
         )
     )
     row = AgentTurn.objects.get(conversation=conversation)
+    assert row.transcript == "what is on today" and row.final_text and row.history
+    assert test_scrub.scrub(conversation.pk)
+    row.refresh_from_db()
     assert (row.transcript, row.final_text, row.history) == ("", "", [])
     assert not row.tool_calls.exclude(args_redacted={}, result_trimmed="").exists()
-    _turn(seeded, "and the real one", m.FakeModel([m.say("Fine.")]), conversation)
-    real = AgentTurn.objects.filter(conversation=conversation).order_by("-seq").first()
-    assert real.transcript == "and the real one" and real.final_text
 
 
 def test_a_read_through_raise_taints_the_next_turn_and_stores_no_words(seeded):
@@ -437,13 +440,31 @@ def test_a_greeting_done_names_the_lead_and_only_a_greeting_does(seeded):
         m.FakeModel([m.say("Morning, the quiz is the one to watch.")]),
     )
     lead = _done(good).get("lead")
-    assert lead and lead == lead.lower() and len(lead) <= 20
+    assert lead in prompt_kinds.LEAD_KINDS
     bad, _s = _prompt(
         seeded, conversation, "greeting", {}, m.FakeModel([m.say("You have 3 things due.")])
     )
     assert _done(bad)["status"] == "dropped" and "lead" not in _done(bad)
     plain, _s = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))
     assert "lead" not in _done(plain)
+
+
+def test_the_lead_set_is_the_web_doors_kinds_and_a_stray_lead_is_never_sent(seeded, monkeypatch):
+    assert {"hello", "calendar", "due", "place", "body", "money"} <= prompt_kinds.LEAD_KINDS
+    assert "today_events" not in prompt_kinds.LEAD_KINDS  # mapped to `calendar` first
+    real = prompt_kinds.hello_or_lead
+    monkeypatch.setattr(
+        prompt_kinds, "hello_or_lead", lambda *a, **k: ("not_a_kind!", real(*a, **k)[1])
+    )
+    conversation = open_conversation(member_request(seeded), None, "test")
+    events, _s = _prompt(
+        seeded,
+        conversation,
+        "greeting",
+        {},
+        m.FakeModel([m.say("Morning, the quiz is the one to watch.")]),
+    )
+    assert _done(events)["status"] == "done" and "lead" not in _done(events)
 
 
 def test_a_check_in_done_says_whether_it_asked(seeded):

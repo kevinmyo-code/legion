@@ -403,6 +403,19 @@ def brief_reads(today: str) -> tuple[dict, ...]:
     return tuple({"name": name, "args": args[name]} for name in BRIEF_READS)
 
 
+# Every lead kind a greeting may say it opened with (`done.lead`): `web_greeting.kind_of_source` of
+# each source the lead order names, and the hello. The client files it in its own lead history, so
+# a value outside this set is never sent (`prompt_turn.vet`).
+LEAD_KINDS = frozenset(
+    {web_greeting.HELLO}
+    | {
+        web_greeting.kind_of_source(source)
+        for hour in range(24)
+        for source in web_greeting._order(hour)  # the one list of sources, not a second copy
+    }
+)
+
+
 def hello_or_lead(pack: dict, local, payload: dict) -> tuple[str, str] | None:
     """`(kind, prompt)` for a greeting from the day's `pack`, or None when the pack is unusable.
     The lead is the web door's pick (`web_greeting.lead`); with nothing to raise, a hello."""

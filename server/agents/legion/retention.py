@@ -6,6 +6,8 @@
   whole; an owed line's text and a task's answer are blanked as soon as it is said or expires,
   switch on or off (`late.blank_expired`).
 - A conversation's mail draft id (`mail_draft`, sprint 3b T4): 15 minutes, nulled by `prune`.
+- A voice test conversation's words (`test_scrub.py`, sprint 3b T5 PR3): scrubbed once it has
+  idled 30 minutes without the phone closing it, so it is the first thing `prune` does.
 - Model-call numbers: `METRIC_RETENTION_DAYS` (90). A model-call row belongs to its turn, so a
   turn past 30 days whose numbers are still inside 90 is kept as a shell: its words are blanked
   (transcript, final text, history) and its tool calls deleted, and the row itself goes at 90.
@@ -21,7 +23,7 @@ import datetime
 
 from django.utils import timezone
 
-from agents.legion import flags
+from agents.legion import flags, test_scrub
 from agents.legion.mail import send_gate
 from agents.models import (
     CHECKPOINT_RETENTION_DAYS,
@@ -42,6 +44,7 @@ def prune(now: datetime.datetime | None = None) -> dict[str, int]:
     checkpoint_cutoff = now - datetime.timedelta(days=CHECKPOINT_RETENTION_DAYS)
     metric_cutoff = now - datetime.timedelta(days=METRIC_RETENTION_DAYS)
     out = {}
+    out["test_scrubbed"] = test_scrub.sweep_idle(now)
     out["checkpoints"] = AgentCheckpoint.objects.filter(created_at__lt=checkpoint_cutoff).delete()[
         0
     ]

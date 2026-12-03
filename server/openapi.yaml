@@ -221,6 +221,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/Detail'
           description: Not phone or engine.
+  /api/agents/conversation/{conversation_id}/close:
+    post:
+      operationId: api_agents_conversation_close
+      summary: Close the member's own conversation; a test conversation's words are
+        scrubbed
+      parameters:
+      - in: path
+        name: conversation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - agents
+      security:
+      - headUnitToken: []
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: Closed (or nothing to do).
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: The agent turn is switched off.
   /api/agents/google/mail/callback:
     get:
       operationId: api_agents_google_mail_callback

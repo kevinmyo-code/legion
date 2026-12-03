@@ -1,5 +1,6 @@
 from django.urls import path
 
+from agents.conversation_views import AgentConversationCloseView
 from agents.mail_views import (
     MailCallbackView,
     MailConnectView,
@@ -33,6 +34,11 @@ urlpatterns = [
         "turn/<uuid:turn_id>/tool_result",
         AgentToolResultView.as_view(),
         name="agents-turn-tool-result",
+    ),
+    path(
+        "conversation/<uuid:conversation_id>/close",
+        AgentConversationCloseView.as_view(),
+        name="agents-conversation-close",
     ),
     path("limb", AgentLimbView.as_view(), name="agents-limb"),
     path("brain", AgentBrainView.as_view(), name="agents-brain"),
