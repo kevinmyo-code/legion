@@ -85,7 +85,19 @@ internal object EngineLimbManifest {
         "read_vehicle_sensor" to Relay(VEHICLE, ENGINE),
         "get_vehicle_data" to Relay(VEHICLE, ENGINE),
         "clear_codes" to Relay(VEHICLE, LIMB),
+        // Sprint 3b T7 prerequisite (Kevin, 2026-12-02): the car tools that need the LIVE OBD link
+        // are relayed; the ones that read only stored history are the engine's own twins
+        // (`server/agents/legion/car_twins.py`: get_code_history, get_trend, get_mpg,
+        // check_cold_start), so they are NOT here. A diagnosis or triage reads the link, then runs a
+        // sub-agent on the phone, so it gets a longer deadline than a plain read.
+        "get_health" to Relay(VEHICLE, ENGINE),
+        "check_readiness" to Relay(VEHICLE, ENGINE),
+        "diagnose_codes" to Relay(VEHICLE, ENGINE, deadlineMs = SUB_AGENT_DEADLINE_MS),
+        "triage_symptom" to Relay(VEHICLE, ENGINE, deadlineMs = SUB_AGENT_DEADLINE_MS),
     )
+
+    /** A relayed tool that asks a phone sub-agent (a second model call) after reading the link. */
+    private const val SUB_AGENT_DEADLINE_MS = 60_000L
 
     /** One tool of the manifest, as the engine's `LimbToolSerializer` takes it. */
     data class Tool(

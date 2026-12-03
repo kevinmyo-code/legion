@@ -43,6 +43,10 @@ class EngineLimbManifestTest {
         "read_vehicle_sensor" to ("vehicle" to "engine"),
         "get_vehicle_data" to ("vehicle" to "engine"),
         "clear_codes" to ("vehicle" to "limb"),
+        "get_health" to ("vehicle" to "engine"),
+        "check_readiness" to ("vehicle" to "engine"),
+        "diagnose_codes" to ("vehicle" to "engine"),
+        "triage_symptom" to ("vehicle" to "engine"),
     )
 
     @Test
