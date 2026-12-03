@@ -318,6 +318,28 @@ def test_a_test_mode_prompt_row_keeps_no_words(seeded):
     assert row.route_reason == "check_in" and row.status == "done"
 
 
+def test_a_test_mode_user_turn_keeps_no_words(seeded):
+    """The voice test promises its words stay out of every record: a `user` turn too."""
+    conversation = open_conversation(member_request(seeded), None, "test")
+    request = member_request(seeded)
+    _drive(
+        run_turn(
+            request,
+            "what is on today",
+            m.FakeModel([m.say("Nothing much.")]),
+            conversation=conversation,
+            now=NOW,
+            client_facts={"test_mode": True},
+        )
+    )
+    row = AgentTurn.objects.get(conversation=conversation)
+    assert (row.transcript, row.final_text, row.history) == ("", "", [])
+    assert not row.tool_calls.exclude(args_redacted={}, result_trimmed="").exists()
+    _turn(seeded, "and the real one", m.FakeModel([m.say("Fine.")]), conversation)
+    real = AgentTurn.objects.filter(conversation=conversation).order_by("-seq").first()
+    assert real.transcript == "and the real one" and real.final_text
+
+
 def test_a_read_through_raise_taints_the_next_turn_and_stores_no_words(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
     payload = {**RAISE, "read_through": True}

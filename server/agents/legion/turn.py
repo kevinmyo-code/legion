@@ -499,7 +499,10 @@ def run_turn(
         hold.wait()
     if prompting:
         state.pending_confirm = kept_pending
-        store.keep_words = not facts.get("test_mode")
+    # A test conversation keeps none of its words on the engine, of any kind: the voice test
+    # promises its words stay out of every record (T5 PR3). Cost: a later turn of the same test
+    # conversation finds no stored history of the earlier ones (each test turn stands alone).
+    store.keep_words = not facts.get("test_mode")
     store.finish(
         state,
         latency_ms=int((time.monotonic() - started) * 1000),
