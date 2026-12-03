@@ -133,6 +133,23 @@ class GreetingPackCacheTest {
         }
     }
 
+    @Test fun `an engine greeting's lead joins today's leads, a hello keeps its words, and a bad token is refused`() {
+        val file = File.createTempFile("leads", ".json").also { it.delete() }
+        try {
+            val c = GreetingPackCache(FakeGreetingBackend { GreetingOutcome.Ok(good) }, scope, today = { packDay },
+                leads = FileLeadStore(file))
+            assertTrue(c.noteLead("calendar"))
+            assertEquals(false, c.noteLead("Calendar; drop"))
+            assertEquals(false, c.noteLead(""))
+            val h = c.history()
+            assertEquals(listOf("calendar"), h.today)
+            assertEquals("calendar", h.last)
+            assertTrue("a led greeting is not a hello: no words kept", h.hellos.isEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun `the last place and the last five hellos are kept beside the leads and survive the process`() {
         val file = File.createTempFile("leads", ".json").also { it.delete() }
         try {

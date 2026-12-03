@@ -76,6 +76,9 @@ class Prepared:
     prompt: str
     decision: router.RouteDecision
     read_through: bool = False
+    # A greeting's lead kind (`web_greeting.kind_of_source`, or `hello`): what it opens with, said to
+    # the client on `done` so it can keep its own lead history. None for every other kind.
+    lead: str | None = None
 
 
 def prepare(
@@ -102,7 +105,7 @@ def prepare(
         except Exception:  # noqa: BLE001 - no pack: the client says its scripted line
             log.warning("prompt turn: greeting facts failed", exc_info=True)
             return None
-        return Prepared(picked[1], router.RouteDecision(reason=kind))
+        return Prepared(picked[1], router.RouteDecision(reason=kind), lead=picked[0])
     if kind == "check_in":
         return Prepared(
             prompt_kinds.check_in_prompt(payload),
@@ -125,7 +128,14 @@ def prepare(
     )
 
 
-def vet(events, state, kind: str, history_from: int, payload: dict | None = None) -> Generator:
+def vet(
+    events,
+    state,
+    kind: str,
+    history_from: int,
+    payload: dict | None = None,
+    lead: str | None = None,
+) -> Generator:
     """Runs the turn's `events` to the end, then says them or drops the reply (module docstring).
     Yields the turn's events (sentences only once the whole reply passed); returns the state.
     A dropped SAFETY raise is never left silent: its own facts are said as a fixed line instead."""
@@ -148,7 +158,8 @@ def vet(events, state, kind: str, history_from: int, payload: dict | None = None
                 # The graph's own `done` (it keeps the outside-text stub), plus what a client of
                 # a prompt kind needs: the kind, and whether the line asked something (a check-in
                 # that did not is a statement: no window opens).
-                event = ev.Event("done", {**event.data, "kind": kind, "question": question})
+                extra = {"lead": lead} if lead else {}
+                event = ev.Event("done", {**event.data, "kind": kind, "question": question, **extra})
             yield event
         return state
     log.info("prompt_turn_dropped kind=%s reason=%s", kind, reason)

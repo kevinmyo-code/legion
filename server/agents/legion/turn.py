@@ -482,7 +482,7 @@ def run_turn(
     if prompting:
         # Vetted whole before any of it is said (`prompt_turn.vet`); not the spoken-turn rules,
         # which add closing lines and re-asks to an answer to a question he asked.
-        gen = prompt_turn.vet(run, state, kind, len(history), prompt)
+        gen = prompt_turn.vet(run, state, kind, len(history), prompt, prepared.lead)
     else:
         gen = spoken_turn(state, ctx, agent).run(run)
     try:

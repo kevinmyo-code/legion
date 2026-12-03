@@ -96,6 +96,14 @@ class TurnKindWireTest {
     }
 
     @Test
+    fun `a greeting's done carries its lead kind, and a done without one has none`() {
+        val led = EngineEventParse.parse("done", """{"status": "done", "kind": "greeting", "lead": "calendar"}""")
+        assertEquals("calendar", (led as EngineEvent.Done).lead)
+        assertNull((EngineEventParse.parse("done", """{"status": "done"}""") as EngineEvent.Done).lead)
+        assertNull((EngineEventParse.parse("done", """{"status": "dropped", "lead": ""}""") as EngineEvent.Done).lead)
+    }
+
+    @Test
     fun `an empty greeting is just the object, and place keeps empty and unreadable apart`() {
         assertEquals("{}", TurnKind.Greeting().fields().getJSONObject("greeting").toString())
         val empty = GreetingSource("place", SourceState.EMPTY, "He is at home, so there is no place to mention.")

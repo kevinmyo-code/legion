@@ -403,6 +403,23 @@ def test_a_greeting_prompt_carries_the_avoid_list_and_no_elapsed_time(seeded):
     assert "last_talked" not in sent
 
 
+def test_a_greeting_done_names_the_lead_and_only_a_greeting_does(seeded):
+    """T5 PR3: the client keeps its own lead history, so a passing greeting says what it led
+    with (`hello` when nothing); a dropped one and every other kind carry no `lead`."""
+    conversation = open_conversation(member_request(seeded), None, "test")
+    good, _s = _prompt(
+        seeded, conversation, "greeting", {}, m.FakeModel([m.say("Morning, the quiz is the one to watch.")])
+    )
+    lead = _done(good).get("lead")
+    assert lead and lead == lead.lower() and len(lead) <= 20
+    bad, _s = _prompt(
+        seeded, conversation, "greeting", {}, m.FakeModel([m.say("You have 3 things due.")])
+    )
+    assert _done(bad)["status"] == "dropped" and "lead" not in _done(bad)
+    plain, _s = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))
+    assert "lead" not in _done(plain)
+
+
 def test_a_check_in_done_says_whether_it_asked(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
     asked, _s = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))

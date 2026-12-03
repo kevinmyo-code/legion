@@ -161,13 +161,17 @@ class GreetingOpening(
     }
 
     /**
-     * The engine's greeting [words] were spoken: they join the avoid list, and where he was is kept so
-     * place leads only when it changes. The engine records which topic it led with itself; the phone
-     * does not learn it (no `lead` on the wire yet), so [GreetingBlock.History.today] and `last` are
-     * not advanced by an engine greeting (named in the T5 report).
+     * The engine's greeting was spoken. [lead] is the kind its `done` says it opened with (`calendar`,
+     * `due`, `body`, `money`, `place`, or `hello` for no topic): it joins [GreetingBlock.History.today]
+     * and `last`, so the next greeting does not lead with it twice. A hello's [words] join the avoid
+     * list; a led greeting's words do not (they are not a hello). No `lead` (an older engine) counts as
+     * a hello, as this did before the engine named it (it used to say the phone could not learn the
+     * lead; every engine greeting was then logged as a hello whatever it led with). Where he was is
+     * kept so place leads only when it changes.
      */
-    fun noteEngineOpened(inputs: EngineInputs, words: String?) {
-        cache.noteHello(words)
+    fun noteEngineOpened(inputs: EngineInputs, words: String?, lead: String? = null) {
+        val kind = lead?.takeIf { it != GreetingBlock.HELLO && cache.noteLead(it) }
+        if (kind == null) cache.noteHello(words)
         cache.notePlace(inputs.placeKey)
     }
 

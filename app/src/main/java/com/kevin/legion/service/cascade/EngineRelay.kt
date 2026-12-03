@@ -27,6 +27,8 @@ internal data class EngineTurnEnd(
     val reason: String? = null,
     val question: Boolean = false,
     val fallback: String? = null,
+    /** A greeting's lead kind (`done.lead`), so the phone advances its own lead history. */
+    val lead: String? = null,
     /** What the engine answered where its stream was due, as `http_<status>:<code>`: for the log, never spoken. */
     val refusal: String? = null,
 ) {
@@ -112,7 +114,7 @@ internal class EngineRelay(
                 Hop.End(
                     EngineTurnEnd(
                         done.status, turnId, done.tainted, done.end, read.failure, done.deviceActions,
-                        done.reason, done.question, done.fallback,
+                        done.reason, done.question, done.fallback, done.lead,
                     ),
                 )
             }

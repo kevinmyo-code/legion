@@ -220,6 +220,17 @@ class GreetingPackCache(
     }
 
     /**
+     * The kind an engine greeting led with ([GreetingBlock.History.today], `last`). False, and nothing
+     * noted, when [kind] is not a plain lead token (the engine's word is data, never trusted as is).
+     */
+    @Synchronized
+    fun noteLead(kind: String): Boolean {
+        if (!LEAD_TOKEN.matches(kind)) return false
+        noteLed(kind)
+        return true
+    }
+
+    /**
      * Where he was at a spoken greeting ([GreetingBlock.placeKey]): place leads only when this
      * changes, or on the day's first greeting. Null (the place could not be read) keeps the last one.
      */
@@ -315,6 +326,7 @@ class GreetingPackCache(
 
         /** Today's lead kinds kept: far more opens than a day has, so the list never grows unbounded. */
         private const val MAX_LEADS_KEPT = 50
+        private val LEAD_TOKEN = Regex("[a-z_]{1,20}")
 
         /** The last hellos handed back as wording not to reuse. */
         private const val HELLOS_KEPT = 5

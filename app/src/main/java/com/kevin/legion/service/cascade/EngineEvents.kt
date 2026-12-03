@@ -60,6 +60,8 @@ internal sealed interface EngineEvent {
         val question: Boolean = false,
         /** A safety raise whose line was dropped and said as the engine's fixed line: the code it fell back for. */
         val fallback: String? = null,
+        /** A greeting's `done`: the lead kind (`calendar`, `due`, `body`, `money`, `place`, `hello`) it opened with. */
+        val lead: String? = null,
     ) : EngineEvent
 
     /** `error {words}`: the turn could not run. */
@@ -160,6 +162,7 @@ internal object EngineEventParse {
             reason = j.optString("reason").ifBlank { null },
             question = j.optBoolean("question"),
             fallback = j.optString("fallback").ifBlank { null },
+            lead = j.optString("lead").ifBlank { null },
             deviceActions = (0 until actions.length()).mapNotNull { i ->
                 actions.optJSONObject(i)?.let { call(it, afterReply = true) }?.takeIf { it.callId.isNotBlank() }
             },
