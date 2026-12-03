@@ -4398,9 +4398,9 @@ internal class CascadeSession(
         isOpen = false
         // A clear-codes question belongs to this conversation: a "yes" in the next one answers nothing.
         step("clear_question") { DtcClearController.forgetClearQuestion() }
-        // Engine turns whose go went early and that no turn read: cancelled on the engine (round 4).
-        engineBrain?.earlyTurns?.forEach { it.release() }
-        engineBrain?.closeTestConversation?.invoke() // a test conversation's words go (`test_scrub.py`)
+        // Engine turns whose go went early and that no turn read: cancelled on the engine (round 4). A test
+        // conversation's words go too (`test_scrub.py`).
+        engineBrain?.apply { earlyTurns.forEach { it.release() }; closeTestConversation() }
         step("jobs") {
             followUpJob?.cancel()
             uttCapJob?.cancel()
