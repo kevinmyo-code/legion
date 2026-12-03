@@ -31,7 +31,9 @@ GITHUB_TTL = 120  # s, per repo; a failure is never cached
 NEEDS_SHOWN = 5
 REPOS_SHOWN = 5
 SESSIONS_WITHIN = timedelta(hours=24)
-SPOKEN_MAX = 6
+# The brief's five sentences at most, the approvals sentence and the GitHub sentence: neither of
+# the last two is cut for room (it was 6 before the approvals sentence, LAB-517 T2 review 3).
+SPOKEN_MAX = 7
 SPOKEN_REPOS = 2
 NO_MACHINE = "No machine"
 
@@ -61,7 +63,9 @@ def _shown(needs: list[dict]) -> tuple[list[dict], int]:
 
 def _projects(read: reading.Reading) -> list[dict]:
     """Per project with any card, in the laptop's order (`board_cards.projects`' rule): the
-    board's own column counts, and the questions waiting on him, longest wait first."""
+    board's own column counts, how many questions wait on him and how many answers wait to be
+    picked up (so a project whose cards all wait is never drawn as having nothing open), and
+    the questions themselves, longest wait first."""
     cards = reading.cards_now(read)
     asks = reading.open_asks(cards)
     out = []
@@ -84,6 +88,9 @@ def _projects(read: reading.Reading) -> list[dict]:
                 "testing": counted["testing"],
                 "queued": counted["queued"],
                 "done": counted["done"],
+                # All of them: `needs` shows the first NEEDS_SHOWN.
+                "waiting": len(waiting),
+                "answered": len(board_cards.answered_waiting(mine)),
                 "needs": shown,
                 "more": more,
             }
@@ -114,11 +121,12 @@ def _approval(task, now) -> dict:
     }
 
 
-def _places(request, now) -> list[dict]:
+def _places(request, now, approvals: list) -> list[dict]:
     """The machines his own worker bound (`fences.own_machines`), full scope first, then by name.
     Sessions and running tasks follow the status screen's rules (`claude_session.views`): a
     session seen within the day and not ended, a running task the read-time state machine has
-    not already failed (`state.failure_reason`)."""
+    not already failed (`state.failure_reason`). `approvals`: `queue.approval_tasks`, oldest
+    first."""
     from claude_session.fences import own_machines, own_sessions, own_tasks
     from claude_session.models import IN_FLIGHT, SCOPE_FULL, SESSION_WAITING
     from claude_session.state import failure_reason, machine_state
@@ -137,7 +145,6 @@ def _places(request, now) -> list[dict]:
         .select_related("machine")
         if failure_reason(t, now) is None
     ]
-    approvals = list(queue.approval_tasks(request, now).order_by("created_at", "id"))
     out = []
     for m in machines:
         here = [s for s in sessions if s.machine_id == m.id]
@@ -215,6 +222,14 @@ def _github(zone) -> dict:
     }
 
 
+def _approvals_line(n: int) -> str | None:
+    """His Claude tasks waiting for his yes, as a count (each one is on the card under its
+    machine): said, and handed to the model, since `reading.brief` counts sessions, not these."""
+    if n == 0:
+        return None
+    return "1 Claude task waits for your yes." if n == 1 else f"{n} Claude tasks wait for your yes."
+
+
 def _name(repo: str) -> str:
     return repo.split("/", 1)[-1]
 
@@ -288,20 +303,23 @@ def build(request, now=None) -> dict:
     zone = _household_zone(request)
     read = reading.read(request, now)
     sent = read.row is not None and read.row.received_at is not None
+    approvals = list(queue.approval_tasks(request, now).order_by("created_at", "id"))
     github = _github(zone)
     parts = {
         "at": cards.local_at(now, zone),
         "board": "ok" if sent else "never_sent",
         "freshness": reading.freshness_line(request, read),
         "projects": _projects(read),
-        "places": _places(request, now),
+        "places": _places(request, now, approvals),
         "github": github,
     }
     brief = reading.brief(request, read)
+    asked = _approvals_line(len(approvals))
     said = _spoken_github(github)
-    spoken = (brief.lines + ([said] if said else []))[:SPOKEN_MAX]
+    spoken = (brief.lines + [line for line in (asked, said) if line])[:SPOKEN_MAX]
+    for_model = [brief.for_model, asked, _model_github(github)]
     return {
         "lab": parts,
         "spoken": spoken,
-        "for_model": f"{brief.for_model} {_model_github(github)}",
+        "for_model": " ".join(part for part in for_model if part),
     }

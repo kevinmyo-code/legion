@@ -18,10 +18,14 @@ data class LabView(
     val projects: List<LabProject>, val places: List<LabPlace>, val github: LabGitHub,
 )
 
-/** One board project (the card's `project`), the board's own column counts, and [more] needs not shown. */
+/**
+ * One board project (the card's `project`), the board's own column counts, and [more] needs not shown.
+ * [waiting]: every question waiting on him ([needs] shows the first few); [answered]: answers he gave
+ * that the card's owner has not picked up. Both are open, so neither project reads "Nothing open".
+ */
 data class LabProject(
     val id: String, val name: String, val working: Int, val testing: Int, val queued: Int, val done: Int,
-    val needs: List<LabNeed>, val more: Int,
+    val waiting: Int, val answered: Int, val needs: List<LabNeed>, val more: Int,
 )
 
 /** [kind] is [LabWords.QUESTION], [LabWords.SESSION] or [LabWords.APPROVAL]. */
@@ -59,7 +63,8 @@ object LabJson {
             projects = o.objects("projects").map { p ->
                 LabProject(
                     p.getString("id"), p.getString("name"), p.optInt("working"), p.optInt("testing"),
-                    p.optInt("queued"), p.optInt("done"), needs(p), p.optInt("more"),
+                    p.optInt("queued"), p.optInt("done"), p.optInt("waiting"), p.optInt("answered"), needs(p),
+                    p.optInt("more"),
                 )
             },
             places = o.objects("places").map { p ->
@@ -86,7 +91,8 @@ object LabJson {
             .put("board", if (v.boardSent) BOARD_SENT else "never_sent")
             .put("projects", JSONArray(v.projects.map { p ->
                 JSONObject().put("id", p.id).put("name", p.name).put("working", p.working).put("testing", p.testing)
-                    .put("queued", p.queued).put("done", p.done).put("needs", needs(p.needs)).put("more", p.more)
+                    .put("queued", p.queued).put("done", p.done).put("waiting", p.waiting).put("answered", p.answered)
+                    .put("needs", needs(p.needs)).put("more", p.more)
             }))
             .put("places", JSONArray(v.places.map { p ->
                 JSONObject().put("name", p.name).put("state", p.state).put("sessions", p.sessions).put("tasks", p.tasks)
@@ -132,10 +138,16 @@ object LabWords {
     const val NOTHING_OPEN = "Nothing is open on the board."
     const val NO_MACHINE = "No laptop has connected to Claude yet."
 
-    /** "2 working, 1 testing or shipping, 3 done today", or "Nothing open". */
+    /**
+     * "2 working, 1 testing or shipping, 1 waiting on you, 3 done today", or "Nothing open". What
+     * waits on him is counted too (LAB-517 T2 review): before, a project whose cards all waited on
+     * him read "Nothing open" above its own questions.
+     */
     fun counts(p: LabProject): String = listOf(
         p.working to "working",
         p.testing to "testing or shipping",
+        p.waiting to "waiting on you",
+        p.answered to if (p.answered == 1) "answer not picked up yet" else "answers not picked up yet",
         p.queued to "queued",
         p.done to "done today",
     ).filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }.ifBlank { "Nothing open" }

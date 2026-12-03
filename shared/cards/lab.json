@@ -15,6 +15,8 @@
         "testing": 1,
         "queued": 0,
         "done": 3,
+        "waiting": 1,
+        "answered": 0,
         "needs": [{"kind": "question", "title": "Pick a teapot colour", "age_min": 95}],
         "more": 0
       },
@@ -25,6 +27,8 @@
         "testing": 0,
         "queued": 0,
         "done": 0,
+        "waiting": 3,
+        "answered": 1,
         "needs": [{"kind": "question", "title": "Order the softer brake pads?", "age_min": 1}],
         "more": 2
       }
@@ -82,8 +86,8 @@
   },
   "words": {
     "projects": [
-      {"counts": "2 working, 1 testing or shipping, 3 done today", "needs": ["Question, waiting 1 h"]},
-      {"counts": "Nothing open", "needs": ["Question, waiting just now"]}
+      {"counts": "2 working, 1 testing or shipping, 1 waiting on you, 3 done today", "needs": ["Question, waiting 1 h"]},
+      {"counts": "3 waiting on you, 1 answer not picked up yet", "needs": ["Question, waiting just now"]}
     ],
     "places": [
       {"line": "On, busy. 2 sessions, 1 task running.", "needs": ["Waiting on you, 12 min", "Waits for your yes, 30 min"]},

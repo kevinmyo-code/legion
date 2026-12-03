@@ -105,7 +105,7 @@ class LabViewModelTest {
         assertNull(s.projectsNote)
         val phone = s.projects.first()
         assertEquals("LEGION phone", phone.name)
-        assertEquals("2 working, 1 testing or shipping, 3 done today", phone.counts)
+        assertEquals("2 working, 1 testing or shipping, 1 waiting on you, 3 done today", phone.counts)
         val teapot = LabNeedUi("Pick a teapot colour", "Question, waiting 1 h", LabTarget.DECISIONS)
         assertEquals(listOf(teapot), phone.needs)
         assertEquals(LabNeedUi("And 2 more.", "", LabTarget.DECISIONS), s.projects[1].needs.last())

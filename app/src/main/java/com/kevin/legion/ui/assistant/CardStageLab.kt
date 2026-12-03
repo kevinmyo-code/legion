@@ -16,9 +16,11 @@ import com.kevin.legion.ui.theme.soft.TypesetType
 
 /**
  * The Lab card's body (LAB-517 T2): per project its name and the board's counts, then each thing
- * waiting on him under it; where work runs, a line per machine; GitHub, a line per repo or the
- * engine's words for why it is not known. Every word is the engine's or [LabWords]; a board the
- * laptop never sent says so in the card's note (drawn by [CardPage]) and never as "nothing open".
+ * waiting on him under it; where work runs, a line per machine, then its waiting sessions and the
+ * Claude tasks waiting for his yes under it (the "No machine" place has only those); GitHub, a
+ * line per repo or the engine's words for why it is not known. Every word is the engine's or
+ * [LabWords]; a board the laptop never sent says so in the card's note (drawn by [CardPage]) and
+ * never as "nothing open".
  */
 @Composable
 internal fun LabBody(card: ConversationCard.Lab) {
@@ -31,7 +33,11 @@ internal fun LabBody(card: ConversationCard.Lab) {
     }
     LabHead("Where work runs")
     if (view.places.isEmpty()) RuledLine(LabWords.NO_MACHINE)
-    view.places.forEach { LabRow(it.name, LabWords.place(it), strong = true) }
+    view.places.forEach { p ->
+        LabRow(p.name, LabWords.place(p), strong = true)
+        p.needs.forEach { LabRow(it.title, LabWords.need(it), indent = true) }
+        MoreLine(p.more)
+    }
     LabHead("GitHub")
     if (!view.github.configured) view.github.note?.let { RuledLine(it) }
     view.github.repos.forEach { LabRow(it.repo.substringAfter('/'), LabWords.repo(it), strong = true) }

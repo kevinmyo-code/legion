@@ -66,7 +66,9 @@ class LabJsonTest {
         assertEquals("Question, waiting", LabWords.need(LabWords.QUESTION, null))
         assertEquals("On, idle. 1 session.", LabWords.place("idle", 1, 0))
         assertEquals("Off or offline. 0 sessions, 2 tasks running.", LabWords.place("offline", 0, 2))
-        assertEquals("Nothing open", LabWords.counts(LabProject("home", "Home", 0, 0, 0, 0, emptyList(), 0)))
+        assertEquals("Nothing open", LabWords.counts(LabProject("home", "Home", 0, 0, 0, 0, 0, 0, emptyList(), 0)))
+        val answered = LabProject("home", "Home", 0, 0, 0, 0, 0, 2, emptyList(), 0)
+        assertEquals("2 answers not picked up yet", LabWords.counts(answered))
     }
 
     @Test
