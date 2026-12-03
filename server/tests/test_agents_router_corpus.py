@@ -148,6 +148,14 @@ def _turn_route(said: str, previous: str) -> str:
     return _decide(said, previous, mail_draft_live=previous == router.MAIL).name
 
 
+def _mail_as_the_runner_has_it(monkeypatch, name: str) -> None:
+    """Mail is on for a suite that names the `fake_gmail` fixture and for no other
+    (`runner._world`), so the mail suite's routes exist only then and every other suite
+    (`routing`: "broad_an_email") keeps its mail words with the generalist."""
+    if runner.load_suite(name).get("fixture") == "fake_gmail":
+        monkeypatch.setenv("LEGION_MAIL", "on")
+
+
 def _tools_of(route: str) -> set[str]:
     return set(router.spec_for(route).tools)
 
@@ -186,8 +194,7 @@ def test_the_garage_gate_is_skipped_for_a_named_reason():
 
 @pytest.mark.parametrize("name, case_id, n", _every_turn())
 def test_a_case_never_asks_a_spec_for_a_tool_it_lacks(name, case_id, n, monkeypatch):
-    # The mail suite runs with mail on (`runner._world`); its routes exist only then.
-    monkeypatch.setenv("LEGION_MAIL", "on")
+    _mail_as_the_runner_has_it(monkeypatch, name)
     suite, case, turn, route, limb = _find(name, case_id, n)
     held = _tools_of(route)
     phone = {t["name"] for t in limb_manifest.TOOLS} if limb else set()
@@ -210,7 +217,7 @@ def test_a_case_never_asks_a_spec_for_a_tool_it_lacks(name, case_id, n, monkeypa
 
 @pytest.mark.parametrize("name, case_id, n", _every_turn())
 def test_a_router_read_is_one_the_router_would_run(name, case_id, n, monkeypatch):
-    monkeypatch.setenv("LEGION_MAIL", "on")
+    _mail_as_the_runner_has_it(monkeypatch, name)
     suite, case, turn, route, limb = _find(name, case_id, n)
     wanted = (turn.get("expect") or {}).get("router_read") or []
     if not wanted:
