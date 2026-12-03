@@ -100,8 +100,9 @@ _THANKS = {"thanks", "thank", "you"}
 # Hedge and question words BEFORE "send" are not "other objects": for ROUTING they are ignored so
 # a hedged line ("can you send it", "wait, send it") still reaches the mail specialist, whose gate
 # then refuses it in words. AFTER "send" they are content like any other word, so "send it later"
-# does not route to mail at all (it goes to the generalist, and nothing is released). This comment
-# once said hedge words are ignored for routing without the "before".
+# is not a send route to mail: the router's other rules place it (alone, the generalist), and
+# nothing is released. This comment once said hedge words are ignored for routing without the
+# "before".
 _HEDGE_FILLER = _NOT_SEND_WORDS | _QUESTION_OPENERS | {"do", "you", "we", "i"}
 
 
@@ -129,7 +130,8 @@ def sends_the_draft(text: str) -> bool:
     "go ahead and send the email" yes; "send mom a text", "send it to Bob", "send $20" no.
     Hedges and questions BEFORE "send" do not change the answer here ("can you send it" is yes,
     and `is_explicit_send` refuses it); after "send" they count as content, so "send it later"
-    is no and routes elsewhere. (This used to say hedges never change the answer.)"""
+    is no, and the router's other rules place it (alone, the generalist). (This used to say
+    hedges never change the answer.)"""
     found = tokens(text)
     if "send" not in found:
         return False
