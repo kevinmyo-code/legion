@@ -341,7 +341,6 @@ class LaptopVoiceConnection(
             clip.finish(TtsOutcome.Done(cached.size.toLong() / TTS_BYTES_PER_MS, 0))
             return clip
         }
-        yieldWarm()
         return liveClip(text, warm = false)
     }
 
@@ -352,6 +351,8 @@ class LaptopVoiceConnection(
         clip.sent.append(text)
         if (text in keepLines) clip.keepAs = keyOf(text)
         clips[id] = clip
+        // Real speech registers first, then pushes the warm aside (see [openStream]).
+        if (!warm) yieldWarm()
         when {
             dropped.get() -> clip.finish(TtsOutcome.Failed(dropReason ?: "dropped"))
             text.isBlank() -> clip.finish(TtsOutcome.Done(0, null))
@@ -365,10 +366,13 @@ class LaptopVoiceConnection(
     }
 
     override fun openStream(): StreamingSpeechClip {
-        yieldWarm()
         val id = nextTts.addAndGet(2)
         val clip = Clip(id, streamed = true)
+        // Registered BEFORE the warm is yielded: cancelling the warm wakes [scheduleWarm] on another
+        // thread, which asks [realOpen]. Yielding first left a window where it saw no real clip and
+        // started the next warm render ahead of the reply (flaky LaptopVoiceWarmTest, 2026-12).
         clips[id] = clip
+        yieldWarm()
         if (dropped.get()) {
             clip.finish(TtsOutcome.Failed(dropReason ?: "dropped"))
         } else {
