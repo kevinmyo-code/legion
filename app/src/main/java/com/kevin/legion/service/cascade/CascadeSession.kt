@@ -19,6 +19,8 @@ import com.kevin.legion.ai.GeminiUsageMeter
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.ai.VerbatimSpeech
 import com.kevin.legion.data.local.LastTalked
+import com.kevin.legion.data.local.VoiceNoteKind
+import com.kevin.legion.voice.VoiceNoteController
 import com.kevin.legion.service.ChatTurn
 import com.kevin.legion.service.CompanionPhase
 import com.kevin.legion.greeting.GreetingBudget
@@ -394,6 +396,9 @@ internal class CascadeSession(
     /** The utterance whose transcript is awaited, and whether he resumed over it ([FirstHalfHold]). */
     private val firstHalf = FirstHalfHold()
     private var dismissAfterReply = false
+
+    /** A voice-note start that waits for this conversation to close (the mic claim; [VoiceNoteHandover]). */
+    private val voiceNoteHandover = VoiceNoteHandover()
     private var answeredOnce = false
     private val turnSeq = AtomicLong(0)
     private val toolSeq = AtomicInteger(0)
@@ -2770,6 +2775,9 @@ internal class CascadeSession(
                     JSONObject().put("success", true)
                         .put("instruction", LiveSessionController.END_CONVERSATION_INSTRUCTION)
                 }
+                // The recorder cannot take the mic while this conversation holds it, so the start is
+                // armed and runs once the reply has played and the conversation has closed.
+                "start_voice_note" -> if (held != null) held else armVoiceNote(args)
                 in CascadeRules.LIVE_ONLY_TOOLS ->
                     JSONObject().put("success", false).put("message", "That only works on the Live voice engine.")
                 // A read-through opener (ADR 0090) marks the turn before the loop's own flag can.
@@ -3056,23 +3064,45 @@ internal class CascadeSession(
         )
         when (next) {
             CascadeRules.AfterReply.SPOKEN -> {
-                shutdown("spoken")
+                closeThenRecord("spoken")
                 host.closed("spoken")
             }
             CascadeRules.AfterReply.DISMISSED -> {
                 sayOwed()
-                shutdown("dismissed")
+                closeThenRecord("dismissed")
                 host.closed("dismissed")
             }
             CascadeRules.AfterReply.CHECK_IN_ANSWERED -> {
                 checkInStep = CheckInStep.DONE
                 LiveLatency.log("LIVE_FOLLOWUP", "check_in single_turn")
                 sayOwed()
-                shutdown("check_in_answered")
+                closeThenRecord("check_in_answered")
                 host.closed("check_in_answered")
             }
             CascadeRules.AfterReply.LISTEN -> backToListening()
         }
+    }
+
+    /** [shutdown], then the armed voice-note start (never before the mic claim is released). */
+    private suspend fun closeThenRecord(reason: String) {
+        voiceNoteHandover.closeThenStart(
+            close = { shutdown(reason) },
+            start = { kind, title -> VoiceNoteController.start(ctx, kind, title) },
+            refused = { host.notice("Didn't start recording: $it") },
+        )
+    }
+
+    /** `start_voice_note` inside this conversation: armed, the conversation closes after its reply. */
+    private fun armVoiceNote(args: JSONObject): JSONObject {
+        val kind = if (args.optString("kind").lowercase() == "meeting") VoiceNoteKind.MEETING else VoiceNoteKind.SOLO
+        voiceNoteHandover.arm(kind, args.optString("title", "").ifBlank { null })
+        scope.launch(loop) { dismissAfterReply = true }
+        return JSONObject().put("success", true)
+            .put(
+                "message",
+                "The recording starts as this conversation closes, right after you speak. Say exactly: " +
+                    "\"${VoiceNoteHandover.SAY}\" and nothing more.",
+            )
     }
 
     private fun backToListening() {
