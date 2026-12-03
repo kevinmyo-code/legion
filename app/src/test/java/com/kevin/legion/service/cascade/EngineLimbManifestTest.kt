@@ -109,7 +109,9 @@ class EngineLimbManifestTest {
         for ((name, t) in byName) {
             val acts = t.getBoolean("writes") || t.getBoolean("actuates")
             val held = t.getString("confirm") == "engine"
-            if (acts && !held) assertTrue("$name acts: confirm limb only with a reason on record", name in limbConfirmed)
+            if (acts && !held) {
+                assertTrue("$name acts: confirm limb only with a reason on record", name in limbConfirmed)
+            }
             val limb = t.getString("confirm") == "limb"
             if (limb) assertTrue("$name is limb-confirmed with no reason on record", name in limbConfirmed)
         }
