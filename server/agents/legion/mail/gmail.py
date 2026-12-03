@@ -33,7 +33,7 @@ API = "https://gmail.googleapis.com/gmail/v1/users/me"
 TOKEN_URI = "https://oauth2.googleapis.com/token"
 ACCESS_TTL_S = 55 * 60
 MAX_RECIPIENTS = 5
-_ADDRESS = re.compile(r"^[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+$")
+_ADDRESS = re.compile(r"^[^@\s<>,;\"]+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+$")
 
 
 class MailError(Exception):
@@ -260,10 +260,11 @@ def _clean_header(value: str) -> str:
 def addresses(value: str) -> list[str] | None:
     """The addresses in a comma-separated `value`, or None when any is not a plain address (or
     there are more than `MAX_RECIPIENTS`): a recipient is never guessed at."""
-    found = [a.strip() for a in (value or "").split(",") if a.strip()]
+    # RFC 5322 parsing: a display name may hold a comma ('"Smith, Dana" <d@x.com>').
+    found = email.utils.getaddresses([value or ""])
     if not found or len(found) > MAX_RECIPIENTS:
         return None
-    parsed = [email.utils.parseaddr(a)[1] for a in found]
+    parsed = [address for _name, address in found]
     if not all(_ADDRESS.match(a) for a in parsed):
         return None
     return parsed

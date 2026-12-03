@@ -161,8 +161,20 @@ def _read_mail(request, args):
 # ---- draft and send ----------------------------------------------------------------------------
 
 
+def _gist(body: str) -> str:
+    """The body as read back. A body longer than `READBACK_CHARS` is cut at a word and SAYS so
+    ("...and N more words"), so he never sends text he was not told about (the send can be up to
+    `BODY_MAX`)."""
+    words = body.split()
+    text = " ".join(words)
+    if len(text) <= READBACK_CHARS:
+        return text
+    kept = text[:READBACK_CHARS].rsplit(" ", 1)[0].split()
+    return f"{' '.join(kept)} ...and {len(words) - len(kept)} more words."
+
+
 def readback(to: list[str], subject: str, body: str) -> str:
-    gist = _cut(body, READBACK_CHARS)
+    gist = _gist(body)
     return (
         f"Draft to {', '.join(to)}, subject {subject}. It says: {gist} It is saved in your Gmail "
         "drafts, so you can check it there, or say send and I will send it."

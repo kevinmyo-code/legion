@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from functools import cache
 
 from agents.legion import flags, router_guard
+from agents.legion.mail import send_gate
 from agents.legion.router_reads import READS
 from agents.legion.specs import load_specs
 from agents.runtime import events as ev
@@ -163,9 +164,6 @@ def _mail_pattern() -> re.Pattern | None:
     return re.compile(r"\b(" + "|".join(re.escape(t.lower()) for t in terms) + r")\b")
 
 
-_SEND = re.compile(r"\bsend\b")
-
-
 def mail_words(transcript: str) -> bool:
     pattern = _mail_pattern()
     return bool(pattern and pattern.search(_calm(transcript)))
@@ -237,7 +235,7 @@ def decide(
     if flags.mail_enabled():
         if mail_words(transcript):
             return RouteDecision((MAIL,), MAIL_WORDS, (MAIL,))
-        if mail_draft_live and _SEND.search(_calm(transcript)):
+        if mail_draft_live and send_gate.sends_the_draft(transcript):
             return RouteDecision((MAIL,), MAIL_SEND, (MAIL,))
     found = domains_of(transcript)
     if 1 <= len(found) <= 2:

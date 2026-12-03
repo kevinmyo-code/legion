@@ -26,7 +26,7 @@ import pytest
 from agents.evals.fake_gmail import FakeGmail, FakeMessage
 from agents.legion import redact, router
 from agents.legion.gateway import LegionGateway
-from agents.legion.mail import fences, gmail, grants, secrets, send_gate, transport
+from agents.legion.mail import fences, gmail, grants, secrets, send_gate, tools, transport
 from agents.models import AgentConversation, AgentToolCall, AgentTurn, GoogleGrant
 from agents.runtime import model as m
 from tests.mail_canary import TOKENS, draft_id_columns, in_events, in_text, scan_tables
@@ -607,3 +607,77 @@ def test_gate_explicit_send_wording():
     assert explicit("send") and explicit("Send it") and explicit("okay send it now")
     assert not explicit("yes") and not explicit("send?") and not explicit("never send it")
     assert not explicit("could you send it")
+
+
+# ---- fix round 1: the send must refer to the draft ----------------------------------------------
+
+SENDS = [
+    "send", "Send.", "send it", "send that", "send this", "send the email", "send the mail",
+    "send the reply", "send the draft", "send my reply", "yes send it", "yeah send it",
+    "go ahead and send it", "okay send it now", "please send it", "send it off", "send it please",
+]  # fmt: skip
+NOT_SENDS = [
+    "send mom a text saying i'm late", "send me tomorrow's weather", "send the sitrep to my wife",
+    "send the money to Sam", "send a photo to dad", "send a message to Kim", "send the file",
+    "send it to Bob instead", "send it after lunch", "text mom i'll send it later",
+    "i will send money", "resend the invoice", "send $20 to Sam", "send mom the picture",
+    "send the message to mom",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("words", SENDS)
+def test_a_send_of_the_draft_passes_the_gate_and_routes_to_mail(words, monkeypatch):
+    monkeypatch.setenv("LEGION_MAIL", "on")
+    assert send_gate.is_explicit_send(words), words
+    assert _check(words).go, words
+    assert router.decide(words, mail_draft_live=True).agents == ("mail",), words
+
+
+@pytest.mark.parametrize("words", NOT_SENDS)
+def test_a_send_of_something_else_neither_releases_the_draft_nor_routes_to_mail(
+    words, monkeypatch
+):
+    monkeypatch.setenv("LEGION_MAIL", "on")
+    assert not send_gate.is_explicit_send(words), words
+    assert not _check(words).go, words
+    decided = router.decide(words, mail_draft_live=True)
+    assert decided.reason != router.MAIL_SEND, words
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["send it?", "should I send it", "don't send it", "never send it", "yes", "ok", "send it later"],
+)
+def test_the_old_refusals_still_hold(words):
+    assert not send_gate.is_explicit_send(words), words
+
+
+# ---- fix round 1: the read-back says when it is shortened ---------------------------------------
+
+
+def test_a_short_body_is_read_back_whole_and_a_long_one_says_how_much_was_left_out():
+    short = "Running ten minutes late."
+    assert tools.readback(["a@x.com"], "Late", short).count("more words") == 0
+    assert short in tools.readback(["a@x.com"], "Late", short)
+    body = " ".join(f"w{i}" for i in range(400))
+    said = tools.readback(["a@x.com"], "Long", body)
+    assert "more words" in said
+    kept = said.split("It says: ")[1].split(" ...and ")[0].split()
+    left = int(said.split("...and ")[1].split(" more words")[0])
+    assert len(kept) + left == 400 and left > 0
+
+
+def test_a_body_of_exactly_the_read_back_limit_is_not_called_shortened():
+    body = "x" * tools.READBACK_CHARS
+    assert "more words" not in tools.readback(["a@x.com"], "S", body)
+
+
+# ---- fix round 1: RFC 5322 display names --------------------------------------------------------
+
+
+def test_a_quoted_comma_display_name_parses():
+    assert gmail.addresses('"Smith, Dana" <dana@x.com>') == ["dana@x.com"]
+    assert gmail.addresses('"Smith, Dana" <dana@x.com>, Bo <bo@y.org>') == ["dana@x.com", "bo@y.org"]
+    assert gmail.addresses("o'brien@x.com") == ["o'brien@x.com"]
+    assert gmail.addresses("not an address") is None
+    assert gmail.addresses("") is None

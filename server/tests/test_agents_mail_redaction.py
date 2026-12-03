@@ -332,3 +332,31 @@ def test_a_second_write_in_a_draft_turn_is_refused_in_words_that_say_mail_was_dr
     events = say_turn(auth_client, "draft two notes")
     rows = AgentToolCall.objects.filter(turn_id=events[0][1]["turn_id"], tool="draft_mail")
     assert sorted(r.guard or "" for r in rows) == ["", "tainted"]
+
+
+# ---- negative controls: the canary scans can fail ----------------------------------------------
+
+
+def test_the_table_scan_reports_a_token_planted_in_a_table():
+    from django.contrib.auth import get_user_model
+
+    assert scan_tables() == []  # the baseline is clean, so a hit below is the plant's
+    get_user_model().objects.create(username=T["sender"] + "-planted")
+    hits = scan_tables()
+    assert any(h.endswith(":sender") for h in hits), hits
+    assert not any(h.endswith(":subject") for h in hits), hits
+
+
+def test_the_draft_id_allowance_is_only_for_its_one_table():
+    from django.contrib.auth import get_user_model
+
+    get_user_model().objects.create(username=T["draft_id"] + "-planted")
+    assert any(h.endswith(":draft_id") for h in scan_tables(allow={"draft_id"}))
+
+
+def test_the_event_and_text_scans_report_a_planted_token_and_skip_sentence_events():
+    assert in_events([("tool_call", {"q": T["query"]})]) == ["tool_call:query"]
+    assert in_events([("sentence", {"text": T["body"]})]) == []
+    assert in_events([("done", {"ok": True})]) == []
+    assert in_text(f"log line {T['snippet']} here") == ["snippet"]
+    assert in_text("clean line") == []

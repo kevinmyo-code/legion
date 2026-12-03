@@ -72,17 +72,58 @@ def words_sha(text: str | None) -> str:
     return hashlib.sha256(normalise(text).encode()).hexdigest()
 
 
+# "send" counts only when it refers to the pending draft. Before it only filler may stand; after
+# it, only the draft ("it", "that", "the email", "my reply") and a closing nicety. Anything else
+# after "send" names another object or recipient ("send mom a text", "send the sitrep to my wife",
+# "send it to Bob") and is not a mail send: it must neither route to mail nor release the draft.
+_LEAD = {
+    "yes", "yeah", "yep", "yup", "ok", "okay", "alright", "sure", "go", "ahead", "and", "please",
+    "just", "then", "now", "so", "well", "kindly",
+}  # fmt: skip
+_ITSELF = {"it", "that", "this"}
+_DETERMINERS = {"the", "that", "this", "my"}
+_DRAFT_NOUNS = {"email", "mail", "reply", "draft", "message", "one"}
+_CLOSERS = {"now", "please", "off", "out", "away", "already", "then", "thanks", "thank", "you"}
+# Hedge and question words are not "other objects": for ROUTING they are ignored so a hedged line
+# still reaches the mail specialist, whose gate then refuses it in words.
+_HEDGE_FILLER = _NOT_SEND_WORDS | _QUESTION_OPENERS | {"do", "you", "we", "i"}
+
+
+def _names_the_draft(found: list[str]) -> bool:
+    if found.count("send") != 1:
+        return False
+    at = found.index("send")
+    if any(t not in _LEAD for t in found[:at]):
+        return False
+    rest = found[at + 1 :]
+    if rest[:1] and rest[0] in _ITSELF:
+        rest = rest[1:]
+    elif rest[:1] and rest[0] in _DETERMINERS:
+        if len(rest) < 2 or rest[1] not in _DRAFT_NOUNS:
+            return False
+        rest = rest[2:]
+    return all(t in _CLOSERS for t in rest)
+
+
+def sends_the_draft(text: str) -> bool:
+    """Whether the words are about sending the pending draft (for routing): "send", "send it",
+    "go ahead and send the email" yes; "send mom a text", "send it to Bob" no. Hedges and
+    questions do not change the answer here; `is_explicit_send` refuses those."""
+    return _names_the_draft([t for t in tokens(text) if t not in _HEDGE_FILLER])
+
+
 def is_explicit_send(text: str) -> bool:
-    """True only for an explicit send: the word "send", nothing that hedges, negates or asks for
-    something else, no question mark, not phrased as a question. Errs to false: a refused send
-    costs one more "send", a wrong one sends mail he did not mean to."""
+    """True only for an explicit send of the draft: the word "send" referring to it (see
+    `sends_the_draft`), nothing that hedges, negates or asks for something else, no question mark,
+    not phrased as a question. Errs to false: a refused send costs one more "send", a wrong one
+    sends mail he did not mean to."""
     found = tokens(text)
     first = found[0] if found else None
     asked_back = first in _QUESTION_OPENERS or (
         first == "do" and (found[1] if len(found) > 1 else None) in {"you", "we", "i"}
     )
     hedged = "?" in text or asked_back or any(t in _NOT_SEND_WORDS for t in found)
-    return any(t in _SEND_WORDS for t in found) and not hedged
+    return _names_the_draft(found) and not hedged
 
 
 @dataclass(frozen=True)
