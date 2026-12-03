@@ -15,6 +15,11 @@ can write on a public repo is anywhere in the lab (`tests/test_lab.py`'s marker 
 **Unreadable is never empty.** A board the laptop never sent says so (`reading.NEVER_SENT`);
 GitHub not set up says so (`NOT_SET`); a repo GitHub would not answer for says so on its own row.
 A GitHub failure is never cached, so the next read asks again.
+
+**GitHub is read last, on a budget.** Every database read is done first, then GitHub gets at most
+`GITHUB_BUDGET_S` for every repo together (less when the tool's own deadline has less left). A
+GitHub that stalls costs that budget and no more: the board and the machines still answer, and
+each repo it had no time for says so on its own row (`TOO_SLOW`), never as zero.
 """
 
 from __future__ import annotations
@@ -26,8 +31,12 @@ from django.utils import timezone
 
 from board import cards as board_cards
 from board import queue, reading
+from legion import deadline
 
 GITHUB_TTL = 120  # s, per repo; a failure is never cached
+# s, every repo together: well inside a tool's deadline (`assistant.cascade.LIMITS`) and the
+# phone's HTTP read timeout on `GET /api/lab`, so a stalled GitHub never fails the whole lab.
+GITHUB_BUDGET_S = 3.0
 NEEDS_SHOWN = 5
 REPOS_SHOWN = 5
 SESSIONS_WITHIN = timedelta(hours=24)
@@ -39,6 +48,7 @@ NO_MACHINE = "No machine"
 
 NOT_SET = "GitHub is not set up on this engine, so builds and pull requests are not known."
 ALL_FAILED = "GitHub could not be read just now, so builds and pull requests are not known."
+TOO_SLOW = "GitHub did not answer in time, so nothing is known."
 BUILD_WORDS = {
     "passing": "the latest builds passed",
     "failing": "a build is failing",
@@ -187,6 +197,10 @@ def _repo(repo: str, cfg, zone) -> dict:
     from engine_mcp import github_status as gh
 
     def load():
+        # Only a cache miss asks GitHub; with the budget spent it is not asked at all.
+        left = deadline.remaining()
+        if left is not None and left <= 0:
+            raise gh.GitHubFailed(TOO_SLOW)
         return {**gh.counts(repo, cfg), "read_at": timezone.now().isoformat()}
 
     try:
@@ -210,16 +224,19 @@ def _repo(repo: str, cfg, zone) -> dict:
 
 
 def _github(zone) -> dict:
+    """Inside `GITHUB_BUDGET_S`, or the time the caller's deadline has left when that is less:
+    `github_status._get` caps each request by it (`deadline.cap`), and a repo reached with none
+    left is not asked (`TOO_SLOW`). `deadline.within` alone would replace a shorter deadline."""
     from engine_mcp import github_status as gh
 
     cfg = gh.config()
     if cfg is None:
         return {"state": "not_configured", "note": NOT_SET, "repos": [], "more": 0}
-    return {
-        "state": "ok",
-        "repos": [_repo(r, cfg, zone) for r in cfg.repos[:REPOS_SHOWN]],
-        "more": max(0, len(cfg.repos) - REPOS_SHOWN),
-    }
+    left = deadline.remaining()
+    budget = GITHUB_BUDGET_S if left is None else max(0.0, min(GITHUB_BUDGET_S, left))
+    with deadline.within(budget):
+        repos = [_repo(r, cfg, zone) for r in cfg.repos[:REPOS_SHOWN]]
+    return {"state": "ok", "repos": repos, "more": max(0, len(cfg.repos) - REPOS_SHOWN)}
 
 
 def _approvals_line(n: int) -> str | None:
@@ -304,16 +321,16 @@ def build(request, now=None) -> dict:
     read = reading.read(request, now)
     sent = read.row is not None and read.row.received_at is not None
     approvals = list(queue.approval_tasks(request, now).order_by("created_at", "id"))
-    github = _github(zone)
     parts = {
         "at": cards.local_at(now, zone),
         "board": "ok" if sent else "never_sent",
         "freshness": reading.freshness_line(request, read),
         "projects": _projects(read),
         "places": _places(request, now, approvals),
-        "github": github,
     }
     brief = reading.brief(request, read)
+    # Every database read is above this line: GitHub last, on its own budget (module docstring).
+    github = parts["github"] = _github(zone)
     asked = _approvals_line(len(approvals))
     said = _spoken_github(github)
     spoken = (brief.lines + [line for line in (asked, said) if line])[:SPOKEN_MAX]
