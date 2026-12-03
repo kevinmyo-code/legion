@@ -427,7 +427,10 @@ def test_blank_facts_are_refused_for_every_kind_that_needs_them():
     ):
         data, words, code = prompt_kinds.validate(kind, payload)
         assert data is None and code == "no_facts" and "Nothing was said" in words, (kind, payload)
-    assert prompt_kinds.validate("opener", {"name": "brief"})[0] == {"name": "brief"}
+    assert prompt_kinds.validate("opener", {"name": "brief"})[0] == {
+        "name": "brief",
+        "read_through": False,
+    }
     assert prompt_kinds.validate("greeting", {})[0] == {}
 
 
