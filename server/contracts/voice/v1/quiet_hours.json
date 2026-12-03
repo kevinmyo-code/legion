@@ -1,0 +1,38 @@
+{
+  "contract_version": 1,
+  "kind": "quiet_hours",
+  "about": "The night window inside which an unsolicited line may not be raised. The phone stays the gate (it asks before it posts a turn); the engine is the second fence: a `proactive` or `check_in` turn posted inside its window is refused 409 `quiet_hours` unless it is exempt. The hour is the device's own local hour (client_facts.utc_offset_minutes), else the household's zone; with neither the engine cannot tell and does not fence (the phone's gate stands). A window with start_hour > end_hour wraps midnight. `greeting`, `opener`, `user` and `say` are never fenced: he opened the conversation himself or the client speaks a line it already vetted.",
+  "sources": [
+    "app/src/main/java/com/kevin/legion/service/ProactiveBus.kt QUIET_START_HOUR, QUIET_END_HOUR, QUIET_HOURS_EXEMPT, isQuietHour (dev ccca083bf)",
+    "app/src/main/java/com/kevin/legion/service/checkin/CheckInRules.kt QUIET_START_HOUR, QUIET_END_HOUR, isQuiet (dev ccca083bf)"
+  ],
+  "windows": {
+    "proactive": {
+      "start_hour": 22,
+      "end_hour": 7,
+      "exempt_categories": ["safety", "wellbeing"],
+      "exempt_flag": "exempt_from_quiet_hours"
+    },
+    "check_in": {
+      "start_hour": 22,
+      "end_hour": 8,
+      "exempt_categories": [],
+      "exempt_flag": null
+    }
+  },
+  "unfenced_kinds": ["user", "say", "greeting", "opener"],
+  "cases": [
+    {"name": "proactive at 23:00 is quiet", "kind": "proactive", "hour": 23, "category": "timing", "exempt_flag": false, "quiet": true, "source": "ProactiveBus.isQuietHour"},
+    {"name": "proactive at 06:59 is quiet", "kind": "proactive", "hour": 6, "category": "timing", "exempt_flag": false, "quiet": true, "source": "ProactiveBus.isQuietHour"},
+    {"name": "proactive at 07:00 is not", "kind": "proactive", "hour": 7, "category": "timing", "exempt_flag": false, "quiet": false, "source": "ProactiveBus.isQuietHour"},
+    {"name": "proactive at 21:59 is not", "kind": "proactive", "hour": 21, "category": "timing", "exempt_flag": false, "quiet": false, "source": "ProactiveBus.isQuietHour"},
+    {"name": "a safety raise speaks at night", "kind": "proactive", "hour": 3, "category": "safety", "exempt_flag": false, "quiet": false, "source": "ProactiveBus.QUIET_HOURS_EXEMPT"},
+    {"name": "a wellbeing raise speaks at night", "kind": "proactive", "hour": 23, "category": "wellbeing", "exempt_flag": false, "quiet": false, "source": "ProactiveBus.QUIET_HOURS_EXEMPT"},
+    {"name": "a per-rule exemption speaks at night", "kind": "proactive", "hour": 2, "category": "timing", "exempt_flag": true, "quiet": false, "source": "ProactiveRaise.exemptFromQuietHours"},
+    {"name": "a check-in at 07:30 is still quiet", "kind": "check_in", "hour": 7, "category": null, "exempt_flag": false, "quiet": true, "source": "CheckInRules.isQuiet"},
+    {"name": "a check-in at 08:00 is not", "kind": "check_in", "hour": 8, "category": null, "exempt_flag": false, "quiet": false, "source": "CheckInRules.isQuiet"},
+    {"name": "a check-in at 22:00 is quiet", "kind": "check_in", "hour": 22, "category": null, "exempt_flag": false, "quiet": true, "source": "CheckInRules.isQuiet"},
+    {"name": "a check-in has no exemption", "kind": "check_in", "hour": 23, "category": "safety", "exempt_flag": true, "quiet": true, "source": "CheckInRules.isQuiet"},
+    {"name": "a greeting is never fenced", "kind": "greeting", "hour": 3, "category": null, "exempt_flag": false, "quiet": false, "source": "docs/contracts/voice-client-v1.md"}
+  ]
+}

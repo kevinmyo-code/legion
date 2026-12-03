@@ -119,6 +119,7 @@ def test_a_device_attaches_and_the_default_brain_is_the_phone(
         "brain",
         "brain_reason",
         "mail",
+        "kinds",
         "dropped",
     }
     assert response.data["mail"] == "phone"  # sprint 3b T4: mail is off here

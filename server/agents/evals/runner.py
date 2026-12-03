@@ -267,14 +267,20 @@ def _run_once(
         conversation = open_conversation(request, None, "eval")
         for n, turn in enumerate(case["turns"]):
             calls: list[dict] = []
+            # A turn is his words (`say`) or a prompt kind the engine speaks first (`kind` and its
+            # `prompt` payload, sprint 3b T5): the same `run_turn` the door calls either way.
+            said = turn.get("say", "")
+            label = said or f"[{turn['kind']}]"
             gen = run_turn(
                 request,
-                turn["say"],
+                said,
                 model,
                 conversation=conversation,
                 now=now,
                 do_prune=False,
                 observe=calls.append,
+                kind=turn.get("kind", "user"),
+                prompt=turn.get("prompt"),
             )
             asked: list[str] = []
             try:
@@ -286,7 +292,7 @@ def _run_once(
                 state = stop.value
             route = ((state.route or {}).get("agents") or [""])[0]
             record = {
-                "say": turn["say"],
+                "say": label,
                 "final_text": state.final_text,
                 "calls": calls,
                 # Which spec answered (`router.py`) and how many model rounds it took.
@@ -307,7 +313,7 @@ def _run_once(
             tokens += state.budget.prompt_tokens
             turns_out.append(
                 {
-                    "say": turn["say"],
+                    "say": label,
                     "reply": state.final_text or state.words,
                     "route": record["route"],
                     "spec_hash": record["spec_hash"],

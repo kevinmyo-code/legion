@@ -79,6 +79,9 @@ class TurnStore:
         # call rows wait in memory and are written at the go, or never (a take or a timeout,
         # `finish`). His words (`transcript`) are written at the go too.
         self.held = None
+        # False for a test-mode prompt turn: the row keeps ids, times, route and numbers and none
+        # of the words (`finish`), so a test greeting is never read back as history.
+        self.keep_words = True
         self.transcript = None
         self._deferred: list = []
         self._owner = {"household_id": turn.household_id, "owner_user_id": turn.owner_user_id}
@@ -269,3 +272,9 @@ class TurnStore:
         AgentConversation.objects.filter(pk=self.turn.conversation_id).update(
             last_turn_at=timezone.now(), pending_confirm=state.pending_confirm
         )
+        if not self.keep_words:
+            AgentTurn.objects.filter(pk=self.turn.pk).update(
+                transcript="", final_text="", history=[], pending_relay=None
+            )
+            AgentCheckpoint.objects.filter(turn=self.turn).delete()
+            AgentToolCall.objects.filter(turn=self.turn).update(args_redacted={}, result_trimmed="")

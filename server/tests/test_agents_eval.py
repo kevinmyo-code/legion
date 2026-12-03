@@ -210,6 +210,11 @@ UNRECORDED_SUITES: dict[str, str] = {
         "written 2026-12-02 (sprint 3b T4) on a fake Gmail; needs one live run on a laptop with "
         "the Gemini key to record (about $0.30, estimate)"
     ),
+    "prompt_kinds": (
+        "written 2026-12-03 (sprint 3b T5 PR1) for the four prompt kinds; no Gemini key on the "
+        "laptop that built it, so it needs one live run on a laptop with the key to record "
+        "(about $0.30, estimate). The door's behaviour is covered by test_agents_prompt_kinds.py."
+    ),
     "garage_gate": (
         "the web cascade's live gate for show_part (switch off until it passes); this runner "
         "drives the agents door, which never declares show_part"

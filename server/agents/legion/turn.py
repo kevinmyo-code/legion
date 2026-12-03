@@ -18,6 +18,7 @@ What it adds around the graph:
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
 import time
@@ -32,7 +33,7 @@ from django.utils import timezone as dj_timezone
 
 from agents.graph.nodes import NodeContext, turn_graph
 from agents.graph.state import TurnState
-from agents.legion import carry, guards, late, relay_turn, router
+from agents.legion import carry, guards, kinds, late, prompt_turn, relay_turn, router
 from agents.legion import client_facts as facts_of
 from agents.legion.gateway import LegionGateway
 from agents.legion.hold import TurnHold
@@ -174,7 +175,9 @@ def mail_draft_live(conversation) -> bool:
 def previous_route(conversation, before_seq: int | None = None) -> str:
     """The spec name the conversation's last turn was routed to (`generalist` when none, or the
     turn was refused or answered by code): what a follow-up or a yes keeps (`router.decide`)."""
-    turns = conversation.turns
+    # A prompt turn (a check-in, a raise) is not a turn of his: a follow-up keeps the spec that
+    # answered HIS last turn.
+    turns = conversation.turns.exclude(route_reason__in=kinds.PROMPT_KINDS)
     if before_seq is not None:
         turns = turns.filter(seq__lt=before_seq)
     agents = turns.order_by("-seq").values_list("route_agents", flat=True).first() or []
@@ -233,6 +236,8 @@ def run_turn(
     go: bool = True,
     client_facts: dict | None = None,
     turn_id=None,
+    kind: str = "user",
+    prompt: dict | None = None,
 ):
     """Yields the turn's events; returns its final `TurnState`. `agent` and `feature` are the
     spec that answers and the `llm_usage` feature it is metered under: the late-answer runner
@@ -241,21 +246,27 @@ def run_turn(
     (`{"spoken", "exact"}`), kept with a pause on a limb so the rest of the turn is answered the
     same way (`relay_turn.py`). `go` False: the turn is HELD until the phone's decision
     (`hold.py`); `client_facts`: what the limb says about the turn (`client_facts.py`, already
-    validated)."""
+    validated). `kind`: one of `kinds.PROMPT_KINDS` makes this a turn the engine speaks first, from
+    its `prompt` payload (`prompt_turn.py`); it has no words of his, so `transcript` is ignored."""
     started = time.monotonic()
     now = now or dj_timezone.now()
+    prompting = kind in kinds.PROMPT_KINDS
+    if prompting:
+        transcript, go, agent = "", True, router.GENERALIST
     if do_prune:
         prune()
     seq = (conversation.turns.aggregate(m=Max("seq"))["m"] or 0) + 1
-    # A turn of this conversation still paused on a limb is over now: his next turn began. And any
-    # of his relayed turns elsewhere that went stale (`relay_turn.close_stale`).
-    relay_turn.close_paused(conversation, seq)
-    relay_turn.close_stale(conversation.household_id, conversation.owner_user_id)
     facts = dict(client_facts or {})
     # His turn, for a tool that saves only on his yes in a LATER turn (`board.ideas`).
     from board import ideas as board_ideas
 
-    board_ideas.set_turn(request, conversation.id, seq, transcript)
+    if not prompting:
+        # A turn of this conversation still paused on a limb is over now: his next turn began. And
+        # any of his relayed turns elsewhere that went stale (`relay_turn.close_stale`). A prompt
+        # turn is not his turn: it closes nothing and is not the turn a board idea waits on.
+        relay_turn.close_paused(conversation, seq)
+        relay_turn.close_stale(conversation.household_id, conversation.owner_user_id)
+        board_ideas.set_turn(request, conversation.id, seq, transcript)
     # What he heard of an earlier answer, before that history is read into this turn.
     facts_of.trim_heard(conversation, facts)
     try:
@@ -268,6 +279,9 @@ def run_turn(
                 seq=seq,
                 # A held turn's words are written at the phone's go (`store.py`), never on a take.
                 transcript="" if not go else transcript,
+                # Set now, not at the finish: a prompt turn that crashed before it finished is
+                # still known for what it was (the confirm window and the carry skip it).
+                route_reason=kind if prompting else "",
                 graph_version=graph_version(),
             )
     except IntegrityError:
@@ -283,10 +297,20 @@ def run_turn(
     for earlier in conversation.turns.filter(seq__lt=seq).order_by("seq"):
         history.extend(earlier.history or [])
     conversation.refresh_from_db(fields=["pending_confirm", "mail_draft"])
-    pending = conversation.pending_confirm
-    if pending and int(pending.get("until_seq", 0)) < seq:
-        pending = None
-    user_content = user_turn(request, now, facts, transcript)
+    # The confirm window counts his turns only (`prompt_turn.pending_window`). A prompt turn holds
+    # the waiting write aside, so the graph's confirm step never drops it, and puts it back
+    # untouched where the turn is stored.
+    kept_pending = conversation.pending_confirm if prompting else None
+    pending = None if prompting else prompt_turn.pending_window(
+        conversation, conversation.pending_confirm, seq
+    )
+    prepared = None
+    if prompting:
+        local = local_now(request, now, facts.get("utc_offset_minutes"))[0]
+        prepared = prompt_turn.prepare(kind, prompt or {}, now, local, request)
+    # A prompt turn's instruction takes the place of his words in the content the model reads.
+    said = (prepared.prompt if prepared else prompt_turn.MARKER) if prompting else transcript
+    user_content = user_turn(request, now, facts, said)
     state = TurnState(
         turn_id=str(turn.pk),
         conversation_id=str(conversation.pk),
@@ -302,6 +326,7 @@ def run_turn(
             "local": _local_fact(request, now, facts.get("utc_offset_minutes")),
             **({"voice": voice} if voice else {}),
             **({"test_mode": True} if facts.get("test_mode") else {}),
+            **({"kind": kind} if prompting else {}),
         },
         messages=[*history, user_content],
         pending_confirm=pending,
@@ -321,12 +346,31 @@ def run_turn(
         state.add_taint(facts_of.CARRY)
         store.mark_taint(state)
     previous_taint = _taint_before(conversation, seq)
-    if carry.carries(previous_taint):
+    if carry.carries(previous_taint) and not prompting:
         # The carry (ADR 0090 amended, 2026-11-21): the turn before read outside text, so no
-        # write in this one either; one turn only (`carry.py`).
+        # write in this one either; one turn only (`carry.py`). A prompt turn writes nothing and
+        # does not spend it: it is his next turn of his own that the carry is for.
         state.add_taint(carry.PREVIOUS_TURN)
         store.mark_taint(state)
-    gentle = distress_phrases.detect(transcript) if agent == router.GENERALIST else None
+    if prepared is not None and prepared.read_through:
+        # A raise built on outside text (`ProactiveRaise.readThrough`): tainted like any read of
+        # it, so his next turn writes nothing either, and nothing of the reply is stored.
+        state.add_taint(prompt_turn.RAISE_READ_THROUGH)
+        state.add_outside(prompt_turn.RAISE_READ_THROUGH)
+        store.mark_taint(state)
+    if prompting and prepared is None:
+        # Nothing to ground this turn on (a greeting whose facts could not be read): the client
+        # says its own line. Nothing was sent to the model.
+        log.info("prompt_turn_dropped kind=%s reason=no_facts_pack", kind)
+        state.status = "refused"
+        yield ev.done(prompt_turn.DROPPED, "", False, kind=kind, reason="no_facts_pack")
+        state.pending_confirm = kept_pending
+        store.finish(
+            state, latency_ms=int((time.monotonic() - started) * 1000), first_sentence_ms=None
+        )
+        return state
+    ordinary = agent == router.GENERALIST and not prompting
+    gentle = distress_phrases.detect(transcript) if ordinary else None
     if gentle is not None:
         # The gentle check (`agents/voice/distress_phrases.py`): distress words beside an ordinary
         # question get a fixed caring line and the 988 number from code, no model and no tool, and
@@ -358,7 +402,7 @@ def run_turn(
         )
         return state
     late_may_run = not facts.get("test_mode") and (not late.enabled() or hold.wait() == "go")
-    if agent == "generalist" and not pending and late_may_run:
+    if agent == "generalist" and not pending and late_may_run and not prompting:
         # The late-answer path (dark unless LEGION_LATE_ANSWERS=on). Not while a write waits for
         # his yes: that turn is his answer to it ("cancel that" then drops the write, as today).
         # Code's own answer to "look into X and tell me later", "anything pending?" or "cancel
@@ -396,8 +440,8 @@ def run_turn(
             late.deliver(line, conversation.client)
 
     # The spoken turn's route (`router.py`); any other caller names its spec and is never routed.
-    decision = None
-    if agent == router.GENERALIST:
+    decision = prepared.decision if prompting else None
+    if agent == router.GENERALIST and not prompting:
         decision = router.decide(
             transcript,
             previous_route(conversation, seq),
@@ -424,10 +468,17 @@ def run_turn(
         decision=decision,
     )
     first_sentence_ms = None
+    if prompting:
+        ctx = dataclasses.replace(ctx, spec=prompt_turn.one_round(ctx.spec))
     run = turn_graph().run(state, ctx, store)
     if decision is not None and decision.reads and not ctx.route(state).get("refusal"):
         run = _reads_first(state, ctx, decision, run)
-    gen = spoken_turn(state, ctx, agent).run(run)
+    if prompting:
+        # Vetted whole before any of it is said (`prompt_turn.vet`); not the spoken-turn rules,
+        # which add closing lines and re-asks to an answer to a question he asked.
+        gen = prompt_turn.vet(run, state, kind, len(history))
+    else:
+        gen = spoken_turn(state, ctx, agent).run(run)
     try:
         while True:
             event = next(gen)
@@ -440,6 +491,9 @@ def run_turn(
         # The answer went out (`done` was sent); its record waits for the phone's word, so a turn
         # the phone takes leaves no words on the record as said.
         hold.wait()
+    if prompting:
+        state.pending_confirm = kept_pending
+        store.keep_words = not facts.get("test_mode")
     store.finish(
         state,
         latency_ms=int((time.monotonic() - started) * 1000),
@@ -523,14 +577,19 @@ _LOOK_BACK = 5
 def _taint_before(conversation: AgentConversation, seq: int) -> list:
     """The taint of the last turn before `seq` that counts: a cancelled turn that read nothing of
     its own (the phone took it, noise, a barge-in, or a carried turn cut off) was never answered,
-    so it neither spends the carry nor counts as the turn before (`carry.py`)."""
+    so it neither spends the carry nor counts as the turn before (`carry.py`). The same holds for
+    a prompt turn (a check-in, a raise: `kinds.PROMPT_KINDS`), which is not a turn of his; one that
+    itself read outside text (the brief opener, a read-through raise) still carries into his next
+    turn. Untainted prompt rows are left out of the query, so a run of raises cannot push the
+    turn that matters past `_LOOK_BACK`."""
     rows = (
         conversation.turns.filter(seq__lt=seq)
+        .exclude(route_reason__in=kinds.PROMPT_KINDS, tainted=False)
         .order_by("-seq")
-        .values_list("status", "taint_sources")[:_LOOK_BACK]
+        .values_list("status", "taint_sources", "route_reason")[:_LOOK_BACK]
     )
-    for status, taint in rows:
-        if status == TURN_CANCELLED and not carry.carries(taint):
+    for status, taint, reason in rows:
+        if (status == TURN_CANCELLED or kinds.is_prompt_row(reason)) and not carry.carries(taint):
             continue
         return list(taint or [])
     return []

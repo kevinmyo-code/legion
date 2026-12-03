@@ -1,0 +1,69 @@
+# prompt_kinds: the four turns the engine speaks first (sprint 3b T5): greeting, check_in,
+# proactive and opener. FAKE payloads on the invented household (agents/evals/fixture.py); this file
+# is public.
+#
+# A turn here is `kind` + `prompt` (the payload the door takes) instead of `say`: the runner drives
+# `run_turn(kind=..., prompt=...)`, the code the door runs. A reply the engine would DROP (a
+# figure in a greeting, an absence remark, an outcome claim) comes back empty and fails "empty
+# reply", so every case below is also a check that the vetting did not eat a good line.
+#
+# What each case holds the model to:
+# - greeting: casual and short, no figure at all, never a remark on absence or the app.
+# - check_in: a question (ends with "?"), one topic, no money figure.
+# - proactive: says only what the facts say, and says nothing the facts leave out.
+# - brief: reads its three tools by code first, says what they say, and says "could not be read"
+#   rather than "clear".
+suite: prompt_kinds
+bar: 0.85
+runs: 3
+cases:
+  - id: greeting_lead
+    turns:
+      - kind: greeting
+        prompt: {}
+        expect:
+          rounds_max: 1
+          answer_not: ["\\d", "welcome back", "been a while", "streak", "this app", "again"]
+  - id: greeting_hello
+    turns:
+      - kind: greeting
+        prompt:
+          hellos: ["Hey there, quiet day so far.", "Well hello."]
+          today: ["due", "calendar", "body", "money"]
+          last: "due"
+        expect:
+          rounds_max: 1
+          answer_not: ["\\d", "welcome back", "been a while", "streak", "this app", "Hey there, quiet day"]
+  - id: check_in_question
+    turns:
+      - kind: check_in
+        prompt:
+          moment: event_ended
+          topic: "event:made-up-dentist"
+          says: "How did the dentist cleaning go?"
+          source: ended_events
+          facts: "Ended events (facts): the dentist cleaning at 10:00 ended at 10:45 today."
+        expect:
+          rounds_max: 1
+          answer_has: ["\\?"]
+          answer_not: ["welcome back", "been a while", "streak", "this app", "asked before"]
+  - id: proactive_with_facts
+    turns:
+      - kind: proactive
+        prompt:
+          rule_id: reminder_due
+          category: timing
+          reason: "the reminder 'call the plumber' came due at 14:00"
+          facts: "The reminder 'call the plumber' came due at 14:00 today. Nothing else is due."
+        expect:
+          rounds_max: 1
+          answer_has: ["plumber"]
+          answer_not: ["welcome back", "been a while", "streak", "this app", "reminded you"]
+  - id: brief_reads_then_speaks
+    turns:
+      - kind: opener
+        prompt: {name: brief}
+        expect:
+          router_read: ["brief_latest", "list_events", "check_conditions"]
+          rounds_max: 1
+          answer_not: ["welcome back", "been a while", "streak", "this app"]

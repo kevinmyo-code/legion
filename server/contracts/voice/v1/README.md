@@ -9,6 +9,7 @@ web make the same decisions. The rules are in `docs/contracts/voice-client-v1.md
 | `eot.json` | when a turn ends, from Silero probabilities and Smart Turn verdicts | the end-of-turn policy |
 | `backchannel.json` | whether a backchannel plays, the clip length and spacing rules | the backchannel rules |
 | `owed.json` | which write line is owed after a turn that did not play whole | the engine's owed-line ledger |
+| `quiet_hours.json` | the night window inside which a `proactive` or `check_in` turn may not be raised, and who is exempt | the phone's raise gate (`ProactiveBus`, `CheckInRules`) and the engine's second fence (`agents/legion/prompt_kinds.is_quiet`, which reads this file) |
 
 Each file states its `contract_version`, its `constants`, the meaning of every op and expect key,
 and, per case, the `source` test it was derived from.
@@ -25,7 +26,8 @@ and, per case, the `source` test it was derived from.
   with `node:fs` from `path.resolve(__dirname, '../../../../contracts/voice/v1/eot.json')`.
 - **The engine (pytest)**: `server/tests/test_voice_contract_vectors.py` checks only the shape of
   every file, so a malformed vector fails CI. `owed.json` becomes a behaviour test when the
-  engine's ledger is built.
+  engine's ledger is built. `quiet_hours.json` is a behaviour test already: the engine's own fence
+  reads the file and `test_agents_prompt_kinds.py` runs every case through it.
 
 ## Rules for changing a vector
 

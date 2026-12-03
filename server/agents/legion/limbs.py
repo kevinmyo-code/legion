@@ -45,6 +45,7 @@ import os
 from django.utils import timezone
 from rest_framework import serializers
 
+from agents.legion import kinds
 from agents.models import BRAINS, LIMB_KINDS, Limb, MemberBrain
 from household.tenancy import household_of
 
@@ -197,6 +198,14 @@ class LimbAnswerSerializer(serializers.Serializer):
             "Who answers mail (sprint 3b T4, ADR 0099): `engine` when mail is switched on here and "
             "the member has connected Gmail, else `phone`. A phone that does not read this field "
             "keeps mail on its own loop, as before."
+        ),
+    )
+    kinds = serializers.ListField(
+        child=serializers.CharField(),
+        help_text=(
+            "The turn kinds this engine builds (sprint 3b T5): `user`, `say` and the four prompt "
+            "kinds it speaks first (`greeting`, `check_in`, `proactive`, `opener`). A client that "
+            "does not read it composes those kinds itself, as before."
         ),
     )
     dropped = DroppedToolSerializer(
@@ -379,5 +388,8 @@ def attach(request, attrs) -> dict:
         "brain": brain,
         "brain_reason": why,
         "mail": mail_brain(request.user),
+        # The turn kinds this engine builds, so a client that wants a greeting or a raise composed
+        # here asks first rather than learning from a 400 `kind_not_built`.
+        "kinds": list(kinds.BUILT_KINDS),
         "dropped": refused,
     }
