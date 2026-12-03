@@ -102,7 +102,7 @@ class EngineLimbManifestTest {
         "decline_call" to "moment: the same",
         "books" to "moment: opens the reader",
         // A small durable write he asked for in the same breath, undone by hand on the same screens.
-        "set_reminder" to "asked in the same breath; deleted by hand in the Calendar day view",
+        "set_reminder" to "asked in the same breath; the Calendar day view shows and edits it by hand",
         "start_voice_note" to "asked in the same breath (ADR 0041: a recording he deliberately starts)",
         "stop_voice_note" to "asked in the same breath; it only ends and saves a recording",
     )
