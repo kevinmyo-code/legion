@@ -3,7 +3,6 @@ package com.kevin.legion.service
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** One finished typed exchange, handed to the recorder (episodic memory and the audit trail). */
@@ -18,9 +17,9 @@ data class TypedTurnRecord(
 
 /**
  * Typed chat, end to end (Kevin, 2026-10-27: typed chat goes to a normal text model, voice stays on
- * Gemini Live). Owned by [LiveSessionController], which supplies the shared pieces - the same system
- * instruction builder, the same tool declarations, the same tool runner - and never hands this
- * class the Live session at all. That absence is the guarantee: a typed message cannot open a
+ * Gemini Live). Owned by [LiveSessionController], which supplies the shared pieces - the same tool
+ * runner, and [turns] (what answers: the engine when it is the brain, the phone's own text loop
+ * otherwise, sprint 3b T5 PR3) - and never hands this class the Live session at all. That absence is the guarantee: a typed message cannot open a
  * socket, claim the microphone, deafen the wake word or touch the follow-up window, because nothing
  * here can reach any of them.
  *
@@ -33,12 +32,10 @@ data class TypedTurnRecord(
 @Suppress("LongParameterList")
 class TypedChat(
     private val scope: CoroutineScope,
-    private val engine: TextChatEngine,
+    private val turns: TypedTurns,
     private val hasKey: () -> Boolean,
     private val isOnline: () -> Boolean,
     private val isCrisis: (String) -> Boolean,
-    private val systemParts: suspend () -> List<String>,
-    private val declarations: () -> JSONArray,
     /** [userText] is the typed message of the turn - `clear_codes`' yes-check reads it. */
     private val runTool: suspend (
         name: String,
@@ -51,6 +48,8 @@ class TypedChat(
     ) -> JSONObject,
     private val speakerName: () -> String?,
     private val onCrisis: () -> Unit,
+    /** A tool the engine ran on its own side, for the audit (the panel line is drawn here). */
+    private val onEngineTool: (name: String, ok: Boolean, outcome: String) -> Unit = { _, _, _ -> },
     /** True when a typed turn starts, false when it ends: the controller's phase hook. */
     private val onInFlightChanged: (Boolean) -> Unit = {},
     private val record: (TypedTurnRecord) -> Unit = {},
@@ -69,7 +68,8 @@ class TypedChat(
         val decision = TypedTurnPolicy.decide(
             hasText = typed.isNotEmpty(),
             crisis = typed.isNotEmpty() && isCrisis(typed),
-            hasKey = hasKey(),
+            // The engine answers on its own key: the phone's Gemini key matters only to the phone loop.
+            hasKey = hasKey() || !turns.needsKey(),
             online = isOnline(),
             textTurnInFlight = inFlight,
         )
@@ -99,15 +99,19 @@ class TypedChat(
         com.kevin.legion.service.tools.day.EventRemoval.turnStarted()
         scope.launch {
             val result = try {
-                engine.answer(
-                    systemParts = systemParts(),
-                    history = history,
-                    message = typed,
-                    declarations = declarations(),
-                    executor = { name, args, readThrough ->
-                        runTool(name, args, readThrough, turnSeq, typed, ledgerTurn)
-                    },
-                    onToolResult = { name, response -> showToolLine(name, response) },
+                turns.answer(
+                    TypedTurnCall(
+                        text = typed,
+                        history = history,
+                        executor = { name, args, readThrough ->
+                            runTool(name, args, readThrough, turnSeq, typed, ledgerTurn)
+                        },
+                        onToolResult = { name, response -> showToolLine(name, response) },
+                        onEngineTool = { name, ok, outcome ->
+                            showToolLine(name, JSONObject().put("success", ok))
+                            onEngineTool(name, ok, outcome)
+                        },
+                    ),
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -131,6 +135,13 @@ class TypedChat(
                     }
                 }
                 is TextTurnResult.Failed -> updatePanel { it.typedFailed(result.words) }
+                // The engine's own check fired: the card is the whole response, as for the phone's check.
+                TextTurnResult.Crisis -> {
+                    updatePanel { it.typedFailed(CRISIS_PANEL_NOTE) }
+                    onCrisis()
+                    // No turn is recorded: the controller forgets the conversation at once, as for the phone's check.
+                    return@launch
+                }
             }
             record(
                 TypedTurnRecord(
@@ -141,6 +152,11 @@ class TypedChat(
                 ),
             )
         }
+    }
+
+    private companion object {
+        /** Shown under his message when the engine's own crisis check answered it (the card is the response). */
+        const val CRISIS_PANEL_NOTE = "Not answered: this was handled as a crisis check."
     }
 
     /**

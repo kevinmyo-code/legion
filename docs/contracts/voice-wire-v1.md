@@ -245,9 +245,22 @@ fixed reason and the words in `facts` alone; a check-in whose source is an event
 moment's own subject line in `says` and `read_through: true` (the title stays in `facts`). `rule_id` is
 folded to the slug (the phone's `reminder_due:<id>` is sent as `reminder_due`). The phone sends
 `client_facts.test_mode` on every turn of a test conversation, and `client_facts.place` once it has read
-his place (greeting open). The phone does not learn which topic the engine's greeting led with (`done`
-carries no `lead`), so its `today` and `last` lists are not advanced by an engine greeting; an engine that
-adds `lead` to the greeting's `done` closes that.
+his place (greeting open). **`done.lead` (sprint 3b T5 PR3):** a greeting that passes ends
+`done {status: "done", kind: "greeting", question, lead}`, `lead` being the lead kind it opened with in the
+phone's own vocabulary (`calendar`, `due`, `body`, `money`, `place`, or `hello` when it led with nothing).
+The phone advances its `today` and `last` lists from it (and keeps the reply's words for the avoid list
+only for `hello`), so the next greeting does not lead with the same kind. A dropped greeting and every
+other kind carry no `lead`; an engine without it is treated as a hello. (Before PR3 this paragraph said
+`done` carried no `lead` and the phone's lists were not advanced; the phone in fact logged every engine
+greeting as a hello.)
+
+**Typed chat (sprint 3b T5 PR3).** A message typed in the assistant panel is an ordinary `user` turn on
+the text route: `transcript` is the typed text (at most 4000 characters), `go: true`, `speak: false`, the
+same `client_facts`, the conversation's own `conversation_id` (one engine conversation per typed
+conversation, reset by "New conversation"). The phone runs its own crisis check first, as for speech, and
+the engine's check applies as well (a `crisis` event shows the crisis card and nothing else). The carry,
+the confirm window and every write guard are the engine's, exactly as for a spoken turn. A typed turn
+does not share a conversation with a spoken one.
 
 **When the engine cannot say the line.** A `done {status: "dropped"}`, a failure, a slow engine, or an
 attach that got no answer (no network, a 5xx) is not the phone composing it: a greeting is the scripted

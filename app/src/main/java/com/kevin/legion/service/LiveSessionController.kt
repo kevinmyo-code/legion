@@ -30,6 +30,8 @@ import com.kevin.legion.service.cascade.CallWatch
 import com.kevin.legion.service.cascade.CascadeBridge
 import com.kevin.legion.service.cascade.CascadeOpener
 import com.kevin.legion.service.cascade.CascadeSession
+import com.kevin.legion.service.cascade.EngineBrain
+import com.kevin.legion.service.cascade.EngineTypedTurns
 import com.kevin.legion.service.cascade.RewakeCarry
 import com.kevin.legion.service.cascade.TurnKind
 import com.kevin.legion.service.cascade.VoiceEngine
@@ -178,23 +180,41 @@ class LiveSessionController(context: Context) {
         enabled = { com.kevin.legion.service.conversationlog.ConversationLog.auditWantedAfterReading(appContext) },
     )
 
+    /**
+     * What answers a typed message (sprint 3b T5 PR3): the engine when it is this phone's brain, else the
+     * phone's own text loop, the answer a spoken turn gets in the same state (K3 is not changed here;
+     * T7 decides it).
+     */
+    private val typedTurns: TypedTurns = EngineTypedTurns(
+        appContext,
+        phone = PhoneTypedTurns(
+            engine = TextChatEngine(
+                // runToolBounded already applies the voice path's own per-tool ceiling; the engine's is
+                // a backstop a little above it so the two never race to report the same timeout.
+                toolTimeoutMs = { name -> toolTimeoutFor(name) + 2_000L },
+                onReadThrough = { source, tool ->
+                    typedAudit.readThrough(source, tool)
+                    // A web page behind a tool: the one ledger hears it as it does a tool's own read (#558).
+                    ReadThroughWriteGuard.noteRead(source)
+                },
+            ),
+            systemParts = { listOf(brain.buildTextInstruction(), brain.buildLiveContext()) },
+            declarations = { LiveToolbox.textDeclarations() },
+        ),
+        // The engine's read-through marks: the audit line and, unless it is the engine's own mark (noted
+        // by the brain after its relayed call, #558), the one ledger.
+        readThroughMark = { source ->
+            typedAudit.readThrough(source, null)
+            if (source != EngineBrain.READ_THROUGH_SOURCE) ReadThroughWriteGuard.noteRead(source)
+        },
+    )
+
     private val typedChat = TypedChat(
         scope = scope,
-        engine = TextChatEngine(
-            // runToolBounded already applies the voice path's own per-tool ceiling; the engine's is
-            // a backstop a little above it so the two never race to report the same timeout.
-            toolTimeoutMs = { name -> toolTimeoutFor(name) + 2_000L },
-            onReadThrough = { source, tool ->
-                typedAudit.readThrough(source, tool)
-                // A web page behind a tool: the one ledger hears it as it does a tool's own read (#558).
-                ReadThroughWriteGuard.noteRead(source)
-            },
-        ),
+        turns = typedTurns,
         hasKey = GeminiKeyProvider::hasKey,
         isOnline = ::isOnline,
         isCrisis = CrisisDetector::detect,
-        systemParts = { listOf(brain.buildTextInstruction(), brain.buildLiveContext()) },
-        declarations = { LiveToolbox.textDeclarations() },
         runTool = { name, args, readThrough, _, userText, ledgerTurn ->
             val auditId = typedAudit.toolCall(name, args)
             val response = if (name in LiveToolbox.VOICE_SESSION_TOOLS) {
@@ -218,6 +238,11 @@ class LiveSessionController(context: Context) {
         onCrisis = {
             typedAudit.crisis()
             handleEvent(LiveEvent.CrisisDetected)
+        },
+        onEngineTool = { name, ok, outcome ->
+            // The engine ran this one; no arguments cross the wire, so the audit line has none.
+            val id = typedAudit.toolCall(name, JSONObject())
+            typedAudit.toolResult(id, name, JSONObject().put("success", ok).put("outcome", outcome.take(40)))
         },
         onInFlightChanged = ::typedPhase,
         record = {
@@ -589,6 +614,7 @@ class LiveSessionController(context: Context) {
     fun newConversation() {
         AssistantChatStore.clear()
         TypedTurnRecorder.newConversation()
+        typedTurns.newConversation()
         // He asked to start fresh, so the last conversation is not carried into the next one
         // ([RewakeCarry]). Unconditional, like the two clears above: the close below reaches no
         // session when none is open, which is exactly when the holder has something in it.

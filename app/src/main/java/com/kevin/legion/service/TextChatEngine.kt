@@ -39,6 +39,15 @@ sealed class TextTurnResult {
         override val readThroughTouched: Boolean,
     ) : TextTurnResult()
 
+    /**
+     * The engine's own crisis check fired on the typed words (sprint 3b T5 PR3): the panel shows the crisis
+     * card and nothing else, exactly as for the phone's own check. Nothing was written.
+     */
+    data object Crisis : TextTurnResult() {
+        override val writesDone: List<String> = emptyList()
+        override val readThroughTouched: Boolean = false
+    }
+
     /** Nothing usable came back. [words] says what did not happen, including which writes did. */
     data class Failed(
         val failure: TextFailure,

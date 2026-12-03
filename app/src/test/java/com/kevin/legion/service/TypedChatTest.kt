@@ -74,21 +74,23 @@ class TypedChatTest {
         val queue = ArrayDeque(replies.toList())
         return TypedChat(
             scope = this,
-            engine = TextChatEngine(
-                transport = { body ->
-                    bodies.add(JSONObject(body.toString()))
-                    gate?.await()
-                    queue.removeFirst()
-                },
-                classify = { AgentResult.Failed },
-                isMutating = { name, _ -> name == "log_meal" },
-                isReadThrough = { it == "ask_mail" },
+            turns = PhoneTypedTurns(
+                engine = TextChatEngine(
+                    transport = { body ->
+                        bodies.add(JSONObject(body.toString()))
+                        gate?.await()
+                        queue.removeFirst()
+                    },
+                    classify = { AgentResult.Failed },
+                    isMutating = { name, _ -> name == "log_meal" },
+                    isReadThrough = { it == "ask_mail" },
+                ),
+                systemParts = { listOf("BASE") },
+                declarations = { JSONArray() },
             ),
             hasKey = { hasKey },
             isOnline = { true },
             isCrisis = { it.contains("end it all") },
-            systemParts = { listOf("BASE") },
-            declarations = { JSONArray() },
             runTool = { name, args, readThrough, _, userText, ledgerTurn ->
                 // The controller's one runner asks the real guard first, then runs the tool.
                 ReadThroughWriteGuard.check(name, args, readThrough, userText, ledgerTurn, ledger) ?: run {
