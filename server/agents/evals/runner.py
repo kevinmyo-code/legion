@@ -222,6 +222,13 @@ def _attach_phone(user, household):
     return token
 
 
+def _pinned_hash(turn: dict) -> str:
+    """The spec hash a recording pins for a turn: the specialist's own. The generalist's is not
+    pinned, only its route: its prompt moves with every ticket that adds an engine tool, and a
+    recording of the specialists must not need re-paying for each."""
+    return "" if turn["route"] == "generalist" else turn["spec_hash"]
+
+
 def _pin_problems(record: dict, pin: dict | None) -> list[str]:
     """Why a replayed turn is not the one recorded: its route or the routed spec's hash moved."""
     if not pin:
@@ -368,7 +375,7 @@ def run_suite(
                     run = _run_once(case, user, household, model, now, **extras)
                     kept.append(model.rounds)
                     recorded["pins"].setdefault(case["id"], []).append(
-                        [{"route": t["route"], "spec": t["spec_hash"]} for t in run["turns"]]
+                        [{"route": t["route"], "spec": _pinned_hash(t)} for t in run["turns"]]
                     )
                     out.runs.append(run)
                     result.cost_micro_usd += run["cost"]
