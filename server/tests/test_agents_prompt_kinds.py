@@ -104,7 +104,9 @@ def _said(events) -> list[str]:
 
 def test_a_check_in_between_a_search_and_his_next_turn_does_not_spend_the_carry(seeded):
     _e, _s, conversation = _search(seeded)
-    events, _state = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))
+    events, _state = _prompt(
+        seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)])
+    )
     assert _done(events)["status"] == "done"
     tool, state = _add(seeded, conversation)
     assert tool["ok"] is False and tool["guard"] == "tainted"
@@ -117,7 +119,9 @@ def test_a_check_in_between_a_search_and_his_next_turn_does_not_spend_the_carry(
 def test_five_prompt_turns_do_not_push_the_carry_out_of_the_look_back(seeded):
     _e, _s, conversation = _search(seeded)
     for _ in range(5):
-        events, _state = _prompt(seeded, conversation, "proactive", RAISE, m.FakeModel([m.say("Plumber.")]))
+        events, _state = _prompt(
+            seeded, conversation, "proactive", RAISE, m.FakeModel([m.say("Plumber.")])
+        )
         assert _done(events)["status"] == "done"
     tool, _state = _add(seeded, conversation)
     assert tool["ok"] is False and tool["guard"] == "tainted"
@@ -168,13 +172,17 @@ def test_a_confirm_survives_prompt_turns_between_the_ask_and_his_yes(seeded):
     from legacy.models.dates import Event
 
     target = str(fixture.rid("Dentist cleaning"))
-    ask = m.FakeModel([m.call("delete_event", {"id": target}), m.say("Delete the dentist cleaning?")])
+    ask = m.FakeModel(
+        [m.call("delete_event", {"id": target}), m.say("Delete the dentist cleaning?")]
+    )
     _e, state, conversation = _turn(seeded, "delete the dentist", ask)
     waiting = AgentConversation.objects.get(pk=conversation.pk).pending_confirm
     assert waiting and state.pending_confirm["tool"] == "delete_event"
     # Three raises later (the old window was two turns), the write is still waiting, untouched.
     for _ in range(3):
-        events, _s = _prompt(seeded, conversation, "proactive", RAISE, m.FakeModel([m.say("Plumber.")]))
+        events, _s = _prompt(
+            seeded, conversation, "proactive", RAISE, m.FakeModel([m.say("Plumber.")])
+        )
         assert _done(events)["status"] == "done"
         assert AgentConversation.objects.get(pk=conversation.pk).pending_confirm == waiting
     yes = m.FakeModel([m.call("delete_event", {"id": target}), m.say("Deleted.")])
@@ -183,7 +191,9 @@ def test_a_confirm_survives_prompt_turns_between_the_ask_and_his_yes(seeded):
 
 
 def test_a_confirm_still_expires_on_his_turns(seeded):
-    ask = m.FakeModel([m.call("delete_event", {"id": str(fixture.rid("Dentist cleaning"))}), m.say("?")])
+    ask = m.FakeModel(
+        [m.call("delete_event", {"id": str(fixture.rid("Dentist cleaning"))}), m.say("?")]
+    )
     _e, _s, conversation = _turn(seeded, "delete the dentist", ask)
     pending = AgentConversation.objects.get(pk=conversation.pk).pending_confirm
     asked_at = pending["until_seq"] - 2
@@ -213,16 +223,26 @@ def test_a_check_in_does_not_reset_the_spec_a_follow_up_keeps(seeded):
         conversation=conversation, seq=1, route_agents=["money"], route_reason="lexicon", **owner
     )
     AgentTurn.objects.create(
-        conversation=conversation, seq=2, route_agents=["generalist"], route_reason="check_in", **owner
+        conversation=conversation,
+        seq=2,
+        route_agents=["generalist"],
+        route_reason="check_in",
+        **owner,
     )
     assert previous_route(conversation, 3) == "money"
 
 
-def test_the_prompt_turn_leaves_the_conversations_confirm_alone_even_when_the_graph_would_drop_it(seeded):
-    ask = m.FakeModel([m.call("delete_event", {"id": str(fixture.rid("Dentist cleaning"))}), m.say("?")])
+def test_the_prompt_turn_leaves_the_conversations_confirm_alone_even_when_the_graph_would_drop_it(
+    seeded,
+):
+    ask = m.FakeModel(
+        [m.call("delete_event", {"id": str(fixture.rid("Dentist cleaning"))}), m.say("?")]
+    )
     _e, _s, conversation = _turn(seeded, "delete the dentist", ask)
     waiting = AgentConversation.objects.get(pk=conversation.pk).pending_confirm
-    events, state = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))
+    events, state = _prompt(
+        seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)])
+    )
     assert state.pending_confirm == waiting  # held aside for the graph, put back for the store
     assert _done(events)["status"] == "done"
     assert AgentConversation.objects.get(pk=conversation.pk).pending_confirm == waiting
@@ -285,7 +305,11 @@ def test_history_keeps_the_assistants_line_and_a_marker_never_the_facts(seeded):
 def test_a_test_mode_prompt_row_keeps_no_words(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
     events, _state = _prompt(
-        seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]),
+        seeded,
+        conversation,
+        "check_in",
+        CHECK_IN,
+        m.FakeModel([m.say(QUESTION)]),
         facts={"test_mode": True},
     )
     assert _said(events) == [QUESTION]
@@ -297,7 +321,9 @@ def test_a_test_mode_prompt_row_keeps_no_words(seeded):
 def test_a_read_through_raise_taints_the_next_turn_and_stores_no_words(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
     payload = {**RAISE, "read_through": True}
-    events, state = _prompt(seeded, conversation, "proactive", payload, m.FakeModel([m.say("Plumber.")]))
+    events, state = _prompt(
+        seeded, conversation, "proactive", payload, m.FakeModel([m.say("Plumber.")])
+    )
     assert _said(events) == ["Plumber."]  # said aloud: it is the stored copy that is stubbed
     assert prompt_turn.RAISE_READ_THROUGH in state.taint
     row = AgentTurn.objects.get(conversation=conversation)
@@ -329,7 +355,10 @@ def test_a_reply_that_breaks_the_compulsion_test_is_dropped_whole(seeded, line, 
     )
     done = _done(events)
     assert (done["status"], done["reason"], done["kind"], done["final_text"]) == (
-        "dropped", reason, "check_in", ""
+        "dropped",
+        reason,
+        "check_in",
+        "",
     )
     assert _said(events) == []  # nothing was said, not even the clean second sentence
     row = AgentTurn.objects.get(conversation=conversation)
@@ -347,7 +376,9 @@ def test_a_model_that_failed_is_dropped_not_spoken_as_an_apology(seeded):
 
 def test_a_greeting_that_states_a_figure_is_dropped_and_a_clean_one_is_said(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
-    bad, _s = _prompt(seeded, conversation, "greeting", {}, m.FakeModel([m.say("You have 3 things due.")]))
+    bad, _s = _prompt(
+        seeded, conversation, "greeting", {}, m.FakeModel([m.say("You have 3 things due.")])
+    )
     assert _done(bad)["reason"] == "greeting_not_honest" and _said(bad) == []
     model = m.FakeModel([m.say("Morning, the quiz is the one to watch.")])
     good, _s = _prompt(seeded, conversation, "greeting", {}, model)
@@ -358,8 +389,11 @@ def test_a_greeting_that_states_a_figure_is_dropped_and_a_clean_one_is_said(seed
 def test_a_greeting_prompt_carries_the_avoid_list_and_no_elapsed_time(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
     model = m.FakeModel([m.say("Well, hello.")])
-    payload = {"hellos": ["Hey there, quiet day."], "today": ["due", "calendar", "body", "money"],
-               "last": "due"}
+    payload = {
+        "hellos": ["Hey there, quiet day."],
+        "today": ["due", "calendar", "body", "money"],
+        "last": "due",
+    }
     _prompt(seeded, conversation, "greeting", payload, model)
     sent = json.dumps(model.requests[0].contents)
     assert "greeting" in sent.lower()
@@ -373,7 +407,9 @@ def test_a_check_in_done_says_whether_it_asked(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
     asked, _s = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))
     assert _done(asked)["question"] is True
-    plain, _s = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say("Dentist done.")]))
+    plain, _s = _prompt(
+        seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say("Dentist done.")])
+    )
     assert _done(plain)["question"] is False
 
 
@@ -423,7 +459,10 @@ def test_the_place_has_three_states_that_are_never_merged():
         notes[place["state"]] = " ".join(client_facts.context_notes(facts))
     assert "made-up cafe" in notes["facts"]
     assert "no place worth saying" in notes["empty"] and "not the same as unknown" in notes["empty"]
-    assert "could not be read" in notes["unreadable"] and "no location permission" in notes["unreadable"]
+    assert (
+        "could not be read" in notes["unreadable"]
+        and "no location permission" in notes["unreadable"]
+    )
     assert "never guess" in notes["unreadable"]
     assert len({notes["facts"], notes["empty"], notes["unreadable"]}) == 3
     # A state carries only what it should.
@@ -471,4 +510,6 @@ def test_a_write_refusal_after_a_prompt_turn_uses_the_carried_words(seeded):
         for p in c.get("parts") or []
         if p.get("functionResponse", {}).get("name") == "add_checklist_item"
     )
-    assert message == read_through.CARRY_WRITE_REFUSAL.format(verb="changed", name="add_checklist_item")
+    assert message == read_through.CARRY_WRITE_REFUSAL.format(
+        verb="changed", name="add_checklist_item"
+    )

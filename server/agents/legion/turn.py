@@ -301,8 +301,10 @@ def run_turn(
     # the waiting write aside, so the graph's confirm step never drops it, and puts it back
     # untouched where the turn is stored.
     kept_pending = conversation.pending_confirm if prompting else None
-    pending = None if prompting else prompt_turn.pending_window(
-        conversation, conversation.pending_confirm, seq
+    pending = (
+        None
+        if prompting
+        else prompt_turn.pending_window(conversation, conversation.pending_confirm, seq)
     )
     prepared = None
     if prompting:

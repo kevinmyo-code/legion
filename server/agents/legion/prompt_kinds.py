@@ -253,8 +253,8 @@ _COMMON_RULES = (
     "it.\n"
     "- A source marked COULD NOT BE READ was not checked: never say it is clear, free or empty. "
     "A source marked EMPTY was read and has nothing on file.\n"
-    "- Say a clock time exactly as the facts give it, and a day by name. Never \"two hours ago\" "
-    "or \"in an hour\".\n"
+    '- Say a clock time exactly as the facts give it, and a day by name. Never "two hours ago" '
+    'or "in an hour".\n'
     "- Never mention his absence, how long it has been, a streak, his use of this app, or that "
     "you raised or asked it before. No guilt, no pressure, no lecture.\n"
     "- Do not call any tool for this line and do not say you did anything."

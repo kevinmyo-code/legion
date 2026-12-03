@@ -100,7 +100,9 @@ def test_a_prompt_kind_never_carries_his_words(auth_client, engine, kind):  # no
         {"text": "say this"},
         {"audio": SimpleUploadedFile("u.wav", _wav(), "audio/wav")},
     ):
-        response = auth_client.post("/api/agents/turn", {"kind": kind, **fields}, format="multipart")
+        response = auth_client.post(
+            "/api/agents/turn", {"kind": kind, **fields}, format="multipart"
+        )
         assert response.status_code == 400 and response.data["code"] == "bad_request", fields
         assert "no `audio`, `transcript` or `text`" in response.data["detail"]
     _untouched(engine)
@@ -207,7 +209,9 @@ def test_with_no_clock_known_the_engine_does_not_fence(auth_client, engine, hous
     assert _events(response)[-1][1]["status"] == "done"
 
 
-def test_the_household_zone_is_the_clock_when_the_device_sent_none(auth_client, engine, household_a):  # noqa: F811
+def test_the_household_zone_is_the_clock_when_the_device_sent_none(
+    auth_client, engine, household_a  # noqa: F811
+):
     # An hour in the household's own zone, whatever zone that is: pick the zone's night.
     from household import timezones
 
