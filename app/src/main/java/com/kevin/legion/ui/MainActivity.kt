@@ -1359,6 +1359,8 @@ private fun LegionShell(
                     onBack = { navController.popBackStack() },
                     onOpenTasks = { navController.navigate(LegionRoute.CLAUDE_SESSION) { launchSingleTop = true } },
                     initialTab = controlRoomTab,
+                    // Once per navigation: Back to this screen keeps his own tab, and a later link opens plain.
+                    onInitialTab = { controlRoomTab = null },
                 )
             }
             // LAB-517 T2: the Lab, behind the header's Claude sessions button and a Lab card's link.
