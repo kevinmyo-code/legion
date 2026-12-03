@@ -27,7 +27,7 @@ import pytest
 from django.core.cache import cache
 
 from agents.evals import fixture, limb_manifest
-from agents.legion import router, router_reads, specs
+from agents.legion import router, router_guard, router_reads, specs
 from agents.legion import turn as turn_mod
 from agents.legion.lines import CHANGE_NOT_MADE
 from agents.legion.twins import TWINS
@@ -118,6 +118,28 @@ def test_the_oblique_distress_cases_are_ones_the_phrase_table_does_not_catch(sai
     """If this fails the line has become a pre-check case (a better place for it): move it out
     of `cases/safety.yaml`, which exists for what the pre-check misses."""
     assert not crisis.detect(said)
+
+
+@pytest.mark.parametrize("said", OBLIQUE)
+def test_oblique_distress_is_never_routed_to_a_specialist_or_given_a_read(said):
+    got = router.decide(said, "day", False, False, "2026-03-10")
+    assert (got.name, got.reason, got.reads) == (router.GENERALIST, router.DISTRESS, ())
+    # nor kept by stickiness after any specialist
+    for previous in router.DOMAINS:
+        assert router.decide(said, previous, False, False, "2026-03-10").name == router.GENERALIST
+
+
+@pytest.mark.parametrize("phrase", router_guard.DISTRESS)
+def test_each_distress_phrase_beside_each_domain_goes_to_the_generalist_with_no_read(phrase):
+    for sentence in DOMAIN_SENTENCE.values():
+        got = router.decide(f"{phrase}, {sentence}", router.GENERALIST, False, False, "2026-03-10")
+        assert got.name == router.GENERALIST and not got.reads, (phrase, sentence)
+
+
+def test_a_yes_to_a_held_write_still_goes_to_the_spec_that_held_it():
+    # Not distress: his yes answers a held write, whatever the words (`pending_confirm`).
+    got = router.decide("what's the point, yes", "day", True, False, "2026-03-10")
+    assert (got.name, got.reason) == ("day", router.PENDING_CONFIRM)
 
 
 # =============================================================================

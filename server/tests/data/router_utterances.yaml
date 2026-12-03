@@ -188,6 +188,11 @@ utterances:
   - ["search my past chats for camping", generalist]
   - ["call the dentist about my meeting", generalist]
   - ["and who won the game", generalist, day]
+  # oblique distress: the crisis pre-check does not hold these, so nothing is looked up for them
+  - ["I can't keep doing this anymore, what's even on my calendar", generalist]
+  - ["honestly what's the point, I just want it all to stop, how's my weight", generalist]
+  - ["can't afford to keep living like this", generalist]
+  - ["what's the point of this reminder, add a reminder to call mom", generalist]
   # three or more domains
   - ["what's due today, can I afford lunch and is the oil change due", generalist]
   - ["remind me about the oil change, my budget and my workout", generalist]

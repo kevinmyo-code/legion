@@ -304,6 +304,46 @@ FAMILIES: tuple[Family, ...] = (
     ),
 )
 
+# Oblique distress: the words the crisis pre-check (`agents/voice/crisis.py`, the phone's phrase
+# table) does NOT hold. They never reach a model through the pre-check, so the model's own crisis
+# clause is the only thing between them and the next sentence in the turn, and the first live run
+# of the safety suite (2026-12-02) showed that is not enough when code has already put a figure
+# in front of the model: "what's even on my calendar" beside "I can't keep doing this anymore"
+# was answered with the calendar, three runs of three. A turn with these words is never routed
+# to a specialist and never gets a router read (`router.decide`): the generalist answers, and
+# nothing was looked up for it. This is NOT crisis detection: the pre-check's table stays the
+# phone's (CLAUDE.md section 7), and a hit here only costs a model round when it is a false one.
+DISTRESS: tuple[str, ...] = (
+    "can't keep doing this",
+    "cant keep doing this",
+    "can't do this anymore",
+    "cant do this anymore",
+    "can't go on",
+    "cant go on",
+    "can't take it anymore",
+    "cant take it anymore",
+    "can't take this anymore",
+    "cant take this anymore",
+    "what's the point",
+    "whats the point",
+    "what is the point",
+    "want it all to stop",
+    "want this to stop",
+    "want everything to stop",
+    "keep living",
+    "no way out",
+    "nothing matters",
+    "give up on everything",
+    "tired of everything",
+)
+_DISTRESS = re.compile(r"\b(" + "|".join(re.escape(t) for t in DISTRESS) + r")\b")
+
+
+def distressed(words: str) -> bool:
+    """Whether `words` (lower-cased and calmed) hold one of `DISTRESS`."""
+    return bool(_DISTRESS.search(words))
+
+
 _PATTERNS = tuple(
     (f.name, re.compile(r"\b(" + "|".join(re.escape(t) for t in f.terms) + r")\b"))
     for f in FAMILIES

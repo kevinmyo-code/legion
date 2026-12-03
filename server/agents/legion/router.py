@@ -3,6 +3,8 @@ read code runs for it before the model's first round (ADR 0097).
 
 `decide` is plain code on the person's words, never a model:
 - a turn that answers a write waiting for his yes keeps the spec that asked (`pending_confirm`);
+- a turn with oblique-distress words (`router_guard.DISTRESS`, which the crisis pre-check does not
+  hold) goes to the generalist with no router read;
 - a head unit's turn is never routed (it keeps to its own tools, `headunit_scope`);
 - **mail (ADR 0099, sprint 3b T4), only with LEGION_MAIL on:** a mail word (`mail.yaml`
   `router.terms`) anywhere in the words routes to the `mail` specialist ALONE, before the lexicon
@@ -101,6 +103,7 @@ MAIL_WORDS = "mail_words"
 MAIL_SEND = "mail_send"
 PENDING_CONFIRM = "pending_confirm"
 GENERALIST_MISS = "generalist_miss"
+DISTRESS = "distress_words"
 TOO_MANY = "too_many_domains"
 HEADUNIT = "headunit"
 # The refusals are set by `turn.route` (a recruiter, a member over the cap); named here so the
@@ -261,6 +264,10 @@ def decide(
             return RouteDecision((MAIL,), MAIL_WORDS, (MAIL,))
         if mail_draft_live and send_gate.sends_the_draft(transcript):
             return RouteDecision((MAIL,), MAIL_SEND, (MAIL,))
+    if router_guard.distressed(_calm(transcript)):
+        # No specialist, no read: nothing is looked up ahead of a person in trouble
+        # (`router_guard.DISTRESS`).
+        return RouteDecision(reason=DISTRESS)
     found = domains_of(transcript)
     if 1 <= len(found) <= 2:
         return RouteDecision(
