@@ -70,23 +70,12 @@ internal class EngineTypedTurns(
             brain = null
             return phone.answer(call)
         }
-        var marked = false
-        val listener = object : GeminiTextLoop.Listener {
-            override fun onToolResult(
-                name: String,
-                args: JSONObject,
-                response: JSONObject,
-                ms: Long,
-                writeDone: Boolean,
-            ) = call.onToolResult(name, response)
+        return ask(engine, start, call)
+    }
 
-            override fun onEngineTool(name: String, ok: Boolean, outcome: String) = call.onEngineTool(name, ok, outcome)
-
-            override fun onReadThrough(source: String) {
-                marked = true
-                readThroughMark(source)
-            }
-        }
+    /** The engine's turn [start] opened, as a typed result: its sentences, or crisis, or its failure in words. */
+    private suspend fun ask(engine: EngineBrain, start: suspend () -> WireReply, call: TypedTurnCall): TextTurnResult {
+        val listener = Marking(call)
         val result = try {
             engine.answer(start, null, call.executor, listener)
         } catch (e: CancellationException) {
@@ -95,17 +84,34 @@ internal class EngineTypedTurns(
             // A malformed stream must end as a worded failure, never a crash in the panel's scope.
             return failed(TextChatEngine.failureWords(TextFailure.MODEL_ERROR, emptyList(), emptyList()))
         }
-        if (engine.takeCrisis()) return TextTurnResult.Crisis
+        return if (engine.takeCrisis()) TextTurnResult.Crisis else resultOf(result, listener.marked)
+    }
+
+    private fun resultOf(result: GeminiTextLoop.Result, marked: Boolean): TextTurnResult {
         val words = result.failureWords
+        val outside = result.readThrough || marked
         return if (words != null || result.text.isBlank()) {
-            TextTurnResult.Failed(
-                result.failure ?: TextFailure.NO_TEXT,
-                words ?: TextFailure.NO_TEXT.lead,
-                result.writesDone,
-                result.readThrough || marked,
-            )
+            TextTurnResult.Failed(result.failure ?: TextFailure.NO_TEXT, words ?: TextFailure.NO_TEXT.lead,
+                result.writesDone, outside)
         } else {
-            TextTurnResult.Reply(result.text, result.writesDone, result.readThrough || marked)
+            TextTurnResult.Reply(result.text, result.writesDone, outside)
+        }
+    }
+
+    /** One turn's listener: the panel's tool lines, the engine's own tools, and whether outside text was read. */
+    private inner class Marking(private val call: TypedTurnCall) : GeminiTextLoop.Listener {
+        @Volatile var marked = false
+            private set
+
+        override fun onToolResult(name: String, args: JSONObject, response: JSONObject, ms: Long, writeDone: Boolean) =
+            call.onToolResult(name, response)
+
+        override fun onEngineTool(name: String, ok: Boolean, outcome: String) =
+            call.onEngineTool(name, ok, outcome.take(MAX_OUTCOME_CHARS))
+
+        override fun onReadThrough(source: String) {
+            marked = true
+            readThroughMark(source)
         }
     }
 
@@ -115,6 +121,9 @@ internal class EngineTypedTurns(
     companion object {
         /** The engine's `transcript` limit (`TurnRequestSerializer`). */
         const val MAX_CHARS = 4_000
+
+        /** The engine's outcome token, kept short in the panel's audit line. */
+        private const val MAX_OUTCOME_CHARS = 40
         const val TOO_LONG = "Not sent: the engine takes at most 4000 characters in one message."
     }
 }

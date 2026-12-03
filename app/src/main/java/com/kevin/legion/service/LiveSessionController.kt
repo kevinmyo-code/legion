@@ -242,7 +242,7 @@ class LiveSessionController(context: Context) {
         onEngineTool = { name, ok, outcome ->
             // The engine ran this one; no arguments cross the wire, so the audit line has none.
             val id = typedAudit.toolCall(name, JSONObject())
-            typedAudit.toolResult(id, name, JSONObject().put("success", ok).put("outcome", outcome.take(40)))
+            typedAudit.toolResult(id, name, JSONObject().put("success", ok).put("outcome", outcome))
         },
         onInFlightChanged = ::typedPhase,
         record = {

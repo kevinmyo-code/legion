@@ -128,22 +128,8 @@ class TypedChat(
                 inFlight = false
                 onInFlightChanged(false)
             }
-            when (result) {
-                is TextTurnResult.Reply -> {
-                    ledger.answered(ledgerTurn)
-                    updatePanel {
-                        it.withSpeaker(speakerName()).typedReplied(result.text, result.readThroughTouched || heldRead)
-                    }
-                }
-                is TextTurnResult.Failed -> updatePanel { it.typedFailed(result.words) }
-                // The engine's own check fired: the card is the whole response, as for the phone's check.
-                TextTurnResult.Crisis -> {
-                    updatePanel { it.typedFailed(CRISIS_PANEL_NOTE) }
-                    onCrisis()
-                    // No turn is recorded: the controller forgets the conversation at once, as for the phone's check.
-                    return@launch
-                }
-            }
+            // No turn is recorded after a crisis: the controller forgets the conversation at once.
+            if (!show(result, ledgerTurn, heldRead)) return@launch
             record(
                 TypedTurnRecord(
                     turnSeq = turnSeq,
@@ -153,6 +139,26 @@ class TypedChat(
                 ),
             )
         }
+    }
+
+    /** The result in the panel. False when it was the crisis card, which is the whole response. */
+    private fun show(result: TextTurnResult, ledgerTurn: Long, heldRead: Boolean): Boolean {
+        when (result) {
+            is TextTurnResult.Reply -> {
+                ledger.answered(ledgerTurn)
+                updatePanel {
+                    it.withSpeaker(speakerName()).typedReplied(result.text, result.readThroughTouched || heldRead)
+                }
+            }
+            is TextTurnResult.Failed -> updatePanel { it.typedFailed(result.words) }
+            // The engine's own check fired: the card is the whole response, as for the phone's check.
+            TextTurnResult.Crisis -> {
+                updatePanel { it.typedFailed(CRISIS_PANEL_NOTE) }
+                onCrisis()
+                return false
+            }
+        }
+        return true
     }
 
     private companion object {
