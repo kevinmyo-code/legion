@@ -19,6 +19,7 @@ What it adds around the graph:
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
@@ -43,6 +44,7 @@ from agents.runtime import events as ev
 from agents.runtime.loop import LoopHooks
 from agents.runtime.model import ModelClient, Usage
 from agents.specs.locked import LOCKED
+from agents.voice import distress_phrases
 from assistant.prompt import member_fact, time_fact
 from headunit_signin import scope as headunit_scope
 from household.models import is_recruiter
@@ -52,6 +54,9 @@ from llm import cap as member_cap
 from llm import client as llm_client
 
 FEATURE = "agent_turn"
+# The route reason of a turn the gentle check answered (`agents/voice/distress_phrases.py`).
+GENTLE_DISTRESS = "gentle_distress"
+log = logging.getLogger(__name__)
 DUPLICATE_WORDS = "Nothing was run again: this turn was already posted."
 RECRUITER_REFUSAL = (
     "Nothing was answered: the engine's agent turn is not open to a demo visit. The demo's "
@@ -313,6 +318,18 @@ def run_turn(
         # write in this one either; one turn only (`carry.py`).
         state.add_taint(carry.PREVIOUS_TURN)
         store.mark_taint(state)
+    gentle = distress_phrases.detect(transcript) if agent == router.GENERALIST else None
+    if gentle is not None:
+        # The gentle check (`agents/voice/distress_phrases.py`): distress words beside an ordinary
+        # question get a fixed caring line and the 988 number from code, no model and no tool, and
+        # the question offered back. The model's history keeps the question without the distress
+        # words, so his next "yes" is answered as an ordinary turn. Kind only in the log.
+        log.info("gentle_distress kind=%s", gentle.kind)
+        state.messages[-1] = user_turn(request, now, facts, gentle.question)
+        yield from _code_answer(
+            state, store, distress_phrases.LINE, started, reason=GENTLE_DISTRESS
+        )
+        return state
     late_may_run = not facts.get("test_mode") and (not late.enabled() or hold.wait() == "go")
     if agent == "generalist" and not pending and late_may_run:
         # The late-answer path (dark unless LEGION_LATE_ANSWERS=on). Not while a write waits for
@@ -499,11 +516,12 @@ def _code_answer(
     history: bool = True,
     owed=None,
     client: str = "",
+    reason: str = "late_answer",
 ):
     """A turn answered by code alone: one sentence, `done`, the turn row finished. The words join
     the conversation's history as the model's, so the next turn's model knows what was said;
     never when they carry an owed line (`history=False`): that text was not the model's."""
-    state.route = {"agents": [], "reason": "late_answer"}
+    state.route = {"agents": [], "reason": reason}
     state.status = "done"
     state.final_text = words
     if history:
