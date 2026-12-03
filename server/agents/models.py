@@ -23,6 +23,9 @@ than inheriting them through the turn, so each table is guarded by the same one-
   (ADR 0098), keyed by its device token, with its manifest.
 - `agents_member_brain` (ticket 04, migration 0004): which brain answers one member's turns, his
   own Settings choice and the operator's override, one row per member.
+- `agents_google_grant` (sprint 3b T4, migration 0005): which Google service (today `mail`) one
+  member granted the engine, its scopes and whether it still works. No token: that is a Secret
+  Manager version (ADR 0099).
 
 **Retention** (ruling 6): turns, traces and tool calls 30 days, checkpoints 7 days, model-call
 numbers 90 days (`agents/legion/retention.py`, run at every turn and by the hourly
@@ -30,7 +33,8 @@ numbers 90 days (`agents/legion/retention.py`, run at every turn and by the hour
 
 **Mail never lands here** (ADR 0099): the redaction hook (`agents/legion/redact.py`) drops a
 mail tool's arguments and result before any of these rows is written, so a trace says only that
-a mail tool ran. No mail tool exists yet (stage 4); the hook is in place now.
+a mail tool ran. The one exception is `agents_conversation.mail_draft`, which holds Gmail's opaque
+draft id (never text) for 15 minutes so a "send" in a later turn can find it (Kevin, 2026-12-02).
 
 The plan names the member column `member`; it is `owner_user` here because that is the column
 `OWNER_PATHS`, `visible()` and the owner guard key on. The plan's sixth table,
@@ -116,6 +120,12 @@ class AgentConversation(_Owned):
     # The write waiting for a yes (plan section 14, confirm before write): the tool, the sha256
     # of its arguments, its read-back and the last turn it may be confirmed in. Null when none.
     pending_confirm = models.JSONField(null=True, blank=True)
+    # The one Gmail draft this conversation made and may send (sprint 3b T4, ADR 0099 rule 3, Kevin
+    # 2026-12-02 D-M2): `{draft_id, seq, at, tried_sha256}`, kept 15 minutes. `draft_id` is Gmail's
+    # opaque id, not mail text: it is the ONLY mail-derived value the engine stores, here and
+    # nowhere else (`tests/mail_canary.py`). Never the recipient, subject or body, and never a
+    # message id. Null when none; cleared when sent or stale.
+    mail_draft = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = "agents_conversation"
@@ -342,6 +352,51 @@ class MemberBrain(_Owned):
             models.CheckConstraint(
                 condition=models.Q(override__isnull=True) | models.Q(override__in=BRAINS),
                 name="agents_member_brain_override_valid",
+            ),
+        ]
+
+
+# Google grants (sprint 3b T4, ADR 0099): one row per member per Google service he connected.
+GRANT_SERVICES: tuple[str, ...] = ("mail",)
+GRANT_CONNECTED = "connected"
+# Google said the refresh token no longer works (`invalid_grant`: a Testing-status consent lapses
+# every 7 days, or he revoked it). The engine says so in words and the web page re-grants.
+GRANT_LAPSED = "lapsed"
+GRANT_STATUSES: tuple[str, ...] = (GRANT_CONNECTED, GRANT_LAPSED)
+
+
+class GoogleGrant(_Owned):
+    """A member's grant of one Google service to the engine (ADR 0099 rule 5). Tracks WHICH scopes
+    and whether it still works; it holds NO token: the refresh token is a Secret Manager version
+    (`agents/legion/mail/secrets.py`), never Postgres, never a log. Private to the member like every
+    agents table (`OWNER_PATHS`); the owner key deletes with the user at the database, as
+    `MemberBrain`'s does."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner_user = _owner_cascading_in_the_database()
+    service = models.TextField()
+    # The scopes Google reported at consent, space separated (it may grant fewer than asked).
+    scopes = models.TextField(default="")
+    status = models.TextField(default=GRANT_CONNECTED)
+    connected_at = models.DateTimeField(db_default=Now())
+    # The last time the grant worked (a token refresh or a Gmail call that came back).
+    last_ok_at = models.DateTimeField(null=True, blank=True)
+    lapsed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "agents_google_grant"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["household", "owner_user", "service"],
+                name=household_unique_name("agents_google_grant", ["owner_user_id", "service"]),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(service__in=GRANT_SERVICES),
+                name="agents_google_grant_service_valid",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=GRANT_STATUSES),
+                name="agents_google_grant_status_valid",
             ),
         ]
 
