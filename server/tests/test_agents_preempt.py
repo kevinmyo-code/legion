@@ -178,14 +178,14 @@ def test_a_tool_call_on_a_draft_runs_nothing_until_the_final_words_match(househo
     request = member_request(household_user)
     models = Models([m.call("remember", {"text": "likes window seats"})])
     d = drafter(request, models)
-    draft(d, "remember i like window seats")
+    draft(d, "please remember window seats are my favourite")
     # The draft's round is over: it asked for a write, and nothing ran or was stored.
     assert not AgentTurn.objects.exists()
     assert not AgentToolCall.objects.exists()
     assert not AgentConversation.objects.exists()
     # The final words differ: the planned call never runs.
     turn_model = m.FakeModel([m.say("Noted.")])
-    answer(request, d, "remember i like aisle seats", turn_model)
+    answer(request, d, "please remember aisle seats are my favourite", turn_model)
     assert not AgentToolCall.objects.filter(tool="remember").exists()
     assert AgentModelCall.objects.filter(node=preempt.NODE).count() == 1
 
@@ -194,9 +194,9 @@ def test_a_matching_drafts_call_runs_after_the_final_words_through_the_gateway(h
     request = member_request(household_user)
     models = Models([m.call("remember", {"text": "likes window seats"})])
     d = drafter(request, models)
-    draft(d, "remember i like window seats")
+    draft(d, "please remember window seats are my favourite")
     turn_model = m.FakeModel([m.say("Noted.")])
-    events, _c = answer(request, d, "Remember I like window seats.", turn_model)
+    events, _c = answer(request, d, "Please remember window seats are my favourite.", turn_model)
     # The call ran once, in the turn, recorded as the turn's own (its guard decided the rest).
     assert AgentToolCall.objects.filter(tool="remember").count() == 1
     assert len(turn_model.requests) == 1
