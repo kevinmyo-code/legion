@@ -185,8 +185,10 @@ class EngineHandoverTest {
         assertEquals(listOf(u.turnId), closed)
         assertTrue("the turn says nothing at all", u.cancelled)
         assertTrue(b.earlyTurns.isEmpty())
-        // Routed later, it is posted again as a transcript (a new turn id), never as the cancelled turn.
-        assertNotNull(b.route(u, "add milk to the list", his))
+        // A turn cancelled AFTER its go may already have acted: it is never posted again (only a take is).
+        // Not reached by the session (a stop ends the conversation); the phone loop's if it ever were.
+        assertNull("routed later, it is not answered by the engine", b.route(u, "add milk to the list", his))
+        assertTrue("and nothing was posted for it", wire.texts.isEmpty())
     }
 
     @Test

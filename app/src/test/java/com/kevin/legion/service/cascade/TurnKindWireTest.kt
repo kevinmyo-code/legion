@@ -218,16 +218,46 @@ class TurnKindWireTest {
     }
 
     @Test
-    fun `an engine that does not say it builds a kind is not asked for it, the caller says its own line`() =
+    fun `an older engine that does not list a kind is not asked for it, the phone loop answers as before`() =
         runBlocking {
             val old = brain(this, json(200, """{"brain": "engine", "limb_id": "l1"}"""))
-            val start = checkNotNull(old.route(null, "", facts(TurnKind.Greeting())))
-            assertTrue(start() is WireReply.Unreachable)
+            assertNull(old.route(null, "", facts(TurnKind.Greeting())))
             assertTrue("nothing was posted", wire.texts.isEmpty())
             // His own words are not a kind: they always go.
             wire.textAnswers.add(done)
             assertNotNull(old.route(null, "what time is it", facts(TurnKind.User)))
         }
+
+    @Test
+    fun `an attach that got no answer is the unsaid path for a prompt kind, never the phone composing it`() =
+        runBlocking {
+            for (answer in listOf(WireReply.Unreachable("ConnectException"), json(503, "{}"))) {
+                val down = brain(this, answer)
+                assertTrue(down.unreachable)
+                val raise = TurnKind.Proactive("r", "timing", "r", "f", false, false)
+                val start = checkNotNull(down.route(null, "", facts(raise)))
+                assertTrue(start() is WireReply.Unreachable)
+                assertTrue("nothing reached the engine", wire.texts.isEmpty())
+                // His own words in that state are the phone loop's, as with the switch off (K3 is open).
+                assertNull(down.route(null, "what time is it", facts(TurnKind.User)))
+            }
+            // The engine saying it is not the brain is not unreachable: the phone loop answers a prompt too.
+            val phone = brain(this, json(200, """{"brain": "phone"}"""))
+            assertFalse(phone.unreachable)
+            assertNull(phone.route(null, "", facts(TurnKind.Greeting())))
+        }
+
+    @Test
+    fun `every raise category fits the engine's slug and a check-in subject leads its facts`() {
+        val slug = Regex("^[a-z][a-z0-9_]{0,39}$")
+        for (category in ProactiveCategory.entries) assertTrue(category.key, slug.matches(category.key))
+        val mark = CheckInMark("due:1", CheckInMoment.DUE_SOON, "Your lab report is due tonight.", "due_soon")
+        val check = TurnKind.CheckIn.of(mark, "due_soon: 3 on file.").fields().getJSONObject("check_in")
+        val facts = check.getString("facts")
+        assertTrue("the picked item is first", facts.startsWith("THE SUBJECT"))
+        assertTrue(facts.lines().first().contains("Your lab report is due tonight."))
+        assertTrue(facts.contains("due_soon: 3 on file."))
+    }
 
     @Test
     fun `with the engine absent a prompt turn is the phone loop's, as with the switch off`() = runBlocking {

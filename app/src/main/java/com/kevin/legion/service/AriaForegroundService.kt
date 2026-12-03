@@ -355,12 +355,8 @@ class AriaForegroundService : Service() {
                 // Debug builds only, and driven by a person at a terminal - same reasoning as
                 // ACTION_TEST_SPEAK above: a refusal here has to be visible or the tool is
                 // useless for the thing it exists to diagnose.
-                // No structured form of its own: a named opener whose facts are what he typed (data to the engine).
-                sessionController.requestSpeak(
-                    text,
-                    userInitiated = true,
-                    kind = TurnKind.Opener(TurnKind.Opener.TYPED_LINE, "He typed this line for you to answer: $text"),
-                )
+                // What he typed is HIS words: a user turn (the engine's crisis check reads it), never a prompt kind.
+                sessionController.requestSpeak(text, userInitiated = true, kind = TurnKind.User)
             }
         }
         val filter = IntentFilter(DEBUG_SAY_ACTION)

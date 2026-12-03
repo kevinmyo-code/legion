@@ -151,6 +151,7 @@ sealed interface TurnKind {
             private const val MAX_TOPIC_CHARS = 120
             private const val MAX_SAYS_CHARS = 300
             private const val MAX_SOURCE_CHARS = 40
+            private const val SUBJECT_HEAD = "THE SUBJECT (ask about this one item and no other):"
 
             /**
              * [mark]'s check-in with the facts the phone rendered. `read_through` is true for a source
@@ -166,7 +167,9 @@ sealed interface TurnKind {
                     // built from an event's or a task's title is replaced by the moment's own words, and
                     // the title stays in `facts`, which the engine fences as data.
                     says = if (outside) mark.moment.subject else mark.says,
-                    facts = facts,
+                    // The picked subject first, so the engine asks about the item the ledger records and not
+                    // another one in the block (the block marks no item for a check-in that is not money).
+                    facts = if (outside) "$SUBJECT_HEAD ${mark.says}\n$facts" else facts,
                     source = mark.source,
                     readThrough = outside,
                 )
@@ -247,9 +250,6 @@ sealed interface TurnKind {
 
             /** A line with no structured form of its own (the safety net, [CascadeOpener.kind] null). */
             const val LINE = "line"
-
-            /** The debug text input (`DEBUG_SAY`): what he typed, for the engine to answer. */
-            const val TYPED_LINE = "typed_line"
 
             /** "Brief me": the engine runs `brief_latest`, `list_events` and `check_conditions` itself. */
             val brief = Opener(BRIEF)

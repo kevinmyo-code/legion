@@ -249,11 +249,13 @@ his place (greeting open). The phone does not learn which topic the engine's gre
 carries no `lead`), so its `today` and `last` lists are not advanced by an engine greeting; an engine that
 adds `lead` to the greeting's `done` closes that.
 
-**When the engine cannot say the line.** A `done {status: "dropped"}`, a failure, a slow engine or a kind
-missing from the attach answer's `kinds` is not the phone composing it: a greeting is the scripted line; a
-listening check-in is dropped with no outcome counted; a raise nobody asked for is posted as a phone
-notification with its facts (the raise is never lost); a line he asked for (Brief me, Test voice) says in
-words that the engine could not.
+**When the engine cannot say the line.** A `done {status: "dropped"}`, a failure, a slow engine, or an
+attach that got no answer (no network, a 5xx) is not the phone composing it: a greeting is the scripted
+line; a listening check-in is dropped with no outcome counted; a rule's raise nobody asked for is posted
+as a phone notification with its facts (the raise is never lost); a line he asked for (Brief me, Test
+voice) says in words that the engine could not. An engine that answers the attach but does not list a kind
+in `kinds` (an older one), or says it is not the brain (`brain: phone`, 404), leaves the phone to answer as
+it did before the engine spoke first: the phone loop.
 
 ## 7. Cancel
 

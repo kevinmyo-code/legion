@@ -63,6 +63,16 @@ internal class EngineBrain(
     @Volatile var kinds: Set<String>? = null
         private set
 
+    /**
+     * The attach got NO answer (no network, a 5xx, a timeout), as opposed to the engine saying it is not
+     * the brain (`brain: phone`, 404, a refusal). A prompt kind the engine could not be asked for is the
+     * unsaid path then (a scripted greeting, a raise posted as a notification), never the phone
+     * composing the line (orchestrator default 5, 2026-12-03). A turn of HIS words in that state still
+     * goes to the phone loop as with the switch off (K3 stays the owner's call: review A-3).
+     */
+    @Volatile var unreachable = false
+        private set
+
     /** The last engine turn's end: status, `dropped` reason, `question`, `fallback` ([EngineTurnEnd]). */
     @Volatile var lastEnd: EngineTurnEnd? = null
         private set
@@ -117,6 +127,9 @@ internal class EngineBrain(
                 val offered = EngineLimbManifest.Offer(o.json, o.tools - dropped.toSet(), o.params)
                 if (brain == "engine") gate = EngineCallGate(offered)
                 state = if (brain == "engine") State.ON else State.OFF
+                val serverError = (reply as? WireReply.Json)
+                    ?.let { it.status >= EngineBrainRules.HTTP_SERVER_ERROR } == true
+                unreachable = answer == null && (reply is WireReply.Unreachable || serverError)
                 // The kinds the engine builds (sprint 3b T5): absent on an older engine, so none of the four.
                 kinds = answer?.optJSONArray("kinds")?.let { EngineEventParse.strings(it).toSet() }
                 val why = (reply as? WireReply.Json)?.let { "http_${it.status}" }
@@ -184,10 +197,11 @@ internal class EngineBrain(
             context.lastEngineTurn = null
         }
         return when {
-            !on -> null
-            // A kind the engine did not say it builds is not composed here (no fallback brain): the
-            // caller says its scripted line or posts a notification.
-            kind.isPrompt && kind.wire !in kinds.orEmpty() -> suspend { WireReply.Unreachable("kind_unsupported") }
+            !on -> absentRoute(kind, unreachable)
+            // An older engine that does not list the kind: the phone loop, as before.
+            kind.isPrompt && kind.wire !in kinds.orEmpty() -> null
+            // Cancelled AFTER its go: it may already have acted, so it is never posted again (a take is).
+            utt?.cancelled == true -> null
             live != null -> suspend { live.go() }
             kind.isPrompt -> suspend { wire.turnText(kind.request(meta())) }
             words.isBlank() -> null
@@ -337,3 +351,12 @@ internal class EngineBrain(
             ?: if (utt.postedAtMs > 0) EngineBrainRules.NO_ANSWER_LINE else EngineBrainRules.UNREACHABLE_LINE
     }
 }
+
+/**
+ * A turn of [kind] when the engine is not this conversation's brain: a prompt kind whose attach got NO
+ * answer ([EngineBrain.unreachable]) is the unsaid path's (a scripted greeting, a notification, never
+ * the phone composing the line); every other turn is the phone loop's (null), as with the switch off.
+ * Top-level: [EngineBrain] is at detekt's function ceiling.
+ */
+internal fun absentRoute(kind: TurnKind, unreachable: Boolean): (suspend () -> WireReply)? =
+    if (kind.isPrompt && unreachable) suspend { WireReply.Unreachable("attach") } else null
