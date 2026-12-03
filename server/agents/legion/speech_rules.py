@@ -28,6 +28,7 @@ from engine_mcp.tools import ENDS_TURN, FOR_MODEL, REPLAY_AS, SPEAK_EXACT, SPEAK
 
 # `about_kevin`: his profile, spoken by code and never by the model (2026-11-18, `demo/tools.py`).
 # `board_status`: the factory board, spoken by code; the model never sees a card (`board/tool.py`).
+# `lab_status`: the lab (projects, Claude machines, GitHub counts), the same way (`board/lab.py`).
 # `add_backlog_idea`: the idea's read-back and its saved or dropped line, spoken by code; the
 # read-back ends the turn, so his yes is his next turn (`board/tool.py`).
 # `draft_mail`: the draft's read-back (recipient, subject, gist), spoken by code; the turn ends
@@ -39,6 +40,7 @@ VERBATIM_TOOLS: frozenset[str] = frozenset(
         "account_balances",
         "about_kevin",
         "board_status",
+        "lab_status",
         "add_backlog_idea",
         "draft_mail",
         "show_part",

@@ -55,6 +55,8 @@ SLOW_TOOLS = frozenset(
         "github_status",
         "vehicle_recalls",
         "legion_docs",
+        # The lab reads GitHub (cached two minutes) beside the board and the Claude machines.
+        "lab_status",
     }
 )
 

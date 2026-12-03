@@ -224,8 +224,18 @@ FAMILIES: tuple[Family, ...] = (
     ),
     Family(
         "board",
-        ("board_status", "add_backlog_idea"),
-        ("backlog", "board", "idea", "ideas", "feature request", "ticket", "tickets"),
+        ("board_status", "lab_status", "add_backlog_idea"),
+        (
+            "backlog",
+            "board",
+            "idea",
+            "ideas",
+            "feature request",
+            "ticket",
+            "tickets",
+            "lab",
+            "the lab",
+        ),
         "add an idea to the backlog",
     ),
     Family(

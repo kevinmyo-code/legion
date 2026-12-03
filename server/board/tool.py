@@ -12,6 +12,10 @@ together with the phone's list in one phone update.
 
 Not on `/mcp` (`engine_mcp.server.NOT_ON_MCP`): its structured result carries the card text, and a
 `/mcp` client's model could read it. The phone reads `GET /api/board` and speaks `spoken` itself.
+
+`lab_status` (LAB-517 T2) is the same contract over `board.lab`: per project, his Claude machines
+and GitHub counts. Same reasons for staying off `/mcp` and out of `THIRD_PARTY_TOOLS`; the phone
+reads `GET /api/lab` for its own `where`.
 """
 
 from __future__ import annotations
@@ -63,6 +67,59 @@ def board_status(request, arguments: dict):
             FOR_MODEL: for_model,
             REPLAY_AS: f"(Read the factory board aloud. {facts})",
         },
+    )
+
+
+# ---- lab_status (LAB-517 T2, Kevin 2026-12-03: the lab is worked by voice first) ----------------
+
+LAB_OFF = (
+    "Nothing was read. The factory board is switched off on this engine, so the lab can't be read."
+)
+LAB_NOT_FOR_RECRUITER = "Nothing was read. A demo visit has no lab."
+
+
+def lab_status(request, arguments: dict):
+    """'Where are we in the lab': `board.lab.build`'s lines spoken by code, the Lab card shown,
+    the turn ended; the model is handed `board.lab`'s `for_model` (freshness and counts, GitHub
+    counts only) and never a card title, a session name or GitHub text, as `board_status` does."""
+    from board import lab
+    from engine_mcp import cards
+    from engine_mcp.tools import (
+        ENDS_TURN,
+        FOR_MODEL,
+        REPLAY_AS,
+        SPEAK_EXACT,
+        SPEAK_VERBATIM,
+        ok,
+        refused,
+    )
+    from household.models import is_recruiter
+
+    if not flags.board_enabled():
+        return refused(LAB_OFF)
+    if is_recruiter(getattr(request, "user", None)):
+        return refused(LAB_NOT_FOR_RECRUITER)
+    out = lab.build(request)
+    facts = out["for_model"]
+    # What a door that cannot speak by code hands its model: the facts, and no claim that anything
+    # was said (`board_status`'s line).
+    text = (
+        f"From the member's lab: {facts} The lab's own words are spoken only by LEGION's own "
+        "voice and are not shown to you; never describe them."
+    )
+    return ok(
+        text,
+        {
+            SPEAK_VERBATIM: out["spoken"],
+            SPEAK_EXACT: True,
+            ENDS_TURN: True,
+            FOR_MODEL: (
+                f"Done: read aloud and shown, word for word, from the member's lab. {facts} The "
+                "lab's own words are not shown to you; never describe them. The turn ends here."
+            ),
+            REPLAY_AS: f"(Read the lab aloud. {facts})",
+        },
+        card=cards.safe(cards.lab_card, out["lab"]),
     )
 
 

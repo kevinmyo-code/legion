@@ -164,6 +164,11 @@ RECRUITER_EXCLUDED: dict[str, str] = {
     ),
     # The factory board is a real member's laptop status; a visit has none.
     "board_status": "it reads a real member's laptop board, which is not part of a demo visit",
+    # The lab (LAB-517 T2): the same board, his Claude machines and the owner's GitHub.
+    "lab_status": (
+        "it reads a real member's laptop board, Claude machines and GitHub, which are not part of "
+        "a demo visit"
+    ),
     "add_backlog_idea": (
         "it adds to a real member's laptop backlog, which is not part of a demo visit"
     ),

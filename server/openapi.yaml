@@ -10650,6 +10650,33 @@ paths:
             the payload tripped. Nothing was written, and no quarantine row was recorded
             either, because this is not a verdict about a document: it is a payload
             nothing could evaluate. Distinct from a quarantine, which is a 200.'
+  /api/lab:
+    get:
+      operationId: api_lab
+      tags:
+      - board
+      security:
+      - deviceToken: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Lab'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Detail'
+          description: The board is switched off.
   /api/ledger/budget_targets/:
     get:
       operationId: api_ledger_budget_targets_list
@@ -21600,6 +21627,28 @@ components:
       - params
       - says
       - title
+    Lab:
+      type: object
+      properties:
+        card:
+          nullable: true
+          description: 'The Lab card (`engine_mcp.cards.lab_card`): `at`, `board`,
+            `note`, `projects`, `places`, `github`. Null when the card could not be
+            built.'
+        spoken:
+          type: array
+          items:
+            type: string
+          description: Said word for word, by code; card titles and session names
+            may be in them.
+        for_model:
+          type: string
+          description: 'Freshness, counts and GitHub counts only: what a model beside
+            the voice reads.'
+      required:
+      - card
+      - for_model
+      - spoken
     LastBought:
       type: object
       properties:

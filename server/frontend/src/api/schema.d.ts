@@ -4597,6 +4597,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["api_lab"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ledger/budget_targets/": {
         parameters: {
             query?: never;
@@ -9334,6 +9350,14 @@ export interface components {
             params: {
                 [key: string]: unknown;
             }[];
+        };
+        Lab: {
+            /** @description The Lab card (`engine_mcp.cards.lab_card`): `at`, `board`, `note`, `projects`, `places`, `github`. Null when the card could not be built. */
+            card: unknown;
+            /** @description Said word for word, by code; card titles and session names may be in them. */
+            spoken: string[];
+            /** @description Freshness, counts and GitHub counts only: what a model beside the voice reads. */
+            for_model: string;
         };
         LastBought: {
             query: string;
@@ -23435,6 +23459,42 @@ export interface operations {
             };
             /** @description The gate could not RUN - a missing `content_sha256`, a money field that is not an integer number of cents, a bad date, an `UNRECONCILED` provenance (there is no provisional path here), or a database constraint the payload tripped. Nothing was written, and no quarantine row was recorded either, because this is not a verdict about a document: it is a payload nothing could evaluate. Distinct from a quarantine, which is a 200. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    api_lab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lab"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description The board is switched off. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
