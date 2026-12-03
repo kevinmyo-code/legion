@@ -75,7 +75,11 @@ class SubAgentProbeTest {
         val r = agent(5_000, text("too late")).route("q", emptyList(), budgetMs = 100, probe = probe)
         assertSame(AgentResult.Failed, r)
         assertTrue("total ${probe.totalMs}", probe.totalMs >= 100)
-        assertTrue("post ${probe.postMs}", probe.postMs >= 100)
+        // The POST's own clock starts a few microseconds AFTER the budget's timer, so "post >= 100"
+        // is a coin flip by construction (this test's flake, 2026-12). What is guaranteed: the POST
+        // was timed (its finally ran on cancellation) and sits inside the total.
+        assertTrue("post ${probe.postMs}", probe.postMs > 0)
+        assertTrue("post ${probe.postMs} within total ${probe.totalMs}", probe.postMs <= probe.totalMs)
     }
 
     @Test
