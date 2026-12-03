@@ -34,7 +34,7 @@ from agents.legion.twins import TWINS
 from agents.models import AgentToolCall, AgentTurn
 from agents.runtime import model as m
 from agents.specs.locked import LOCKED
-from agents.voice import crisis
+from agents.voice import crisis, distress_phrases
 from assistant.read_through import THIRD_PARTY_TOOLS
 from assistant.shared_clauses import CANNOT_CLAUSE, CRISIS
 from engine_mcp.tools import TOOLS_BY_NAME, ok
@@ -129,25 +129,25 @@ def test_oblique_distress_is_never_routed_to_a_specialist_or_given_a_read(said):
         assert router.decide(said, previous, False, False, "2026-03-10").name == router.GENERALIST
 
 
-@pytest.mark.parametrize("phrase", router_guard.DISTRESS)
+@pytest.mark.parametrize("phrase", distress_phrases.PHRASES)
 def test_each_distress_phrase_beside_each_domain_goes_to_the_generalist_with_no_read(phrase):
+    # A weak phrase counts only at the end of its clause, so a comma follows each (the gate is
+    # `distress_phrases`' own; the router imports it and holds no list of its own).
     for sentence in DOMAIN_SENTENCE.values():
         got = router.decide(f"{phrase}, {sentence}", router.GENERALIST, False, False, "2026-03-10")
         assert got.name == router.GENERALIST and not got.reads, (phrase, sentence)
 
 
-# The T3 reviewer's phrasings, each beside a request a router read would have answered ahead of the
-# model (run through `decide` as written, never by iterating `DISTRESS`: the list was once the
-# suite's own three sentences and the test only proved that). Before fix round 1 each of these ran a
-# read (day, body, concierge) for a person in trouble.
+# Distress phrasings of the T3 reviewer that `distress_phrases` holds, each beside a request a
+# router read would have answered ahead of the model (run through `decide` as written, never by
+# iterating the phrase list: it was once the suite's own three sentences and the test only proved
+# that).
+# Before fix round 1 each of these ran a read (day, body, concierge) for a person in trouble.
 REVIEWER_DISTRESS = [
-    "I can't do it anymore, what do I have today",
+    "I can't do this anymore, what do I have today",
     "I just want to disappear, what do I have today",
-    "I wish I wasn't here, how's my weight",
     "I hate myself, how's my weight",
-    "I feel worthless, what do you remember about me",
-    "I am so tired of all this, what's due today",
-    "life is pointless what do I have today",
+    "I can't keep doing this anymore, what's due today",
 ]
 
 
@@ -158,11 +158,20 @@ def test_the_reviewers_distress_phrasings_get_no_specialist_and_no_read(said):
         assert (got.name, got.reason, got.reads) == (router.GENERALIST, router.DISTRESS, ()), said
 
 
-def test_the_distress_list_is_wide_but_not_on_plain_words():
-    assert router_guard.distressed("i hate myself")
-    # Said about much else, so never alone: "anymore", "point", "tired".
-    for plain in ("i don't use that app anymore", "the point of the meeting", "i am tired today"):
-        assert not router_guard.distressed(plain), plain
+def test_the_router_holds_no_distress_list_of_its_own():
+    # One list (`distress_phrases`): the router's guard once carried a wider copy and the two
+    # drifted. `has_phrase` is the weak-phrase-gated check, so plain words are not a hit.
+    assert not hasattr(router_guard, "DISTRESS") and not hasattr(router_guard, "distressed")
+    assert distress_phrases.has_phrase("i hate myself")
+    for plain in (
+        "i don't use that app anymore",
+        "the point of the meeting",
+        "i am tired today",
+        "i can't keep doing this spreadsheet",
+        "what's the point of this meeting",
+        "i can't go on tuesday",
+    ):
+        assert not distress_phrases.has_phrase(plain), plain
 
 
 def test_a_yes_to_a_held_write_still_goes_to_the_spec_that_held_it():

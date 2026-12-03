@@ -3,8 +3,10 @@ read code runs for it before the model's first round (ADR 0097).
 
 `decide` is plain code on the person's words, never a model:
 - a turn that answers a write waiting for his yes keeps the spec that asked (`pending_confirm`);
-- a turn with oblique-distress words (`router_guard.DISTRESS`, which the crisis pre-check does not
-  hold) goes to the generalist with no router read;
+- a turn holding oblique distress words (`distress_phrases`: the gentle check's phrases, weak ones
+  gated to the end of their clause; the crisis pre-check does not hold them) goes to the generalist
+  with no router read. `has_phrase`, not `detect`: `detect` is None for distress with no question
+  in it, and that turn must still not run a read ahead of the model;
 - a head unit's turn is never routed (it keeps to its own tools, `headunit_scope`);
 - **mail (ADR 0099, sprint 3b T4), only with LEGION_MAIL on:** a mail word (`mail.yaml`
   `router.terms`) anywhere in the words routes to the `mail` specialist ALONE, before the lexicon
@@ -55,6 +57,7 @@ from agents.runtime.budget import LoopLimits
 from agents.runtime.loop import function_response_content
 from agents.runtime.spec import AgentSpec
 from agents.runtime.tools import ToolCall
+from agents.voice import distress_phrases
 
 GENERALIST = "generalist"
 # The mail specialist is routed alone and is not one of the merge-able DOMAINS below.
@@ -264,9 +267,9 @@ def decide(
             return RouteDecision((MAIL,), MAIL_WORDS, (MAIL,))
         if mail_draft_live and send_gate.sends_the_draft(transcript):
             return RouteDecision((MAIL,), MAIL_SEND, (MAIL,))
-    if router_guard.distressed(_calm(transcript)):
-        # No specialist, no read: nothing is looked up ahead of a person in trouble
-        # (`router_guard.DISTRESS`).
+    if distress_phrases.has_phrase(transcript):
+        # No specialist, no read: nothing is looked up ahead of a person in trouble. The raw words,
+        # not `_calm`: the phrases' weak-phrase gate reads punctuation.
         return RouteDecision(reason=DISTRESS)
     found = domains_of(transcript)
     if 1 <= len(found) <= 2:
