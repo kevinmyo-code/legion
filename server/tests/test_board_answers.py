@@ -342,7 +342,14 @@ def test_the_queue_counts_sessions_approvals_and_decisions_in_code_words(
     from claude_session.models import ClaudeCodeSession, ClaudeMachine, ClaudeTask
 
     now = timezone.now()
-    machine = ClaudeMachine.objects.create(household=household_a, name="Alienware", scope="full")
+    from household.models import DeviceToken
+
+    # Bound to the asking member's own worker token: an unbound machine's sessions are nobody's
+    # (`claude_session.fences.own_sessions`), and the queue now reads through that fence.
+    worker, _ = DeviceToken.issue(household_user, "claude-session-Alienware")
+    machine = ClaudeMachine.objects.create(
+        household=household_a, name="Alienware", scope="full", token=worker
+    )
     ClaudeCodeSession.objects.create(
         household=household_a,
         machine=machine,
@@ -394,6 +401,39 @@ def test_the_queue_counts_sessions_approvals_and_decisions_in_code_words(
         assert words not in body["line"]
     _answer(auth_client, "teapot", choice="blue")
     assert auth_client.get(QUEUE).json()["counts"]["decisions"] == 0
+
+
+def test_another_members_waiting_session_is_not_on_my_board_or_queue(
+    on, auth_client, household_a, household_user
+):
+    """The fence of 2026-11-24 on the board: B's waiting session shows in B's brief and queue
+    and in none of A's."""
+    from claude_session.models import ClaudeCodeSession, ClaudeMachine
+    from household.models import DeviceToken
+
+    member_b = _member(household_a, "b@example.com")
+    token_b, _ = DeviceToken.issue(member_b, "claude-session-Bs")
+    machine_b = ClaudeMachine.objects.create(
+        household=household_a, name="B laptop", scope="full", token=token_b
+    )
+    now = timezone.now()
+    ClaudeCodeSession.objects.create(
+        household=household_a,
+        machine=machine_b,
+        session_id="b-1",
+        state="waiting",
+        waiting_since=now,
+        last_seen_at=now,
+    )
+    client_b = _client_for(member_b)
+
+    def brief_text(client) -> str:
+        return " ".join(client.get(BOARD).json()["spoken"])
+
+    assert auth_client.get(QUEUE).json()["counts"]["sessions"] == 0
+    assert "Claude session" not in brief_text(auth_client)
+    assert client_b.get(QUEUE).json()["counts"]["sessions"] == 1
+    assert "1 Claude session is waiting on you" in brief_text(client_b)
 
 
 def test_an_empty_queue_says_so(on, auth_client):

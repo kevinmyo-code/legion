@@ -47,10 +47,10 @@ def line(counts: dict[str, int]) -> str:
 
 
 def _sessions(request, now) -> list[str]:
-    from claude_session.models import SESSION_WAITING, ClaudeCodeSession
-    from household.tenancy import scoped
+    from claude_session.fences import own_sessions
+    from claude_session.models import SESSION_WAITING
 
-    rows = scoped(ClaudeCodeSession, request).filter(
+    rows = own_sessions(request).filter(
         state=SESSION_WAITING, last_seen_at__gte=now - SESSIONS_WITHIN
     )
     return [f"session:{r.session_id or r.pk}@{_epoch(r.waiting_since)}" for r in rows]
