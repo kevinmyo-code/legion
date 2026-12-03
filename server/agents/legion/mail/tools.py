@@ -169,6 +169,10 @@ def _gist(body: str) -> str:
     text = " ".join(words)
     if len(text) <= READBACK_CHARS:
         return text
+    if " " not in text[:READBACK_CHARS]:
+        # One unbroken token (a URL): there is no word to cut at, so count what was left unread
+        # in characters rather than say "0 more words".
+        return f"{text[:READBACK_CHARS]} ...and {len(text) - READBACK_CHARS} more characters."
     kept = text[:READBACK_CHARS].rsplit(" ", 1)[0].split()
     return f"{' '.join(kept)} ...and {len(words) - len(kept)} more words."
 

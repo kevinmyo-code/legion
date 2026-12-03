@@ -83,7 +83,10 @@ _LEAD = {
 _ITSELF = {"it", "that", "this"}
 _DETERMINERS = {"the", "that", "this", "my"}
 _DRAFT_NOUNS = {"email", "mail", "reply", "draft", "message", "one"}
-_CLOSERS = {"now", "please", "off", "out", "away", "already", "then", "thanks", "thank", "you"}
+_CLOSERS = {"now", "please", "off", "out", "away", "already", "then"}
+# A nicety may follow the draft ("send it, thanks"), never stand as the thing sent ("send thanks",
+# "send you the link" name another message).
+_THANKS = {"thanks", "thank", "you"}
 # Hedge and question words are not "other objects": for ROUTING they are ignored so a hedged line
 # still reaches the mail specialist, whose gate then refuses it in words.
 _HEDGE_FILLER = _NOT_SEND_WORDS | _QUESTION_OPENERS | {"do", "you", "we", "i"}
@@ -96,13 +99,16 @@ def _names_the_draft(found: list[str]) -> bool:
     if any(t not in _LEAD for t in found[:at]):
         return False
     rest = found[at + 1 :]
+    closers = _CLOSERS
     if rest[:1] and rest[0] in _ITSELF:
         rest = rest[1:]
+        closers = _CLOSERS | _THANKS
     elif rest[:1] and rest[0] in _DETERMINERS:
         if len(rest) < 2 or rest[1] not in _DRAFT_NOUNS:
             return False
         rest = rest[2:]
-    return all(t in _CLOSERS for t in rest)
+        closers = _CLOSERS | _THANKS
+    return all(t in closers for t in rest)
 
 
 def sends_the_draft(text: str) -> bool:

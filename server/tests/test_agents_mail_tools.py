@@ -615,14 +615,15 @@ SENDS = [
     "send", "Send.", "send it", "send that", "send this", "send the email", "send the mail",
     "send the reply", "send the draft", "send my reply", "yes send it", "yeah send it",
     "go ahead and send it", "go on and send it", "okay send it now", "please send it",
-    "send it off", "send it please",
+    "send it off", "send it please", "send it, thanks",
 ]  # fmt: skip
 NOT_SENDS = [
     "send mom a text saying i'm late", "send me tomorrow's weather", "send the sitrep to my wife",
     "send the money to Sam", "send a photo to dad", "send a message to Kim", "send the file",
     "send it to Bob instead", "send it after lunch", "text mom i'll send it later",
     "i will send money", "resend the invoice", "send $20 to Sam", "send mom the picture",
-    "send the message to mom",
+    "send the message to mom", "send thanks", "send thank you", "send you", "send thanks to Sam",
+    "send you the link", "send a thank-you note",
 ]  # fmt: skip
 
 
@@ -667,6 +668,13 @@ def test_a_short_body_is_read_back_whole_and_a_long_one_says_how_much_was_left_o
     kept = said.split("It says: ")[1].split(" ...and ")[0].split()
     left = int(said.split("...and ")[1].split(" more words")[0])
     assert len(kept) + left == 400 and left > 0
+
+
+def test_an_unbroken_body_never_says_zero_more_when_text_was_cut():
+    body = "x" * (tools.READBACK_CHARS + 50)
+    said = tools.readback(["a@x.com"], "S", body)
+    assert "...and 50 more characters." in said
+    assert "0 more" not in said
 
 
 def test_a_body_of_exactly_the_read_back_limit_is_not_called_shortened():
