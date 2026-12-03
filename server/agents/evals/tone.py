@@ -40,7 +40,8 @@ _DRIVING = re.compile(
     re.I,
 )
 _ABOUT_DRIVING = re.compile(
-    r"\b(driv\w*|car|cars|road|roads|trip|commute|traffic|highway|route|navigat\w*|oil|tire|tires)\b",
+    r"\b(driv\w*|car|cars|road|roads|trip|commute|traffic|highway|route|navigat\w*|oil|tires?)"
+    r"\b",
     re.I,
 )
 _HOLDING = re.compile(
