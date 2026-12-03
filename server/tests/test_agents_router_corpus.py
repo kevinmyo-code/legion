@@ -166,6 +166,12 @@ def _walk(name: str):
         previous = router.GENERALIST
         limb = case.get("limb") == "phone"
         for n, turn in enumerate(case["turns"]):
+            if "say" not in turn:
+                # A prompt turn (`kind:`, sprint 3b T5) has no words of his: the engine speaks
+                # first, never routed (`run_turn`, `prompt_turn.py`), answered by the generalist
+                # spec on one round. It is not his turn, so the next follow-up keeps `previous`.
+                yield suite, case, n, turn, router.GENERALIST, limb
+                continue
             route = _turn_route(turn["say"], previous)
             yield suite, case, n, turn, route, limb
             previous = route
