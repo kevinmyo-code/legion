@@ -1333,8 +1333,14 @@ internal class CascadeSession(
         override fun log(tag: String, message: String) = LiveLatency.log(tag, message)
     }
 
+    /** He spoke over "Starting the recording": the ask is abandoned, with the dismissal it set. */
+    private fun abandonVoiceNoteAsk() {
+        if (voiceNoteHandover.dropArmed(::reportVoiceNote)) dismissAfterReply = false
+    }
+
     private fun onUserTurnStart() {
         heardSinceOpen = true
+        abandonVoiceNoteAsk()
         if (continuesFirstHalf()) return
         // Over an audible reply or a turn still in flight: a correction or a merge, never a backchannel.
         // The open's chime or cue is neither (2026-11-20: it made the first turn after a tap over_reply).
@@ -3076,8 +3082,10 @@ internal class CascadeSession(
                 checkInStep = CheckInStep.DONE
                 LiveLatency.log("LIVE_FOLLOWUP", "check_in single_turn")
                 sayOwed()
+                // Taken before the shutdown so release() does not drop it as an unclaimed arm.
+                val armedStart = voiceNoteHandover.take()
                 shutdown("check_in_answered")
-                recordArmed()
+                recordArmed(armedStart)
                 host.closed("check_in_answered")
             }
             CascadeRules.AfterReply.LISTEN -> backToListening()
@@ -3087,16 +3095,30 @@ internal class CascadeSession(
     /** [shutdown], then the armed voice-note start (never before the mic claim is released). */
     private suspend fun closeThenRecord(reason: String) = closeThenRecord(close = { shutdown(reason) })
 
-    private suspend fun closeThenRecord(close: suspend () -> Unit) {
+    private suspend fun closeThenRecord(
+        close: suspend () -> Unit,
+        request: VoiceNoteHandover.Request? = voiceNoteHandover.take(),
+    ) {
         voiceNoteHandover.closeThenStart(
             close = close,
             start = { kind, title -> VoiceNoteController.start(ctx, kind, title) },
-            refused = { host.notice("Didn't start recording: $it") },
+            report = ::reportVoiceNote,
+            request = request,
         )
     }
 
+    /**
+     * The recorder's outcome, in words. [CompanionPhase] directly: the host bridge is detached once
+     * the conversation closes and would drop it, and this is said after the close by design.
+     */
+    private fun reportVoiceNote(text: String) {
+        CompanionPhase.showNotice(text)
+        host.notice(text)
+    }
+
     /** For a close whose `shutdown` line a wiring test reads by text: the armed start, after it. */
-    private suspend fun recordArmed() = closeThenRecord(close = {})
+    private suspend fun recordArmed(request: VoiceNoteHandover.Request?) =
+        closeThenRecord(close = {}, request = request)
 
     /** `start_voice_note` inside this conversation: armed, the conversation closes after its reply. */
     private fun armVoiceNote(args: JSONObject): JSONObject {
@@ -3106,8 +3128,9 @@ internal class CascadeSession(
         return JSONObject().put("success", true)
             .put(
                 "message",
-                "The recording starts as this conversation closes, right after you speak. Say exactly: " +
-                    "\"${VoiceNoteHandover.SAY}\" and nothing more.",
+                "The recording will start as this conversation closes, right after you speak; that has " +
+                    "not happened yet and you cannot confirm it. Say exactly: " +
+                    "\"${VoiceNoteHandover.SAY}\" and nothing more. Never say it is recording.",
             )
     }
 
@@ -4098,6 +4121,9 @@ internal class CascadeSession(
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun release(reason: String) {
+        // A voice-note start armed but not taken by a hand-over close (barge-in, error, timeout, a
+        // new conversation, a cancel: any close that is not the dismissal): say it did not start.
+        voiceNoteHandover.dropArmed(::reportVoiceNote)
         // A hang-up while it still rings is silent at once, before anything else is taken down.
         ringback.stop()
         // The conversation is over: no remove question outlives it.
