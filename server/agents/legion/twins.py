@@ -439,6 +439,8 @@ READ_LIST = EngineTool(
 # advice and raises, the phone's Room-only data now on the engine. Kept out of the registry alike.
 from agents.legion.car_twins import CAR_TOOLS  # noqa: E402
 from agents.legion.claude_twins import CLAUDE_TOOLS  # noqa: E402
+# Sprint 3b T7: the phone's `watch` voice tool, as engine tools (watches live on the engine).
+from agents.legion.watch_twins import WATCH_TOOLS  # noqa: E402
 from homes.tools import HOME_TOOLS  # noqa: E402
 
 # Sprint 3b T7 prerequisites: the car's stored history (`car_twins.py`, the fleet spec's) and the
@@ -450,4 +452,5 @@ TWINS: dict[str, EngineTool] = {
     **{tool.name: tool for tool in HOME_TOOLS},
     **{tool.name: tool for tool in CAR_TOOLS},
     **{tool.name: tool for tool in CLAUDE_TOOLS},
+    **{tool.name: tool for tool in WATCH_TOOLS},
 }

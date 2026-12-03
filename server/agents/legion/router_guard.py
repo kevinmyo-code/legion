@@ -307,6 +307,24 @@ FAMILIES: tuple[Family, ...] = (
         ),
         "what do I have in the fridge",
     ),
+    # Sprint 3b T7: standing watches (the phone's `watch` tool, now engine tools). "Tell me when my
+    # balance drops" holds a money word and this family's: the money specialist has no watch tool.
+    Family(
+        "watches",
+        ("list_watches", "set_watch", "pause_watch", "remove_watch"),
+        (
+            "watch",
+            "watches",
+            "watching",
+            "stop watching",
+            "alert me",
+            "notify me",
+            "tell me when",
+            "let me know when",
+            "keep an eye on",
+        ),
+        "set a watch for any charge over 200",
+    ),
     # Phone-side tools, reached through the relay: no engine tool name to list.
     Family(
         "time",

@@ -1,5 +1,5 @@
 name: generalist
-version: 13
+version: 14
 # Every registry tool the web assistant has today (assistant.surface.WEB_TOOL_NAMES), plus the
 # engine twins of the phone's day reads and (ticket 03) of its goal, pending-transaction, advice
 # and why-did-you-say-that tools. The aspect-engine records twins retired 2026-11-24.
@@ -106,6 +106,11 @@ tools:
     - claude_send
     - claude_answer
     - claude_assign
+    # Sprint 3b T7: the phone's `watch` voice tool, split read/write (agents/legion/watch_twins.py).
+    - list_watches
+    - set_watch
+    - pause_watch
+    - remove_watch
   relay: []
 writes: allowed
 # Destructive tools (EngineTool.destructive) always need a yes; nothing extra here.

@@ -721,6 +721,9 @@ NEGATIVE = [
     "call the bank",
     "what should I eat for dinner given my budget",
     "I can't recall where I parked",
+    # sprint 3b T7: a watch is the generalist's, whatever domain word it carries
+    "tell me when my balance drops under 100",
+    "let me know when the next oil change is due",
     # an opener with a new subject is not an anaphor, after any specialist
     "and who won the game",
     "and my sister",
