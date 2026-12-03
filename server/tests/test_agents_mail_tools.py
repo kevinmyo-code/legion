@@ -517,28 +517,16 @@ PROBES = [
 def test_every_word_the_phone_sends_to_the_engine_as_email_routes_to_the_mail_specialist(
     monkeypatch,
 ):
-    """The phone's `EngineBrainRules.EMAIL_ALTERNATIVES` (attach `mail: engine`) hands these words
-    to the engine; the engine's router must then pick mail for each, or the turn lands on the
-    generalist, which has no mail tool. The Kotlin pattern is read from source, so a word added
-    there fails here until `mail.yaml` has it too."""
-    import re
-    from pathlib import Path
-
+    """Every turn of his words now goes to the engine (sprint 3b T5: the phone keeps none, so
+    `EngineBrainRules.EMAIL_ALTERNATIVES` and `MAIL_WORDS` are gone from the phone). The engine's
+    router must therefore pick mail for each of these words itself, or the turn lands on the
+    generalist, which has no mail tool. This used to read the phone's Kotlin pattern from source;
+    there is none now."""
     monkeypatch.setenv("LEGION_MAIL", "on")
-    kotlin = Path(__file__).resolve().parents[2] / (
-        "app/src/main/java/com/kevin/legion/service/cascade/EngineBrainRules.kt"
-    )
-    if not kotlin.exists():
-        pytest.skip("app/ is not in this checkout (the engine image is server/ alone)")
-    found = re.search(r'EMAIL_ALTERNATIVES = "([^"]+)"', kotlin.read_text(encoding="utf-8"))
-    assert found, "EMAIL_ALTERNATIVES moved; update this test"
-    assert found.group(1) == "e-?mails?|g-?mail|mail(s|box)?|inbox|unread"
-    phone = re.compile(rf"\b({found.group(1)})\b", re.I)
     for words in PROBES:
-        assert phone.search(words), words
         assert router.decide(words).agents == ("mail",), words
     for words in ("add milk to the list", "the mailman came", "what is the chatter"):
-        assert not phone.search(words) and router.decide(words).name != "mail", words
+        assert router.decide(words).name != "mail", words
 
 
 def test_send_routes_to_mail_only_while_a_draft_is_live(monkeypatch):
