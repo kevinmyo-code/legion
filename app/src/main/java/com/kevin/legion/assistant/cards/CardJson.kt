@@ -1,5 +1,6 @@
 package com.kevin.legion.assistant.cards
 
+import com.kevin.legion.board.LabJson
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,6 +29,7 @@ object CardJson {
             is ConversationCard.Readings -> GeneralCards.write(out, card)
             is ConversationCard.StatusList -> GeneralCards.write(out, card)
             is ConversationCard.Trend -> GeneralCards.write(out, card)
+            is ConversationCard.Lab -> LabJson.write(out, card.view)
         }
         return out
     }

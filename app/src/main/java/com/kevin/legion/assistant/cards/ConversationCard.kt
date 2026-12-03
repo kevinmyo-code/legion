@@ -194,6 +194,23 @@ sealed class ConversationCard {
         override val kind: String get() = "trend"
     }
 
+    /**
+     * The lab (`lab`, LAB-517 T2): per board project its counts and what waits on him, his Claude
+     * machines, and GitHub's counts, all built on the engine (`server/board/lab.py`). [note] is the
+     * board's freshness line, or the engine's sentence that the laptop never sent it.
+     */
+    data class Lab(
+        override val title: String,
+        val view: com.kevin.legion.board.LabView,
+        override val scope: String? = null,
+        override val period: String? = null,
+        override val note: String? = null,
+        override val provenance: CardProvenance? = null,
+        override val key: String? = null,
+    ) : ConversationCard() {
+        override val kind: String get() = "lab"
+    }
+
     companion object {
         /** Bars and checklist lines shown before the rest become `more`. */
         const val MAX_POINTS = 8

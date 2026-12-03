@@ -1,12 +1,15 @@
 package com.kevin.legion.service
 
 import com.kevin.legion.ai.VerbatimSpeech
+import com.kevin.legion.assistant.cards.ConversationCard
+import com.kevin.legion.assistant.cards.ConversationCards
+import com.kevin.legion.assistant.cards.ServerCards
 import com.kevin.legion.board.BoardBackend
-import com.kevin.legion.board.BoardBrief
-import com.kevin.legion.board.BoardCardRow
 import com.kevin.legion.board.BoardOutcome
 import com.kevin.legion.board.IdeaDraft
 import com.kevin.legion.board.IdeaSaveGate
+import com.kevin.legion.board.LabFixture
+import com.kevin.legion.board.LabRead
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -21,9 +24,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 /**
- * `claude_session` `where` and `idea` (backlog intake 1122): the brief is spoken by code and the
- * model's copy holds counts only; an idea is read back by code and saved only on a clear yes in a
- * later turn, never on silence or a no. Every card and idea here is invented.
+ * `claude_session` `where` and `idea` (backlog intake 1122): the lab (LAB-517 T2; the board's brief
+ * before it) is spoken by code, the model's copy holds counts only and its Lab card goes on the
+ * stage once; an idea is read back by code and saved only on a clear yes in a later turn, never on
+ * silence or a no. Every card and idea here is invented.
  */
 @RunWith(RobolectricTestRunner::class)
 class BoardActionsTest {
@@ -35,24 +39,58 @@ class BoardActionsTest {
     fun setUp() {
         BoardActions.backendFactory = { fake }
         BoardActions.gate = IdeaSaveGate()
+        ConversationCards.begin()
     }
 
     @After
     fun tearDown() {
         BoardActions.backendFactory = original
         BoardActions.gate = IdeaSaveGate()
+        ConversationCards.end()
     }
 
     @Test
-    fun `where speaks the brief by code and hands the model counts only`() {
+    fun `where speaks the lab by code and hands the model counts only`() {
         val result = call(userText = "where are we", "action" to "where")
-        assertEquals("Fresh. 1 in flight. Working on Pick a teapot.", VerbatimSpeech.of(result))
+        assertEquals("Fresh. 1 in flight. Working on Pick a teapot colour.", VerbatimSpeech.of(result))
         val forModel = VerbatimSpeech.forModel(result)
         assertNull(VerbatimSpeech.of(forModel))
         assertFalse(forModel.toString().contains("teapot"))
         assertTrue(forModel.getString("message").startsWith("Fresh. 1 in flight."))
         // The phone's own copy still carries the words to speak.
         assertTrue(result.toString().contains("teapot"))
+    }
+
+    @Test
+    fun `where puts one Lab card keyed lab on the stage, and a second where replaces it`() {
+        call(userText = "where are we", "action" to "where")
+        val first = ConversationCards.state.value.cards.single() as ConversationCard.Lab
+        assertEquals("lab", first.key)
+        assertEquals("LEGION phone", first.view.projects.first().name)
+        call(userText = "and now", "action" to "where")
+        val cards = ConversationCards.state.value.cards
+        assertEquals(1, cards.size)
+        assertTrue(cards.single() is ConversationCard.Lab)
+    }
+
+    @Test
+    fun `a failed lab read says why and puts nothing on the stage`() {
+        val off = "The factory board is switched off on the engine, so I can't read it or add to it."
+        fake.lab = BoardOutcome.Failed(off)
+        val result = call(userText = "where are we", "action" to "where")
+        assertFalse(result.getBoolean("success"))
+        assertEquals(off, result.getString("message"))
+        assertNull(VerbatimSpeech.of(result))
+        assertTrue(ConversationCards.state.value.cards.isEmpty())
+    }
+
+    @Test
+    fun `no spoken lines reads nothing aloud and draws nothing`() {
+        fake.lab = BoardOutcome.Ok(LabRead(card(), emptyList(), "Fresh."))
+        val result = call(userText = "where are we", "action" to "where")
+        assertFalse(result.getBoolean("success"))
+        assertEquals("The engine sent no words for the lab. Nothing was read aloud.", result.getString("message"))
+        assertTrue(ConversationCards.state.value.cards.isEmpty())
     }
 
     @Test
@@ -155,18 +193,21 @@ class BoardActionsTest {
         ClaudeSessionToolbox.dispatch(context, "claude_session", json, userText = userText)!!
     }
 
-    private class FakeBoard : BoardBackend {
+    private fun card() = ServerCards.parse(LabFixture.card) as ConversationCard.Lab
+
+    private inner class FakeBoard : BoardBackend {
         val drafted = mutableListOf<String>()
         val confirmed = mutableListOf<String>()
         val dropped = mutableListOf<String>()
-
-        override suspend fun brief() = BoardOutcome.Ok(
-            BoardBrief(
-                lines = listOf("Fresh.", "1 in flight.", "Working on Pick a teapot."),
+        var lab: BoardOutcome<LabRead> = BoardOutcome.Ok(
+            LabRead(
+                card = card(),
+                spoken = listOf("Fresh.", "1 in flight.", "Working on Pick a teapot colour."),
                 forModel = "Fresh. 1 in flight.",
-                cards = listOf(BoardCardRow("Pick a teapot", "working", "blue or green")),
             ),
         )
+
+        override suspend fun lab() = lab
 
         override suspend fun draftIdea(text: String): BoardOutcome<IdeaDraft> {
             drafted += text

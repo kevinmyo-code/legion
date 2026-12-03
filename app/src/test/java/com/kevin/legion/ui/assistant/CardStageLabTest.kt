@@ -1,0 +1,80 @@
+package com.kevin.legion.ui.assistant
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.kevin.legion.assistant.cards.ConversationCard
+import com.kevin.legion.assistant.cards.ServerCards
+import com.kevin.legion.board.LabFixture
+import com.kevin.legion.ui.theme.soft.SoftTheme
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The Lab card on the card stage (LAB-517 T2), drawn from `shared/cards/lab.json`: per project its
+ * name, counts and the questions under it, where work runs, GitHub's lines, and GitHub not set up
+ * said in the engine's words. A board never sent is said in the note and never as "nothing open".
+ * Made-up data only.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CardStageLabTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun show(card: JSONObject) {
+        val lab = ServerCards.parse(card) as ConversationCard.Lab
+        rule.setContent { SoftTheme { CardStage(listOf(lab), onClose = {}, onOpen = {}) } }
+    }
+
+    @Test
+    fun `projects, their counts and questions, the machines and GitHub are on the card`() {
+        show(LabFixture.card)
+        rule.onNodeWithText("Lab").assertExists()
+        rule.onNodeWithText("The laptop's board, sent 3 minutes ago.").assertExists()
+        rule.onNodeWithText("LEGION phone").assertExists()
+        rule.onNodeWithText("2 working, 1 testing or shipping, 3 done today").assertExists()
+        rule.onNodeWithText("Pick a teapot colour").assertExists()
+        rule.onNodeWithText("Question, waiting 1 h").assertExists()
+        rule.onNodeWithText("Jeep").assertExists()
+        rule.onNodeWithText("Nothing open").assertExists()
+        rule.onNodeWithText("And 2 more.").assertExists()
+        rule.onNodeWithText("WHERE WORK RUNS").assertExists()
+        rule.onNodeWithText("Workshop PC").assertExists()
+        rule.onNodeWithText("On, busy. 2 sessions, 1 task running.").assertExists()
+        rule.onNodeWithText("GITHUB").assertExists()
+        rule.onNodeWithText("The latest builds passed. 2 open pull requests, 1 open issue.").assertExists()
+        rule.onNodeWithText(LabFixture.words.getJSONArray("repos").getString(2)).assertExists()
+        rule.onNodeWithText("Nothing is open on the board.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `GitHub not set up is the engine's sentence, never an empty list`() {
+        val notSet = LabFixture.words.getString("github_not_set")
+        val github = JSONObject().put("state", "not_configured").put("note", notSet)
+        show(LabFixture.card.put("github", github.put("repos", JSONArray()).put("more", 0)))
+        rule.onNodeWithText(notSet).assertExists()
+        rule.onNodeWithText("sample").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a board never sent says so in the note, and nothing open is said only for a board sent`() {
+        val never = "The laptop has never sent its board to the engine, so I don't know what's in flight."
+        show(LabFixture.card.put("board", "never_sent").put("note", never).put("projects", JSONArray()))
+        rule.onNodeWithText(never).assertExists()
+        rule.onNodeWithText("Nothing is open on the board.").assertDoesNotExist()
+        rule.onNodeWithText("LEGION phone").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a board sent with no project says nothing is open`() {
+        show(LabFixture.card.put("projects", JSONArray()))
+        rule.onNodeWithText("Nothing is open on the board.").assertExists()
+    }
+}

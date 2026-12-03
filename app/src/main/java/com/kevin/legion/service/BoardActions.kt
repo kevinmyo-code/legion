@@ -2,14 +2,10 @@ package com.kevin.legion.service
 
 import android.content.Context
 import com.kevin.legion.ai.VerbatimSpeech
-import com.kevin.legion.assistant.cards.ConversationCard
 import com.kevin.legion.assistant.cards.ConversationCards
-import com.kevin.legion.assistant.cards.RowStatus
-import com.kevin.legion.assistant.cards.StatusRow
 import com.kevin.legion.backend.engine.EngineConfig
 import com.kevin.legion.backend.engine.EngineHttp
 import com.kevin.legion.board.BoardBackend
-import com.kevin.legion.board.BoardBrief
 import com.kevin.legion.board.BoardOutcome
 import com.kevin.legion.board.ControlRoomBackend
 import com.kevin.legion.board.EngineControlRoomBackend
@@ -21,10 +17,11 @@ import org.json.JSONObject
  * `claude_session`'s factory board actions (backlog intake 1122), kept out of
  * [ClaudeSessionToolbox] so it stays one job per file.
  *
- * - `where` ("where are we"): the engine's short brief, SPOKEN BY CODE word for word
- *   ([VerbatimSpeech]); the model's copy holds the freshness and counts only (the spoken words are
- *   stripped before it is handed over, [VerbatimSpeech.PRIVATE]), and the whole board goes on a
- *   card.
+ * - `where` ("where are we"): the engine's lab (`GET /api/lab`, LAB-517 T2), SPOKEN BY CODE word
+ *   for word ([VerbatimSpeech]); the model's copy holds the freshness and counts only (the spoken
+ *   words are stripped before it is handed over, [VerbatimSpeech.PRIVATE]), and the engine's Lab
+ *   card goes on the stage, keyed `lab` so a second ask replaces it. Before T2 it spoke the board's
+ *   short brief and drew the whole board as a "Factory board" status list built here.
  * - `idea` ("add to the backlog"): the engine scores it and writes the read-back; the phone speaks
  *   it and holds the draft in [gate]. `yes: true` saves it only when [IdeaSaveGate] says this is
  *   his explicit yes in a later turn; `yes: false` drops it. Silence saves nothing.
@@ -37,8 +34,6 @@ object BoardActions {
     }
 
     internal var gate = IdeaSaveGate()
-
-    private const val CARD_ROWS = 30
 
     /** Test seam: the control room's queue (`GET /api/board/queue`). */
     internal var queueFactory: (Context) -> ControlRoomBackend = { context ->
@@ -83,20 +78,19 @@ object BoardActions {
         }
 
     suspend fun where(context: Context): JSONObject =
-        when (val out = backendFactory(context).brief()) {
+        when (val out = backendFactory(context).lab()) {
             is BoardOutcome.Failed -> result(false, out.sentence)
-            is BoardOutcome.Ok -> if (out.value.lines.isEmpty()) {
-                result(false, "The engine sent no words for the board. Nothing was read aloud.")
+            is BoardOutcome.Ok -> if (out.value.spoken.isEmpty()) {
+                result(false, "The engine sent no words for the lab. Nothing was read aloud.")
             } else {
-                publishCard(out.value)
-                val said = out.value.lines.joinToString(" ")
+                out.value.card?.let(ConversationCards::publish)
                 VerbatimSpeech.markPrivate(
                     result(
                         true,
-                        "${out.value.forModel} LEGION's own voice read the board aloud, word for word; that " +
-                            "is the answer. The cards' own words are not shown to you; never describe them.",
+                        "${out.value.forModel} LEGION's own voice read the lab aloud, word for word; that is the " +
+                            "answer. The lab's own words are not shown to you; never describe them.",
                     ),
-                    said,
+                    out.value.spoken.joinToString(" "),
                     ClaudeSessionToolbox.TOOL_NAME,
                 )
             }
@@ -145,35 +139,6 @@ object BoardActions {
             VerbatimSpeech.mark(result(true, out.value), out.value, ClaudeSessionToolbox.TOOL_NAME)
         }
     }
-
-    private fun publishCard(brief: BoardBrief) {
-        if (brief.cards.isEmpty()) return
-        val rows = brief.cards.take(CARD_ROWS).map { c ->
-            val status = when (c.col) {
-                "needs_kevin" -> RowStatus.ATTENTION
-                "queued" -> RowStatus.UNKNOWN
-                else -> RowStatus.OK
-            }
-            val note = listOf(COLUMN_WORDS[c.col] ?: c.col, c.detail).filter { it.isNotBlank() }
-            StatusRow(c.title, status, note.joinToString(": "))
-        }
-        ConversationCards.publish(
-            ConversationCard.StatusList(
-                title = "Factory board",
-                items = rows,
-                more = (brief.cards.size - CARD_ROWS).coerceAtLeast(0),
-                key = "board",
-            ),
-        )
-    }
-
-    private val COLUMN_WORDS = mapOf(
-        "needs_kevin" to "Waiting on you",
-        "working" to "Working",
-        "testing" to "Testing or shipping",
-        "queued" to "Queued",
-        "done" to "Done today",
-    )
 
     private fun result(success: Boolean, message: String): JSONObject =
         JSONObject().put("success", success).put("message", message)
