@@ -19,10 +19,11 @@ who did not need it. A phrase with an ordinary reading ("can't keep doing this s
 its clause (`CLAUSE_OPENERS` follow it, or punctuation, or nothing). A STRONG phrase has no such
 reading and counts anywhere.
 
-ONE LIST (round 1 fix; before it this docstring claimed the router's guard imports `PHRASES`, and
-nothing did). This module owns the distress phrases. `agents/legion/router_guard.py` on dev has no
-distress family; if the specialist router (T3, `up/specialists-t3-r2`) lands one, it must IMPORT
-`detect` from here (weak-phrase gating included, not the flat `PHRASES`) and delete its own list.
+ONE LIST. This module owns the distress phrases. Round 1 said `router_guard` on dev had no distress
+family and that T3's router, if it landed one, must import from here; at the T3 rebase the router
+did switch to `has_phrase` here and delete its own 91-phrase list, which left 63 of them caught by
+nothing. Fix round 2 widened this table with every one of them, so the router (`has_phrase`, any
+distress phrase) and the gentle check (`detect`, distress beside a question) read one table.
 
 Logging says the kind, never the words (`Hit.kind`).
 """
