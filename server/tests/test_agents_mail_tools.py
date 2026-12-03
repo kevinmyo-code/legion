@@ -646,7 +646,8 @@ def test_a_send_of_something_else_neither_releases_the_draft_nor_routes_to_mail(
 
 @pytest.mark.parametrize(
     "words",
-    ["send it?", "should I send it", "don't send it", "never send it", "yes", "ok", "send it later"],
+    ["send it?", "should I send it", "don't send it", "never send it", "yes", "ok",
+     "send it later"],  # fmt: skip
 )
 def test_the_old_refusals_still_hold(words):
     assert not send_gate.is_explicit_send(words), words
@@ -677,7 +678,8 @@ def test_a_body_of_exactly_the_read_back_limit_is_not_called_shortened():
 
 def test_a_quoted_comma_display_name_parses():
     assert gmail.addresses('"Smith, Dana" <dana@x.com>') == ["dana@x.com"]
-    assert gmail.addresses('"Smith, Dana" <dana@x.com>, Bo <bo@y.org>') == ["dana@x.com", "bo@y.org"]
+    two = gmail.addresses('"Smith, Dana" <dana@x.com>, Bo <bo@y.org>')
+    assert two == ["dana@x.com", "bo@y.org"]
     assert gmail.addresses("o'brien@x.com") == ["o'brien@x.com"]
     assert gmail.addresses("not an address") is None
     assert gmail.addresses("") is None
