@@ -51,6 +51,15 @@ SPEECH_KEY = "speech"
 SPOKEN_SPECS = frozenset({"generalist", "day", "money", "fleet"})
 
 
+def without_leading_stop(text: str) -> str:
+    """`text` without the lone full stops a sentence never starts with. A "." that opens a figure
+    (".5 percent") or an ellipsis ("...well") is the sentence's own and stays."""
+    text = text.lstrip()
+    while text.startswith(".") and not text.startswith("...") and not text[1:2].isdigit():
+        text = text[1:].lstrip()
+    return text
+
+
 def is_spoken(name: str) -> bool:
     """Whether the speech rules cover a turn answered by `name`: a merged name (`day+money`)
     counts when every part does."""
@@ -253,8 +262,9 @@ class SpokenTurn:
             return
         # A lone "." the model sometimes opens with (money recordings, 2026-12-02) arrives glued to
         # the sentence after it (`.Based on ...`, no space for the splitter to cut at): said, it
-        # would also count as the first sentence. A sentence never starts with a full stop.
-        tagged = tagged.lstrip(" .")
+        # would also count as the first sentence. A sentence never starts with a full stop (but
+        # ".5 percent" and "...well" keep theirs: `without_leading_stop`).
+        tagged = without_leading_stop(tagged)
         text = speech_tags.untagged(tagged)
         m = self.memory
         verdict = self.gate.in_answer(

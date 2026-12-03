@@ -9,7 +9,8 @@ read code runs for it before the model's first round (ADR 0097).
   generalist, which holds every tool. **A domain hit alone is not enough (fix round 1):** a word
   for a tool only the generalist holds (`router_guard`: memory, goals, body, weather, web, time,
   music, mail, places ...) anywhere in the words sends the turn to the generalist;
-- a clearly anaphoric follow-up (opens "and", "what about" or "how about"; or is a bare amount or a
+- a clearly anaphoric follow-up (opens "and" and says nothing but pointing words, a time or an
+  amount, so "and my sister" is not one; opens "what about" or "how about"; or is a bare amount or a
   yes/no) with no domain and no generalist-only word keeps the last turn's specialist
   (stickiness). Never a self-contained question: in doubt, the generalist.
 The lexicon is each spec's own `router.terms`, matched on word boundaries.
@@ -60,6 +61,18 @@ _NUMBER_WORDS = (
     r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
     r"ninety|hundred|thousand)"
 )
+# What an "and" follow-up may be made of to stay on the last specialist ("what about" and "how
+# about" keep their looser rule: two recorded cases, "what about the Ranger" and "what about
+# dinner", lean on it): words that point back
+# ("it", "the other one"), a time ("tomorrow", "next week"), an amount. Any other word is a new
+# subject ("and who won the game", "and my sister", "and a coffee") and goes to the generalist.
+_POINTING_WORDS = frozenset(
+    "the this that these those it them one ones other another same again too also then instead "
+    "else next last previous following me of at on in for to week weekend month year day days "
+    "today tomorrow tonight yesterday morning afternoon evening monday tuesday wednesday thursday "
+    "friday saturday sunday dollars dollar bucks cents usd".split()
+)
+_AMOUNT_WORD = re.compile(r"^\$?\d[\d,.]*$")
 _BARE_ANSWER = re.compile(
     r"^(yes|yeah|yep|yup|no|nope|nah|okay|ok|sure"
     r"|\$?\d[\d,.]*( (dollars|bucks|cents|usd))?"
@@ -141,7 +154,26 @@ def _follow_up(words: str) -> bool:
         return False
     if _BARE_ANSWER.match(words):
         return True
-    return len(words.split()) <= STICKY_MAX_WORDS and bool(_OPENERS.search(words))
+    if len(words.split()) > STICKY_MAX_WORDS:
+        return False
+    opener = _OPENERS.match(words)
+    if opener is None:
+        return False
+    if opener.group(1) != "and":
+        # "what about the Ranger", "what about dinner": recorded cases, kept as they were
+        return True
+    rest = re.sub(r"[^\w$.,' ]", "", words[opener.end() :]).split()
+    return all(_pointing(w) for w in rest)
+
+
+def _pointing(word: str) -> bool:
+    word = word.strip(".,'")
+    return (
+        not word
+        or word in _POINTING_WORDS
+        or bool(_AMOUNT_WORD.match(word))
+        or bool(re.fullmatch(_NUMBER_WORDS, word))
+    )
 
 
 def _reads_for(domains: tuple[str, ...], transcript: str, local_day: str) -> tuple[dict, ...]:

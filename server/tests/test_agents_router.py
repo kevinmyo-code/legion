@@ -145,6 +145,8 @@ def test_three_domains_are_the_generalist_and_say_why():
         ("$45", "money", "money"),
         ("fifty dollars", "money", "money"),
         ("no", "day", "day"),
+        ("and $45", "money", "money"),
+        ("and next friday", "day", "day"),
         # a long question is its own question; no specialist to keep after a generalist turn
         ("and what is the weather like in the city today", "day", "generalist"),
         ("and tomorrow?", "generalist", "generalist"),
@@ -702,6 +704,17 @@ NEGATIVE = [
     "what did we discuss about my bills",
     "navigate to the dealership for the recall",
     "open my calendar app",
+    # round 2 residuals: a specialist missing the tool
+    "what do I have in the fridge",
+    "what do I have in the pantry",
+    "what do I have left in groceries",
+    "call the bank",
+    "what should I eat for dinner given my budget",
+    "I can't recall where I parked",
+    # an opener with a new subject is not an anaphor, after any specialist
+    "and who won the game",
+    "and my sister",
+    "and a coffee",
 ]
 
 
@@ -764,3 +777,21 @@ def test_a_lone_leading_full_stop_is_not_spoken(seeded):
     events, _, _ = _turn(seeded, "what do I have today", model)
     said = [e.data["text"] for e in events if e.type == "sentence"]
     assert said and not any(s.lstrip().startswith(".") for s in said), said
+
+
+@pytest.mark.parametrize(
+    "text, want",
+    [
+        (".5 percent", ".5 percent"),
+        (". .5 percent", ".5 percent"),
+        ("...well", "...well"),
+        (".Based on it", "Based on it"),
+        (" . Based", "Based"),
+        (".", ""),
+        ("0.5 percent", "0.5 percent"),
+    ],
+)
+def test_only_a_lone_full_stop_is_stripped_from_the_start_of_a_sentence(text, want):
+    from agents.legion.spoken import without_leading_stop
+
+    assert without_leading_stop(text) == want

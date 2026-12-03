@@ -183,6 +183,13 @@ FAMILIES: tuple[Family, ...] = (
             "briefing",
             "github",
             "find out",
+            "game",
+            "games",
+            "score",
+            "scores",
+            "sports",
+            "who won",
+            "who wins",
         ),
         "search the web for car maintenance tips",
     ),
@@ -232,6 +239,8 @@ FAMILIES: tuple[Family, ...] = (
             "holiday",
             "holidays",
             "closes",
+            "parked",
+            "parking",
         ),
         "how do I get directions to the airport",
     ),
@@ -260,6 +269,29 @@ FAMILIES: tuple[Family, ...] = (
         ("run_procedure",),
         ("procedure", "procedures", "routine", "routines", "playbook"),
         "run my evening routine",
+    ),
+    # What is in the house and what to eat: `read_records` (pantry rows) and `suggest_meal` are
+    # held by the generalist; day and money hold neither. No tool name to pin here, `read_records`
+    # is not generalist-only (round 2 residuals). Bare "groceries" is absent: "how much have I
+    # spent on groceries" is the money specialist's own case (`grocery_spend`).
+    Family(
+        "pantry",
+        (),
+        (
+            "fridge",
+            "pantry",
+            "in groceries",
+            "groceries left",
+            "leftovers",
+            "what should i eat",
+            "what to eat",
+            "something to eat",
+            "recipe",
+            "recipes",
+            "cook",
+            "cooking",
+        ),
+        "what do I have in the fridge",
     ),
     # Phone-side tools, reached through the relay: no engine tool name to list.
     Family(
@@ -307,6 +339,8 @@ FAMILIES: tuple[Family, ...] = (
         (),
         (
             "dial",
+            "call",
+            "calls",
             "phone",
             "sms",
             "flashlight",
@@ -328,8 +362,15 @@ _PATTERNS = tuple(
 )
 
 
+# "remind me to call the dentist": the reminder is the day specialist's own write, the call is not
+# made now, so the phone family's "call" does not see it (only the "to call" goes: the words
+# between, "remind me to check the weather and to call mom", still count).
+_REMINDER_TO_CALL = re.compile(r"(\b(?:remind|reminder)\b[^.?!]*?)\bto call\b")
+
+
 def hit(words: str) -> str | None:
     """The first family whose words are in `words` (already lower-cased and calmed), else None."""
+    words = _REMINDER_TO_CALL.sub(r"\1", words)
     for name, pattern in _PATTERNS:
         if pattern.search(words):
             return name
