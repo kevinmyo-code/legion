@@ -180,10 +180,10 @@ def test_the_allowlist_is_the_member_surface_less_list_tables_and_the_brief():
     # greeting_facts (alfred-greets ticket 01): one member's own day, coursework and budgets.
     greeting = {"greeting_facts"}
     # board_status (2026-11-20): a real member's laptop board; add_backlog_idea (2026-11-22): its
-    # backlog.
+    # backlog; lab_status (LAB-517 T2): that board, his Claude machines and the owner's GitHub.
     assert set(RECRUITER_EXCLUDED) == {
         "list_tables", "brief_latest", "check_conditions", "github_status", "board_status",
-        "add_backlog_idea", *memory, *body, *grades, *greeting,
+        "lab_status", "add_backlog_idea", *memory, *body, *grades, *greeting,
     }
     assert surface.BODY_COACH_TOOLS == body
     assert (

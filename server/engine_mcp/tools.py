@@ -2582,13 +2582,19 @@ def _board_status(request, args) -> ToolResult:
     return board_status(request, args)
 
 
+def _lab_status(request, args) -> ToolResult:
+    from board.tool import lab_status
+
+    return lab_status(request, args)
+
+
 def _add_backlog_idea(request, args) -> ToolResult:
     from board.tool import add_backlog_idea
 
     return add_backlog_idea(request, args)
 
 
-BOARD_TOOLS: frozenset[str] = frozenset({"board_status", "add_backlog_idea"})
+BOARD_TOOLS: frozenset[str] = frozenset({"board_status", "lab_status", "add_backlog_idea"})
 
 
 def dark_tools() -> frozenset[str]:
@@ -3702,6 +3708,22 @@ TOOLS: tuple[EngineTool, ...] = (
         ),
         input_schema=_object({}),
         handler=_board_status,
+        writes=False,
+    ),
+    # The lab (LAB-517 T2, `board/lab.py`): per project, his Claude machines and GitHub counts,
+    # spoken by code with the Lab card. DARK with the board; never on `/mcp` (`engine_mcp.server`).
+    EngineTool(
+        name="lab_status",
+        title="Lab",
+        description=(
+            "Where things stand in the member's lab: per project what is working and what waits "
+            "on him, his Claude machines, and GitHub builds and open counts. Code reads it aloud "
+            "and shows the Lab card; that is the answer and the turn ends there. Say nothing "
+            "about it yourself: you are never shown it. For the whole board use board_status; "
+            "for one repo's titles use github_status."
+        ),
+        input_schema=_object({}),
+        handler=_lab_status,
         writes=False,
     ),
     # Backlog intake (Kevin, 2026-11-22): "yes score each idea", "read it back first". Code reads

@@ -80,9 +80,10 @@ def _as_mcp_tool(tool) -> types.Tool:
 SCREEN_ONLY_TOOLS: frozenset[str] = frozenset({"show_diagram"})
 
 # Tools whose structured result carries text only code may speak (`board_status`: the factory
-# board's cards). A `/mcp` client's model could read `structuredContent`, so `/mcp` neither lists
-# nor runs them; the phone reads `GET /api/board` instead.
-CODE_SPOKEN_ONLY_TOOLS: frozenset[str] = frozenset({"board_status"})
+# board's cards; `lab_status`: the lab's card titles and session names). A `/mcp` client's model
+# could read `structuredContent`, so `/mcp` neither lists nor runs them; the phone reads
+# `GET /api/board` and `GET /api/lab` instead.
+CODE_SPOKEN_ONLY_TOOLS: frozenset[str] = frozenset({"board_status", "lab_status"})
 # Tools that write only on the member's yes in a LATER turn (Kevin, 2026-11-22, "read it back
 # first": `add_backlog_idea`). `/mcp` cannot tell one of his turns from the next (a sub-agent may
 # call twice in one breath), so it neither lists nor runs them; the phone has its own gated path

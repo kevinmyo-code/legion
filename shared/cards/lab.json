@@ -1,0 +1,99 @@
+{
+  "about": "One made-up Lab card (LAB-517 T2) in the engine's wire shape (server/engine_mcp/cards.py lab_card, built by server/board/lab.py), with the words the phone draws for it (board/Lab.kt LabWords). The engine's tests check a built card's keys against this one, recursively; the phone's parse it and check its words. A not-read repo carries only repo, read and note. Not in fixtures.json on purpose: the web has no lab kind until T2w. Edit both sides together.",
+  "card": {
+    "card": "lab",
+    "title": "Lab",
+    "key": "lab",
+    "note": "The laptop's board, sent 3 minutes ago.",
+    "at": "2031-04-02T10:00",
+    "board": "ok",
+    "projects": [
+      {
+        "id": "phone",
+        "name": "LEGION phone",
+        "working": 2,
+        "testing": 1,
+        "queued": 0,
+        "done": 3,
+        "needs": [{"kind": "question", "title": "Pick a teapot colour", "age_min": 95}],
+        "more": 0
+      },
+      {
+        "id": "jeep",
+        "name": "Jeep",
+        "working": 0,
+        "testing": 0,
+        "queued": 0,
+        "done": 0,
+        "needs": [{"kind": "question", "title": "Order the softer brake pads?", "age_min": 1}],
+        "more": 2
+      }
+    ],
+    "places": [
+      {
+        "name": "Workshop PC",
+        "state": "busy",
+        "sessions": 2,
+        "tasks": 1,
+        "needs": [
+          {"kind": "session", "title": "garden planner", "age_min": 12},
+          {"kind": "approval", "title": "Claude task 41", "age_min": 30}
+        ],
+        "more": 0
+      },
+      {
+        "name": "No machine",
+        "state": "unknown",
+        "sessions": 0,
+        "tasks": 0,
+        "needs": [{"kind": "approval", "title": "Claude task 7", "age_min": 200}],
+        "more": 0
+      }
+    ],
+    "github": {
+      "state": "ok",
+      "repos": [
+        {
+          "repo": "example-user/sample",
+          "read": true,
+          "builds": "passing",
+          "pull_requests": 2,
+          "issues": 1,
+          "capped": false,
+          "read_at": "2031-04-02T09:59"
+        },
+        {
+          "repo": "example-user/busy",
+          "read": true,
+          "builds": "failing",
+          "pull_requests": 100,
+          "issues": null,
+          "capped": true,
+          "read_at": "2031-04-02T09:58"
+        },
+        {
+          "repo": "example-user/gone",
+          "read": false,
+          "note": "Nothing was read from GitHub for example-user/gone. GitHub says it is not there (404), or the token cannot see it."
+        }
+      ],
+      "more": 0
+    }
+  },
+  "words": {
+    "projects": [
+      {"counts": "2 working, 1 testing or shipping, 3 done today", "needs": ["Question, waiting 1 h"]},
+      {"counts": "Nothing open", "needs": ["Question, waiting just now"]}
+    ],
+    "places": [
+      {"line": "On, busy. 2 sessions, 1 task running.", "needs": ["Waiting on you, 12 min", "Waits for your yes, 30 min"]},
+      {"line": "Unknown. 0 sessions.", "needs": ["Waits for your yes, 3 h"]}
+    ],
+    "repos": [
+      "The latest builds passed. 2 open pull requests, 1 open issue.",
+      "A build is failing. 100 or more open pull requests, issues not counted.",
+      "Nothing was read from GitHub for example-user/gone. GitHub says it is not there (404), or the token cannot see it."
+    ],
+    "github_not_set": "GitHub is not set up on this engine, so builds and pull requests are not known."
+  }
+}
