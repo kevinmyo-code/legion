@@ -68,7 +68,7 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
     fun phoneKept(why: String, words: String, mailOnEngine: Boolean = false) {
         // With mail on the engine only the phone's own reads (brief, parcels, flights) are kept
         // private here; his email words go to the engine, which answers and stores none of it.
-        val mail = EngineBrainRules.mailKept(words, mailOnEngine)
+        val mail = mailKept(words, mailOnEngine)
         keepPrivate = mail || (mailExchange && why in FOLLOW_UPS)
         privateContinues = mail || why == "phone_confirm"
     }

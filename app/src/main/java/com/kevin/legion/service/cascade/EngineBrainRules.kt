@@ -99,14 +99,6 @@ internal object EngineBrainRules {
     }
 
     /**
-     * Whether his [words] keep the turn on the phone as mail: the email words and the phone's
-     * reads ([MAIL_WORDS]) when the phone answers mail, only the phone's reads ([PHONE_READ_WORDS])
-     * when the engine does ([mailOnEngine]).
-     */
-    fun mailKept(words: String, mailOnEngine: Boolean): Boolean =
-        if (mailOnEngine) PHONE_READ_WORDS.containsMatchIn(words) else MAIL_WORDS.containsMatchIn(words)
-
-    /**
      * [engineHeard]: the engine heard the turn (or may get its words: the laptop voice, a merge);
      * false, the phone transcribed it and its own loop answers, drafts and all. [on]: the engine is
      * this conversation's brain.
@@ -334,3 +326,16 @@ internal object EngineBrainRules {
     const val HTTP_OK_LAST = 299
     private val HTTP_OK_RANGE = HTTP_OK..HTTP_OK_LAST
 }
+
+/**
+ * Whether his [words] keep the turn on the phone as mail: the email words and the phone's reads
+ * ([EngineBrainRules.MAIL_WORDS]) when the phone answers mail, only the phone's reads
+ * ([EngineBrainRules.PHONE_READ_WORDS]) when the engine does ([mailOnEngine]). Top-level, not in the
+ * object: `EngineBrainRules` is at detekt's function ceiling.
+ */
+internal fun mailKept(words: String, mailOnEngine: Boolean): Boolean =
+    if (mailOnEngine) {
+        EngineBrainRules.PHONE_READ_WORDS.containsMatchIn(words)
+    } else {
+        EngineBrainRules.MAIL_WORDS.containsMatchIn(words)
+    }

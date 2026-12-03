@@ -53,8 +53,8 @@ class EngineBrainRulesTest {
         }
         // Without the engine's say-so nothing changed: every one of them stays.
         assertEquals("mail", EngineBrainRules.phoneKeeps("any new email", his))
-        assertTrue(EngineBrainRules.mailKept("any new email", mailOnEngine = false))
-        assertTrue(!EngineBrainRules.mailKept("any new email", mailOnEngine = true))
+        assertTrue(mailKept("any new email", mailOnEngine = false))
+        assertTrue(!mailKept("any new email", mailOnEngine = true))
     }
 
     @Test
