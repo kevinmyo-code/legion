@@ -19,7 +19,7 @@ from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from agents.graph.state import OUTSIDE_REPLY_STUB
-from agents.legion import redact, relay
+from agents.legion import kinds, redact, relay
 from agents.models import (
     TURN_AWAITING_LIMB,
     AgentCheckpoint,
@@ -86,7 +86,7 @@ class TurnStore:
         # is the kind for its whole life: `finish` never writes the route's reason over it, because
         # a prompt turn that ends before (or without) the route node, or is refused by it, would
         # otherwise read afterwards as one of HIS answered turns and spend his carry and confirm.
-        self.kind = ""
+        self.kind = turn.route_reason if kinds.is_prompt_row(turn.route_reason) else ""
         self.transcript = None
         self._deferred: list = []
         self._owner = {"household_id": turn.household_id, "owner_user_id": turn.owner_user_id}

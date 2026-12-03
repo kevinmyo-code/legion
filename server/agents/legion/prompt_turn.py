@@ -16,7 +16,9 @@ What a prompt turn is, and is not (the line `kinds.py` draws):
 - **Its reply is vetted whole before any of it is said** (`vet`): a reply that breaks the compulsion
   test, claims an outcome, is not an honest greeting, or is empty (the model failed, the member's
   cap) is dropped. The client gets `done` with status `dropped` and a reason code and says its own
-  scripted line; the reason is logged, never the words.
+  scripted line; the reason is logged, never the words. **One exception: a `safety` raise is
+  never dropped silent.** The engine says the raise's own reason and facts as one fixed line
+  from code (`prompt_kinds.safety_fallback`; `done` carries `fallback` = the drop code).
 """
 
 from __future__ import annotations

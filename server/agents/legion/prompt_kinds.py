@@ -220,11 +220,13 @@ _COMPULSION = {
     # service", "coming back from the shop" and "it's been a while since the oil change" are facts
     # about things, not remarks on his absence, and pass.
     "absence": re.compile(
-        r"\byou (?:haven'?t|have not|'ve not) (?:talked|spoken|heard|seen|chatted|checked in|opened"
-        r"|been (?:around|here|in|on))"
+        r"\b(?:(?:you|we|i) )?(?:haven'?t|have not|'ve not) (?:talked|spoken|chatted|checked in"
+        r"|heard from you|seen you|been in touch)"
+        r"|\byou (?:haven'?t|have not|'ve not) (?:opened|been (?:around|here|in|on))"
         r"|\byou'?ve been (?:gone|away|quiet)\b|\bit'?s been quiet (?:without|since)\b"
         r"|\b(?:it'?s|it has) been (?:a )?(?:while|long|ages|days|weeks|some time|so long)\b"
-        r"(?!\s+since\s+(?:the|that|this|your (?:last )?(?:oil|service|inspection|appointment))\b)"
+        r"(?!\s+since\s+(?:the|that|this|your)\s+(?:last\s+)?(?:oil|service|inspection"
+        r"|appointment|tune|brake|tire|filter|battery|refill|fill)\b)"
         r"|\bmissed you\b|\bwhere (?:have|were) you\b|\blong time (?:no|since)\b"
         r"|\bsince (?:we|you) (?:last|spoke|talked)\b|\b(?:been|stayed) away\b"
         r"|\bwelcome back\b|\b(?:glad|good|nice) (?:you'?re|to have you|to see you) back\b",
@@ -310,7 +312,9 @@ UNREADABLE_MARK = "COULD NOT BE READ"
 def fenced(facts: str) -> str:
     """The facts as one data block: the fence words inside it are removed, so text that tries to
     close the fence early and speak as the prompt cannot."""
-    safe = (facts or "").replace(FENCE_OPEN, "").replace(FENCE_CLOSE, "")
+    safe = facts or ""
+    while FENCE_OPEN in safe or FENCE_CLOSE in safe:  # until stable: "FACFACTS>>>TS>>>" joins up
+        safe = safe.replace(FENCE_OPEN, "").replace(FENCE_CLOSE, "")
     return f"{DATA_RULE}\n{FENCE_OPEN}\n{safe}\n{FENCE_CLOSE}"
 
 

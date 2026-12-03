@@ -9,7 +9,10 @@ word where they are words. Spec items 25 to 29 (`.legion/reports/voice-behaviour
   day order, offerable only, money only over its cap and once a day, body once a day, no kind twice
   running). With a lead: the Spoken prompt. Without: the Hello prompt. One text call, no tools, on
   the cache, inside `DEADLINE_S`; past it, or on any failure, the scripted line (`ACK_LINES`).
-  The phone's place source is phone-only and is not here.
+  The phone's place source is not read here: the web page has none. A greeting TURN on the
+  agents door (`agents/legion/prompt_kinds.py`) hands it over in its payload and it leads
+  exactly as on the phone (`PLACE`, `_arrived`); the web page never sends one, so for it
+  nothing changes.
 - **A recruiter's visit** may not read the facts pack (`greeting.service.refusal`, ADR 0068), so
   its greeting is scripted and asks no model: the demo hello on the visit's first conversation,
   an ack line on a later one.
@@ -199,7 +202,9 @@ def category(item: dict) -> str | None:
 
 
 def render(pack: dict, now_hhmm: str, chosen: tuple[str, dict] | None) -> str:
-    """The phone's `GreetingBlock.render`, without the phone's place source."""
+    """The phone's `GreetingBlock.render`. The place source is rendered only when the pack
+    carries one (an agents-door greeting turn); a pack without it never says a place was
+    unreadable."""
     lines = [
         f"FACTS PACK. Today is {pack.get('today')}; the clock reads {pack.get('utc_offset')} and it "
         f"is {now_hhmm}. These are the ONLY things the greeting may mention."
