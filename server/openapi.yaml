@@ -236,7 +236,6 @@ paths:
       tags:
       - agents
       security:
-      - headUnitToken: []
       - deviceToken: []
       - cookieAuth: []
       responses:

@@ -284,6 +284,7 @@ RECRUITER_DENIED: dict[str, str] = {
     "agents.views.AgentTurnView": _AGENTS,
     "agents.views.AgentTurnStreamView": _AGENTS,
     "agents.views.AgentCancelView": _AGENTS,
+    "agents.conversation_views.AgentConversationCloseView": _AGENTS,
     "agents.relay_views.AgentToolResultView": _AGENTS,
     "agents.relay_views.AgentTurnStatusView": _AGENTS,
     "agents.relay_views.AgentTurnGoView": _AGENTS,

@@ -158,8 +158,9 @@ def test_a_second_test_turn_sees_the_first_and_its_waiting_write_until_the_scrub
     # and the model saw the turn before it.
     seen = str(second.requests[0].contents)
     assert "delete the dentist" in seen
-    assert "this is a test turn" in str(second.requests[1].contents)
-    assert "needs a yes first" not in str(second.requests[1].contents)
+    # Only the call's own result, not turn one's read-back that sits earlier in the history.
+    refusal = str(second.requests[1].contents[-1])
+    assert "this is a test turn" in refusal and "needs a yes first" not in refusal
     conversation.refresh_from_db()
     assert _holds_words(conversation) and conversation.test_mode
 
@@ -222,7 +223,7 @@ def test_a_test_turn_that_died_mid_way_is_scrubbed_by_the_idle_sweep(seeded):
     next(gen)  # the `turn` event: the row and its transcript exist
     gen.close()  # the client went away before the turn finished
     row = AgentTurn.objects.get(conversation=conversation)
-    assert row.transcript == "a question that never finished"
+    assert row.transcript == "a question that never finishes"
     _age(conversation, 31)
     assert test_scrub.sweep_idle() == 1
     assert _holds_nothing(conversation)

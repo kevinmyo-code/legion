@@ -18,10 +18,17 @@ from agents import views
 from agents.legion import test_scrub
 from agents.legion.turn import existing_conversation
 from api.schema import DetailSerializer
+from headunit_signin.authentication import HeadUnitTokenAuthentication
 
 
 class AgentConversationCloseView(views._SwitchedAgentsView):
-    authentication_classes = views.AgentTurnView.authentication_classes
+    # The phone's door only: a head unit has no test conversation and is not on its token scope's
+    # route list (`headunit_signin.scope.ROUTES`), so its token is not accepted here.
+    authentication_classes = [
+        cls
+        for cls in views.AgentTurnView.authentication_classes
+        if cls is not HeadUnitTokenAuthentication
+    ]
 
     @extend_schema(
         tags=views.AGENTS_TAGS,
