@@ -147,8 +147,10 @@ OPTIONAL_PLAIN_ENV_VARS = (
     # carries it as `on` from `deploy/ship_checks.py` SWITCHED_ON, never the CLOUDRUN_ENV secret.
     "LEGION_AGENTS_TURN",
     # Mail on the engine (sprint 3b T4, ADR 0099): `on` opens the mail routes, the mail specialist
-    # and the phone's mail field. Dark in `flags.yaml` until the Google client exists
-    # (README "Mail"); no GMAIL secret is mounted here, the engine reads Secret Manager at use.
+    # and the phone's mail field. A cloud ship carries `on` from `deploy/ship_checks.py`
+    # SWITCHED_ON since milestone M2 (this comment used to say it was dark in `flags.yaml` until the
+    # Google client existed, README "Mail"); no GMAIL secret is mounted here, the engine reads
+    # Secret Manager at use.
     "LEGION_MAIL",
 )
 
@@ -219,6 +221,21 @@ def conflicting_job_only(cloud_env: dict[str, str], live_job: dict) -> list[str]
         n for n in JOB_ONLY_PLAIN_ENV_VARS
         if cloud_env.get(n) and live.get(n) and cloud_env[n] != live[n]
     ]
+
+
+def secret_ref_of(container_env: list[dict], name: str) -> str:
+    """How `name` is set in one container's env (`containers[0].env` of `gcloud run revisions|jobs
+    describe --format=json`): the Secret Manager secret it references, `plain` when it carries a
+    value or anything but a secret reference, empty when absent. Never the value itself: a ship
+    prints this, and its log is public."""
+    for e in container_env:
+        if e.get("name") != name:
+            continue
+        ref = (e.get("valueFrom") or {}).get("secretKeyRef") or {}
+        if "value" in e or not ref.get("name"):
+            return "plain"
+        return ref["name"]
+    return ""
 
 
 def unconfirmed_migrations(pinned: str, showmigrations_log: str) -> list[str]:

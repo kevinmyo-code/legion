@@ -69,8 +69,9 @@ def preempt_enabled() -> bool:
 # Mail on the engine (ADR 0099, sprint 3b T4): Alfred reads, drafts and sends the member's Gmail.
 # Off unless `on`: with it off the mail tools refuse in words (`mail/fences.py`), the router never
 # picks the mail specialist (`router.py`), the OAuth routes answer 404 (`mail/views.py`) and the
-# phone's attach says `mail: phone` so its own mail path answers. Dark in `deploy/cloudrun/
-# flags.yaml` until Kevin has made the Google client and connected (README "Mail").
+# phone's attach says `mail: phone` so its own mail path answers. On from milestone M2
+# (2026-12-03): `deploy/ship_checks.py` `SWITCHED_ON` and `deploy/cloudrun/flags.yaml` both carry
+# `on`. It was dark in flags.yaml until Kevin had made the Google client (README "Mail").
 MAIL_ENV = "LEGION_MAIL"
 
 

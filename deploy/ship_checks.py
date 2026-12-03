@@ -49,9 +49,9 @@ FROZEN = (
     "server/frontend/vite.config.ts",
 )
 # The dark switches: absent from the .env, the deploy plan, the live service and job, before and after.
-# Fixed here; the workflow input can only ADD names (review S5).
+# Fixed here; the workflow input can only ADD names (review S5). LEGION_BOARD sat here until
+# milestone M2 (2026-12-03) moved it to SWITCHED_ON; its action records stay dark.
 SWITCHES = (
-    "LEGION_BOARD",
     "LEGION_BOARD_ACTIONS",
     "LEGION_JEEP_ASSISTANT",
     "LEGION_LATE_ANSWERS",
@@ -66,7 +66,29 @@ SWITCHES = (
 # ship script appends these to the run's `.env`, refuses a CLOUDRUN_ENV secret that names one with
 # another value, and confirms them on the new revision. Turning one back off is a commit that
 # removes it from this table (or `gcloud run services update --remove-env-vars` as the stopgap).
-SWITCHED_ON = {"LEGION_AGENTS_TURN": "on"}
+# Milestone M2 (Kevin, 2026-12-03: mail, board and GitHub ship on) added the board's routes and
+# tools, mail on the engine (its OAuth client and member tokens stay in Secret Manager, read at
+# use, never mounted) and the read-only GitHub status allowlist. A value is one plain word, except
+# LEGION_GITHUB_REPOS: a comma list of `owner/name`, the one shape SWITCH_VALUE_FOR widens.
+SWITCHED_ON = {
+    "LEGION_AGENTS_TURN": "on",
+    "LEGION_BOARD": "on",
+    "LEGION_MAIL": "on",
+    "LEGION_GITHUB_REPOS": "kevinmyo-code/legion",
+}
+# A switched-on value's shape: SWITCH_VALUE for every name, unless SWITCH_VALUE_FOR names it. The
+# ship script (`switch_value_ok`) holds the same two patterns and refuses again at deploy time; a
+# test runs both against the same cases. A repo name may not start with a dot, so `..` cannot be
+# one.
+SWITCH_VALUE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_REPO = r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*"
+SWITCH_VALUE_FOR = {"LEGION_GITHUB_REPOS": re.compile(rf"^{_REPO}(,{_REPO})*$")}
+# The Secret Manager mounts a switched-on name brings, by name: secret -> the switch it rides with.
+# Each pairing is `_common.OPTIONAL_SECRET_ENV_VARS`'s own (a test holds them equal), so deploy.py
+# and deploy_job.py mount it with `--set-secrets` as a reference to the secret, never a value. The
+# ship script lets exactly these names be added beside SWITCH_ON, stops unless the plan carries
+# each as a secret and never as plain env, and confirms each on the new revision and the job.
+SWITCHED_ON_SECRETS = {"LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS"}
 # Also unset on every ship (not switches: settings this deploy path must never carry).
 ALSO_UNSET = ("LEGION_SKIP_MIGRATE", "LEGION_WEB_EARLY_TRANSCRIPTS", "LEGION_WEB_AUDIO_FIRST_ROUND")
 # The live surfaces a ship must leave identical to the live code (review D1): the /try demo, the web app,
@@ -216,9 +238,39 @@ def switch_names(extra: str) -> list[str]:
             raise ValueError(f"not an env name: {n!r}")
         if n in SWITCHED_ON:
             raise ValueError(f"{n} is switched on by this repo (SWITCHED_ON), not a dark switch")
+        if n in SWITCHED_ON_SECRETS:
+            raise ValueError(
+                f"{n} is mounted by this repo (SWITCHED_ON_SECRETS), not a dark switch"
+            )
         if n not in names:
             names.append(n)
     return names
+
+
+def switched_on_problems(
+    on: dict[str, str] | None = None, secrets: dict[str, str] | None = None
+) -> list[str]:
+    """The committed tables, checked before the plan prints them: each name an env name, each value
+    its shape (SWITCH_VALUE, or SWITCH_VALUE_FOR's for that name), no name both on and dark, and
+    each mounted secret riding with a name that is switched on and is not itself one."""
+    on = SWITCHED_ON if on is None else on
+    secrets = SWITCHED_ON_SECRETS if secrets is None else secrets
+    problems = []
+    for n, v in on.items():
+        if not NAME.match(n):
+            problems.append(f"SWITCHED_ON {n!r} is not an env name")
+        elif not SWITCH_VALUE_FOR.get(n, SWITCH_VALUE).fullmatch(v):
+            problems.append(f"SWITCHED_ON {n}={v!r} is not the value shape allowed for {n}")
+        if n in SWITCHES:
+            problems.append(f"{n} is in both SWITCHED_ON and SWITCHES")
+    for s, rides_with in secrets.items():
+        if not NAME.match(s):
+            problems.append(f"SWITCHED_ON_SECRETS {s!r} is not a secret name")
+        if rides_with not in on:
+            problems.append(f"{s} rides with {rides_with}, which SWITCHED_ON does not switch on")
+        if s in on or s in SWITCHES:
+            problems.append(f"{s} is a mounted secret, never a switch")
+    return problems
 
 
 def parse_add_checks(text: str) -> dict[str, list]:
@@ -505,14 +557,19 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument(
         "--unfreeze", default="", help="'<file>=<why>; ...' frozen files this ship changes"
     )
-    w = sub.add_parser("plan", help="print switches= and probes= lines for $GITHUB_OUTPUT")
+    w = sub.add_parser(
+        "plan", help="print switches=, switch_on=, secret_on= and probes= lines for $GITHUB_OUTPUT"
+    )
     w.add_argument("--add-checks", default="")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "plan":
+            if bad := switched_on_problems():
+                raise ValueError("; ".join(bad))
             add = parse_add_checks(a.add_checks)
             print("switches=" + " ".join(switch_names(" ".join(add["unset"])) + list(ALSO_UNSET)))
             print("switch_on=" + " ".join(f"{k}={v}" for k, v in SWITCHED_ON.items()))
+            print("secret_on=" + " ".join(f"{s}={n}" for s, n in SWITCHED_ON_SECRETS.items()))
             print("probes=" + ";".join(f"{m} {p} {','.join(c)}" for m, p, c in add["probes"]))
             return 0
         if a.cmd == "bridge":

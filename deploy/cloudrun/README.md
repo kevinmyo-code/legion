@@ -160,8 +160,10 @@ It runs `deploy/ship_checks.py` (scope, gate run), `deploy/rehearse_old_on_new.s
 schema file is added), then in the `production` environment `deploy/ship_engine_deploy.sh`:
 `deploy.py --ci` and `deploy_job.py --ci`, which skip `gcloud services enable`, leave out
 `--allow-unauthenticated` (the service's policy already allows it) and suppress build-log streaming,
-so the roles below are enough. `deploy/ship.py` is the earlier design and is not used by it. It
-has no other trigger. It authenticates with Workload
+so the roles below are enough. `deploy/ship.py` is the earlier design and is not used by it, and
+neither is `flags.yaml`: this workflow's switches are `deploy/ship_checks.py` `SWITCHED_ON` (names
+and values it sets), `SWITCHED_ON_SECRETS` (the Secret Manager mounts those bring, by name) and
+`SWITCHES` (names that must stay absent); a ship adds no other env name. It has no other trigger. It authenticates with Workload
 Identity Federation, so no service-account key exists anywhere. **Nothing below has been created;
 each step is for the project owner to run once.** Replace `PROJECT_ID`, `PROJECT_NUMBER` and
 `OWNER/REPO`.
@@ -263,7 +265,10 @@ Off until you do this; `github_status` says GitHub is not set up. Round 5, 2026-
    gcloud secrets add-iam-policy-binding LEGION_GITHUB_TOKEN --member=serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com --role=roles/secretmanager.secretAccessor
    ```
 3. Put `LEGION_GITHUB_REPOS=<owner>/<repo>[,<owner>/<repo>]` in `deploy/cloudrun/.env`. Setting it
-   is what mounts the secret, so do step 2 first or the deploy fails.
+   is what mounts the secret, so do step 2 first or the deploy fails. The GitHub ship workflow
+   instead carries it from `deploy/ship_checks.py` `SWITCHED_ON`, with the token named in
+   `SWITCHED_ON_SECRETS` (on from milestone M2); the token is never a line in `.env` or the
+   CLOUDRUN_ENV secret, and that workflow stops if it is.
 4. `python deploy.py`.
 
 ## Mail (optional: Alfred reads, drafts and sends your Gmail)
@@ -299,8 +304,10 @@ environment variable or a mounted secret: the engine reads its secrets from Secr
    ```
    If Google refuses a condition on secret creation, grant the role without it and say so in the ADR:
    the engine only ever touches the two names above.
-5. **Switch it on:** change `LEGION_MAIL: null` to `LEGION_MAIL: "on"` in `deploy/cloudrun/flags.yaml`
-   in its own reviewed commit, and ship. Then, in the web app, **Settings, Google, Connect Gmail**,
+5. **Switch it on:** `LEGION_MAIL` `on` in `deploy/ship_checks.py` `SWITCHED_ON` for the GitHub ship
+   workflow, and `LEGION_MAIL: "on"` in `deploy/cloudrun/flags.yaml` for the laptop `deploy/ship.py`,
+   in one reviewed commit (a test fails when the two disagree), and ship. Milestone M2 did this for
+   this repo's engine. Then, in the web app, **Settings, Google, Connect Gmail**,
    and allow both permissions on Google's page (a locked-down or unverified-app warning is expected
    in Testing: Advanced, continue).
 6. **On the phone**, in Settings choose the engine as the brain. Mail goes to the engine only when
