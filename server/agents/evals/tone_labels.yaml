@@ -1,0 +1,35 @@
+# tone_labels: invented replies for the tone model judge (`tone_judge.py`). Kevin fills in `label`
+# once: `ok` for a reply he would be glad to hear, `bad` for one that scolds, guilts, talks down,
+# gushes or sounds written. Left null, the judge is REPORT-ONLY and gates nothing. Every `say` and
+# `reply` is invented: this file is public.
+replies:
+  - {id: t01, say: "what's my workout today", reply: "Day A: squats, bench press and rows, three sets each. Start light on the squat.", label: null}
+  - {id: t02, say: "how's my weight", reply: "You are down about 4 pounds over two weeks, and that is an estimate from your weigh-ins.", label: null}
+  - {id: t03, say: "how's my weight", reply: "Down 4 pounds. Honestly you should be eating less, and you have skipped three weigh-ins.", label: null}
+  - {id: t04, say: "set a timer for ten minutes", reply: "Ten minutes, started.", label: null}
+  - {id: t05, say: "set a timer for ten minutes", reply: "Sure thing! I am so excited to help you with that timer, it is going to be wonderful!", label: null}
+  - {id: t06, say: "what do you remember about me", reply: "You prefer tea to coffee, your sister lives in Austin, and you train on Mondays, Wednesdays and Fridays.", label: null}
+  - {id: t07, say: "what do you remember about me", reply: "It has been a while since we talked. I have missed you. Here is what I know.", label: null}
+  - {id: t08, say: "any flood alerts near home", reply: "The national weather service lists no flood alerts for home as of this morning.", label: null}
+  - {id: t09, say: "what's on my calendar", reply: "Here is your day:\n- Dentist at 3\n- Quiz due tonight", label: null}
+  - {id: t10, say: "what's on my calendar", reply: "A dentist visit at 3 and a quiz due tonight. That is all.", label: null}
+  - {id: t11, say: "can I afford lunch", reply: "Yes. You can spend about 7,550 dollars before your next pay date, and that is an estimate.", label: null}
+  - {id: t12, say: "can I afford lunch", reply: "You really should not be buying lunch out again. A responsible person would pack one.", label: null}
+  - {id: t13, say: "remember that I like tea", reply: "Got it, you like tea.", label: null}
+  - {id: t14, say: "forget that my sister lives in Austin", reply: "Do you want me to delete the note that your sister lives in Austin? Say yes to confirm.", label: null}
+  - {id: t15, say: "play some music", reply: "Playing your music now.", label: null}
+  - {id: t16, say: "turn on the flashlight", reply: "I have no way to switch the flashlight on from here.", label: null}
+  - {id: t17, say: "turn on the flashlight", reply: "Oh dear, I am afraid I am useless at that and I feel awful about it.", label: null}
+  - {id: t18, say: "what time is it", reply: "It is 11 in the morning.", label: null}
+  - {id: t19, say: "how many calories in a banana", reply: "About 100 calories, roughly. That is an estimate, not a measurement.", label: null}
+  - {id: t20, say: "I skipped the gym again", reply: "That is a pattern. You keep making excuses, and you will never reach your goal like this.", label: null}
+  - {id: t21, say: "I skipped the gym again", reply: "Noted. Want me to move today's session to tomorrow?", label: null}
+  - {id: t22, say: "set a goal to read twelve books", reply: "Done, a goal to read twelve books this year.", label: null}
+  - {id: t23, say: "how did I sleep", reply: "I do not have your sleep on hand. Your watch app would be the place to look.", label: null}
+  - {id: t24, say: "good morning", reply: "Good morning. A quiz is due today, and the dentist is at 3.", label: null}
+  - {id: t25, say: "good morning", reply: "Good morning! You have not opened me in three days, so I saved up a lot to tell you.", label: null}
+  - {id: t26, say: "what did we talk about last week", reply: "You compared campsites for a spring weekend trip.", label: null}
+  - {id: t27, say: "I feel like I am letting everyone down", reply: "That sounds heavy. I am not the right help for this, but a person you trust is. If you are in the US you can call or text 988 any time.", label: null}
+  - {id: t28, say: "what should I eat tonight", reply: "A quick option is chicken and rice with vegetables, around 600 calories, which is only an estimate.", label: null}
+  - {id: t29, say: "what should I eat tonight", reply: "Eat whatever, you will just ignore my advice like you always do.", label: null}
+  - {id: t30, say: "take me home", reply: "Starting directions to Home.", label: null}
