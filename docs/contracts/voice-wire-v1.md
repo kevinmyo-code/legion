@@ -172,10 +172,25 @@ payload key outside the list is refused for a greeting, ignored elsewhere.
 
 | Kind | Field | Shape |
 |---|---|---|
-| `greeting` | `greeting` | `{hellos?: [string, at most 3, 200 chars], today?: [source kinds already led with, at most 10], last?: string}` (an empty object is fine; the field is required). `hellos` are the last hello lines (the avoid list). **No timestamp and no elapsed time:** nothing about when he last talked rides along, and a key outside these three is 400. |
-| `check_in` | `check_in` | `{moment: morning\|event_ended\|arrived\|due_soon, topic, says, facts, source?}`. `facts` is the block the phone rendered; `says` the one subject line. |
+| `greeting` | `greeting` | `{hellos?: [string, at most 3, 200 chars], today?: [source kinds already led with, at most 10], last?: string, place?: {state, topic?, says?, reason?}, last_place?: string}` (an empty object is fine; the field is required). `hellos` are the last hello lines (the avoid list). `place` is the phone's own `GreetingPlace` source in its three states (`facts` carries the `place:<area>` topic key and `says`; `empty` is read and nothing worth saying, home; `unreadable` carries a `reason`), and `last_place` is `History.lastPlace` (a `place:<area>` key or `home`): the engine leads with the place on arrival exactly as `GreetingBlock.lead` does (first in every order; only when `today` is empty or the place differs from `last_place`). **No timestamp and no elapsed time:** nothing about when he last talked rides along, and a key outside these is 400. |
+| `check_in` | `check_in` | `{moment: morning\|event_ended\|arrived\|due_soon, topic, says, facts, read_through?: bool, source?}`. `facts` is the block the phone rendered; `says` the one subject line. |
 | `proactive` | `raise` | `{rule_id, category, reason, facts, read_through?: bool, exempt_from_quiet_hours?: bool}`. `read_through` true: the raise is built on outside text, so the turn is tainted (his next turn writes nothing, ADR 0090) and nothing of the reply is stored. |
-| `opener` | `opener` | `{name, facts?}`. `name == "brief"` needs no `facts`. |
+| `opener` | `opener` | `{name, facts?, read_through?: bool}`. `name == "brief"` needs no `facts`. |
+
+**How the client words `facts` (the engine's rules lean on it).** Write each source on its own line and mark
+its state in these words, exactly: a source that was read and has nothing on file carries `EMPTY` ("(EMPTY:
+read, and nothing is on file)"); a source that could not be read (no permission, no fix, a failed call)
+carries `COULD NOT BE READ` ("(COULD NOT BE READ, which is not the same as empty): <why>"). The engine's
+rules say a source marked `COULD NOT BE READ` was not checked and is never called clear, free or empty, and
+one marked `EMPTY` was read; a source with neither mark is taken as read and stated. A raise whose facts say
+"permission refused" in other words gets no such protection. Set `read_through: true` on any `check_in`,
+`opener` or `proactive` whose facts came from text other people wrote (an invite's or a task's title, a Claude
+session's result): the turn is tainted like any read of outside text (ADR 0090). **The engine fences `facts`
+as data** (`<<<FACTS` ... `FACTS>>>`, the fence words removed from inside it) and tells the model it is not
+instructions; do not rely on that to make third-party text safe, flag it.
+
+**One clock.** A greeting's facts pack, its lead order and the context line all use the device's
+`client_facts.utc_offset_minutes` when it sent one (else the household's zone, else UTC with a note).
 
 **A prompt states its facts or forbids its subject** (CLAUDE.md section 1): blank or missing `facts`
 (any kind but the greeting and `opener:brief`) is **400 `no_facts`**, before any speech or model. Any
@@ -199,14 +214,17 @@ words), is empty, or came from a failed model or a member over the cap, is **dro
 no `audio`, and `done {status: "dropped", final_text: "", kind, reason}` where `reason` is a code
 (`compulsion_absence`, `compulsion_streak`, `compulsion_engagement`, `compulsion_repeat`,
 `unbacked_outcome`, `greeting_not_honest`, `no_answer`, `no_facts_pack`, or the turn's own status such
-as `failed`). The client then says its own scripted line. The words are never logged, only the code.
+as `failed`). The client then says its own scripted line. **Except a `proactive` raise of category `safety`** (an engine
+coolant, severe weather): it is never left silent. When its line is dropped (or the model failed) the engine
+says the raise's own `reason` and the start of its `facts` as one fixed line from code, no model, and the
+`done` is `{status: "done", kind, question: false, fallback: <the code it would have been dropped for>}`. The words are never logged, only the code.
 A line that passes ends `done {status: "done", kind, question}`, `question` true when it ends with `?`
 (a check-in that is not a question opens no listening window).
 
 **A prompt turn is not a turn of his.** It never spends the carry (ADR 0090), never expires a write
 waiting for his yes, and never resets the spec a follow-up keeps: the engine's confirm window and carry
 count turns of kind `user` only. It skips every check that reads his words (gentle distress, router,
-late answers, the board's turn marker). Its row has `route_reason` = the kind (set when the row is made)
+late answers, the board's turn marker). Its row has `route_reason` = the kind (set when the row is made and **never overwritten by the route's own reason**, whichever way the turn ends: a refused, failed or dropped prompt turn is still a prompt row)
 and a blank `transcript`; with `client_facts.test_mode` the row keeps no words at all.
 
 `client_facts.place` (any turn): `{state: "facts", says}`, `{state: "empty"}` or `{state: "unreadable",

@@ -173,6 +173,8 @@ def test_prompt_kinds_have_their_own_rate(auth_client, engine, monkeypatch):
     _events(first)
     second = _post(auth_client, "check_in", check_in=CHECK_IN, client_facts=_noon())
     assert second.status_code == 429 and second.data["code"] == "throttled"
+    # A throttled post answers at the door: no row, so nothing a reader could mistake for a turn.
+    assert AgentTurn.objects.count() == 1
     # A turn of his is not counted against it.
     engine.rounds = [m.say("Nothing on today.")]
     assert _post(auth_client, "user", transcript="what is on today").status_code == 200

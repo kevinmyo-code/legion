@@ -296,7 +296,7 @@ def test_history_keeps_the_assistants_line_and_a_marker_never_the_facts(seeded):
     row = AgentTurn.objects.get(conversation=conversation)
     stored = json.dumps(row.history)
     assert QUESTION in stored and prompt_turn.MARKER in stored
-    assert "FACTS:" not in stored and CHECK_IN["facts"] not in stored
+    assert "<<<FACTS" not in stored and CHECK_IN["facts"] not in stored
     follow = m.FakeModel([m.say("Glad it went fine.")])
     _turn(seeded, "it went fine", follow, conversation)
     assert QUESTION in json.dumps(follow.requests[0].contents)

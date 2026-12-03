@@ -82,6 +82,11 @@ class TurnStore:
         # False for a test-mode prompt turn: the row keeps ids, times, route and numbers and none
         # of the words (`finish`), so a test greeting is never read back as history.
         self.keep_words = True
+        # A prompt turn's kind (`kinds.PROMPT_KINDS`), "" for any other. The row's `route_reason`
+        # is the kind for its whole life: `finish` never writes the route's reason over it, because
+        # a prompt turn that ends before (or without) the route node, or is refused by it, would
+        # otherwise read afterwards as one of HIS answered turns and spend his carry and confirm.
+        self.kind = ""
         self.transcript = None
         self._deferred: list = []
         self._owner = {"household_id": turn.household_id, "owner_user_id": turn.owner_user_id}
@@ -256,7 +261,7 @@ class TurnStore:
             pending_relay=_issued(state.after_turn),
             **wrote,
             route_agents=list((state.route or {}).get("agents") or []),
-            route_reason=(state.route or {}).get("reason", ""),
+            route_reason=self.kind or (state.route or {}).get("reason", ""),
             status=status,
             tainted=state.tainted,
             taint_sources=list(state.taint),

@@ -289,6 +289,8 @@ def run_turn(
         yield ev.error(DUPLICATE_WORDS)
         return None
     store = TurnStore(turn)
+    # The kind stays the row's `route_reason` through every finish (`TurnStore.finish`).
+    store.kind = kind if prompting else ""
     hold = TurnHold(turn.pk, needed=not go)
     if hold.needed:
         store.held = hold
@@ -309,7 +311,9 @@ def run_turn(
     prepared = None
     if prompting:
         local = local_now(request, now, facts.get("utc_offset_minutes"))[0]
-        prepared = prompt_turn.prepare(kind, prompt or {}, now, local, request)
+        prepared = prompt_turn.prepare(
+            kind, prompt or {}, now, local, request, facts.get("utc_offset_minutes")
+        )
     # A prompt turn's instruction takes the place of his words in the content the model reads.
     said = (prepared.prompt if prepared else prompt_turn.MARKER) if prompting else transcript
     user_content = user_turn(request, now, facts, said)
@@ -478,7 +482,7 @@ def run_turn(
     if prompting:
         # Vetted whole before any of it is said (`prompt_turn.vet`); not the spoken-turn rules,
         # which add closing lines and re-asks to an answer to a question he asked.
-        gen = prompt_turn.vet(run, state, kind, len(history))
+        gen = prompt_turn.vet(run, state, kind, len(history), prompt)
     else:
         gen = spoken_turn(state, ctx, agent).run(run)
     try:

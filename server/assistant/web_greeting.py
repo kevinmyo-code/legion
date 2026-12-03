@@ -62,7 +62,16 @@ def recruiter_hello(name: str = "") -> str:
 RECRUITER_HELLO = recruiter_hello()
 
 
+# `place` is the phone's own source, handed over in a greeting turn's payload
+# (`agents/legion/prompt_kinds.py`); the web page never has one, so for it nothing changes.
+PLACE = "place"
+PLACE_SUBJECT = (
+    "that they are away from home today; as far as you know they only just got there, so never "
+    '"again", "still" or "already". Name the place in a plain few words and add nothing to it: '
+    "no guess about why they are there, what it is like, or what they left behind"
+)
 _LABELS = {
+    "place": "Where they are",
     "ended_events": "Calendar events that ended in the last 24 hours",
     "today_events": "Today's remaining events",
     "due_soon": "To-dos and Canvas work due within 24 hours",
@@ -136,13 +145,14 @@ def _offerable(pack: dict, item: dict) -> bool:
 
 
 def _order(hour: int) -> list[str]:
+    # Place first, as on the phone (`GreetingBlock.order`): the one fact that changes without them.
     if 5 <= hour < 11:
-        return ["due_soon", "today_events", "ended_events", "body", "money"]
+        return [PLACE, "due_soon", "today_events", "ended_events", "body", "money"]
     if 11 <= hour < 17:
-        return ["today_events", "due_soon", "ended_events", "money", "body"]
+        return [PLACE, "today_events", "due_soon", "ended_events", "money", "body"]
     if 17 <= hour < 22:
-        return ["ended_events", "body", "due_soon", "today_events", "money"]
-    return ["ended_events", "body", "due_soon", "money", "today_events"]
+        return [PLACE, "ended_events", "body", "due_soon", "today_events", "money"]
+    return [PLACE, "ended_events", "body", "due_soon", "money", "today_events"]
 
 
 def _choose(name: str, items: list[dict]) -> dict | None:
@@ -170,9 +180,17 @@ def lead(pack: dict, hour: int, history: dict | None = None) -> tuple[str, dict]
         if block.get("state") != "facts":
             continue
         chosen = _choose(name, [i for i in block.get("items") or [] if _offerable(pack, i)])
+        if chosen is not None and name == PLACE and not _arrived(chosen, history):
+            continue
         if chosen is not None:
             return name, chosen
     return None
+
+
+def _arrived(item: dict, history: dict) -> bool:
+    """A place is news only on arrival: somewhere new since the last greeting, or the day's first
+    (the phone's `GreetingBlock.arrived`)."""
+    return not history.get("today") or item.get("topic") != history.get("last_place")
 
 
 def category(item: dict) -> str | None:
@@ -196,6 +214,8 @@ def render(pack: dict, now_hhmm: str, chosen: tuple[str, dict] | None) -> str:
             + " Nothing was left out on that account."
         )
     for name, label in _LABELS.items():
+        if name == PLACE and PLACE not in (pack.get("sources") or {}):
+            continue  # the web page has no place source; a missing one is not an unreadable one
         block = (pack.get("sources") or {}).get(name) or {}
         state = block.get("state")
         if state == "facts":
@@ -229,6 +249,8 @@ def render(pack: dict, now_hhmm: str, chosen: tuple[str, dict] | None) -> str:
 
 
 def subject(source: str, item: dict) -> str:
+    if source == PLACE:
+        return PLACE_SUBJECT
     if source == "body":
         return "their weigh-in" if item.get("kind") == "weigh_in" else "today's workout"
     if source == "money":

@@ -76,14 +76,25 @@ class Prepared:
     read_through: bool = False
 
 
-def prepare(kind: str, payload: dict, now: datetime, local: datetime, request) -> Prepared | None:
+def prepare(
+    kind: str,
+    payload: dict,
+    now: datetime,
+    local: datetime,
+    request,
+    device_offset: int | None = None,
+) -> Prepared | None:
     """The prompt for a `kind` turn, or None when the engine cannot ground it (a greeting whose
-    facts pack could not be built: the client says its own line)."""
+    facts pack could not be built: the client says its own line). `device_offset`: the device's
+    UTC offset in minutes, the one clock of the whole prompt (the context line's too)."""
+    through = bool(payload.get("read_through"))
     if kind == "greeting":
         from greeting import facts
 
         try:
-            pack = facts.pack(request, now)
+            pack = facts.pack(request, now, device_offset)
+            if payload.get("place"):
+                pack["sources"]["place"] = prompt_kinds.place_source(payload["place"])
             at = datetime.fromisoformat(pack["generated_at"])
             picked = prompt_kinds.hello_or_lead(pack, at, payload)
         except Exception:  # noqa: BLE001 - no pack: the client says its scripted line
@@ -91,22 +102,31 @@ def prepare(kind: str, payload: dict, now: datetime, local: datetime, request) -
             return None
         return Prepared(picked[1], router.RouteDecision(reason=kind))
     if kind == "check_in":
-        return Prepared(prompt_kinds.check_in_prompt(payload), router.RouteDecision(reason=kind))
+        return Prepared(
+            prompt_kinds.check_in_prompt(payload),
+            router.RouteDecision(reason=kind),
+            read_through=through,
+        )
     if kind == "proactive":
         return Prepared(
             prompt_kinds.raise_prompt(payload),
             router.RouteDecision(reason=kind),
-            read_through=bool(payload.get("read_through")),
+            read_through=through,
         )
     if payload["name"] == prompt_kinds.BRIEF:
         reads = prompt_kinds.brief_reads(local.date().isoformat())
         return Prepared(prompt_kinds.brief_prompt(), router.RouteDecision(reason=kind, reads=reads))
-    return Prepared(prompt_kinds.opener_prompt(payload), router.RouteDecision(reason=kind))
+    return Prepared(
+        prompt_kinds.opener_prompt(payload),
+        router.RouteDecision(reason=kind),
+        read_through=through,
+    )
 
 
-def vet(events, state, kind: str, history_from: int) -> Generator:
+def vet(events, state, kind: str, history_from: int, payload: dict | None = None) -> Generator:
     """Runs the turn's `events` to the end, then says them or drops the reply (module docstring).
-    Yields the turn's events (sentences only once the whole reply passed); returns the state."""
+    Yields the turn's events (sentences only once the whole reply passed); returns the state.
+    A dropped SAFETY raise is never left silent: its own facts are said as a fixed line instead."""
     held = []
     try:
         while True:
@@ -130,6 +150,24 @@ def vet(events, state, kind: str, history_from: int) -> Generator:
             yield event
         return state
     log.info("prompt_turn_dropped kind=%s reason=%s", kind, reason)
+    if is_safety_raise(kind, payload) and state.status != "cancelled":
+        # Engine coolant, severe weather: a raise whose point is that he hears it. The model's line
+        # failed a check (or the model failed), so the engine says the facts it was given, from
+        # code, with no model and no claim of any outcome.
+        line = prompt_kinds.safety_fallback(payload)
+        state.status = "done"
+        state.final_text = state.words = line
+        state.messages = [
+            *state.messages[:history_from],
+            {"role": "user", "parts": [{"text": MARKER}]},
+            {"role": "model", "parts": [{"text": line}]},
+        ]
+        for event in held:
+            if event.type not in ("sentence", "done"):
+                yield event
+        yield ev.sentence(line)
+        yield ev.done("done", line, False, kind=kind, question=False, fallback=reason)
+        return state
     if state.status not in ("failed", "refused", "cancelled"):
         state.status = "refused"
     state.final_text = state.words = ""
@@ -140,3 +178,8 @@ def vet(events, state, kind: str, history_from: int) -> Generator:
             yield event
     yield ev.done(DROPPED, "", False, kind=kind, reason=reason)
     return state
+
+
+def is_safety_raise(kind: str, payload: dict | None) -> bool:
+    """A raise of the `safety` category (`ProactiveBus`): never silenced by a dropped line."""
+    return kind == "proactive" and (payload or {}).get("category") == "safety"
