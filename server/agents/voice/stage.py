@@ -8,6 +8,7 @@ keeps a word of what was said or heard.
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 from django.db import DatabaseError, transaction
 
@@ -109,17 +110,18 @@ def stt_usage(timings: dict) -> tuple[int, int, int]:
     return prompt, out, cost + 1
 
 
-def meter_speech(request, timings: dict, feature: str) -> None:
+def meter_speech(request, timings: dict, feature: str, day: date | None = None) -> None:
     """A member's speech-to-text and text-to-speech as `llm_usage` rows too (finding 12), so their
     daily cap sees all of a spoken turn. Estimates, at `tools/voice_prices.json`'s prices."""
     if not member_cap.applies_to(request.user):
         return
 
+    tts_in_price, tts_out_price = tts_prices(day)
     stt_in, stt_out, stt_cost = stt_usage(timings)
     tts_in, tts_out = _count(timings, "tts_prompt_tokens"), _count(timings, "tts_output_tokens")
     parts = (
         ("stt", stt_in, stt_out, stt_cost),
-        ("tts", tts_in, tts_out, int(tts_in * PRICE_TTS_IN + tts_out * PRICE_TTS_OUT) + 1),
+        ("tts", tts_in, tts_out, int(tts_in * tts_in_price + tts_out * tts_out_price) + 1),
     )
     try:
         with transaction.atomic():
@@ -147,14 +149,32 @@ def meter_speech(request, timings: dict, feature: str) -> None:
 PRICE_TEXT_IN = 0.30
 PRICE_TEXT_CACHED = 0.03
 PRICE_TEXT_OUT = 2.50
-PRICE_TTS_IN = 0.50
-PRICE_TTS_OUT = 9.00
+# Speech-out is the one price here that changes on a known date, so it is a dated table, never a
+# constant: (effective from, input, output audio), the same rows as `tools/voice_prices.json`'s
+# gemini-3.8-flash-tts (`from` null = always; each `from` is inclusive). It is chosen per call by
+# the day, so a long-running process never keeps pricing speech at yesterday's rate. A constant
+# here went red on 2027-01-01 (T6 review finding 1); `test_agents_turn_cost` checks this
+# table against the file on every effective date, so drift in either still fails.
+TTS_PRICES = (
+    (date.min, 0.50, 9.00),
+    (date(2027, 1, 1), 1.00, 18.00),
+)
+
+
+def tts_prices(day: date | None = None) -> tuple[float, float]:
+    """USD per million tokens (input, output audio) of speech-out on `day` (default today): the
+    latest row of `TTS_PRICES` whose effective date has come."""
+    on = day or date.today()
+    rows = [r for r in TTS_PRICES if r[0] <= on]
+    return rows[-1][1], rows[-1][2]
+
+
 # gemini-3.5-transcribe-live (official pricing page, read 2026-11-20).
 PRICE_LIVE_STT_IN = 3.50
 PRICE_LIVE_STT_OUT = 21.00
 
 
-def turn_cost_usd(timings: dict, spoken: list | None = None) -> float:
+def turn_cost_usd(timings: dict, spoken: list | None = None, day: date | None = None) -> float:
     """A turn's estimated cost: speech-to-text, the text rounds (cached input at the cached
     rate) and the speech made. `spoken` is the speaker's per-sentence stats, when the turn has not
     yet folded them into `timings`."""
@@ -166,11 +186,12 @@ def turn_cost_usd(timings: dict, spoken: list | None = None) -> float:
     tts_in = sum(s.prompt_tokens for s in spoken) if spoken is not None else g("tts_prompt_tokens")
     tts_out = sum(s.output_tokens for s in spoken) if spoken is not None else g("tts_output_tokens")
     cached = min(g("cached_tokens"), g("prompt_tokens"))
+    tts_in_price, tts_out_price = tts_prices(day)
     usd = (
         (g("prompt_tokens") - cached + g("stt_prompt_tokens")) * PRICE_TEXT_IN
         + cached * PRICE_TEXT_CACHED
         + (g("output_tokens") + g("stt_output_tokens")) * PRICE_TEXT_OUT
-        + tts_in * PRICE_TTS_IN
-        + tts_out * PRICE_TTS_OUT
+        + tts_in * tts_in_price
+        + tts_out * tts_out_price
     )
     return usd / 1_000_000

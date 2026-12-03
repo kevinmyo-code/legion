@@ -104,17 +104,32 @@ def test_a_turn_with_no_row_logs_no_turn_and_keeps_llm_usage_only(
     assert line["rounds"] == "-1"
 
 
-def test_a_failure_writing_the_trace_never_breaks_the_turn(
-    auth_client, engine, caplog, monkeypatch
-):
+def _db_down(*args, **kwargs):
     from django.db import DatabaseError
 
-    def boom(*args, **kwargs):
-        raise DatabaseError("down")
+    raise DatabaseError("down")
 
-    monkeypatch.setattr("agents.voice.turn_cost._write_stt", boom)
+
+@pytest.mark.parametrize("failing", ["_write_stt", "_fill_rounds"])
+def test_a_failure_writing_the_trace_never_breaks_the_turn(
+    auth_client, engine, caplog, monkeypatch, failing
+):
+    """Both seams: `_write_stt` fails before anything is written; `_fill_rounds` fails AFTER the
+    stt row was created, so the rollback is what leaves nothing half-written. The turn still ends
+    in `done`, the failure is warned about, and the log line is written without the cost tail."""
+    caplog.set_level("WARNING")
+    monkeypatch.setattr(f"agents.voice.turn_cost.{failing}", _db_down)
     events = _spoken_turn(auth_client, engine)
     assert events[-1][0] == "done"
+    assert any(
+        r.levelname == "WARNING" and "turn cost not written" in r.getMessage()
+        for r in caplog.records
+    )
+    line = _line(caplog)
+    assert "turn" not in line and "cost_micro_usd" not in line
+    assert not AgentModelCall.objects.filter(node="stt").exists()
+    # The member's own meter is a separate write and still lands.
+    assert LlmUsage.objects.filter(model="stt").exists()
 
 
 def test_a_relay_turn_across_two_streams_sums_both(auth_client, engine, caplog):
@@ -152,19 +167,36 @@ def test_speak_false_makes_no_audio_filler_or_speech_events_and_no_tts_row(auth_
 PRICES = Path(__file__).resolve().parents[2] / "tools" / "voice_prices.json"
 
 
-def _price(model: str, kind: str) -> Decimal:
-    today = date.today().isoformat()
+def _price(model: str, kind: str, on: date | None = None) -> Decimal:
+    day = (on or date.today()).isoformat()
     for row in json.loads(PRICES.read_text(encoding="utf-8"))["prices"]:
         if row["model"] == model and row["kind"] == kind:
-            if (row["from"] or "0000") <= today <= (row["to"] or "9999"):
+            if (row["from"] or "0000") <= day <= (row["to"] or "9999"):
                 return Decimal(row["usd_per_mtok"])
-    raise AssertionError(f"no price on file today for {model} {kind}")
+    raise AssertionError(f"no price on file on {day} for {model} {kind}")
+
+
+def _effective_dates(model: str) -> list[date]:
+    """Today, and every date the FILE says this model's price changes on: each row's `from`, and
+    the day after each `to`, plus the day before each. Read from the file, never from the code's
+    table, so a change the code does not know about still gets a date here."""
+    days = {date.today()}
+    for row in json.loads(PRICES.read_text(encoding="utf-8"))["prices"]:
+        if row["model"] != model:
+            continue
+        for key, offsets in (("from", (-1, 0)), ("to", (0, 1))):
+            if row[key]:
+                edge = date.fromisoformat(row[key])
+                days.update(edge + timedelta(days=n) for n in offsets)
+    return sorted(days)
 
 
 def test_the_prices_in_code_are_the_price_file():
     """Three code copies (`llm/client.py`, `agents/legion/turn.py`, `agents/voice/stage.py`) of
     `tools/voice_prices.json`. A page change that updates only the file, or one copy, fails here.
-    The speech rows are dated: when their `from` date comes, this fails until the code follows."""
+    The speech rows are dated and the code's table is dated the same way (`stage.TTS_PRICES`), so
+    this holds on each effective date, not only today. (It used to say the test fails when a `from`
+    date comes until the code follows; that was the 2027-01-01 date bomb, T6 review finding 1.)"""
     from agents.voice.speech import TTS_MODEL
 
     text = "gemini-3.5-flash-lite"
@@ -176,8 +208,21 @@ def test_the_prices_in_code_are_the_price_file():
     assert Decimal(turn_module.CACHED_MICRO_USD_PER_TOKEN_X100) / 100 == _price(
         text, "cached_input"
     )
-    assert Decimal(str(stage.PRICE_TTS_IN)) == _price(TTS_MODEL, "input")
-    assert Decimal(str(stage.PRICE_TTS_OUT)) == _price(TTS_MODEL, "output_audio")
+    days = _effective_dates(TTS_MODEL)
+    assert len(days) > 1, "the file has no dated speech row, so there is no edge to check"
+    for day in days:
+        tts_in, tts_out = stage.tts_prices(day)
+        assert Decimal(str(tts_in)) == _price(TTS_MODEL, "input", day), day
+        assert Decimal(str(tts_out)) == _price(TTS_MODEL, "output_audio", day), day
+
+
+def test_speech_is_metered_at_the_price_of_its_day():
+    """The price is chosen per call, not frozen at import: the same speech costs twice as much on
+    either side of the file's change date."""
+    timings = {"tts_prompt_tokens": 1_000_000, "tts_output_tokens": 1_000_000}
+    before = stage.turn_cost_usd(timings, day=date(2026, 12, 31))
+    after = stage.turn_cost_usd(timings, day=date(2027, 1, 1))
+    assert (before, after) == (pytest.approx(9.50), pytest.approx(19.00))
 
 
 # ---- manage.py agent_costs ----------------------------------------------------------------------
