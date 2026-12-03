@@ -22,6 +22,9 @@ internal class EngineTurnSink(
     private val toolsRan = mutableListOf<String>()
     private val writesDone = mutableListOf<String>()
 
+    /** Names of this turn's relayed calls: their audit lines come from the phone's own runner, not [EngineEvent.Tool]. */
+    private val relayedNames: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     @Volatile var conversationId: String? = null
         private set
     @Volatile var firstSentenceAtMs = 0L
@@ -59,6 +62,7 @@ internal class EngineTurnSink(
                 touchedOutside = true
                 synchronized(toolsRan) { toolsRan.add(event.name) }
                 listener.onToolCalls(listOf(event.name))
+                if (event.name !in relayedNames) listener.onEngineTool(event.name, event.ok, event.outcome)
                 // A write that went through, engine's or relayed: its "Done:" line under a stop.
                 event.writeFact?.let { f ->
                     val shown = JSONObject().put("title", f.optString("title")).put("list", f.optString("list"))
@@ -82,6 +86,7 @@ internal class EngineTurnSink(
 
     override fun toolsStarting(calls: List<EngineCall>) {
         relayed += calls.size
+        relayedNames.addAll(calls.map { it.name })
         // The engine says outside text is in play: marked now, not only at `done.tainted`.
         if (calls.any { it.readThrough || it.tainted }) {
             touchedOutside = true

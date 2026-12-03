@@ -3005,6 +3005,18 @@ internal class CascadeSession(
             LiveLatency.log(LiveLatency.TAG, "tool_ms=$ms tool=$name sent=true async=false")
         }
 
+        // An engine-side tool leaves the audit lines a phone-run one does (the test harness and the drive
+        // audit read them). No arguments cross the wire, so `args` is empty; the result body is the
+        // engine's own outcome token, redacted by name like any read-through tool's.
+        override fun onEngineTool(name: String, ok: Boolean, outcome: String) {
+            val id = "e${toolSeq.incrementAndGet()}"
+            audit.toolCall(id, name, false, "{}")
+            val body = JSONObject().put("success", ok).put("outcome", outcome.take(MAX_OUTCOME_CHARS))
+            audit.toolResult(
+                LiveAudit.ToolResult(id, name, ok, 0L, async = false, sent = true, responseJson = body.toString()),
+            )
+        }
+
         override fun onReadThrough(source: String) {
             record.readThrough = true
             audit.readThrough(source)
@@ -3627,7 +3639,11 @@ internal class CascadeSession(
     ) {
         reply.text(words)
         reply.finishText()
-        if (test == null && inputs != null) greeting?.noteEngineOpened(inputs, GreetingWords.of(words, inputs.name))
+        if (test == null && inputs != null) greeting?.noteEngineOpened(
+                inputs,
+                GreetingWords.of(words, inputs.name),
+                engineBrain?.lastEnd?.lead,
+            )
         when (val o = reply.await()) {
             ReplySpeaker.Outcome.Played -> {
                 // So his answer is understood: the greeting is the first exchange.
@@ -4804,6 +4820,7 @@ internal class CascadeSession(
 
     companion object {
         private const val TAG = "CascadeSession"
+        private const val MAX_OUTCOME_CHARS = 40
 
         /** The text model (design doc: fastest measured, cheapest, no scheduled price change). */
         const val MODEL = "gemini-3.5-flash-lite"

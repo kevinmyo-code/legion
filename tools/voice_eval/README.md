@@ -121,6 +121,9 @@ sent typed and the scorecard says why.
   lands; the free test checks its shape today.
 - `calls`: each entry must be called; `a|b` is either; `tool/action` matches the action (or router
   `domain`) the model sent, a bare name matches a tool or an action. `not_calls`: must not be.
+  An engine twin (`read_calendar`, `read_list`, `get_code_history` ...) runs on the engine and its audit
+  line names it with no arguments, so `day/read_calendar` also matches a call named `read_calendar` with no
+  `action` argument; `args` checks cannot judge such a call (no arguments cross the wire).
 - `args`: on a matching call, each argument equals the value, or `{"lte"|"gte": ...}`, or
   `{"re": ...}`. `{today}`, `{today+1}`, `{today-1}` are the run's date. A calendar read
   (`read_calendar`) is judged on the window the phone resolves, not on the keys sent: no `from` is

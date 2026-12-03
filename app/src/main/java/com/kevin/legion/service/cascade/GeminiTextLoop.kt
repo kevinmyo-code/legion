@@ -95,6 +95,13 @@ class GeminiTextLoop(
         /** One tool finished. [writeDone] is true only for a write that came back `success: true`. */
         fun onToolResult(name: String, args: JSONObject, response: JSONObject, ms: Long, writeDone: Boolean) {}
 
+        /**
+         * A tool the ENGINE ran on its own side finished (the turn stream's `tool` event: a name, whether
+         * it worked and the engine's outcome token; no arguments ride the wire). Relayed calls are not
+         * reported here: they reach [onToolResult] and the audit through the phone's own tool runner.
+         */
+        fun onEngineTool(name: String, ok: Boolean, outcome: String) {}
+
         /** The turn became read-through, and why (tool name, `fleet_web`, `grounding`). */
         fun onReadThrough(source: String) {}
 

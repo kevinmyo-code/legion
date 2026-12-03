@@ -82,6 +82,16 @@ def test_parse_splits_cases_turns_calls_and_usage():
     assert len(r.usage) == 1 and r.usage[0].counts["cached"] == 11000
 
 
+def test_an_engine_twin_named_by_its_action_matches_the_phone_action_spec():
+    """T5 PR3: the engine runs `read_calendar`; its audit line names it with no arguments, and a case
+    written for the phone's `day` + action `read_calendar` still counts it."""
+    twin = ve.ToolCall("e1", "read_calendar", {})
+    assert ve.matches(twin, "day/read_calendar") and ve.matches(twin, "read_calendar")
+    assert not ve.matches(twin, "day/read_list")
+    phone = ve.ToolCall("c1", "day", {"action": "read_list"})
+    assert not ve.matches(phone, "day/read_calendar")
+
+
 def test_routing_bug_is_caught():
     # 2026-11-15: "what do I have due" went to the reminders list.
     lines = case_lines("due_today", "what's due today", [("manage_item", {"action": "read_list"}, '{"success":true}')],
