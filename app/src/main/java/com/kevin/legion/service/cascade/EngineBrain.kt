@@ -47,6 +47,10 @@ internal class EngineBrain(
     @Volatile var state = State.ATTACHING
         private set
     @Volatile private var gate: EngineCallGate? = null
+
+    /** The attach answer's `mail: engine`: his email words go to the engine's mail specialist. */
+    @Volatile var mailOnEngine = false
+        private set
     @Volatile private var streamOff = false
     @Volatile private var conversationId: String? = null
     @Volatile private var executor: TextToolExecutor? = null
@@ -95,6 +99,9 @@ internal class EngineBrain(
             val offered = EngineLimbManifest.Offer(o.json, o.tools - dropped.toSet(), o.params)
             if (brain == "engine") gate = EngineCallGate(offered)
             state = if (brain == "engine") State.ON else State.OFF
+            // The engine answers his email only when it says so (sprint 3b T4: `mail`): an engine
+            // or a field this phone does not know leaves mail on the phone, as before.
+            mailOnEngine = brain == "engine" && answer?.optString("mail") == "engine"
             val why = (reply as? WireReply.Json)?.let { "http_${it.status}" } ?: (reply as WireReply.Unreachable).reason
             val ms = now() - started
             log("engine_attach state=${state.name.lowercase()} brain=${brain ?: "none"} why=$why ms=$ms")
@@ -142,10 +149,13 @@ internal class EngineBrain(
             utt?.released == true -> EngineBrainRules.TAKEN
             // A go already posted when his words came (review round 3, R2) is final.
             live?.goPosted == true -> null
-            else -> EngineBrainRules.phoneKeeps(words, facts.facts(engineHeard = live != null, on = state == State.ON))
+            else -> EngineBrainRules.phoneKeeps(
+                words,
+                facts.facts(engineHeard = live != null, on = state == State.ON, mailOnEngine = mailOnEngine),
+            )
         }
         // His mail exchange never reaches the engine but as the placeholder (review R3).
-        why?.let { context.phoneKept(it, words) }
+        why?.let { context.phoneKept(it, words, mailOnEngine) }
         if (why != null) {
             // A turn the phone keeps is taken back: held, nothing of it acts on the engine.
             utt?.release()
@@ -171,9 +181,13 @@ internal class EngineBrain(
         /** The phone was waiting on his answer when he began ([EngineBrainRules.phoneAwaits]). */
         val awaits: String? = null,
     ) {
-        /** [engineHeard]: an utterance streamed to the engine; [on]: the engine is the brain. */
-        fun facts(engineHeard: Boolean, on: Boolean) =
-            EngineBrainRules.Facts(test, fromUser, engineHeard || this.engineHeard, on, awaits)
+        /**
+         * [engineHeard]: an utterance streamed to the engine; [on]: the engine is the brain;
+         * [mailOnEngine]: the engine's attach answer said `mail: engine`.
+         */
+        fun facts(engineHeard: Boolean, on: Boolean, mailOnEngine: Boolean = false) = EngineBrainRules.Facts(
+            test, fromUser, engineHeard || this.engineHeard, on, awaits, mailOnEngine,
+        )
     }
 
     /**

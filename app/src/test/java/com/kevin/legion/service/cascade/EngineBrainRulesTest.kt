@@ -41,6 +41,23 @@ class EngineBrainRulesTest {
     }
 
     @Test
+    fun `with mail on the engine his email words go there and the phone keeps only its own reads`() {
+        val onEngine = his.copy(mailOnEngine = true)
+        for (words in listOf("any new email", "read my Gmail", "check the inbox", "what's in my mailbox",
+            "any e-mails from work", "show me my unread")) {
+            assertNull(words, EngineBrainRules.phoneKeeps(words, onEngine))
+        }
+        // Not moved yet (T5): the brief, parcels and flights stay on the phone.
+        for (words in listOf("where's my package", "is my flight on time", "brief me", "when is my delivery")) {
+            assertEquals(words, "mail", EngineBrainRules.phoneKeeps(words, onEngine))
+        }
+        // Without the engine's say-so nothing changed: every one of them stays.
+        assertEquals("mail", EngineBrainRules.phoneKeeps("any new email", his))
+        assertTrue(EngineBrainRules.mailKept("any new email", mailOnEngine = false))
+        assertTrue(!EngineBrainRules.mailKept("any new email", mailOnEngine = true))
+    }
+
+    @Test
     fun `a test conversation and a phone prompt stay on the phone`() {
         assertEquals("test", EngineBrainRules.phoneKeeps("hello", his.copy(test = true)))
         assertEquals("prompt", EngineBrainRules.phoneKeeps("hello", his.copy(fromUser = false)))

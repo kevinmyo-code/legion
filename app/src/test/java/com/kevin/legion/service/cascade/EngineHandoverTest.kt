@@ -82,6 +82,40 @@ class EngineHandoverTest {
         }
 
     @Test
+    fun `an attach that says mail engine sends his email words to the engine and one that does not keeps them`() =
+        runBlocking {
+            wire.attachAnswer = json(200, """{"brain": "engine", "mail": "engine", "limb_id": "l1"}""")
+            val on = brain(this)
+            assertTrue(on.mailOnEngine)
+            assertNotNull("his email goes to the engine", on.route(null, "any new email", his))
+            assertNull("the brief is still the phone's (T5)", on.route(null, "brief me", his))
+            on.context.recorded("brief me", "Two parcels.", readThrough = true, fromUser = true)
+            assertTrue("a phone read keeps its mail exchange", on.context.mailExchange)
+
+            wire.attachAnswer = json(200, """{"brain": "engine", "limb_id": "l1"}""")
+            val old = brain(this)
+            assertFalse(old.mailOnEngine)
+            assertNull("no field, no change: the phone keeps his email", old.route(null, "any new email", his))
+
+            wire.attachAnswer = json(200, """{"brain": "phone", "mail": "engine", "limb_id": "l1"}""")
+            val phone = brain(this)
+            assertFalse("the engine is not the brain: mail is not either", phone.mailOnEngine)
+        }
+
+    @Test
+    fun `with mail on the engine a streamed email turn is routed to it and never taken back`() = runBlocking {
+        wire.attachAnswer = json(200, """{"brain": "engine", "mail": "engine", "limb_id": "l1"}""")
+        wire.streamAnswers.add(heard("any new email"))
+        val b = brain(this)
+        val u = checkNotNull(b.utterance(cloudVoice = true))
+        speak(u)
+        val start = b.route(u, "any new email", his)
+        assertNotNull("the engine answers his email", start)
+        assertFalse("the utterance is not released", u.released)
+        assertTrue("no take was posted for it", wire.decisions.none { it.startsWith("take:") })
+    }
+
+    @Test
     fun `the mail exchange does not chain, a follow-up that leaves no state ends it`() = runBlocking {
         val b = brain(this)
         assertNull(b.route(null, "any new email", his))

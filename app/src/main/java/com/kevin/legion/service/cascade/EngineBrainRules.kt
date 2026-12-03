@@ -82,7 +82,9 @@ internal object EngineBrainRules {
      * null for the engine:
      * - [Facts.test]: a test conversation (no brain is built for one; kept as the rule's own guard).
      * - not his words: openers, the greeting and check-ins stay phone prompts (4b rule 3).
-     * - mail words: mail stays on the phone until ticket 05.
+     * - mail words: the phone's own mail path answers, unless the engine says it answers mail
+     *   ([Facts.mailOnEngine], the attach answer's `mail: engine`, sprint 3b T4): then only the
+     *   brief, parcel and flight words stay on the phone ([PHONE_READ_WORDS], until T5).
      * A line the phone spoke, a read-through line and the phone's own turns no longer hold his next
      * turn: the engine is told them (`prior_line`, `carry_tainted`, `phone_turns`, [EnginePhoneContext]).
      */
@@ -92,9 +94,17 @@ internal object EngineBrainRules {
         facts.awaits != null -> facts.awaits
         facts.test -> "test"
         !facts.fromUser -> "prompt"
-        MAIL_WORDS.containsMatchIn(words) -> "mail"
+        mailKept(words, facts.mailOnEngine) -> "mail"
         else -> null
     }
+
+    /**
+     * Whether his [words] keep the turn on the phone as mail: the email words and the phone's
+     * reads ([MAIL_WORDS]) when the phone answers mail, only the phone's reads ([PHONE_READ_WORDS])
+     * when the engine does ([mailOnEngine]).
+     */
+    fun mailKept(words: String, mailOnEngine: Boolean): Boolean =
+        if (mailOnEngine) PHONE_READ_WORDS.containsMatchIn(words) else MAIL_WORDS.containsMatchIn(words)
 
     /**
      * [engineHeard]: the engine heard the turn (or may get its words: the laptop voice, a merge);
@@ -108,6 +118,8 @@ internal object EngineBrainRules {
         val on: Boolean = true,
         /** The phone waits on his answer to its own question ([phoneAwaits]). */
         val awaits: String? = null,
+        /** The engine answers his mail (the attach answer's `mail: engine`), so email words go to it. */
+        val mailOnEngine: Boolean = false,
     )
 
     /**
@@ -118,7 +130,8 @@ internal object EngineBrainRules {
      * - [checkIn]: a check-in line is waiting for his reply (its rules live on the phone);
      * - [toolAsked]: a phone tool's result asked him something and holds it (`needs_answer`,
      *   `needs_confirmation`, `draft_id`, a write's first step: `LoneWordWriteGuard.asks`);
-     * - [mailExchange]: the phone's mail exchange is open (mail is the phone's until ticket 05).
+     * - [mailExchange]: the phone's mail exchange is open (the phone's own mail path, which still
+     *   answers until the engine says `mail: engine`, sprint 3b T4).
      * It cannot chain: each is state a turn must leave anew (a tool result, a check-in, a mail turn).
      */
     fun phoneAwaits(checkIn: Boolean, toolAsked: Boolean, mailExchange: Boolean): String? = when {
@@ -145,11 +158,20 @@ internal object EngineBrainRules {
      * His words about mail and what the phone reads from mail (the brief's mail sections, parcels
      * and flights). Whole words; "mailbox" counts, "e-mail" counts.
      */
+    private const val EMAIL_ALTERNATIVES = "e-?mails?|g-?mail|mail(s|box)?|inbox|unread"
+    private const val PHONE_READ_ALTERNATIVES =
+        "brief(ing)?|sitrep|packages?|parcels?|deliver(y|ies)|shipping|flights?"
+
     val MAIL_WORDS = Regex(
-        "\\b(e-?mails?|g-?mail|mail(s|box)?|inbox|unread|brief(ing)?|sitrep|packages?|parcels?|" +
-            "deliver(y|ies)|shipping|flights?)\\b",
+        "\\b($EMAIL_ALTERNATIVES|$PHONE_READ_ALTERNATIVES)\\b",
         RegexOption.IGNORE_CASE,
     )
+
+    /**
+     * What the phone still reads from mail-shaped sources once the engine answers email (sprint 3b
+     * T4): the brief's sections, parcels and flights. They move with T5, not with email.
+     */
+    val PHONE_READ_WORDS = Regex("\\b($PHONE_READ_ALTERNATIVES)\\b", RegexOption.IGNORE_CASE)
 
     /** What the phone can offer a call's `needs` right now. */
     data class DeviceState(val locked: Boolean, val screenOn: Boolean)

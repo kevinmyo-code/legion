@@ -2559,7 +2559,12 @@ internal class CascadeSession(
         val checkIn = checkInStep == CheckInStep.LINE || checkInStep == CheckInStep.LISTENING
         val asked = turn?.asked == true || lastTurnAsked
         val awaits = EngineBrainRules.phoneAwaits(checkIn, asked, brain.context.mailExchange)
-        val facts = EngineBrainRules.Facts(test != null, true, true, brain.state == EngineBrain.State.ON, awaits)
+        // `mailOnEngine`: with the engine answering email (sprint 3b T4) his email words are not a
+        // reason to take this turn back; the same fact `EngineBrain.route` uses, or the early go
+        // would be released here and the turn answered `taken` on the phone.
+        val facts = EngineBrainRules.Facts(
+            test != null, true, true, brain.state == EngineBrain.State.ON, awaits, brain.mailOnEngine,
+        )
         val unsettled = toolsInFlight.get() > 0 || carry.isNotBlank()
         val phoneOnly = unsettled || stt == null || phoneOnlyNow(stt)
         // A stop or goodbye said over a reply: every turn whose go went early is cancelled too.
