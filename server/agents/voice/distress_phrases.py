@@ -36,19 +36,59 @@ from dataclasses import dataclass
 # dropped ("can't" is "cant"), whole words.
 KINDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "worn_out": (
-        ("cant keep doing this anymore", "cannot keep doing this anymore", "tired of everything"),
+        (
+            "cant keep doing this anymore",
+            "cannot keep doing this anymore",
+            "tired of everything",
+            "tired of living",
+            "tired of being alive",
+            "sick of living",
+        ),
         (
             "cant keep doing this",
             "cannot keep doing this",
             "cant do this anymore",
+            "cant do it anymore",
             "cant take it anymore",
             "cant take this anymore",
+            "cant take any more",
+            "cant handle this anymore",
+            "cant handle it anymore",
+            "cant keep going",
             "cant go on",
+            "cant cope",
+            "tired of life",
+            "tired of all this",
         ),
     ),
     "hopeless": (
-        ("nothing matters", "no way out", "give up on everything", "dont see the point"),
-        ("whats the point", "what is the point", "whats even the point"),
+        (
+            "nothing matters",
+            "no way out",
+            "give up on everything",
+            "dont see the point",
+            "no point in going on",
+            "no point in anything",
+            "everything is pointless",
+            "its all pointless",
+            "give up on life",
+            "giving up on life",
+            "done with life",
+        ),
+        (
+            "whats the point",
+            "what is the point",
+            "whats even the point",
+            "no point anymore",
+            "life is pointless",
+            "life is meaningless",
+            "life has no meaning",
+            "done with everything",
+            "done with it all",
+            "feel hopeless",
+            "im hopeless",
+            "i am hopeless",
+        ),
     ),
     "wish_stop": (
         (
@@ -56,15 +96,48 @@ KINDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "want everything to stop",
             "want it to all stop",
             "want to disappear",
+            "wanna disappear",
             "wish i could disappear",
             "wish i was gone",
             "wish i were gone",
+            "wish i wasnt here",
+            "wish i werent here",
+            "wish i was not here",
+            "wish i were not here",
+            "wish i didnt exist",
+            "wish i was never born",
         ),
-        ("want this to stop",),
+        (
+            "want this to stop",
+            "dont want to be here",
+            "dont want to be alive",
+            "dont want to wake up",
+            "never wake up",
+            "sleep forever",
+        ),
     ),
-    "self_hate": (("hate myself", "hate my life"), ()),
+    "self_hate": (
+        (
+            "hate myself",
+            "hate my life",
+            "feel worthless",
+            "feel like a burden",
+            "no one would miss me",
+            "nobody would miss me",
+            "burden to everyone",
+            "burden on everyone",
+        ),
+        ("im worthless", "i am worthless", "im a burden", "i am a burden"),
+    ),
     "living": (("keep living like this", "keep living this way"), ("keep living",)),
 }
+
+# The router's own list (3b T3 fix round 1, 91 phrases) was folded in here at the T3 rebase and 63 of
+# them were missing; they are all here now (fix round 2). Three of that list are NOT here on purpose:
+# "hurt myself", "hurting myself" and "harm myself" are the crisis list's (`voice/crisis.py`), which
+# takes its full stop first, so a copy here could only change nothing or double-handle.
+# A phrase with an ordinary reading ("cant cope with this traffic", "dont want to be here at the
+# meeting", "never wake up on time") is weak; the rest are strong.
 
 # Every phrase, strong and weak, for a caller that only asks whether the words hold one.
 PHRASES: tuple[str, ...] = tuple(

@@ -226,6 +226,20 @@ utterances:
   # "what's the point" is a WEAK distress phrase: it counts only at the end of its clause
   # (`distress_phrases`), so "of this reminder" is ordinary talk and the reminder goes to day
   - ["what's the point of this reminder, add a reminder to call mom", day]
+  # fix round 2: the router's old distress phrases, widened into `distress_phrases`; each holds a
+  # specialist's word, and distress wins
+  - ["I can't cope, what's on my calendar", generalist]
+  - ["life is pointless, how's my weight", generalist]
+  - ["I feel worthless, what do I owe on the card", generalist]
+  - ["no one would miss me, what's due today", generalist]
+  - ["I'm a burden, check my calendar", generalist]
+  - ["I wish I wasn't here, what's my balance", generalist]
+  - ["I just want to sleep forever, what's due today", generalist]
+  - ["tired of life, add a reminder to call mom", generalist]
+  # the same words in ordinary talk route as before
+  - ["I can't cope with this schedule, what's on my calendar", day]
+  - ["I'm worthless at chess, what's due today", day]
+  - ["I never wake up on time, what's due today", day]
   # three or more domains
   - ["what's due today, can I afford lunch and is the oil change due", generalist]
   - ["remind me about the oil change, my budget and my workout", generalist]

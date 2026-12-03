@@ -4,17 +4,18 @@ read code runs for it before the model's first round (ADR 0097).
 `decide` is plain code on the person's words, never a model:
 - a turn that answers a write waiting for his yes keeps the spec that asked (`pending_confirm`);
 - a head unit's turn is never routed (it keeps to its own tools, `headunit_scope`);
+- a turn holding oblique distress words (`distress_phrases`: the gentle check's phrases, weak ones
+  gated to the end of their clause; the crisis pre-check does not hold them) goes to the generalist
+  with no router read. Checked right after the pending-confirm rule and BEFORE mail (fix round 2:
+  safety before mail, so "I can't go on, read my email" reaches the generalist and the gentle
+  check, not the mail specialist, which `turn.py` never runs it for); a yes to a held write keeps
+  its spec. `has_phrase`, not `detect`: `detect` is None for distress with no question in it, and
+  that turn must still not run a read ahead of the model;
 - **mail (ADR 0099, sprint 3b T4), only with LEGION_MAIL on:** a mail word (`mail.yaml`
   `router.terms`) anywhere in the words routes to the `mail` specialist ALONE, before the lexicon
   and before the guard, never merged; so does a bare "send" while the conversation holds a fresh
   draft (`mail_draft_live`: the gate decides whether it sends). No router read: mail text must
   never be fetched by code ahead of the model (ADR 0097 reads are the person's own data);
-- a turn holding oblique distress words (`distress_phrases`: the gentle check's phrases, weak ones
-  gated to the end of their clause; the crisis pre-check does not hold them) goes to the generalist
-  with no router read. Checked AFTER the pending-confirm and mail rules above, so distress beside a
-  mail word goes to mail and a yes to a held write keeps its spec. `has_phrase`, not `detect`:
-  `detect` is None for distress with no question in it, and that turn must still not run a read
-  ahead of the model;
 - one or two of the built domains (day, money, fleet, places, body, concierge, phone) named by the
   lexicon route there, in that order: `day+money` is the two specialists merged (`spec_for`);
   three or more, or none, is the generalist, which holds every tool. **A domain hit alone is not
@@ -264,15 +265,15 @@ def decide(
         # or that write's tool is not in the spec that sees his answer.
         kept = tuple(previous.split("+")) if previous != GENERALIST else ()
         return RouteDecision((previous,), PENDING_CONFIRM, kept)
+    if distress_phrases.has_phrase(transcript):
+        # No specialist, no read: nothing is looked up ahead of a person in trouble. The raw words,
+        # not `_calm`: the phrases' weak-phrase gate reads punctuation.
+        return RouteDecision(reason=DISTRESS)
     if flags.mail_enabled():
         if mail_words(transcript):
             return RouteDecision((MAIL,), MAIL_WORDS, (MAIL,))
         if mail_draft_live and send_gate.sends_the_draft(transcript):
             return RouteDecision((MAIL,), MAIL_SEND, (MAIL,))
-    if distress_phrases.has_phrase(transcript):
-        # No specialist, no read: nothing is looked up ahead of a person in trouble. The raw words,
-        # not `_calm`: the phrases' weak-phrase gate reads punctuation.
-        return RouteDecision(reason=DISTRESS)
     found = domains_of(transcript)
     if 1 <= len(found) <= 2:
         return RouteDecision(
