@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit
  * answer (Server-Sent Events) starts only after `E`, so OkHttp's ordinary request-then-response
  * call fits; the response is read line by line into a channel.
  */
+@Suppress("TooManyFunctions") // one method per engine route, as the EngineWire interface lists them
 internal class EngineWireHttp(
     private val baseUrl: () -> String,
     private val token: () -> String?,

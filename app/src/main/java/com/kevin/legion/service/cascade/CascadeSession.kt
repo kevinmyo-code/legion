@@ -4400,8 +4400,7 @@ internal class CascadeSession(
         step("clear_question") { DtcClearController.forgetClearQuestion() }
         // Engine turns whose go went early and that no turn read: cancelled on the engine (round 4).
         engineBrain?.earlyTurns?.forEach { it.release() }
-        // A test conversation's words stay on the engine only while it runs (`test_scrub.py`).
-        engineBrain?.closeTestConversation()
+        engineBrain?.closeTestConversation?.invoke() // a test conversation's words go (`test_scrub.py`)
         step("jobs") {
             followUpJob?.cancel()
             uttCapJob?.cancel()

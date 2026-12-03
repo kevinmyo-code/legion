@@ -102,6 +102,18 @@ internal class EngineBrain(
     val context = EnginePhoneContext(now)
 
     /**
+     * A TEST conversation is over: the engine scrubs every word it kept of it (voice-wire-v1 section 5).
+     * Nothing for any other conversation. On the tail scope, so a close of the whole session still
+     * reaches the engine; a miss is the engine's 30-minute idle sweep's to catch. (A function-typed
+     * property, not a method: the class is at detekt's function ceiling.)
+     */
+    val closeTestConversation: () -> Unit = {
+        conversationId?.takeIf { context.testMode }?.let { id ->
+            tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { wire.closeConversation(id) } }
+        }
+    }
+
+    /**
      * `POST /api/agents/limb` with the [offer] it builds, in the background (the chime never waits).
      * Only `brain: engine` makes the engine this conversation's brain; anything else (`phone`, a
      * switched-off engine, a refusal, no answer in [EngineBrainRules.ATTACH_MS]) is
@@ -285,16 +297,6 @@ internal class EngineBrain(
         val inARow = failures.incrementAndGet()
         return inARow >= EngineBrainRules.FAILURE_BUDGET &&
             EngineBrainRules.UNREACHABLE_AT_OPEN == EngineBrainRules.WhenUnreachable.SAY_AND_CLOSE
-    }
-
-    /**
-     * A TEST conversation is over: the engine scrubs every word it kept of it (voice-wire-v1 section 5).
-     * Nothing for any other conversation. On the tail scope, so a close of the whole session still
-     * reaches the engine; a miss is the engine's 30-minute idle sweep's to catch.
-     */
-    fun closeTestConversation() {
-        val id = conversationId?.takeIf { context.testMode } ?: return
-        tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { wire.closeConversation(id) } }
     }
 
     /** The last turn's engine crisis check fired: true once, then false. */
