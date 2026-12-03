@@ -191,6 +191,14 @@ class LimbAnswerSerializer(serializers.Serializer):
     contract_version = serializers.IntegerField()
     brain = serializers.ChoiceField(choices=BRAINS)
     brain_reason = serializers.ChoiceField(choices=BRAIN_REASONS)
+    mail = serializers.ChoiceField(
+        choices=BRAINS,
+        help_text=(
+            "Who answers mail (sprint 3b T4, ADR 0099): `engine` when mail is switched on here and "
+            "the member has connected Gmail, else `phone`. A phone that does not read this field "
+            "keeps mail on its own loop, as before."
+        ),
+    )
     dropped = DroppedToolSerializer(
         many=True,
         help_text=(
@@ -332,6 +340,16 @@ class BrainSettingSerializer(serializers.Serializer):
     words = serializers.CharField()
 
 
+def mail_brain(user) -> str:
+    """`engine` when the engine answers this member's mail: LEGION_MAIL is on and he has connected
+    Gmail (a lapsed grant counts: the engine then says in words that it lapsed, which a phone that
+    silently took the mail back would not). Else `phone`: the phone's own mail path answers."""
+    from agents.legion import flags
+    from agents.legion.mail import grants
+
+    return "engine" if flags.mail_enabled() and grants.get(user) is not None else "phone"
+
+
 def attach(request, attrs) -> dict:
     """Upsert the calling device's `Limb` row from a validated manifest; answer the brain.
 
@@ -360,5 +378,6 @@ def attach(request, attrs) -> dict:
         "contract_version": CONTRACT_VERSION,
         "brain": brain,
         "brain_reason": why,
+        "mail": mail_brain(request.user),
         "dropped": refused,
     }

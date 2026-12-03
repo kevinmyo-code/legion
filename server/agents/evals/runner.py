@@ -11,6 +11,8 @@ with pass-rate bars.
   recording". Runs in seconds, no network.
 - **Each case-run is rolled back**: the fixture is seeded inside a savepoint and undone after, so
   a write case never leaks into the next.
+- **A suite may name a `fixture:`** (`_world`): `fake_gmail` puts a fake Google behind the mail
+  transport and forbids the real one for the whole run (sprint 3b T4, ADR 0099).
 - **Local databases only** (`fixture.assert_local_database`).
 - **A hard spend stop** (`max_cost_micro_usd`, default $2.50 ESTIMATE): a live run stops before
   the next case once the estimated spend passes it, and says so.
@@ -162,15 +164,48 @@ def member_request(user):
     return Request(raw)
 
 
-def _run_once(case: dict, user, household, model: ModelClient, now: datetime) -> dict:
+@contextlib.contextmanager
+def _world(name: str | None, user, household):
+    """A suite's `fixture:` beyond the household. Only `fake_gmail` (sprint 3b T4, ADR 0099): a
+    FAKE Google behind the mail transport, mail switched on for the run, the member's grant
+    connected, and the REAL transport forbidden for the whole run (`transport.forbid_real`), so a
+    mail suite can never reach Gmail, Google's OAuth or Secret Manager. One fresh fake per case-run:
+    drafts and sends of one run are gone for the next."""
+    if name is None:
+        yield
+        return
+    if name != "fake_gmail":
+        raise ValueError(f"unknown suite fixture {name!r}")
+    from agents.evals.fake_gmail import FakeGmail, invented_inbox
+    from agents.legion.mail import gmail, grants, secrets, transport
+
+    google = FakeGmail(messages=invented_inbox())
+    google.connect(user.pk)
+    grants.mark_connected(user, household, " ".join(grants.SCOPES))
+    gmail.reset_caches()
+    secrets.reset_caches()
+    with (
+        mock.patch.dict("os.environ", {"LEGION_MAIL": "on"}),
+        transport.forbid_real(),
+        transport.using(http=google.http, gcp=google.gcp),
+    ):
+        yield
+    gmail.reset_caches()
+    secrets.reset_caches()
+
+
+def _run_once(
+    case: dict, user, household, model: ModelClient, now: datetime, world: str | None = None
+) -> dict:
     zone = ZoneInfo(fixture.ZONE)
     today = now.astimezone(zone).date()
     turns_out = []
     reasons: list[str] = []
     cost = 0
     tokens = 0
-    with transaction.atomic():
+    with transaction.atomic(), contextlib.ExitStack() as stack:
         fixture.seed(household, user, today, zone)
+        stack.enter_context(_world(world, user, household))
         request = member_request(user)
         conversation = open_conversation(request, None, "eval")
         for n, turn in enumerate(case["turns"]):
@@ -260,14 +295,16 @@ def run_suite(
                         )
                         return result, recorded
                     model = RecordingModel(live_model)
-                    run = _run_once(case, user, household, model, now)
+                    run = _run_once(case, user, household, model, now, suite.get("fixture"))
                     kept.append(model.rounds)
                     out.runs.append(run)
                     result.cost_micro_usd += run["cost"]
                     result.prompt_tokens += run["tokens"]
             else:
                 for rounds in (cassette["runs"].get(case["id"]) or [])[: runs or None]:
-                    run = _run_once(case, user, household, CassetteModel(rounds), now)
+                    run = _run_once(
+                        case, user, household, CassetteModel(rounds), now, suite.get("fixture")
+                    )
                     out.runs.append(run)
                 if not out.runs:
                     out.runs.append({"reasons": ["not in the cassette"], "turns": []})

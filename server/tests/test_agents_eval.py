@@ -169,6 +169,10 @@ UNRECORDED_SUITES: dict[str, str] = {
     "recall": (
         "written 2026-12-02 for the other-day question; needs one live run on the laptop to record"
     ),
+    "mail": (
+        "written 2026-12-02 (sprint 3b T4) on a fake Gmail; needs one live run on a laptop with "
+        "the Gemini key to record (about $0.30, estimate)"
+    ),
     "garage_gate": (
         "the web cascade's live gate for show_part (switch off until it passes); this runner "
         "drives the agents door, which never declares show_part"

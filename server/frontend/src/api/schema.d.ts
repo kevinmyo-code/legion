@@ -9484,6 +9484,13 @@ export interface components {
             contract_version: number;
             brain: components["schemas"]["AgentBrainEnum"];
             brain_reason: components["schemas"]["AgentBrainReasonEnum"];
+            /**
+             * @description Who answers mail (sprint 3b T4, ADR 0099): `engine` when mail is switched on here and the member has connected Gmail, else `phone`. A phone that does not read this field keeps mail on its own loop, as before.
+             *
+             *     * `phone` - phone
+             *     * `engine` - engine
+             */
+            mail: components["schemas"]["AgentBrainEnum"];
             /** @description Manifest tools the engine will not offer, and why: engine_tool, mail_like, unknown_class, outside_name_plain_class (`server/contracts/limb/v1/tool_classes.json`). */
             dropped: components["schemas"]["DroppedTool"][];
         };

@@ -376,6 +376,31 @@ def test_the_gateway_offers_the_mail_tools_to_the_mail_spec_alone(household_user
     assert not general & {"search_mail", "read_mail", "draft_mail", "send_mail"}
 
 
+# ---- the phone's attach -------------------------------------------------------------------------
+
+
+def _attach_answer(client):
+    from tests.test_agents_relay_api import manifest
+
+    client.put("/api/agents/brain", {"brain": "engine"}, format="json")
+    return client.post("/api/agents/limb", manifest(), format="json").data
+
+
+def test_attach_says_mail_phone_until_the_flag_is_on_and_he_has_connected(
+    auth_client, engine, monkeypatch, household_user, household_a
+):
+    monkeypatch.delenv("LEGION_MAIL", raising=False)
+    assert _attach_answer(auth_client)["mail"] == "phone"
+    monkeypatch.setenv("LEGION_MAIL", "on")
+    assert _attach_answer(auth_client)["mail"] == "phone", "on, but he has not connected"
+    grants.mark_connected(household_user, household_a, " ".join(grants.SCOPES))
+    assert _attach_answer(auth_client)["mail"] == "engine"
+    grants.mark_lapsed(grants.get(household_user))
+    assert _attach_answer(auth_client)["mail"] == "engine", "lapsed: the engine says so in words"
+    monkeypatch.delenv("LEGION_MAIL")
+    assert _attach_answer(auth_client)["mail"] == "phone"
+
+
 # ---- the four failure wordings ------------------------------------------------------------------
 
 

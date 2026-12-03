@@ -118,8 +118,10 @@ def test_a_device_attaches_and_the_default_brain_is_the_phone(
         "contract_version",
         "brain",
         "brain_reason",
+        "mail",
         "dropped",
     }
+    assert response.data["mail"] == "phone"  # sprint 3b T4: mail is off here
     # Neither invented tool declares a `tool_class`: the engine says so at attach (E2b).
     assert response.data["dropped"] == [
         {"name": "set_timer", "reason": "unknown_class"},

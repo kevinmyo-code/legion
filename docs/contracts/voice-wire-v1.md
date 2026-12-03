@@ -267,6 +267,12 @@ only, `Content-Length` required, manifest at most 256 KiB. Body: `contract_versi
 `PUT /api/agents/brain`, then the server default; `agents/legion/limbs.py` `resolve_brain`). A version the engine does
 not serve gets 409 `contract_unsupported`.
 
+`mail` (sprint 3b T4, ADR 0099): `engine` when `LEGION_MAIL` is on and the member has connected Gmail
+(`agents/legion/limbs.py` `mail_brain`), else `phone`. Only a phone whose brain is the engine reads it:
+on `engine` his email words (email, gmail, mail, inbox, unread) go to the engine's mail specialist,
+which answers there; the brief, parcel and flight words stay on the phone until T5. A phone that
+does not read the field keeps all of them on its own loop, as before.
+
 Limb attach happens once per conversation open, after the mic opens and before the first turn is
 posted (one upload per conversation open: `agents/legion/limbs.py:9`). A client that gets
 `contract_unsupported` answers nothing by voice: it shows the engine's words and says the app needs
