@@ -11,7 +11,13 @@ than inheriting them through the turn, so each table is guarded by the same one-
 - `agents_turn`: one turn: what was said, the route, the guards that fired, the final text, the
   turn's own history items (model turns verbatim, tool results trimmed), timings and cost.
 - `agents_checkpoint`: the turn state after every graph node (resume and replay).
-- `agents_model_call`: numbers only, one row per model round.
+- `agents_model_call`: numbers only, one row per model round (`node="agent"`), plus one
+  `node="stt"` row (`round=-1`) for the speech-to-text a spoken turn paid for, and the wasted
+  drafts of the preempt path (`node="preempt"`). **Cost has two meanings, kept apart:**
+  `agents_turn.cost_micro_usd` is the turn's MODEL ROUNDS only (the budget's figure); a turn's
+  TOTAL is the sum of its `agents_model_call.cost_micro_usd` rows, and that is the figure the
+  `agents_voice_turn` log line's `cost_micro_usd=` tail and `manage.py agent_costs` print
+  (`agents/voice/turn_cost.py`). Speech out is not in the trace; it is metered in `llm_usage`.
 - `agents_tool_call`: one row per tool call, arguments redacted, result trimmed.
 - `agents_limb` (ticket 04, E1, migration 0002): one row per device attached on the limb contract
   (ADR 0098), keyed by its device token, with its manifest.

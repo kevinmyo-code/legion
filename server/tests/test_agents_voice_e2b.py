@@ -209,6 +209,17 @@ def test_no_late_answer_starts_before_the_go(auth_client, engine, phone, monkeyp
 # ---- G2: speak false ----------------------------------------------------------------------------
 
 
+def _no_speech_at_all(events, engine) -> None:
+    """`speak:false` (what the phone sends on both routes): no audio, filler or `speech_*` event,
+    no synthesis request and no text-to-speech cost row (3b T6)."""
+    from llm.models import LlmUsage
+
+    kinds = {k for k, _ in events}
+    assert not {k for k in kinds if k in ("audio", "filler") or k.startswith("speech_")}
+    assert engine.speech.spoken == []
+    assert not LlmUsage.objects.filter(model="tts").exists()
+
+
 def test_an_audio_turn_with_speak_false_makes_no_speech(auth_client, engine, monkeypatch):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -223,7 +234,7 @@ def test_an_audio_turn_with_speak_false_makes_no_speech(auth_client, engine, mon
         format="multipart",
     )
     events = events_of(response)
-    assert not of(events, "audio") and engine.speech.spoken == []
+    _no_speech_at_all(events, engine)
     assert [s["text"] for s in of(events, "sentence")] == ["Nothing is on today.", "Enjoy it."]
     assert events[-1][0] == "done"
 
@@ -244,7 +255,7 @@ def test_the_stream_route_takes_speak_false(auth_client, engine, monkeypatch):
     events = events_of(
         auth_client.post("/api/agents/turn/stream", body, content_type="application/octet-stream")
     )
-    assert not of(events, "audio") and engine.speech.spoken == []
+    _no_speech_at_all(events, engine)
     assert of(events, "heard") and events[-1][0] == "done"
 
 

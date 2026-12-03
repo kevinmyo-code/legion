@@ -84,46 +84,46 @@ def record_speech(timings: dict, speaker) -> None:
     )
 
 
+def _count(timings: dict, key: str) -> int:
+    value = timings.get(key)
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def stt_usage(timings: dict) -> tuple[int, int, int]:
+    """(prompt tokens, output tokens, cost in micro-dollars) of the turn's speech-to-text, or
+    (0, 0, 0) when none was paid. The ONE figure both the member's `llm_usage` "stt" row
+    (`meter_speech`) and the trace's `agents_model_call` "stt" row (`agents/voice/turn_cost.py`)
+    carry, so the two cannot disagree. A streamed turn's transcription session is counted in the
+    same figure as a batch transcription of the same turn, at its own price; the web door never
+    sets the stream keys, so its figure is as it was."""
+    live_in, live_out = (
+        _count(timings, "stt_stream_prompt_tokens"),
+        _count(timings, "stt_stream_output_tokens"),
+    )
+    prompt = _count(timings, "stt_prompt_tokens") + live_in
+    out = _count(timings, "stt_output_tokens") + live_out
+    if not (prompt or out):
+        return 0, 0, 0
+    live_cost = live_in * PRICE_LIVE_STT_IN + live_out * PRICE_LIVE_STT_OUT
+    cost = int((prompt - live_in) * PRICE_TEXT_IN + (out - live_out) * PRICE_TEXT_OUT + live_cost)
+    return prompt, out, cost + 1
+
+
 def meter_speech(request, timings: dict, feature: str) -> None:
     """A member's speech-to-text and text-to-speech as `llm_usage` rows too (finding 12), so their
     daily cap sees all of a spoken turn. Estimates, at `tools/voice_prices.json`'s prices."""
     if not member_cap.applies_to(request.user):
         return
 
-    def g(key: str) -> int:
-        value = timings.get(key)
-        return value if isinstance(value, int) and value > 0 else 0
-
-    # A streamed turn's transcription session (the agents door, `agents/voice/streaming.py`) is
-    # counted in the same "stt" row as a batch transcription of the same turn, at its own price.
-    # The web door never sets these keys, so its rows are as they were.
-    live_in, live_out = g("stt_stream_prompt_tokens"), g("stt_stream_output_tokens")
-    live_cost = live_in * PRICE_LIVE_STT_IN + live_out * PRICE_LIVE_STT_OUT
+    stt_in, stt_out, stt_cost = stt_usage(timings)
+    tts_in, tts_out = _count(timings, "tts_prompt_tokens"), _count(timings, "tts_output_tokens")
     parts = (
-        (
-            "stt",
-            g("stt_prompt_tokens") + live_in,
-            g("stt_output_tokens") + live_out,
-            PRICE_TEXT_IN,
-            PRICE_TEXT_OUT,
-            live_cost,
-            live_in,
-            live_out,
-        ),
-        (
-            "tts",
-            g("tts_prompt_tokens"),
-            g("tts_output_tokens"),
-            PRICE_TTS_IN,
-            PRICE_TTS_OUT,
-            0,
-            0,
-            0,
-        ),
+        ("stt", stt_in, stt_out, stt_cost),
+        ("tts", tts_in, tts_out, int(tts_in * PRICE_TTS_IN + tts_out * PRICE_TTS_OUT) + 1),
     )
     try:
         with transaction.atomic():
-            for model, prompt, out, price_in, price_out, extra, extra_in, extra_out in parts:
+            for model, prompt, out, cost in parts:
                 if not (prompt or out):
                     continue
                 llm_client.record(
@@ -136,10 +136,7 @@ def meter_speech(request, timings: dict, feature: str) -> None:
                         "output_tokens": out,
                         "total_tokens": prompt + out,
                     },
-                    cost_estimate_micro_usd=int(
-                        (prompt - extra_in) * price_in + (out - extra_out) * price_out + extra
-                    )
-                    + 1,
+                    cost_estimate_micro_usd=cost,
                 )
     except DatabaseError:
         log.warning("assistant cascade: speech meter rows failed", exc_info=True)

@@ -28,9 +28,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * What moves: speech-to-text (streamed while he speaks, [EngineUtterance]) and the model with its
  * tools. A turn the phone must keep ([EngineBrainRules.phoneKeeps]) goes to the phone loop.
  *
- * The engine also speaks every audio turn (its `audio` events): the stream route has no `speak`
- * switch yet, so that audio is not decoded here and the phone's voice says the sentences, as the
- * cascade does today. A known cost, listed in the P1 report.
+ * The phone sends `speak:false` on both routes (the form route and the stream route), so the
+ * engine makes no speech for these turns: no `audio`, filler or `speech_*` events and no
+ * text-to-speech cost. The phone's own voice says the sentences, as the cascade does today. (This
+ * used to say the stream route had no `speak` switch and the engine spoke every audio turn; that
+ * stopped being true when `speak` landed on both routes.)
  */
 internal class EngineBrain(
     private val wire: EngineWire,

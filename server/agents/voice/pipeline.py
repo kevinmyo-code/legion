@@ -86,7 +86,7 @@ from agents.legion.limbs import CONTRACT_VERSION
 from agents.legion.lines import MISSED_LINE, STT_FAILED
 from agents.legion.turn import run_turn
 from agents.runtime import events as ev
-from agents.voice import crisis, stage
+from agents.voice import crisis, stage, turn_cost
 from agents.voice.filler_audio import FillerAudio
 from agents.voice.live_stt import BLOCKED as STT_BLOCKED
 from agents.voice.speaker import Speaker
@@ -401,6 +401,8 @@ def voice_turn(
             t0,
             clock,
             status,
+            cancel.turn_id,
+            True,
             (
                 f" stream=1 stt_fallback={streamed.fallback} stt_failure={streamed.failure or '-'}"
                 if streamed is not None
@@ -452,7 +454,9 @@ def voice_resume(
         close = getattr(events, "close", None)
         if close is not None:
             close()
-        _close_speech(request, speaker, timings, t0, clock, status, " relay=1")
+        _close_speech(
+            request, speaker, timings, t0, clock, status, cancel.turn_id, False, " relay=1"
+        )
 
 
 def _speaker(speech, voice: str, enabled: bool, clock) -> tuple[AgentSpeaker, TurnCancel]:
@@ -465,9 +469,13 @@ def _speaker(speech, voice: str, enabled: bool, clock) -> tuple[AgentSpeaker, Tu
     return speaker, cancel
 
 
-def _close_speech(request, speaker, timings, t0, clock, status, tail: str) -> None:
+def _close_speech(
+    request, speaker, timings, t0, clock, status, turn_id, heard_here: bool, tail: str
+) -> None:
     """A stream's end: speech stopped, metered (cut-short requests too) and logged, numbers
-    and names only."""
+    and names only. A turn with a row also gets its speech-to-text row and its model rounds in
+    the line (`turn_cost`); `heard_here` is the stream that took the clip (a relay's
+    continuation did not)."""
     speaker.close()
     stage.record_speech(timings, speaker)
     # Speech cut short by a cancel or a hang-up was still paid for as far as it went.
@@ -477,6 +485,7 @@ def _close_speech(request, speaker, timings, t0, clock, status, tail: str) -> No
     timings["turn_ms"] = int((clock() - t0) * 1000)
     timings["tts_requests"] = speaker.requests
     stage.meter_speech(request, timings, FEATURE)
+    tail += turn_cost.settle(turn_id, timings, write_stt=heard_here)
     log.warning(
         "agents_voice_turn status=%s spoken=%s %s%s",
         status,
