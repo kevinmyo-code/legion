@@ -3,12 +3,12 @@
 authentication, so nothing is read, written or queried, and the board's tools (`board_status`,
 `add_backlog_idea`) are left out of every tool list (`engine_mcp.tools.dark_tools`).
 
-Passed through by `deploy/cloudrun/_common.py` (`OPTIONAL_PLAIN_ENV_VARS`) and pinned unset in
-`deploy/cloudrun/flags.yaml` (backlog intake 1122: Kevin's ruling, 2026-11-22, is to switch it on
-once the laptop's push works). Switching it on is its own reviewed change: `"on"` in flags.yaml for
-`deploy/ship.py`, or `LEGION_BOARD=on` in the deploy `.env` with the ship script no longer listing
-it among the switches that must stay absent. On, it also opens backlog intake
-(`add_backlog_idea`, `/api/board/ideas`) and its one scoring model call per idea.
+Passed through by `deploy/cloudrun/_common.py` (`OPTIONAL_PLAIN_ENV_VARS`). On from milestone M2
+(2026-12-03): the GitHub ship workflow carries `on` from `deploy/ship_checks.py` `SWITCHED_ON`, and
+`deploy/cloudrun/flags.yaml` says `"on"` for the laptop `deploy/ship.py`. Until then it was pinned
+unset in flags.yaml and listed among the ship's switches that must stay absent (backlog intake 1122:
+Kevin's ruling, 2026-11-22, was to switch it on once the laptop's push works). On, it also opens
+backlog intake (`add_backlog_idea`, `/api/board/ideas`) and its one scoring model call per idea.
 """
 
 from __future__ import annotations

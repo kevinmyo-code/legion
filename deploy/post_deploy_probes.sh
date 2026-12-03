@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # post_deploy_probes.sh: the laptop engine ship's checks after a deploy (ship_engine_*_1121.sh steps 5
 # and 6), for .github/workflows/ship.yml. Read only: GETs, requests that must be refused before any paid
-# call, two signed-in reads that must find the dark routes switched off, and one log read.
+# call, signed-in reads that must find each dark route off and each switched-on one answering (the
+# engine brain, and the board from milestone M2), and one log read.
 #
 #   ENGINE_URL=... SERVICE=legion REGION=us-south1 PROJECT=... NEW_REV=<revision> SWITCHES="<names>" \
 #     SWITCH_ON="<NAME=value ...>" \
@@ -58,6 +59,12 @@ want "POST head-units" "$(code -X POST -H "$J" -d '{"label":"ship check"}' "$HU"
 want "DELETE head-units/<id>" "$(code -X DELETE "$HU/$Z")" "$HU_OK"
 want "POST head-units/revoke-all" "$(code -X POST -H "$J" -d '{}' "$HU/revoke-all")" "$HU_OK"
 want "POST head-units/<id>/rotate" "$(code -X POST -H "$J" -d '{}' "$HU/$Z/rotate")" "$HU_OK"
+# LEGION_BOARD switched on (ship_checks.py SWITCHED_ON, milestone M2): the board's routes are up, so with
+# no credentials GET /api/board is refused by authentication. 404 here is the switched-off gate, which
+# refuses before authentication (server/board/views.py): the switch did not reach the revision.
+if has_switch_on LEGION_BOARD; then
+  want "GET /api/board (no session, LEGION_BOARD on)" "$(code "$U/api/board")" "401 403"
+fi
 # EXTRA_PROBES: the ship's own dark routes, "<METHOD> <path> <codes,...>;..." (validated by
 # ship_checks.py plan: an /api/ path and 4xx codes only), each sent with no credentials and an empty body.
 if [ -n "${EXTRA_PROBES:-}" ]; then
@@ -72,6 +79,8 @@ fi
 if [ -n "${LEGION_ENGINE_TOKEN:-}" ]; then
   echo "== signed-in dark checks (the owner token; the routes must answer switched off)"
   A="Authorization: Token $LEGION_ENGINE_TOKEN"
+  # The dark board check: unreachable while LEGION_BOARD is in SWITCHED_ON (add_checks cannot name it),
+  # kept for the rollback that moves it back to SWITCHES.
   if has_switch LEGION_BOARD; then
     bc=$(code -H "$A" "$U/api/board")
     case "$bc" in
@@ -79,6 +88,21 @@ if [ -n "${LEGION_ENGINE_TOKEN:-}" ]; then
       401|403) echo "NOTE: /api/board refused the release token ($bc); dark rests on the names-only switch check";;
       *) fail "GET /api/board signed in answered $bc, not 404: the board is not dark";;
     esac
+  fi
+  # LEGION_BOARD switched on: the owner reads his board. A read only (server/board/views.py BoardView.get);
+  # the body is card text, so it is matched and never printed. `snapshot` may be null: the laptop may not
+  # have sent a board yet, and that is still the board answering.
+  if has_switch_on LEGION_BOARD; then
+    B=$(mktemp)
+    c=$(curl -sS -o "$B" -w '%{http_code}' -H "$A" "$U/api/board" || echo 000)
+    if grep -qF 'LEGION_BOARD is not on' "$B"; then rm -f "$B"; fail "GET /api/board as the owner says LEGION_BOARD is not on, after the ship switched it on"; fi
+    case "$c" in
+      200) grep -qE '"spoken": *\[' "$B" || { rm -f "$B"; fail "GET /api/board as the owner answered 200 without the board's shape (no spoken lines)"; }
+           echo "ok GET /api/board as the owner: 200 (LEGION_BOARD on)";;
+      401|403) echo "NOTE: /api/board refused the release token ($c); the on-switch rests on the no-session probe and the revision's env check";;
+      *) rm -f "$B"; fail "GET /api/board as the owner answered $c, not 200";;
+    esac
+    rm -f "$B"
   fi
   # The agents door's dark check lived here while LEGION_AGENTS_TURN was a dark switch; it is switched
   # ON by the ship now (ship_checks.py SWITCHED_ON) and `add_checks` cannot name it as dark again.

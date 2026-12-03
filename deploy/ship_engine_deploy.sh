@@ -6,6 +6,8 @@
 #
 # Environment (set by the workflow): FIX LIVE_CODE EXPECT_LIVE_REV SWITCHES (names that must stay unset)
 # SWITCH_ON ("NAME=value ..." from ship_checks.py SWITCHED_ON: names this ship turns on)
+# SECRET_ON ("SECRET=SWITCH ..." from ship_checks.py SWITCHED_ON_SECRETS: the Secret Manager mounts a
+# switched-on name brings, by name only)
 # MIGRATIONS (file of '<path> <blob>' lines, may be empty) DRY (true = checks and plan only) PROJECT REGION
 # SERVICE JOB ENGINE_URL, and LEGION_ENGINE_TOKEN (the owner token, for two signed-in dark reads).
 # deploy/cloudrun/.env must already be written (the CLOUDRUN_ENV secret).
@@ -14,8 +16,9 @@
 #  1. dev = main = FIX now (after the approval wait); the live revision is EXPECT_LIVE_REV with 100% of the
 #     traffic (review S1); the switches are absent from .env, the deploy plan, the live service (names only)
 #     and the job; the SWITCH_ON names go into this run's .env (a secret that names one with another value
-#     stops the ship); the deploy keeps every live env name and adds none but those; the runtime (max
-#     instances, timeout, concurrency) is unchanged. Rollback facts printed before anything changes.
+#     stops the ship); the deploy keeps every live env name and adds none but those and the SECRET_ON
+#     mounts, each only as a Secret Manager reference; the runtime (max instances, timeout, concurrency)
+#     is unchanged. Rollback facts printed before anything changes.
 #  2. DRY: stop here, plan printed.
 #  3. the deploy window: starts only by :22 or after :45 (the :40 consolidate cron); waits up to 25 min.
 #  4. dev, main and the live revision re-checked right before the deploy (a laptop ship in between stops it).
@@ -23,7 +26,8 @@
 #     start); only after that succeeds, deploy_job.py --ci moves the job to the same image (review S7: a
 #     failed schema step leaves traffic and the job on the old code).
 #  6. confirm: a NEW revision with 100% of the traffic, every live env name kept, the switches absent on the
-#     revision (names only) and the job, each SWITCH_ON name set to its value on both, the runtime unchanged.
+#     revision (names only) and the job, each SWITCH_ON name set to its value on both, each SECRET_ON name a
+#     reference to its own secret on both (never a plain value), the runtime unchanged.
 #  7. each pinned schema file confirmed applied (showmigrations through the job, read only).
 #  8. post_deploy_probes.sh: health, /try, the service worker, the no-session probes, the signed-in dark reads,
 #     0 error-level log lines on the new revision. Then the rollback text again.
@@ -33,12 +37,49 @@ MIGRATIONS=${MIGRATIONS:-}
 # SWITCH_ON may be empty: no switch is on (ship_checks.py SWITCHED_ON emptied to turn the last one off). A
 # required-variable expansion here would abort every ship at that commit, the one commit a rollback needs.
 SWITCH_ON=${SWITCH_ON:-}
+# SECRET_ON may be empty for the same reason, and is at a commit from before milestone M2.
+SECRET_ON=${SECRET_ON:-}
 MIGRATION_FAIL=""
 DRY=${DRY:-true}
 ENV_FILE=deploy/cloudrun/.env
 G=(--project "$PROJECT" --region "$REGION")
 stop() { echo "::error::$*"; exit 1; }
 norm() { tr -d '\r' | tr ' ;,' '\n\n\n' | awk 'NF' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'; }
+
+# ---- env rules: pure (no gcloud, no files). tools/tests/test_ship.py runs this block on its own.
+# A SWITCH_ON value is one plain word, except LEGION_GITHUB_REPOS: a comma list of owner/name, the one
+# name whose value may hold a `/`. The patterns are ship_checks.py's SWITCH_VALUE and SWITCH_VALUE_FOR,
+# which refuse first at plan time; a test runs both against the same cases.
+switch_value_ok() {  # switch_value_ok <name> <value>
+  local word='^[A-Za-z0-9_.-]+$' repo='[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*'
+  local repos="^$repo(,$repo)*\$"
+  case "$1" in
+    LEGION_GITHUB_REPOS) [[ "$2" =~ $repos ]];;
+    *) [[ "$2" =~ $word ]];;
+  esac
+}
+# The env names a deploy would add: each name in the plan ($1) that is neither live ($2) nor one this
+# ship may add ($3: the SWITCH_ON names and the SECRET_ON mounts, nothing else).
+env_adds() {  # env_adds "<plan names>" "<live names>" "<allowed names>"
+  local n out=""
+  for n in $1; do
+    case " $2 " in *" $n "*) continue;; esac
+    case " $3 " in *" $n "*) continue;; esac
+    out="$out $n"
+  done
+  printf '%s' "$out"
+}
+# A SECRET_ON mount is allowed only when its switch is turned on by this ship ($3) and the plan mounts
+# it as a Secret Manager reference ($5) and never as a plain value ($4). Prints the problem; empty = ok.
+secret_on_problem() {  # secret_on_problem <secret> <switch> "<on>" "<plan plain>" "<plan secrets>"
+  case " $3 " in *" $2 "*) ;; *) echo "$1 rides with $2, which SWITCH_ON does not turn on"; return;; esac
+  case " $4 " in *" $1 "*) echo "the deploy plan would set $1 as a plain value; it is a secret mount only"; return;; esac
+  case " $5 " in
+    *" $1 "*) ;;
+    *) echo "the deploy plan does not mount $1 although $2 is switched on (is it in _common.py OPTIONAL_SECRET_ENV_VARS?)";;
+  esac
+}
+# ---- end env rules
 
 check_refs() {
   git fetch -q origin dev main
@@ -88,7 +129,8 @@ done
 ON_NAMES=""
 for kv in $SWITCH_ON; do
   n=${kv%%=*}; v=${kv#*=}
-  [[ "$n" =~ ^[A-Z][A-Z0-9_]*$ ]] && [ -n "$v" ] && [[ "$v" =~ ^[A-Za-z0-9_.-]+$ ]] || stop "SWITCH_ON entry is not NAME=value: $kv"
+  [[ "$n" =~ ^[A-Z][A-Z0-9_]*$ ]] && [ -n "$v" ] && switch_value_ok "$n" "$v" \
+    || stop "SWITCH_ON entry is not NAME=value in the value shape allowed for that name: $kv"
   have=$(grep -E "^[[:space:]]*(export[[:space:]]+)?$n[[:space:]]*=" "$ENV_FILE" | tail -1 | tr -d '\r' | sed -E "s/^[^=]*=[[:space:]]*//; s/^['\"]//; s/['\"]$//" || true)
   if [ -z "$have" ]; then
     printf '%s=%s\n' "$n" "$v" >> "$ENV_FILE"
@@ -96,6 +138,17 @@ for kv in $SWITCH_ON; do
     stop "$ENV_FILE sets $n to a value other than the committed $v; remove it from the CLOUDRUN_ENV secret (the switch is committed in ship_checks.py)"
   fi
   ON_NAMES="$ON_NAMES $n"
+done
+# The secrets those switches mount (ship_checks.py SWITCHED_ON_SECRETS), by name: deploy.py and
+# deploy_job.py mount each with --set-secrets once its switch is in .env. Its value never sits in the env
+# file: a line there would be a second, unreviewed copy of a secret.
+SECRET_NAMES=""
+for kv in $SECRET_ON; do
+  s=${kv%%=*}; w=${kv#*=}
+  [[ "$s" =~ ^[A-Z][A-Z0-9_]*$ ]] && [[ "$w" =~ ^[A-Z][A-Z0-9_]*$ ]] || stop "SECRET_ON entry is not SECRET=SWITCH: $kv"
+  ! grep -qE "^[[:space:]]*(export[[:space:]]+)?$s[[:space:]]*=" "$ENV_FILE" \
+    || stop "$ENV_FILE names $s; it is mounted from Secret Manager, never a value in the env file (remove it from the CLOUDRUN_ENV secret)"
+  SECRET_NAMES="$SECRET_NAMES $s"
 done
 # Carry forward (_common.py JOB_ONLY_PLAIN_ENV_VARS): a job-only value that must never change and
 # that the secret leaves unset or blank is copied from the live JOB into this run's .env, masked
@@ -156,6 +209,9 @@ names = sorted(svc | set(c.job_plain_env_from(values)) | set(c.secret_names_for(
 print(f"{mx} {d.REQUEST_TIMEOUT_SECONDS} {conc}")
 print(" ".join(names))
 print(" ".join(c.JOB_ONLY_PLAIN_ENV_VARS))
+# Plain names and mounted secrets apart, so a SECRET_ON name is checked to be a mount and never plain.
+print(" ".join(sorted(svc | set(c.job_plain_env_from(values)))))
+print(" ".join(c.secret_names_for(values)))
 bad = sorted(svc & set(c.JOB_ONLY_PLAIN_ENV_VARS))
 if bad:
     sys.exit(f"the service plan holds job-only env: {' '.join(bad)}")
@@ -163,17 +219,19 @@ EOF
 ) || stop "could not compute the deploy plan"
 PLAN_RUNTIME=$(echo "$PLAN" | sed -n 1p); WILL=$(echo "$PLAN" | sed -n 2p | norm)
 JOB_ONLY=$(echo "$PLAN" | sed -n 3p | norm)
+PLAN_PLAIN=$(echo "$PLAN" | sed -n 4p | norm); PLAN_SECRETS=$(echo "$PLAN" | sed -n 5p | norm)
 for n in $JOB_ONLY; do case " $SVC_NAMES " in *" $n "*) stop "the live service carries job-only $n";; esac; done
 for n in $SWITCHES; do case " $WILL " in *" $n "*) stop "the deploy plan would set $n";; esac; done
 LOST=""; for n in $SVC_NAMES $JOB_NAMES; do case " $WILL " in *" $n "*) ;; *) LOST="$LOST $n";; esac; done
 [ -z "$LOST" ] || stop "the deploy would drop live env:$LOST"
-ADDS=""
-for n in $WILL; do
-  case " $SVC_NAMES $JOB_NAMES " in *" $n "*) continue;; esac
-  case " $ON_NAMES " in *" $n "*) continue;; esac  # a committed SWITCHED_ON name is the one addition allowed
-  ADDS="$ADDS $n"
+for kv in $SECRET_ON; do
+  p=$(secret_on_problem "${kv%%=*}" "${kv#*=}" "$ON_NAMES" "$PLAN_PLAIN" "$PLAN_SECRETS")
+  [ -z "$p" ] || stop "$p"
 done
-[ -z "$ADDS" ] || stop "the deploy would add env$ADDS (not live today); a ship through this workflow adds none but SWITCH_ON ($SWITCH_ON)"
+# The only names a ship may add: the committed SWITCHED_ON names and the secrets SWITCHED_ON_SECRETS
+# names beside them. Any other name not live today stops it.
+ADDS=$(env_adds "$WILL" "$SVC_NAMES $JOB_NAMES" "$ON_NAMES $SECRET_NAMES")
+[ -z "$ADDS" ] || stop "the deploy would add env$ADDS (not live today); a ship through this workflow adds none but SWITCH_ON ($SWITCH_ON) and its SECRET_ON mounts (${SECRET_ON:-none})"
 for n in $ON_NAMES; do case " $WILL " in *" $n "*) ;; *) stop "the deploy plan does not carry $n although SWITCH_ON turns it on (is it in _common.py?)";; esac; done
 LIVE_RUNTIME=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json | python3 -c "import json,sys
 t = json.load(sys.stdin)['spec']['template']
@@ -181,7 +239,8 @@ print(t['metadata'].get('annotations', {}).get('autoscaling.knative.dev/maxScale
 [ "$PLAN_RUNTIME" = "$LIVE_RUNTIME" ] || stop "the deploy would change the runtime (live $LIVE_RUNTIME, plan $PLAN_RUNTIME)"
 echo "switches absent (.env, plan, service, job): $SWITCHES"
 echo "switched on by this ship (.env, plan): $SWITCH_ON"
-echo "env: every live name kept, none added but the switched-on; runtime unchanged ($LIVE_RUNTIME)"
+echo "mounted with them (plan, Secret Manager references by name, no value read): ${SECRET_ON:-none}"
+echo "env: every live name kept, none added but the switched-on and their mounts; runtime unchanged ($LIVE_RUNTIME)"
 PREV_DIGEST=$(gcloud run revisions describe "$EXPECT_LIVE_REV" "${G[@]}" --format='value(status.imageDigest)' | tr -d '\r')
 PREV_JOB_IMAGE=$(gcloud run jobs describe "$JOB" "${G[@]}" --format='value(spec.template.spec.template.spec.containers[0].image)' | tr -d '\r')
 [ -n "$PREV_DIGEST" ] && [ -n "$PREV_JOB_IMAGE" ] || stop "could not record the rollback facts"
@@ -201,6 +260,13 @@ ROLLBACK="ROLLBACK (recorded before anything changed):
             a ship whose live env still carries a SWITCHES name stops.
             LEGION_AGENTS_BRAIN_FORCE cannot be carried by a ship (not in OPTIONAL_PLAIN_ENV_VARS), so it is no
             rollback: the rollback is traffic back to the previous revision, or TURN out of SWITCHED_ON as above.
+            Every other SWITCH_ON name rolls back the same way: traffic back serves the old revision's env (for
+            the milestone M2 ship, none of LEGION_BOARD, LEGION_MAIL, LEGION_GITHUB_REPOS: board routes 404, mail
+            answered on the phone, GitHub status not set up); without a rollback, --remove-env-vars on the
+            service and the job first, then out of SWITCHED_ON.
+  mounted:  ${SECRET_ON:-none}: each is a reference to its Secret Manager secret on the new revision and the
+            job, no value. It goes with its switch: --remove-secrets <NAME> on the service and the job, with the
+            switch's own name (a job image rollback keeps both), then out of SWITCHED_ON_SECRETS with it.
   dev/main: were at ${FIX:0:8} before this run (this workflow pushes nothing); undo with one new commit
             whose tree is the old one, never a force push"
 echo "$ROLLBACK"
@@ -276,6 +342,23 @@ print(next((e.get('value', '') for e in env if e['name'] == os.environ['N']), ''
   [ "$REV_VAL" = "$v" ] || { echo "::error::$n is '$REV_VAL' on $NEW_REV, not the committed $v"; echo "$REST"; exit 1; }
   [ "$JOB_VAL" = "$v" ] || { echo "::error::$n is '$JOB_VAL' on the job, not the committed $v"; echo "$REST"; exit 1; }
   echo "$n=$v on $NEW_REV and on the job"
+done
+# Each mounted secret is a reference to its own Secret Manager secret on the new revision and on the job,
+# never a plain value (_common.secret_ref_of prints the secret's name, `plain` or nothing; never a value).
+for kv in $SECRET_ON; do
+  s=${kv%%=*}
+  REV_REF=$(gcloud run revisions describe "$NEW_REV" "${G[@]}" --format=json | S="$s" python3 -c "import json,os,sys
+sys.path.insert(0, 'deploy/cloudrun')
+import _common as c
+print(c.secret_ref_of(json.load(sys.stdin)['spec']['containers'][0].get('env', []), os.environ['S']))")
+  JOB_REF=$(gcloud run jobs describe "$JOB" "${G[@]}" --format=json | S="$s" python3 -c "import json,os,sys
+sys.path.insert(0, 'deploy/cloudrun')
+import _common as c
+env = json.load(sys.stdin)['spec']['template']['spec']['template']['spec']['containers'][0].get('env', [])
+print(c.secret_ref_of(env, os.environ['S']))")
+  [ "$REV_REF" = "$s" ] || { echo "::error::$s on $NEW_REV is '${REV_REF:-absent}', not a mount of the secret $s"; echo "$REST"; exit 1; }
+  [ "$JOB_REF" = "$s" ] || { echo "::error::$s on the job is '${JOB_REF:-absent}', not a mount of the secret $s"; echo "$REST"; exit 1; }
+  echo "$s mounted from Secret Manager on $NEW_REV and on the job (a reference; no value read)"
 done
 NEW_RUNTIME=$(gcloud run services describe "$SERVICE" "${G[@]}" --format=json | python3 -c "import json,sys
 t = json.load(sys.stdin)['spec']['template']

@@ -411,7 +411,12 @@ def test_the_listed_blob_is_the_checklists_migration_in_this_tree():
 def test_switches_can_only_grow():
     names = sc.switch_names("")
     assert names == list(sc.SWITCHES)
-    assert sc.switch_names("LEGION_NEW_THING, LEGION_BOARD") == [*sc.SWITCHES, "LEGION_NEW_THING"]
+    # An already-dark name is not listed twice (LEGION_BOARD was this example until it moved to
+    # SWITCHED_ON at milestone M2).
+    assert sc.switch_names("LEGION_NEW_THING, LEGION_BOARD_ACTIONS") == [
+        *sc.SWITCHES,
+        "LEGION_NEW_THING",
+    ]
     with pytest.raises(ValueError):
         sc.switch_names("not-a-name")
 
@@ -421,7 +426,8 @@ def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
     SWITCHED_ON (a ship carries them). It is in exactly one of the two, and the other switches that
     stay dark for the streaming and hedge work (T1) are untouched."""
     assert "LEGION_AGENTS_TURN" not in sc.SWITCHES
-    assert sc.SWITCHED_ON == {"LEGION_AGENTS_TURN": "on"}
+    # Exactly {"LEGION_AGENTS_TURN": "on"} until milestone M2 added three names (pinned below).
+    assert sc.SWITCHED_ON["LEGION_AGENTS_TURN"] == "on"
     still_dark_names = (
         "LEGION_AGENTS_STREAM_STT",
         "LEGION_AGENTS_STT_HEDGE",
@@ -442,10 +448,69 @@ def test_a_ship_cannot_name_a_switched_on_name_as_dark():
 def test_the_plan_prints_what_is_switched_on_and_what_stays_dark(capsys):
     assert sc.main(["plan"]) == 0
     lines = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
-    assert lines["switch_on"] == "LEGION_AGENTS_TURN=on"
+    assert lines["switch_on"] == (
+        "LEGION_AGENTS_TURN=on LEGION_BOARD=on LEGION_MAIL=on "
+        "LEGION_GITHUB_REPOS=kevinmyo-code/legion"
+    )
+    assert lines["secret_on"] == "LEGION_GITHUB_TOKEN=LEGION_GITHUB_REPOS"
     assert "LEGION_AGENTS_TURN" not in lines["switches"].split()
+    assert "LEGION_BOARD" not in lines["switches"].split()
+    assert "LEGION_BOARD_ACTIONS" in lines["switches"].split()
     assert "LEGION_AGENTS_STREAM_STT" in lines["switches"].split()
     assert sc.main(["plan", "--add-checks", "unset:LEGION_AGENTS_TURN"]) == 1
+
+
+def test_milestone_m2_switches_board_mail_and_github_on_and_nothing_else():
+    """Kevin's M2 ruling (2026-12-03): board, mail and GitHub ship on. The board's action records
+    stay dark; the GitHub token is the one mount, by name."""
+    assert sc.SWITCHED_ON == {
+        "LEGION_AGENTS_TURN": "on",
+        "LEGION_BOARD": "on",
+        "LEGION_MAIL": "on",
+        "LEGION_GITHUB_REPOS": "kevinmyo-code/legion",
+    }
+    assert sc.SWITCHED_ON_SECRETS == {"LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS"}
+    assert "LEGION_BOARD" not in sc.SWITCHES
+    assert "LEGION_BOARD_ACTIONS" in sc.SWITCHES
+    assert sc.switched_on_problems() == []
+
+
+@pytest.mark.parametrize("name", ["LEGION_BOARD", "LEGION_MAIL", "LEGION_GITHUB_TOKEN"])
+def test_a_ship_cannot_name_an_m2_switch_or_its_mount_as_dark(name):
+    with pytest.raises(ValueError, match="SWITCHED_ON"):
+        sc.switch_names(name)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "ok"),
+    [
+        ("LEGION_GITHUB_REPOS", "kevinmyo-code/legion", True),
+        ("LEGION_GITHUB_REPOS", "a-b/c.d,e/f_g", True),
+        ("LEGION_GITHUB_REPOS", "kevinmyo-code", False),
+        ("LEGION_GITHUB_REPOS", "a/b/c", False),
+        ("LEGION_GITHUB_REPOS", "a/..", False),
+        ("LEGION_GITHUB_REPOS", "../x", False),
+        ("LEGION_GITHUB_REPOS", "a/b,", False),
+        ("LEGION_GITHUB_REPOS", "a/b c/d", False),
+        ("LEGION_MAIL", "on", True),
+        ("LEGION_MAIL", "a/b", False),
+        ("LEGION_MAIL", "on\n", False),
+        ("LEGION_BOARD", "kevinmyo-code/legion", False),
+        ("LEGION_BOARD", "on;x", False),
+    ],
+)
+def test_a_slash_is_a_switched_on_value_only_for_the_github_repos(name, value, ok):
+    on = {**sc.SWITCHED_ON, name: value}
+    assert (sc.switched_on_problems(on=on) == []) is ok
+
+
+def test_a_mounted_secret_rides_only_with_a_switched_on_name():
+    on_without_github = {k: v for k, v in sc.SWITCHED_ON.items() if k != "LEGION_GITHUB_REPOS"}
+    assert any("does not switch on" in p for p in sc.switched_on_problems(on=on_without_github))
+    as_switch = {**sc.SWITCHED_ON, "LEGION_GITHUB_TOKEN": "on"}
+    assert any("never a switch" in p for p in sc.switched_on_problems(on=as_switch))
+    both = {**sc.SWITCHED_ON, "LEGION_LATE_ANSWERS": "on"}
+    assert any("both SWITCHED_ON and SWITCHES" in p for p in sc.switched_on_problems(on=both))
 
 
 def test_add_checks_parse_and_only_add():

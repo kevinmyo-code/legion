@@ -1,8 +1,14 @@
 # Feature switches for the Cloud Run service AND the legion-worker job, versioned with the code.
 #
-# `deploy/ship.py` reads this file from the commit it ships (so a flag change is a reviewed
-# commit, not an edit to an untracked `.env` on one laptop). NON-SECRET values only: a secret is
-# named here by its Secret Manager name and never has a value anywhere in git.
+# WHO READS THIS FILE: only the laptop ship, `deploy/ship.py`, from the commit it ships (so a flag
+# change is a reviewed commit, not an edit to an untracked `.env` on one laptop). The cloud ship
+# (`.github/workflows/ship.yml` -> `deploy/ship_engine_deploy.sh`) does NOT read it: its switches
+# come from `deploy/ship_checks.py` (SWITCHED_ON, SWITCHED_ON_SECRETS, SWITCHES) and its site
+# config from the CLOUDRUN_ENV secret. `deploy/ship_checks.py` is the source of truth for every
+# name it lists; a name listed in both places must agree, and `tools/tests/test_ship.py` fails when
+# it does not. (Until milestone M2 this header said only that ship.py reads the file, which read as
+# if every ship did.) NON-SECRET values only: a secret is named here by its Secret Manager name and
+# never has a value anywhere in git.
 #
 # Site configuration (ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS, MEDIA_ROOT, bucket names, VAPID keys,
 # the project id) stays in the gitignored `deploy/cloudrun/.env`: it is per engine, and part of
@@ -27,7 +33,8 @@ flags:
   LEGION_OPEN_LOOPS: "on"
   # Worker workflows: no unattended run on the work laptop. Must stay unset (off).
   LEGION_WORKFLOW_SCHEDULES_LISTED: null
-  # Round 5, read-only GitHub status. Mounts LEGION_GITHUB_TOKEN.
+  # Round 5, read-only GitHub status. Mounts LEGION_GITHUB_TOKEN. On from milestone M2, the same
+  # value and mount as ship_checks.py SWITCHED_ON and SWITCHED_ON_SECRETS.
   LEGION_GITHUB_REPOS:
     value: "kevinmyo-code/legion"
     secret: LEGION_GITHUB_TOKEN
@@ -45,10 +52,11 @@ flags:
   # deploy, so this is safe to turn on ("1") once the engine change lands. Unset (null) keeps the
   # boot-time migrate, which is a no-op after ship.py's step.
   LEGION_SKIP_MIGRATE: null
-  # The factory board's off-laptop copy and backlog intake (`server/board/`). Must stay unset (off)
-  # until the laptop's push is proven; switching it on is a one-line change here to "on", in its
-  # own reviewed commit, by the ship that turns it on.
-  LEGION_BOARD: null
+  # The factory board's off-laptop copy and backlog intake (`server/board/`). On from milestone M2
+  # (Kevin, 2026-12-03), as ship_checks.py SWITCHED_ON. It used to say: must stay unset (off) until
+  # the laptop's push is proven, switching it on a one-line change here in its own reviewed commit.
+  # The action records stay off: LEGION_BOARD_ACTIONS below.
+  LEGION_BOARD: "on"
   # Control room C3: the laptop's action records (deploy, publish, flag, spend) and his
   # biometric-confirmed tap (`server/board/actions.py`). Needs LEGION_BOARD on as well. Must stay
   # unset (off) until Kevin rules on the deploy path's settings rule; switching it on is its own
@@ -56,8 +64,9 @@ flags:
   LEGION_BOARD_ACTIONS: null
   # Mail on the engine (ADR 0099, sprint 3b T4): Alfred reads, drafts and sends the member's Gmail,
   # the mail routes answer, the router picks the mail specialist and the phone's attach says
-  # `mail: engine`. Must stay unset (off) until the Google client and its secrets exist and Kevin
-  # has connected (deploy/cloudrun/README.md, "Mail"): turning it on is a one-line change here to
-  # "on", in its own reviewed commit. Deliberately not `{secret: ...}`: that would MOUNT the OAuth
+  # `mail: engine`. On from milestone M2 (Kevin, 2026-12-03), as ship_checks.py SWITCHED_ON: the
+  # Google client and its secret exist (deploy/cloudrun/README.md, "Mail"); until a member
+  # connects, mail says it is not connected. It used to say: must stay unset (off) until the client
+  # existed and Kevin had connected. Deliberately not `{secret: ...}`: that would MOUNT the OAuth
   # client as an environment variable, and the engine reads it from Secret Manager at use instead.
-  LEGION_MAIL: null
+  LEGION_MAIL: "on"

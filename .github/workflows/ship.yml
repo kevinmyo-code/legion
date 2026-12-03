@@ -97,6 +97,7 @@ jobs:
       has_migrations: ${{ steps.scope.outputs.has_migrations }}
       switches: ${{ steps.scope.outputs.switches }}
       switch_on: ${{ steps.scope.outputs.switch_on }}
+      secret_on: ${{ steps.scope.outputs.secret_on }}
       probes: ${{ steps.scope.outputs.probes }}
     steps:
       - name: The inputs, and the run is a dispatch of dev at sha
@@ -276,6 +277,7 @@ jobs:
           FIX: ${{ inputs.sha }}
           SWITCHES: ${{ needs.checks.outputs.switches }}
           SWITCH_ON: ${{ needs.checks.outputs.switch_on }}
+          SECRET_ON: ${{ needs.checks.outputs.secret_on }}
           EXTRA_PROBES: ${{ needs.checks.outputs.probes }}
           UNFROZEN: ${{ inputs.unfreeze }}
           MIGRATIONS_IN: ${{ inputs.migrations }}

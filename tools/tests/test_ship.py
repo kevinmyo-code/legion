@@ -297,6 +297,9 @@ def test_ship_workflow_hands_the_switched_on_names_to_the_deploy_script():
     wf = (REPO / ".github" / "workflows" / "ship.yml").read_text(encoding="utf-8")
     assert "switch_on: ${{ steps.scope.outputs.switch_on }}" in wf
     assert "SWITCH_ON: ${{ needs.checks.outputs.switch_on }}" in wf
+    # milestone M2: the mounts those names bring, by name, the same way
+    assert "secret_on: ${{ steps.scope.outputs.secret_on }}" in wf
+    assert "SECRET_ON: ${{ needs.checks.outputs.secret_on }}" in wf
 
 
 def test_ship_script_writes_checks_and_rolls_back_the_switched_on_names():
@@ -306,8 +309,10 @@ def test_ship_script_writes_checks_and_rolls_back_the_switched_on_names():
     assert "SWITCH_ON=${SWITCH_ON:-}" in src
     # the secret may name a switched-on name only with the committed value
     assert "sets $n to a value other than the committed $v" in src
-    # the only env name the "would add" guard lets through is a SWITCH_ON one
-    assert 'case " $ON_NAMES " in *" $n "*) continue;;' in src
+    # the only env names the "would add" guard lets through are SWITCH_ON ones and their SECRET_ON
+    # mounts (it read `case " $ON_NAMES " ... continue` inline until milestone M2; the guard
+    # itself is run by the env-rules tests below)
+    assert 'ADDS=$(env_adds "$WILL" "$SVC_NAMES $JOB_NAMES" "$ON_NAMES $SECRET_NAMES")' in src
     assert "the deploy would add env$ADDS" in src
     # step 6 reads the value back on the new revision AND the job; the rollback text says so
     confirm = src.index("on $NEW_REV and on the job")
@@ -323,9 +328,12 @@ def test_an_empty_switched_on_table_does_not_abort_the_ship(monkeypatch, capsys)
     import subprocess
 
     checks = _load_ship_checks()
+    # The mounts ride with a switch, so emptying SWITCHED_ON empties SWITCHED_ON_SECRETS with it.
     monkeypatch.setattr(checks, "SWITCHED_ON", {})
+    monkeypatch.setattr(checks, "SWITCHED_ON_SECRETS", {})
     assert checks.main(["plan"]) == 0
-    assert "switch_on=" + chr(10) in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "switch_on=" + chr(10) in out and "secret_on=" + chr(10) in out
     bash = shutil.which("bash")
     if bash is None:
         pytest.skip("no bash")
@@ -333,14 +341,14 @@ def test_an_empty_switched_on_table_does_not_abort_the_ship(monkeypatch, capsys)
     lines = src.splitlines()
     head = next(i for i, ln in enumerate(lines) if ln.startswith("set -euo pipefail"))
     end = next(
-        i for i, ln in enumerate(lines) if ln.startswith("SWITCH_ON=${SWITCH_ON:-}")
+        i for i, ln in enumerate(lines) if ln.startswith("SECRET_ON=${SECRET_ON:-}")
     )
     nl = chr(10)
     body = nl.join(lines[head : end + 1])
     frag = (
         body
         + nl
-        + 'for kv in $SWITCH_ON; do echo "x $kv"; done'
+        + 'for kv in $SWITCH_ON $SECRET_ON; do echo "x $kv"; done'
         + nl
         + "echo reached"
         + nl
@@ -348,8 +356,11 @@ def test_an_empty_switched_on_table_does_not_abort_the_ship(monkeypatch, capsys)
     names = "FIX LIVE_CODE EXPECT_LIVE_REV SWITCHES PROJECT REGION SERVICE JOB ENGINE_URL".split()
     env = dict.fromkeys(names, "v")
     run = dict(capture_output=True, text=True)
-    ok = subprocess.run([bash, "-c", frag], env={**env, "SWITCH_ON": ""}, **run)
+    ok = subprocess.run([bash, "-c", frag], env={**env, "SWITCH_ON": "", "SECRET_ON": ""}, **run)
     assert ok.returncode == 0 and ok.stdout.strip() == "reached", ok.stderr
+    # A workflow from before milestone M2 passes no SECRET_ON at all: still not an abort.
+    old = subprocess.run([bash, "-c", frag], env={**env, "SWITCH_ON": ""}, **run)
+    assert old.returncode == 0 and old.stdout.strip() == "reached", old.stderr
     no_switches = {k: v for k, v in env.items() if k != "SWITCHES"}
     unset = subprocess.run([bash, "-c", frag], env=no_switches, **run)
     assert unset.returncode != 0
@@ -371,3 +382,250 @@ def test_ship_script_runs_probes_even_when_the_schema_check_times_out():
     assert probes > src.index("MIGRATION_FAIL=\"not confirmed")
     assert src.index('[ -n "$MIGRATION_FAIL" ]') > probes
     assert src.index("conflicting_job_only") < src.index("carried_forward(values")
+
+
+# ------------------------------------------------------------------------------------------------
+# Milestone M2 (2026-12-03): the cloud ship turns on the board, mail and GitHub status, and mounts
+# the GitHub token. These run the deploy script's own guards under bash (the "env rules" block and
+# step 1's switch loops), not only read its text.
+SHIP_SH = REPO / "deploy" / "ship_engine_deploy.sh"
+TOKEN = "LEGION_GITHUB_TOKEN"
+
+
+def _bash() -> str:
+    import shutil
+
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("no bash")
+    return bash
+
+
+def _env_rules() -> str:
+    src = SHIP_SH.read_text(encoding="utf-8")
+    return src[src.index("# ---- env rules") : src.index("# ---- end env rules")]
+
+
+def _rules(script: str, **env: str) -> str:
+    """Run `script` after the deploy script's env-rules block; stdout, stripped."""
+    import subprocess
+
+    r = subprocess.run(
+        [_bash(), "-c", _env_rules() + "\n" + script], env=env, capture_output=True, text=True
+    )
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+def _env_adds(plan: str, live: str, allowed: str) -> list[str]:
+    out = _rules('env_adds "$P" "$L" "$A"', P=plan, L=live, A=allowed)
+    return out.split()
+
+
+def _secret_problem(secret: str, switch: str, on: str, plain: str, secrets: str) -> str:
+    return _rules(
+        'secret_on_problem "$S" "$W" "$O" "$PL" "$SE"',
+        S=secret, W=switch, O=on, PL=plain, SE=secrets,
+    )
+
+
+SWITCH_VALUE_CASES = [
+    ("LEGION_GITHUB_REPOS", "kevinmyo-code/legion", True),
+    ("LEGION_GITHUB_REPOS", "a-b/c.d,e/f_g", True),
+    ("LEGION_GITHUB_REPOS", "kevinmyo-code", False),
+    ("LEGION_GITHUB_REPOS", "a/b/c", False),
+    ("LEGION_GITHUB_REPOS", "a/..", False),
+    ("LEGION_GITHUB_REPOS", "../x", False),
+    ("LEGION_GITHUB_REPOS", "a/b,", False),
+    ("LEGION_GITHUB_REPOS", "a/$(id)", False),
+    ("LEGION_MAIL", "on", True),
+    ("LEGION_MAIL", "a/b", False),
+    ("LEGION_BOARD", "kevinmyo-code/legion", False),
+    ("LEGION_AGENTS_TURN", "on;x", False),
+]
+
+
+@pytest.mark.parametrize(("name", "value", "ok"), SWITCH_VALUE_CASES)
+def test_a_slash_passes_only_for_the_github_repos_in_the_plan_and_in_the_deploy_script(
+    name, value, ok
+):
+    """One rule, held twice: ship_checks.py refuses at plan time, the deploy script again before it
+    writes the value into the run's .env. The two must agree on every case."""
+    checks = _load_ship_checks()
+    assert (checks.switched_on_problems(on={**checks.SWITCHED_ON, name: value}) == []) is ok
+    said = _rules('switch_value_ok "$N" "$V" && echo yes || echo no', N=name, V=value)
+    assert said == ("yes" if ok else "no")
+
+
+def test_each_mount_is_commons_own_pairing_and_none_is_silent():
+    checks = _load_ship_checks()
+    for secret, switch in checks.SWITCHED_ON_SECRETS.items():
+        assert _common.OPTIONAL_SECRET_ENV_VARS.get(secret) == switch
+        assert switch in checks.SWITCHED_ON and secret not in checks.SWITCHED_ON
+        assert secret not in _common.OPTIONAL_PLAIN_ENV_VARS
+        assert secret not in _common.PLAIN_ENV_VARS
+        assert secret in SERVER_READS
+    # A switched-on name that mounts a secret must name that mount: the ship would stop otherwise.
+    for secret, switch in _common.OPTIONAL_SECRET_ENV_VARS.items():
+        if switch in checks.SWITCHED_ON:
+            assert checks.SWITCHED_ON_SECRETS.get(secret) == switch, secret
+
+
+def test_a_ship_adds_exactly_the_switched_on_names_and_their_named_mounts():
+    """The plan _common.py builds from a site env plus SWITCHED_ON, against the live names: what is
+    new is exactly SWITCHED_ON and SWITCHED_ON_SECRETS, and the script's guard lets that through."""
+    checks = _load_ship_checks()
+    site = {**_site_env(), **checks.SWITCHED_ON}
+    will = (
+        set(_common.plain_env_from(site))
+        | set(_common.job_plain_env_from(site))
+        | set(_common.secret_names_for(site))
+    )
+    allowed = set(checks.SWITCHED_ON) | set(checks.SWITCHED_ON_SECRETS)
+    assert will - LIVE_JOB_ENV_NAMES == allowed
+    live = " ".join(sorted(LIVE_JOB_ENV_NAMES))
+    assert _env_adds(" ".join(sorted(will)), live, " ".join(sorted(allowed))) == []
+
+
+def test_an_unknown_env_name_still_stops_the_ship():
+    allowed = "LEGION_BOARD LEGION_GITHUB_REPOS LEGION_GITHUB_TOKEN"
+    live = "ALLOWED_HOSTS SECRET_KEY"
+    plan = "ALLOWED_HOSTS SECRET_KEY LEGION_BOARD LEGION_NEW_THING"
+    assert _env_adds(plan, live, allowed) == ["LEGION_NEW_THING"]
+    # The token passes only because it is named; unnamed, it stops like any other name.
+    assert _env_adds(f"ALLOWED_HOSTS {TOKEN}", live, "LEGION_GITHUB_REPOS") == [TOKEN]
+    # Another optional mount does not ride on the GitHub one.
+    assert _env_adds("LEGION_FIRMS_MAP_KEY", live, allowed) == ["LEGION_FIRMS_MAP_KEY"]
+    # Names match whole, both ways: a name inside an allowed one, or holding one, is not allowed.
+    assert _env_adds("LEGION_BOARD_ACTIONS", live, allowed) == ["LEGION_BOARD_ACTIONS"]
+    assert _env_adds("LEGION_GITHUB", live, allowed) == ["LEGION_GITHUB"]
+    assert _env_adds("KEY", live, "ALLOWED_HOSTS SECRET_KEY") == ["KEY"]
+
+
+def test_the_github_token_arrives_as_a_secret_mount_never_a_plain_value():
+    site = {**_site_env(), "LEGION_GITHUB_REPOS": "owner/repo", TOKEN: "not-a-real-token"}
+    assert TOKEN in _common.secret_names_for(site)
+    assert f"{TOKEN}={TOKEN}:latest" in _common.secrets_flag_value(_common.secret_names_for(site))
+    # Even when an env file names it, it never reaches the plain env of either side.
+    assert TOKEN not in _common.plain_env_from(site)
+    assert TOKEN not in _common.job_plain_env_from(site)
+    # Without its switch it is not mounted at all.
+    assert TOKEN not in _common.secret_names_for(_site_env())
+    # The deploy script's check on the plan.
+    on, repos = " LEGION_BOARD LEGION_GITHUB_REPOS", "LEGION_GITHUB_REPOS"
+    plain, secrets = "ALLOWED_HOSTS LEGION_GITHUB_REPOS", f"SECRET_KEY {TOKEN}"
+    assert _secret_problem(TOKEN, repos, on, plain, secrets) == ""
+    assert "plain value" in _secret_problem(TOKEN, repos, on, f"{plain} {TOKEN}", secrets)
+    assert "does not mount" in _secret_problem(TOKEN, repos, on, plain, "SECRET_KEY")
+    assert "does not turn on" in _secret_problem(TOKEN, repos, " LEGION_BOARD", plain, secrets)
+
+
+def test_step_6_confirms_the_mount_as_a_reference_and_never_reads_a_value():
+    ref = {"name": TOKEN, "valueFrom": {"secretKeyRef": {"name": TOKEN, "key": "latest"}}}
+    assert _common.secret_ref_of([{"name": "X", "value": "1"}, ref], TOKEN) == TOKEN
+    assert _common.secret_ref_of([{"name": TOKEN, "value": "leak"}], TOKEN) == "plain"
+    assert _common.secret_ref_of([{**ref, "value": "leak"}], TOKEN) == "plain"
+    other = {"name": TOKEN, "valueFrom": {"secretKeyRef": {"name": "OTHER", "key": "latest"}}}
+    assert _common.secret_ref_of([other], TOKEN) == "OTHER"
+    assert _common.secret_ref_of([], TOKEN) == ""
+    src = SHIP_SH.read_text(encoding="utf-8")
+    six, eight = src.index("== 6) confirm"), src.index("== 8) probes")
+    assert six < src.index("for kv in $SECRET_ON; do", six) < eight
+    assert src.count("c.secret_ref_of(", six, eight) == 2  # the revision and the job
+    assert six < src.index('[ "$REV_REF" = "$s" ]') < src.index('[ "$JOB_REF" = "$s" ]') < eight
+
+
+def _step_1_switch_loops(tmp_path, env_lines: str, switch_on: str, secret_on: str):
+    """Step 1's SWITCH_ON and SECRET_ON loops, run as they are, against a made-up env file."""
+    import subprocess
+
+    src = SHIP_SH.read_text(encoding="utf-8")
+    loops = src[src.index('ON_NAMES=""') : src.index("# Carry forward")]
+    env_file = tmp_path / "cloudrun.env"
+    env_file.write_text(env_lines, encoding="utf-8", newline="\n")
+    script = "\n".join([
+        "set -euo pipefail",
+        'stop() { echo "STOP $*"; exit 1; }',
+        _env_rules(),
+        f"ENV_FILE='{env_file.as_posix()}'",
+        loops,
+        'echo "ON=$ON_NAMES"; echo "SECRETS=$SECRET_NAMES"',
+    ])
+    env = {"SWITCH_ON": switch_on, "SECRET_ON": secret_on}
+    r = subprocess.run([_bash(), "-c", script], env=env, capture_output=True, text=True)
+    return r, env_file.read_text(encoding="utf-8")
+
+
+def test_step_1_writes_the_switched_on_values_and_names_the_mount(tmp_path, capsys):
+    checks = _load_ship_checks()
+    assert checks.main(["plan"]) == 0
+    plan = dict(ln.split("=", 1) for ln in capsys.readouterr().out.splitlines())
+    r, env = _step_1_switch_loops(
+        tmp_path, "ALLOWED_HOSTS=x\n", plan["switch_on"], plan["secret_on"]
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    for name, value in checks.SWITCHED_ON.items():
+        assert f"{name}={value}\n" in env
+    assert "SECRETS= LEGION_GITHUB_TOKEN" in r.stdout
+    assert TOKEN not in env  # the mount is a name only; nothing about it goes in the env file
+
+
+def test_step_1_stops_on_a_token_value_in_the_env_file(tmp_path):
+    r, _ = _step_1_switch_loops(
+        tmp_path,
+        f"ALLOWED_HOSTS=x\n{TOKEN}=not-a-real-token\n",
+        "LEGION_GITHUB_REPOS=kevinmyo-code/legion",
+        f"{TOKEN}=LEGION_GITHUB_REPOS",
+    )
+    assert r.returncode != 0 and "never a value in the env file" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("env_lines", "switch_on", "words"),
+    [
+        ("", "LEGION_MAIL=a/b", "value shape allowed"),
+        ("", "LEGION_GITHUB_REPOS=a/b/c", "value shape allowed"),
+        (
+            "LEGION_GITHUB_REPOS=other/repo\n",
+            "LEGION_GITHUB_REPOS=kevinmyo-code/legion",
+            "other than",
+        ),
+    ],
+)
+def test_step_1_stops_on_a_bad_or_second_value(tmp_path, env_lines, switch_on, words):
+    r, _ = _step_1_switch_loops(tmp_path, env_lines, switch_on, "")
+    assert r.returncode != 0 and words in r.stdout
+
+
+def test_flags_yaml_agrees_with_what_the_cloud_ship_switches():
+    """flags.yaml is the laptop ship.py's file; the cloud ship reads ship_checks.py. Where both
+    name a switch they agree, and the header says which one the cloud ship reads."""
+    checks = _load_ship_checks()
+    for name, value in checks.SWITCHED_ON.items():
+        if name in FLAGS:
+            assert FLAGS[name] is not None and FLAGS[name]["value"] == value, name
+    for secret, switch in checks.SWITCHED_ON_SECRETS.items():
+        if switch in FLAGS:
+            assert FLAGS[switch]["secret"] == secret, switch
+    for name in checks.SWITCHES:
+        if name in FLAGS:
+            assert FLAGS[name] is None, name
+    for name in ("LEGION_BOARD", "LEGION_MAIL", "LEGION_GITHUB_REPOS"):
+        assert name in FLAGS
+    header = (CLOUD / "flags.yaml").read_text(encoding="utf-8").split("\nflags:")[0]
+    assert "does NOT read it" in header and "deploy/ship_checks.py" in header
+
+
+def test_probes_expect_the_board_to_answer_once_the_ship_switched_it_on():
+    src = (REPO / "deploy" / "post_deploy_probes.sh").read_text(encoding="utf-8")
+    no_session = (
+        'want "GET /api/board (no session, LEGION_BOARD on)" '
+        '"$(code "$U/api/board")" "401 403"'
+    )
+    assert no_session in src
+    on = src.index("if has_switch_on LEGION_BOARD; then", src.index("signed-in dark checks"))
+    assert "LEGION_BOARD is not on" in src[on:] and '"spoken": *\\[' in src[on:]
+    assert "has_switch LEGION_BOARD" in src  # the 404 check stays for a rollback to SWITCHES
+    # What the probes rely on in the engine: the switched-off words and the 200 body's key.
+    views = (SERVER / "board" / "views.py").read_text(encoding="utf-8")
+    assert "(LEGION_BOARD is not on)" in views and "spoken = serializers.ListField(" in views
