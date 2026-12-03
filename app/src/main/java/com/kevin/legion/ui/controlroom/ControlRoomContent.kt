@@ -38,7 +38,7 @@ import com.kevin.legion.ui.theme.soft.TypesetType
 @Composable
 fun ControlRoomContent(state: ControlRoomUiState, actions: ControlRoomActions, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().background(SoftColors.ground).testTag(ROOT_TAG)) {
-        Masthead(actions)
+        Masthead("Control room", actions.onBack, actions.onRefresh)
         Tabs(state, actions.onTab)
         state.message?.let {
             val at = gutter.padding(vertical = 8.dp)
@@ -55,12 +55,13 @@ fun ControlRoomContent(state: ControlRoomUiState, actions: ControlRoomActions, m
     }
 }
 
+/** Back, the screen's [title] and Refresh over a rule (shared with the Lab, LAB-517 T2). */
 @Composable
-private fun Masthead(actions: ControlRoomActions) {
+internal fun Masthead(title: String, onBack: () -> Unit, onRefresh: () -> Unit) {
     Row(gutter.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTap(R.drawable.ms_arrow_back, "Back", actions.onBack)
-        Text("Control room", style = TypesetType.lead, color = SoftColors.text, modifier = Modifier.weight(1f))
-        IconTap(R.drawable.ms_refresh, "Refresh", actions.onRefresh)
+        IconTap(R.drawable.ms_arrow_back, "Back", onBack)
+        Text(title, style = TypesetType.lead, color = SoftColors.text, modifier = Modifier.weight(1f))
+        IconTap(R.drawable.ms_refresh, "Refresh", onRefresh)
     }
     HorizontalDivider(thickness = 1.dp, color = SoftColors.text)
 }
