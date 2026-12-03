@@ -1,7 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "source": "server/engine_mcp/cards.py (the general kinds: readings, status_list, trend, and their optional picture fields)",
-  "about": "One made-up card of each general kind, in the engine's wire shape, with the words every screen must say for it. The engine's tests check each card against cards.check(), the web's and the phone's parse it and draw these exact words. `headline` is the big line at the top of the card (null: the card draws none). Edit all three sides together.",
+  "about": "One made-up card of each general kind, in the engine's wire shape, with the words every screen must say for it. The engine's tests check each card against cards.check(), the web's and the phone's parse it and draw these exact words. `headline` is the big line at the top of the card (null: the card draws none). `key` (optional, `^[a-z0-9:_/-]{1,60}$`, v3) is a card's identity across turns: the Sleep card carries one, the others none. Edit all three sides together.",
   "cards": [
     {
       "card": {
@@ -139,6 +139,7 @@
       "card": {
         "card": "trend",
         "title": "Sleep",
+        "key": "sleep",
         "period": "Last 4 nights logged",
         "unit": "h",
         "style": "bars",

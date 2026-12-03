@@ -66,7 +66,8 @@ object LiveCardReads {
     }
 
     fun checklistCard(checklistId: Long, name: String, lines: List<ChecklistLine>): ConversationCard.Checklist =
-        PhoneCards.checklist(name, lines).copy(source = CardSource.Checklist(checklistId))
+        PhoneCards.checklist(name, lines)
+            .copy(source = CardSource.Checklist(checklistId), key = "checklist:$checklistId")
 
     /** `read_list`'s card: the reminders, in the order the tool reads them out. */
     suspend fun reminders(context: Context): ConversationCard.Checklist {
@@ -75,7 +76,8 @@ object LiveCardReads {
     }
 
     fun remindersCard(lines: List<ChecklistLine>): ConversationCard.Checklist =
-        PhoneCards.checklist(PhoneCards.TODO_LIST_NAME, lines).copy(source = CardSource.Reminders)
+        PhoneCards.checklist(PhoneCards.TODO_LIST_NAME, lines)
+            .copy(source = CardSource.Reminders, key = "checklist:todos")
 
     /**
      * After a calendar write on [dayStartMs]..[dayEndMs]: when no open card shows that day, its day

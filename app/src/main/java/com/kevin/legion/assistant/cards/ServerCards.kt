@@ -13,7 +13,26 @@ import org.json.JSONObject
  */
 object ServerCards {
 
-    fun parse(card: JSONObject): ConversationCard? = runCatching {
+    /** The wire `key` rule (`cards.py` KEY_RE): lower-case words, digits and `: _ / -`, 1 to 60. */
+    private val KEY = Regex("^[a-z0-9:_/-]{1,60}$")
+
+    /** A bad key drops the key, never the card (the engine's `safe()` does the same). */
+    fun parse(card: JSONObject): ConversationCard? = parseKind(card)?.let { parsed ->
+        card.str("key")?.takeIf { KEY.matches(it) }?.let { withKey(parsed, it) } ?: parsed
+    }
+
+    private fun withKey(card: ConversationCard, key: String): ConversationCard = when (card) {
+        is ConversationCard.Bars -> card.copy(key = key)
+        is ConversationCard.Timeline -> card.copy(key = key)
+        is ConversationCard.Car -> card.copy(key = key)
+        is ConversationCard.Steps -> card.copy(key = key)
+        is ConversationCard.Checklist -> card.copy(key = key)
+        is ConversationCard.Readings -> card.copy(key = key)
+        is ConversationCard.StatusList -> card.copy(key = key)
+        is ConversationCard.Trend -> card.copy(key = key)
+    }
+
+    private fun parseKind(card: JSONObject): ConversationCard? = runCatching {
         when (card.optString("card").ifBlank { card.optString("kind") }) {
             "bars" -> bars(card)
             "timeline" -> timeline(card)

@@ -11,6 +11,8 @@ export type Flag = 'unverified' | 'estimate'
 
 interface Common {
   title: string
+  /** Optional identity across turns (`^[a-z0-9:_/-]{1,60}$`): a newer card with the same key replaces this one. */
+  key?: string
   scope?: string
   period?: string
   note?: string

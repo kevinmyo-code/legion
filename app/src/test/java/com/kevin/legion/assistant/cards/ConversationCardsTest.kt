@@ -215,6 +215,64 @@ class ConversationCardsTest {
         assertEquals(3, ConversationCards.state.value.visible.size)
     }
 
+    private fun board(vararg names: String, key: String? = "board") =
+        ConversationCard.StatusList("Factory board", names.map { StatusRow(it, RowStatus.OK) }, key = key)
+
+    @Test
+    fun `two publishes with the same key leave one card, the newer, as the newest`() {
+        ConversationCards.begin()
+        ConversationCards.publish(board("old"))
+        ConversationCards.publish(list("Packing"))
+        ConversationCards.publish(board("new"))
+        val cards = ConversationCards.state.value.cards
+        assertEquals(2, cards.size)
+        assertEquals("Packing", (cards[0] as ConversationCard.Checklist).listName)
+        assertEquals("new", (cards[1] as ConversationCard.StatusList).items.single().name)
+        assertEquals(3L, ConversationCards.state.value.serial)
+    }
+
+    @Test
+    fun `different keys stack, and a card with no key always appends`() {
+        ConversationCards.begin()
+        ConversationCards.publish(board("a", key = "board"))
+        ConversationCards.publish(board("b", key = "budget"))
+        ConversationCards.publish(board("c", key = null))
+        ConversationCards.publish(board("d", key = null))
+        assertEquals(4, ConversationCards.state.value.cards.size)
+    }
+
+    @Test
+    fun `a replacement shows again when its stack was dismissed`() {
+        ConversationCards.begin()
+        ConversationCards.publish(board("old"))
+        ConversationCards.dismiss()
+        ConversationCards.publish(board("new"))
+        assertFalse(ConversationCards.state.value.dismissed)
+        assertEquals(1, ConversationCards.state.value.visible.size)
+    }
+
+    @Test
+    fun `a closed card is not resurrected, its replacement simply shows`() {
+        ConversationCards.begin()
+        val old = board("old")
+        ConversationCards.publish(old)
+        ConversationCards.close(old)
+        assertTrue(ConversationCards.state.value.cards.isEmpty())
+        ConversationCards.publish(board("new"))
+        val cards = ConversationCards.state.value.cards
+        assertEquals(1, cards.size)
+        assertEquals("new", (cards.single() as ConversationCard.StatusList).items.single().name)
+    }
+
+    @Test
+    fun `a keyed car card still merges with the newest car of the same name`() {
+        ConversationCards.begin()
+        ConversationCards.publish(car(recalls = emptyList()).copy(key = "car:jeep"))
+        ConversationCards.publish(car(codes = emptyList()).copy(key = "car:jeep"))
+        val merged = ConversationCards.state.value.cards.single() as ConversationCard.Car
+        assertEquals(setOf(CarPart.RECALLS, CarPart.CODES), merged.parts.keys)
+    }
+
     @Test
     fun `serial counts every card that landed, and not one that was dropped`() {
         ConversationCards.publish(list("Dropped, nothing open"))

@@ -58,6 +58,13 @@ describe('the shared fixtures', () => {
     for (const f of fixtures) expect(asCard(f.card)).toBe(f.card)
   })
 
+  test('a card with a key is still a card, and one without needs none', () => {
+    const keyed = fixtures.filter((f) => 'key' in f.card)
+    expect(keyed.length).toBeGreaterThan(0)
+    for (const f of keyed) expect(asCard(f.card)?.key).toMatch(/^[a-z0-9:_/-]{1,60}$/)
+    expect(fixtures.some((f) => !('key' in f.card))).toBe(true)
+  })
+
   test('readings say every value in the fixture words, unread as "not read"', () => {
     for (const f of of('readings')) {
       const card = asCard(f.card) as ReadingsCard

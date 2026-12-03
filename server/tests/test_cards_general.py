@@ -31,6 +31,34 @@ def test_every_shared_fixture_fits_its_shape():
     assert kinds == set(cards.GENERAL_KINDS)
 
 
+def test_the_keyed_fixture_carries_a_key_that_fits():
+    keyed = [e["card"]["key"] for e in _fixtures() if "key" in e["card"]]
+    assert keyed and all(cards._key_ok(k) for k in keyed)
+
+
+def test_a_key_is_optional_and_a_bad_key_fails_check():
+    plain = cards.status_list_card("Services", [cards.status("Voice", "ok")])
+    assert "key" not in plain and cards.check(plain)
+    keyed = cards.status_list_card("Services", [cards.status("Voice", "ok")], key="board")
+    assert keyed["key"] == "board" and cards.check(keyed)
+    for bad in ("Board", "", "a b", "x" * 61, 7):
+        assert not cards.check({**keyed, "key": bad})
+
+
+def test_safe_drops_a_bad_key_and_keeps_the_card():
+    rows = [cards.status("Voice", "ok")]
+    card = cards.safe(cards.status_list_card, "Services", rows, key="Bad Key")
+    assert card is not None and "key" not in card
+    assert cards.safe(cards.status_list_card, "Services", [], key="board")["key"] == "board"
+    bars = cards.safe(lambda: {"card": "bars", "title": "t", "key": "NO"})
+    assert bars == {"card": "bars", "title": "t"}
+
+
+def test_builders_name_the_cards_that_have_one_identity():
+    weight = cards.weight_trend_card({"points": [{"day": "2026-11-01", "weight_lbs": 180.0}]})
+    assert weight["key"] == "weight" and cards.check(weight)
+
+
 def test_status_words_are_the_ones_every_screen_says():
     statuses = next(e for e in _fixtures() if e["card"]["card"] == "status_list")
     said = [cards.STATUS_WORDS[i["status"]] for i in statuses["card"]["items"]]
@@ -246,6 +274,7 @@ def test_budget_pace_says_on_track_or_over_in_words_attention_first():
     card = cards.budget_pace_card(body)
     assert cards.check(card)
     assert card["period"] == "November 2026, day 15 of 30"
+    assert card["key"] == "budget"
     assert [(r["name"], r["status"]) for r in card["items"]] == [
         ("Fuel", "attention"),
         ("Groceries", "attention"),

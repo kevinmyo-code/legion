@@ -6,6 +6,10 @@ transcript. The format is shared with the phone, so its field names are fixed:
 
 - common: `card` ("bars" | "timeline" | "car" | "steps" | "checklist" | "diagram" | "resume"),
   `title`, optional `scope`, `period`, `note` (plain words, e.g. "Includes $12.40 unverified").
+- `key` (optional, `^[a-z0-9:_/-]{1,60}$`, LAB-517 T1, fixtures v3): the card's identity across
+  turns. A screen holding a card with the same key replaces it with the newer one instead of
+  stacking both; no key, the card appends as before. A key that does not fit is dropped by
+  `safe()`, never the card.
 - bars: `unit` ("usd", values in integer cents, or "" for counts), `points: [{label, value,
   flag?}]` (flag "unverified" or "estimate"), at most 8, and `more` (rows not shown).
 - timeline: `date` (YYYY-MM-DD in the household's zone), `zone` ("UTC-06:00", never an IANA
@@ -109,16 +113,21 @@ STATUS_WORDS = {
     "not_reached": "Not reached",
 }
 _AT = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
+KEY_RE = re.compile(r"^[a-z0-9:_/-]{1,60}$")
 
 
 def safe(builder, *args, **kwargs) -> dict | None:
     """`builder(*args, **kwargs)`, or None when it raises or makes a card of a general kind
-    (readings, status_list, trend) that does not fit its shape. Logged, never re-raised."""
+    (readings, status_list, trend) that does not fit its shape. Logged, never re-raised.
+    A `key` that does not fit KEY_RE is dropped from any card: the card still goes out."""
     try:
         card = builder(*args, **kwargs)
     except Exception:  # noqa: BLE001 - a card must never fail the tool it decorates
         log.exception("card builder %s failed; the result goes out without a card", builder)
         return None
+    if isinstance(card, dict) and "key" in card and not _key_ok(card["key"]):
+        log.error("card builder %s made a bad key %r; no key goes out", builder, card["key"])
+        card = {k: v for k, v in card.items() if k != "key"}
     if card is not None and card.get("card") in GENERAL_KINDS and not check(card):
         log.error("card builder %s made a %s card that does not fit", builder, card.get("card"))
         return None
@@ -138,8 +147,14 @@ def _at_ok(value) -> bool:
     return value is None or (isinstance(value, str) and bool(_AT.match(value)))
 
 
+def _key_ok(value) -> bool:
+    return isinstance(value, str) and bool(KEY_RE.match(value))
+
+
 def _common_ok(card: dict) -> bool:
     if not isinstance(card.get("title"), str) or not card["title"]:
+        return False
+    if "key" in card and not _key_ok(card["key"]):
         return False
     return all(card.get(k) is None or isinstance(card[k], str) for k in ("scope", "period", "note"))
 
@@ -332,8 +347,10 @@ def for_viewer(card: dict | None, recruiter: bool) -> dict | None:
     return card if card.get("card") in RECRUITER_KINDS else None
 
 
-def _common(kind: str, title: str, scope, period, note) -> dict:
+def _common(kind: str, title: str, scope, period, note, key=None) -> dict:
     card = {"card": kind, "title": title}
+    if key:
+        card["key"] = key
     for key, value in (("scope", scope), ("period", period), ("note", note)):
         if value:
             card[key] = value
@@ -381,11 +398,19 @@ def reading(
 
 
 def readings_card(
-    title: str, items: list[dict], *, at=None, scope=None, period=None, note=None, lead=None
+    title: str,
+    items: list[dict],
+    *,
+    at=None,
+    scope=None,
+    period=None,
+    note=None,
+    lead=None,
+    key=None,
 ):
     """A readings card, the first READINGS_MAX items shown and the rest counted in `more`.
     `lead` is the index of the item drawn as the headline; dropped when it is not shown."""
-    card = _common("readings", title, scope, period, note)
+    card = _common("readings", title, scope, period, note, key)
     if at:
         card["at"] = at
     card["items"] = items[:READINGS_MAX]
@@ -411,9 +436,11 @@ def status(name: str, state: str, note=None, *, meter=None, level=None) -> dict:
     return item
 
 
-def status_list_card(title: str, items: list[dict], *, at=None, scope=None, period=None, note=None):
+def status_list_card(
+    title: str, items: list[dict], *, at=None, scope=None, period=None, note=None, key=None
+):
     """A status_list card, the first STATUS_MAX rows shown and the rest counted in `more`."""
-    card = _common("status_list", title, scope, period, note)
+    card = _common("status_list", title, scope, period, note, key)
     if at:
         card["at"] = at
     card["items"] = items[:STATUS_MAX]
@@ -440,9 +467,10 @@ def trend_card(
     note=None,
     guide=None,
     style=None,
+    key=None,
 ):
     """`guide` is a (value, label) pair: one reference line the source states."""
-    card = _common("trend", title, scope, period, note)
+    card = _common("trend", title, scope, period, note, key)
     card["unit"] = unit
     card["series"] = lines[:TREND_SERIES_MAX]
     if guide is not None:
@@ -1040,6 +1068,7 @@ def budget_pace_card(body: dict) -> dict | None:
         period=f"{_month_words(body.get('month'))}, day {body.get('days_elapsed')} of "
         f"{body.get('days_in_month')}",
         note=" ".join(notes) or None,
+        key="budget",
     )
 
 
@@ -1137,6 +1166,7 @@ def weight_trend_card(data: dict) -> dict | None:
         period=f"Last {len(points)} days",
         note=" ".join(notes),
         guide=(goal, f"Goal {goal:g} lb") if _number(goal) else None,
+        key="weight",
     )
 
 

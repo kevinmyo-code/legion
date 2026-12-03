@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import com.kevin.legion.assistant.cards.CardSource
 import com.kevin.legion.assistant.cards.ChecklistLine
 import com.kevin.legion.assistant.cards.ConversationCard
+import com.kevin.legion.assistant.cards.ConversationCards
 import com.kevin.legion.assistant.cards.PhoneCards
 import com.kevin.legion.ui.theme.soft.SoftTheme
 import org.junit.Assert.assertEquals
@@ -84,6 +85,37 @@ class CardStageArrivalTest {
         rule.waitForIdle()
         rule.onNodeWithText("1 of 2").assertExists()
         rule.onNodeWithText("gloves", substring = true).assertExists()
+    }
+
+    @Test
+    fun `a keyed card published again replaces its page and the stage turns to page one`() {
+        ConversationCards.end()
+        ConversationCards.begin()
+        fun sync() {
+            cards = ConversationCards.state.value.cards
+            serial = ConversationCards.state.value.serial
+        }
+        ConversationCards.publish(list("Camping", "tent", id = 1).copy(key = "checklist:1"))
+        ConversationCards.publish(list("Packing", "socks", id = 2))
+        sync()
+        rule.setContent { SoftTheme { CardStage(cards, onClose = {}, arrival = serial) } }
+        older()
+        rule.onNodeWithText("2 of 2").assertExists()
+        ConversationCards.publish(list("Camping", "tent", "rope", id = 1).copy(key = "checklist:1"))
+        sync()
+        rule.waitForIdle()
+        rule.onNodeWithText("1 of 2").assertExists()
+        rule.onNodeWithText("rope", substring = true).assertExists()
+        ConversationCards.end()
+    }
+
+    @Test
+    fun `a keyed page keeps one page key across a replacement`() {
+        val first = ConversationCard.StatusList("Factory board", emptyList(), key = "board")
+        val second = ConversationCard.StatusList("Factory board", emptyList(), more = 2, key = "board")
+        assertEquals(pageKeys(listOf(first)), pageKeys(listOf(second)))
+        val other = ConversationCard.StatusList("Budget", emptyList(), key = "budget")
+        assertEquals(2, pageKeys(listOf(first, other)).toSet().size)
     }
 
     @Test

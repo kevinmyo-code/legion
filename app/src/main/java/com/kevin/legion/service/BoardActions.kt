@@ -162,6 +162,7 @@ object BoardActions {
                 title = "Factory board",
                 items = rows,
                 more = (brief.cards.size - CARD_ROWS).coerceAtLeast(0),
+                key = "board",
             ),
         )
     }

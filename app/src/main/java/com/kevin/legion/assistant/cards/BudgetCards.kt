@@ -43,6 +43,7 @@ object BudgetCards {
             note = note,
             provenance = CardProvenance(readAtMs = saved?.savedAtMs ?: nowMs),
             open = CardDestination.MONEY,
+            key = "budget",
         )
     }
 

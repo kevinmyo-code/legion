@@ -77,14 +77,17 @@ internal fun CardStageSurface(
 }
 
 /**
- * One key per page that survives a live card read again in place: its source, numbered when two
+ * One key per page that survives a live card read again in place: its wire key (a card a builder
+ * named, which a newer turn's card replaces), else its source, numbered when two
  * pages share one; a card with no source keeps its object identity. A new key would rebuild the page
  * and drop a long card's scroll on every refresh. Strings, so a key can be saved in a Bundle.
  */
 internal fun pageKeys(pages: List<ConversationCard>): List<String> {
     val seen = HashMap<String, Int>()
     return pages.map { card ->
-        val base = card.source?.toString() ?: "card@" + System.identityHashCode(card)
+        val base = card.key?.let { "key:$it" }
+            ?: card.source?.toString()
+            ?: ("card@" + System.identityHashCode(card))
         val n = seen.merge(base, 1, Int::plus) ?: 1
         if (n == 1) base else "$base#$n"
     }

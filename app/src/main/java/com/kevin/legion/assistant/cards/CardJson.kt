@@ -15,6 +15,7 @@ object CardJson {
         card.scope?.let { out.put("scope", it) }
         card.period?.let { out.put("period", it) }
         card.note?.let { out.put("note", it) }
+        card.key?.let { out.put("key", it) }
         when (card) {
             is ConversationCard.Bars -> bars(out, card)
             is ConversationCard.Timeline -> timeline(out, card)

@@ -38,6 +38,9 @@ data class ConversationCardsState(
  * - [endVoice] when a voice conversation ends: cleared, unless a typed ask opened the stack.
  * - [end] for the Home button, a new conversation or a crisis: everything is cleared.
  *
+ * A card with a [ConversationCard.key] replaces any stacked card with the same key: removed, the new
+ * one appended as the newest, so the stage jumps to it. A card with no key appends as always.
+ *
  * A car card for the same car as the newest card merges into it ([mergeCar]), so get_next_service,
  * check_recalls and get_codes in one answer build one car rather than three.
  */
@@ -65,10 +68,14 @@ object ConversationCards {
         _state.update { current ->
             if (!current.open) return@update current
             val last = current.cards.lastOrNull()
-            val cards = if (card is ConversationCard.Car && last is ConversationCard.Car && last.name == card.name) {
-                current.cards.dropLast(1) + mergeCar(last, card)
-            } else {
-                current.cards + card
+            val cards = when {
+                card is ConversationCard.Car && last is ConversationCard.Car && last.name == card.name ->
+                    current.cards.dropLast(1) + mergeCar(last, card)
+                // The same card again with newer data: the old page goes and the new one is the
+                // newest (LAB-517 T1). A card Kevin closed is already out of the stack, so the
+                // replacement simply shows; nothing is resurrected.
+                card.key != null -> current.cards.filter { it.key != card.key } + card
+                else -> current.cards + card
             }
             current.copy(cards = cards.takeLast(KEEP), dismissed = false, serial = current.serial + 1)
         }

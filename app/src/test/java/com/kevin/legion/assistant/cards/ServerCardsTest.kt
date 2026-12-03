@@ -17,6 +17,17 @@ class ServerCardsTest {
     private fun json(text: String) = JSONObject(text)
 
     @Test
+    fun `a key on the wire is read, and a key that does not fit drops the key, not the card`() {
+        val base = """{"card":"checklist","title":"Groceries","list_name":"Groceries","items":[],"more":0"""
+        assertEquals("checklist:groceries", ServerCards.parse(json("""$base,"key":"checklist:groceries"}"""))!!.key)
+        assertNull(ServerCards.parse(json("$base}"))!!.key)
+        for (bad in listOf("Has Caps", "", "x".repeat(61), "a b")) {
+            val parsed = ServerCards.parse(json("""$base,"key":${org.json.JSONObject.quote(bad)}}"""))
+            assertNull(bad, parsed!!.key)
+        }
+    }
+
+    @Test
     fun `a car card from next_service reads only the service part`() {
         val card = ServerCards.parse(
             json(

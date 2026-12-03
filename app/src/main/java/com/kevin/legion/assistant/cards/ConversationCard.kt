@@ -34,6 +34,13 @@ sealed class ConversationCard {
      */
     open val source: CardSource? get() = null
 
+    /**
+     * The card's identity across turns (the shared format's optional `key`, `^[a-z0-9:_/-]{1,60}$`,
+     * LAB-517 T1): a later card with the same key replaces the earlier one in the stack rather than
+     * stacking beside it ([ConversationCards.publish]). Null: no identity, it appends as before.
+     */
+    abstract val key: String?
+
     /** `unit` is "usd" (values are Long cents) or "" (counts). At most [MAX_POINTS] points. */
     data class Bars(
         override val title: String,
@@ -44,6 +51,7 @@ sealed class ConversationCard {
         override val period: String? = null,
         override val note: String? = null,
         override val provenance: CardProvenance? = null,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "bars"
     }
@@ -60,6 +68,7 @@ sealed class ConversationCard {
         override val note: String? = null,
         override val provenance: CardProvenance? = null,
         override val source: CardSource? = null,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "timeline"
     }
@@ -79,6 +88,7 @@ sealed class ConversationCard {
         /** Words about the card as a whole that belong to no part (the mileage caveat). */
         val extraNote: String? = null,
         override val provenance: CardProvenance? = null,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "car"
 
@@ -100,6 +110,7 @@ sealed class ConversationCard {
         override val period: String? = null,
         override val note: String? = null,
         override val provenance: CardProvenance? = null,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "steps"
     }
@@ -114,6 +125,7 @@ sealed class ConversationCard {
         override val note: String? = null,
         override val provenance: CardProvenance? = null,
         override val source: CardSource? = null,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "checklist"
     }
@@ -141,6 +153,7 @@ sealed class ConversationCard {
         val forgetIds: List<String>? = null,
         /** The item drawn as the card's headline (the shared format's `lead`); null draws none. */
         val lead: Int? = null,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "readings"
     }
@@ -156,6 +169,7 @@ sealed class ConversationCard {
         override val note: String? = null,
         override val provenance: CardProvenance? = null,
         val open: CardDestination? = null,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "status_list"
     }
@@ -175,6 +189,7 @@ sealed class ConversationCard {
         val open: CardDestination? = null,
         val guide: CardMark? = null,
         val style: TrendStyle = TrendStyle.LINE,
+        override val key: String? = null,
     ) : ConversationCard() {
         override val kind: String get() = "trend"
     }
