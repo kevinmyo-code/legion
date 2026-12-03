@@ -171,6 +171,8 @@ if (-not $addHooks -and -not $NoSessionHooks) {
 }
 if ($addHooks) {
     $hookCmd = "`"$pyw`" `"$Hook`""
+    # Forward slashes: Claude Code runs hooks through Git Bash, which eats backslashes.
+    $hookCmd = $hookCmd.Replace('\', '/')
     & $py $Hook --install-settings $UserSettings $hookCmd
     if ($LASTEXITCODE -ne 0) { throw "Could not merge the session hooks into $UserSettings." }
 }

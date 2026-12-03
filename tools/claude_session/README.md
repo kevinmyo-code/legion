@@ -102,7 +102,8 @@ config: does nothing. The worker's own session sets `LEGION_CLAUDE_WORKER=1` and
 
 `install.ps1` asks before merging the hooks in (`-SessionHooks` / `-NoSessionHooks` to skip the
 question); it keeps existing hooks, writes `settings.json.bak-<stamp>`, and is safe to re-run.
-`uninstall.ps1` removes only entries whose command names `session_hook.py`. By hand:
+The command is written with forward slashes (`C:/Users/.../pythonw.exe C:/.../session_hook.py`):
+Claude Code runs hooks through Git Bash, which eats backslashes. `uninstall.ps1` removes only entries whose command names `session_hook.py`. By hand:
 `python session_hook.py --install-settings <path>` / `--uninstall-settings <path>`.
 
 ## Rules it enforces

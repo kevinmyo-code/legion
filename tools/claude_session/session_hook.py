@@ -151,17 +151,28 @@ def report(text: str, env=None, paths: Paths | None = None,
 # --- settings merge (install.ps1 / uninstall.ps1) -----------------------------------------------
 
 
+def _slashes(command: str) -> str:
+    """Forward slashes only. Claude Code runs a hook command through Git Bash on Windows, which
+    eats the backslashes of a `C:\\Users\\...` path and leaves one that does not exist (2026-12-03:
+    every session hook failed that way). Windows takes `C:/Users/...` everywhere."""
+    return command.replace("\\", "/")
+
+
 def hook_command(python: str | None = None) -> str:
     py = python or sys.executable
-    return f'"{py}" "{os.path.abspath(__file__)}"'
+    return _slashes(f'"{py}" "{os.path.abspath(__file__)}"')
 
 
 def _is_ours(h) -> bool:
+    # Matches on the script name alone, so an entry written with backslashes (older installs),
+    # forward slashes, or with the slashes already eaten still counts: no duplicate on re-install,
+    # and uninstall removes all of them.
     return isinstance(h, dict) and OURS in str(h.get("command", ""))
 
 
 def install_settings(path: Path, command: str) -> bool:
     """Merge our hooks in. Returns True if the file changed. Backs up the old file first."""
+    command = _slashes(command)  # install.ps1 hands in a backslash path; never write one
     path = Path(path)
     data = read_json(path, None) if path.exists() else {}
     if not isinstance(data, dict):

@@ -163,6 +163,30 @@ class SettingsMergeTest(unittest.TestCase):
         self.assertEqual(json.loads(self.path.read_text()), self.original)
         self.assertFalse(sh.uninstall_settings(self.path))
 
+    def test_command_is_written_with_forward_slashes(self):
+        cmd = sh.hook_command("C:\\Users\\k\\anaconda3\\pythonw.exe")
+        self.assertNotIn("\\", cmd)
+        self.assertIn("C:/Users/k/anaconda3/pythonw.exe", cmd)
+        # install.ps1 passes a backslash command in; install_settings must still write slashes.
+        sh.install_settings(
+            self.path, '"C:\\py\\pythonw.exe" "C:\\r\\tools\\claude_session\\session_hook.py"')
+        written = json.loads(self.path.read_text())["hooks"]["Stop"][-1]["hooks"][0]["command"]
+        self.assertNotIn("\\", written)
+        self.assertIn("C:/r/tools/claude_session/session_hook.py", written)
+
+    def test_old_entries_in_any_slash_style_are_recognised(self):
+        old = {"Stop": [{"hooks": [{"type": "command", "command": c}]} for c in (
+            '"C:\\py\\pythonw.exe" "C:\\r\\session_hook.py"',  # old backslash install
+            "C:Userskevinsession_hook.py",                     # slashes eaten by Git Bash
+            "C:/py/pythonw.exe C:/r/session_hook.py")]}        # forward slashes
+        self.path.write_text(json.dumps({"hooks": old}))
+        # Every event but Stop is new; Stop already has ours and must not gain a fourth.
+        sh.install_settings(self.path, sh.hook_command("python"))
+        hooks = json.loads(self.path.read_text())["hooks"]
+        self.assertEqual(len(hooks["Stop"]), 3)
+        self.assertTrue(sh.uninstall_settings(self.path))
+        self.assertNotIn("Stop", json.loads(self.path.read_text()).get("hooks", {}))
+
     def test_missing_file_created(self):
         p = Path(self.tmp.name) / "new.json"
         self.assertTrue(sh.install_settings(p, "python session_hook.py"))
