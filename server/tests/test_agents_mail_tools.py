@@ -671,10 +671,10 @@ def test_a_short_body_is_read_back_whole_and_a_long_one_says_how_much_was_left_o
 
 
 def test_an_unbroken_body_never_says_zero_more_when_text_was_cut():
-    body = "x" * (tools.READBACK_CHARS + 50)
+    body = "x" * (tools.READBACK_CHARS + 57)
     said = tools.readback(["a@x.com"], "S", body)
-    assert "...and 50 more characters." in said
-    assert "0 more" not in said
+    assert "...and 57 more characters." in said
+    assert " 0 more" not in said
 
 
 def test_a_body_of_exactly_the_read_back_limit_is_not_called_shortened():

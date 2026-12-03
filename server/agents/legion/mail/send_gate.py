@@ -115,7 +115,13 @@ def sends_the_draft(text: str) -> bool:
     """Whether the words are about sending the pending draft (for routing): "send", "send it",
     "go ahead and send the email" yes; "send mom a text", "send it to Bob" no. Hedges and
     questions do not change the answer here; `is_explicit_send` refuses those."""
-    return _names_the_draft([t for t in tokens(text) if t not in _HEDGE_FILLER])
+    found = tokens(text)
+    if "send" not in found:
+        return False
+    # Hedge words are dropped only BEFORE "send" ("can you send it"); after it they are content
+    # ("send you the link" names another message).
+    at = found.index("send")
+    return _names_the_draft([t for t in found[:at] if t not in _HEDGE_FILLER] + found[at:])
 
 
 def is_explicit_send(text: str) -> bool:
