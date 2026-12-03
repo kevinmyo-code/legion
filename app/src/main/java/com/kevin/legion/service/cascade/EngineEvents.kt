@@ -42,6 +42,11 @@ internal sealed interface EngineEvent {
         val guard: String?,
         /** Contract v2: a write that went through, `{tool, title?, list?}`. */
         val writeFact: JSONObject? = null,
+        /**
+         * The tool's screen card (`engine_mcp/cards.py` shape, contract section on `tool`), when it
+         * built one and the viewer may see it. Absent from an engine that does not send it.
+         */
+        val card: JSONObject? = null,
     ) : EngineEvent
     data class Sentence(val text: String, val lineId: String, val role: String) : EngineEvent
     data class Request(val call: EngineCall) : EngineEvent
@@ -149,6 +154,7 @@ internal object EngineEventParse {
         j.optString("outcome"),
         j.optString("guard").takeUnless { j.isNull("guard") || it.isBlank() },
         j.optJSONObject("write_fact"),
+        j.optJSONObject("card"),
     )
 
     private fun done(j: JSONObject): EngineEvent.Done {

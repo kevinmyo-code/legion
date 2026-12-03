@@ -40,9 +40,11 @@ from agents.legion.twins import TWINS
 from agents.runtime.tools import RELAY_ALONE, RELAY_BATCH, ToolCall, ToolOutcome
 from assistant import live, read_through
 from assistant.surface import tools_for, web_description
+from engine_mcp import cards
 from engine_mcp.models import Outcome
 from engine_mcp.tools import ToolResult, run_engine_tool
 from headunit_signin import scope as headunit_scope
+from household.models import is_recruiter
 
 SLOW_TOOLS = frozenset(
     {
@@ -318,6 +320,8 @@ class LegionGateway:
             # Never the figures of a mail result: nothing reads them, and they are mail text.
             data=result.structured if not result.is_error and not mail else None,
             spoken=spoken,
+            # A mail result never makes a card (nothing of a thread goes to a screen here).
+            card=None if mail else cards.for_viewer(result.card, is_recruiter(self.user)),
         )
         if outside:
             wrote = call.name in redact.MAIL_WRITE_TOOLS
@@ -405,6 +409,7 @@ class LegionGateway:
         fact=None,
         data=None,
         spoken=None,
+        card=None,
     ) -> ToolOutcome:
         ms = int((time.monotonic() - started) * 1000)
         writes = bool(tool is not None and tool.writes)
@@ -462,6 +467,7 @@ class LegionGateway:
             ms=ms,
             fact=fact,
             ends_turn=bool(spoken and spoken.ends_turn),
+            card=card,
         )
 
 

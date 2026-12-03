@@ -345,7 +345,7 @@ def run_reads(state, ctx, decision: RouteDecision):
                 "guard": outcome.guard,
             }
         )
-        yield ev.tool_ended(call.name, outcome.ok, outcome.outcome, outcome.guard)
+        yield ev.tool_ended(call.name, outcome.ok, outcome.outcome, outcome.guard, outcome.card)
     asked = [{"functionCall": {"name": c.name, "args": c.args}} for c in calls]
     asked[0]["thoughtSignature"] = SIGNATURE
     state.messages.append({"role": "model", "parts": asked})

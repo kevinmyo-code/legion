@@ -5,7 +5,7 @@ happened, serialisable as one Server-Sent Event.
 - `sentence`: one finished sentence of the reply, as soon as it is complete.
 - `working`: a slow tool is about to run (the limb may play its filler).
 - `tool`: a tool call ended: its name, whether it succeeded, and which guard stopped it, if one did.
-  Never its arguments or result.
+  Never its arguments or result. It carries the tool's screen `card` when it built one.
 - `done`: the turn ended: status, final text, whether any write ran.
 - `error`: the turn could not run; `words` says so.
 """
@@ -42,8 +42,15 @@ def waiting() -> Event:
     return Event("waiting", {})
 
 
-def tool_ended(name: str, ok: bool, outcome: str, guard: str | None) -> Event:
-    return Event("tool", {"name": name, "ok": ok, "outcome": outcome, "guard": guard})
+def tool_ended(
+    name: str, ok: bool, outcome: str, guard: str | None, card: dict | None = None
+) -> Event:
+    """`card` is the screen card the tool built (`engine_mcp/cards.py`), already filtered for the
+    viewer. It rides the event only: never the model's history, state or a checkpoint."""
+    data = {"name": name, "ok": ok, "outcome": outcome, "guard": guard}
+    if card is not None:
+        data["card"] = card
+    return Event("tool", data)
 
 
 def done(status: str, final_text: str, writes_ran: bool, **extra) -> Event:

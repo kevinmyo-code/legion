@@ -41,6 +41,15 @@ def _issued(after_turn: list[dict]) -> dict | None:
     return relay.issued_record(after_turn, asked_at_ms=int(timezone.now().timestamp() * 1000))
 
 
+def _without_card(event: dict) -> dict:
+    """A turn event as a checkpoint keeps it: a `tool` event's screen card is for the limb only
+    (T1b), so it is not stored (a card may hold figures a checkpoint has no need of)."""
+    data = event.get("data") or {}
+    if "card" not in data:
+        return event
+    return {**event, "data": {k: v for k, v in data.items() if k != "card"}}
+
+
 def _without_words(event: dict) -> dict:
     data = {
         k: (OUTSIDE_REPLY_STUB if k in _WORD_FIELDS else v)
@@ -121,7 +130,7 @@ class TurnStore:
     def _checkpoint_row(self, state, node: str, step: int, events) -> dict:
         raw = json.loads(json.dumps(state.to_json(), default=str))
         raw["messages"] = redact.history_for_storage(raw.get("messages") or [], state.outside)
-        kept = [e.to_json() for e in events]
+        kept = [_without_card(e.to_json()) for e in events]
         if state.outside:
             # The node's words may carry the outside text on: none are kept (plan 1119 s5).
             raw["final_text"] = raw["words"] = OUTSIDE_REPLY_STUB

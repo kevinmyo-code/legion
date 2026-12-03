@@ -39,6 +39,9 @@ class ToolOutcome:
     # A write that went through, in words a limb may say under a stop ("Done: ..."): `{tool,
     # title?, list?}` (plan 1119 row 15). Sent on the turn's `tool` event as `write_fact`.
     fact: dict | None = None
+    # The screen card the tool built, for the viewer (`cards.for_viewer`). Sent on the turn's
+    # `tool` event and nowhere else: never in `response`, state, actions or a checkpoint.
+    card: dict | None = None
 
 
 class ToolGateway(Protocol):

@@ -12,6 +12,12 @@ from agents.graph.state import TurnState
 from agents.runtime.events import Event
 
 
+def _without_card(event: dict) -> dict:
+    """The screen card of a `tool` event is the limb's, never kept in a checkpoint (T1b)."""
+    data = event.get("data") or {}
+    return {**event, "data": {k: v for k, v in data.items() if k != "card"}}
+
+
 class CheckpointStore(Protocol):
     def save(self, state: TurnState, node: str, step: int, events: list[Event]) -> None: ...
 
@@ -26,7 +32,7 @@ class MemoryCheckpointStore:
                 "step": step,
                 "node": node,
                 "state": state.to_json(),
-                "events": [e.to_json() for e in events],
+                "events": [_without_card(e.to_json()) for e in events],
             }
         )
 

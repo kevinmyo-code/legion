@@ -1,5 +1,9 @@
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.assistant.cards.ConversationCard
+import com.kevin.legion.assistant.cards.EngineCards
+import com.kevin.legion.assistant.cards.ServerCards
+import com.kevin.legion.assistant.cards.ToolCards
 import com.kevin.legion.service.TextFailure
 import org.json.JSONObject
 
@@ -11,12 +15,14 @@ import org.json.JSONObject
  * - a relayed round: [GeminiTextLoop.Listener.onToolCalls] and `onToolsStarting` (the tool-aware
  *   filler), then `onToolResult` per call;
  * - `working` and engine-side `tool` events: the tool's name only (`onToolCalls`), so a turn that
- *   ran tools is known to have.
+ *   ran tools is known to have. A `tool` event's `card` (when the engine built one) is published
+ *   to the conversation's cards ([ServerCards.parse], so a keyed card replaces its older self).
  * Captions come from `sentence` only: `done.final_text` is a stub after an outside read.
  */
 internal class EngineTurnSink(
     private val listener: GeminiTextLoop.Listener,
     private val now: () -> Long,
+    private val publishCard: (ConversationCard) -> Unit = ToolCards::publish,
 ) : EngineRelaySink {
     private val text = StringBuilder()
     private val toolsRan = mutableListOf<String>()
@@ -63,6 +69,8 @@ internal class EngineTurnSink(
                 synchronized(toolsRan) { toolsRan.add(event.name) }
                 listener.onToolCalls(listOf(event.name))
                 if (event.name !in relayedNames) listener.onEngineTool(event.name, event.ok, event.outcome)
+                // Nothing here reads the card but the screen: it never reaches a model or a store.
+                event.card?.let(ServerCards::parse)?.let { publishCard(EngineCards.withScreen(it, event.name)) }
                 // A write that went through, engine's or relayed: its "Done:" line under a stop.
                 event.writeFact?.let { f ->
                     val shown = JSONObject().put("title", f.optString("title")).put("list", f.optString("list"))

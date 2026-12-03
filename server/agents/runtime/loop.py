@@ -240,7 +240,7 @@ def run_loop(
                 "guard": outcome.guard,
             }
         )
-        ended = ev.tool_ended(call.name, outcome.ok, outcome.outcome, outcome.guard)
+        ended = ev.tool_ended(call.name, outcome.ok, outcome.outcome, outcome.guard, outcome.card)
         if outcome.fact is not None:
             ended.data["write_fact"] = outcome.fact
         return ended

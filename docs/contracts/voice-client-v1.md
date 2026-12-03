@@ -286,6 +286,14 @@ The client:
 While the call runs, the follow-up window stands down and speech follows section 3's merge rule.
 The task line for a relayed tool is the engine's, sent before the `tool_request`.
 
+### 8a. A tool's card on the `tool` event (additive, LAB-517 T1b)
+
+An engine tool that builds a screen card (`server/engine_mcp/cards.py`, wire shape in `shared/cards/fixtures.json`) sends it on that call's `tool` event as an optional `card` object, beside `name`, `ok`, `outcome`, `guard` and `write_fact`. The field is absent when the tool built none.
+1. **It is for a screen only.** The card is never in the model's history, a checkpoint or a trace; the engine strips it before any is stored. A client that draws cards parses it as it parses `_meta.card` from `/mcp` (the phone: `ServerCards.parse`); a card it cannot read is dropped and the turn goes on.
+2. **A card's optional `key` is its identity** across turns: the client replaces a stacked card with the same key by the new one, as the newest. No key, it appends.
+3. **A recruiter's turn carries only the kinds `/try` had** (`cards.for_viewer`); any other card is not sent.
+4. **Old clients are safe.** It is an optional new field on an existing event, so by section 12 it does not change `contract_version`. A client that does not draw cards (the head unit draws none; it does not read this stream today) ignores unknown fields and is unchanged.
+
 ## 9. Engine unreachable
 
 The engine cannot be reached when a post fails, no first event arrives in 20,000 ms, or the turn
