@@ -72,8 +72,13 @@ internal class EngineTypedTurns(
         }
         var marked = false
         val listener = object : GeminiTextLoop.Listener {
-            override fun onToolResult(name: String, args: JSONObject, response: JSONObject, ms: Long, writeDone: Boolean) =
-                call.onToolResult(name, response)
+            override fun onToolResult(
+                name: String,
+                args: JSONObject,
+                response: JSONObject,
+                ms: Long,
+                writeDone: Boolean,
+            ) = call.onToolResult(name, response)
 
             override fun onEngineTool(name: String, ok: Boolean, outcome: String) = call.onEngineTool(name, ok, outcome)
 

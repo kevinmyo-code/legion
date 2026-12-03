@@ -76,8 +76,8 @@ class Prepared:
     prompt: str
     decision: router.RouteDecision
     read_through: bool = False
-    # A greeting's lead kind (`web_greeting.kind_of_source`, or `hello`): what it opens with, said to
-    # the client on `done` so it can keep its own lead history. None for every other kind.
+    # A greeting's lead kind (`web_greeting.kind_of_source`, or `hello`): what it opens with, said
+    # to the client on `done` so it can keep its own lead history. None for every other kind.
     lead: str | None = None
 
 
@@ -158,8 +158,10 @@ def vet(
                 # The graph's own `done` (it keeps the outside-text stub), plus what a client of
                 # a prompt kind needs: the kind, and whether the line asked something (a check-in
                 # that did not is a statement: no window opens).
-                extra = {"lead": lead} if lead else {}
-                event = ev.Event("done", {**event.data, "kind": kind, "question": question, **extra})
+                data = {**event.data, "kind": kind, "question": question}
+                if lead:
+                    data["lead"] = lead
+                event = ev.Event("done", data)
             yield event
         return state
     log.info("prompt_turn_dropped kind=%s reason=%s", kind, reason)

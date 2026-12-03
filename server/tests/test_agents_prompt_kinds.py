@@ -408,7 +408,11 @@ def test_a_greeting_done_names_the_lead_and_only_a_greeting_does(seeded):
     with (`hello` when nothing); a dropped one and every other kind carry no `lead`."""
     conversation = open_conversation(member_request(seeded), None, "test")
     good, _s = _prompt(
-        seeded, conversation, "greeting", {}, m.FakeModel([m.say("Morning, the quiz is the one to watch.")])
+        seeded,
+        conversation,
+        "greeting",
+        {},
+        m.FakeModel([m.say("Morning, the quiz is the one to watch.")]),
     )
     lead = _done(good).get("lead")
     assert lead and lead == lead.lower() and len(lead) <= 20

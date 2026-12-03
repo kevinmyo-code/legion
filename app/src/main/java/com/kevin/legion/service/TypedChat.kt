@@ -19,7 +19,8 @@ data class TypedTurnRecord(
  * Typed chat, end to end (Kevin, 2026-10-27: typed chat goes to a normal text model, voice stays on
  * Gemini Live). Owned by [LiveSessionController], which supplies the shared pieces - the same tool
  * runner, and [turns] (what answers: the engine when it is the brain, the phone's own text loop
- * otherwise, sprint 3b T5 PR3) - and never hands this class the Live session at all. That absence is the guarantee: a typed message cannot open a
+ * otherwise, sprint 3b T5 PR3) - and never hands this class the Live session at all. That absence is
+ * the guarantee: a typed message cannot open a
  * socket, claim the microphone, deafen the wake word or touch the follow-up window, because nothing
  * here can reach any of them.
  *

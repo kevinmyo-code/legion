@@ -80,7 +80,8 @@ class EngineTypedTurnsTest {
         assertEquals("what is due", body.getString("transcript"))
         assertFalse(body.has("audio"))
         assertEquals(false, body.getBoolean("speak"))
-        assertEquals("a typed turn is not a test turn", false, body.getJSONObject("client_facts").optBoolean("test_mode"))
+        val facts = body.getJSONObject("client_facts")
+        assertEquals("a typed turn is not a test turn", false, facts.optBoolean("test_mode"))
         assertTrue(phoneCalls.isEmpty())
     }
 
@@ -104,8 +105,8 @@ class EngineTypedTurnsTest {
             it.textAnswers.add(
                 stream(
                     event("turn", """{"turn_id": "t1", "conversation_id": "c1", "seq": 1}"""),
-                    event("sentence", """{"text": "Please call the helpline.", "line_id": "1.1.1", "role": "answer"}"""),
-                    event("crisis", """{"text": "Please call the helpline."}"""),
+                    event("sentence", """{"text": "Please call.", "line_id": "1.1.1", "role": "answer"}"""),
+                    event("crisis", """{"text": "Please call."}"""),
                     event("done", """{"status": "crisis", "end": true}"""),
                 ),
             )
@@ -130,7 +131,7 @@ class EngineTypedTurnsTest {
     }
 
     @Test
-    fun `an engine that is not the brain leaves the phone loop to answer, and the next message asks again`() = runBlocking {
+    fun `an engine that is not the brain leaves the phone loop to answer, then is asked again`() = runBlocking {
         val off = FakeEngineWire().also { it.attachAnswer = json(200, """{"brain": "phone"}""") }
         val on = FakeEngineWire().also { it.textAnswers.add(said("Engine now.")) }
         val t = turns(brain(this, off), brain(this, on))

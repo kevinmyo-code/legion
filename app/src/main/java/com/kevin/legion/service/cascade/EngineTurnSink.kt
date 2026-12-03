@@ -22,7 +22,7 @@ internal class EngineTurnSink(
     private val toolsRan = mutableListOf<String>()
     private val writesDone = mutableListOf<String>()
 
-    /** Names of this turn's relayed calls: their audit lines come from the phone's own runner, not [EngineEvent.Tool]. */
+    /** This turn's relayed call names: the phone's own runner audits those, not [EngineEvent.Tool]. */
     private val relayedNames: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     @Volatile var conversationId: String? = null

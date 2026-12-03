@@ -83,8 +83,8 @@ def test_parse_splits_cases_turns_calls_and_usage():
 
 
 def test_an_engine_twin_named_by_its_action_matches_the_phone_action_spec():
-    """T5 PR3: the engine runs `read_calendar`; its audit line names it with no arguments, and a case
-    written for the phone's `day` + action `read_calendar` still counts it."""
+    """T5 PR3: the engine runs `read_calendar`; its audit line names it with no arguments, and a
+    case written for the phone's `day` + action `read_calendar` still counts it."""
     twin = ve.ToolCall("e1", "read_calendar", {})
     assert ve.matches(twin, "day/read_calendar") and ve.matches(twin, "read_calendar")
     assert not ve.matches(twin, "day/read_list")
