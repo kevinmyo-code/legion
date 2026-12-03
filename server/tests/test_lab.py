@@ -26,7 +26,7 @@ from board import lab, reading
 from board.flags import BOARD_ENV
 from board.tool import LAB_NOT_FOR_RECRUITER, LAB_OFF, lab_status
 from engine_mcp import github_status as gh
-from engine_mcp.tools import ENDS_TURN, FOR_MODEL, SPEAK_VERBATIM
+from engine_mcp.tools import ENDS_TURN, FOR_MODEL, REPLAY_AS, SPEAK_VERBATIM
 from tests.conftest import _client_for, _member
 
 pytestmark = pytest.mark.django_db
@@ -525,9 +525,11 @@ def test_lab_status_speaks_the_labs_lines_by_code_and_hands_the_model_no_title(
     assert not result.is_error, result.text
     assert result.structured[SPEAK_VERBATIM] == spoken
     assert result.structured[ENDS_TURN] is True
+    # REPLAY_AS is the line the model's next turn sees in its history: no card text either.
+    model_texts = (result.text, result.structured[FOR_MODEL], result.structured[REPLAY_AS])
     for title in ("Pick a teapot", "Bigger orb", "Blue or green", "Workshop PC"):
-        assert title not in result.structured[FOR_MODEL], title
-        assert title not in result.text, title
+        for model_text in model_texts:
+            assert title not in model_text, title
     assert any("Pick a teapot" in line for line in spoken)
     assert result.card["key"] == "lab" and result.card["card"] == "lab"
 
