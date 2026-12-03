@@ -35,10 +35,13 @@ data class LaptopLimits(val hotC: Double, val ramHighPct: Double, val diskLowGb:
 
 data class TempPoint(val at: Instant?, val cpuC: Double?, val gpuC: Double?)
 
-/** Pure: a machine's health to short lines for the sheet and the screen. */
+/** Pure: a machine's health to short lines for the Lab (the header sheet's, until LAB-517 T2) and the screen. */
 object LaptopHealthWording {
 
-    /** One line for the sheet: "Alienware: online, CPU 61 C, GPU 44 C, RAM 70%, C: 180 GB free". */
+    /**
+     * One line: "Alienware: online, CPU 61 C, GPU 44 C, RAM 70%, C: 180 GB free". The Lab's machine
+     * rows draw it since LAB-517 T2; the header sheet it was written for is gone.
+     */
     fun summary(m: ClaudeMachine, wording: ClaudeWording): String? {
         val h = m.health ?: return null
         val state = if (m.isOnline) "online" else wording.machineState(m.state, m.lastSeenAt)

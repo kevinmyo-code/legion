@@ -31,29 +31,13 @@ data class ClaudeTaskModalUi(
     val unavailable: String? = null,
 )
 
-/** One row of the header's Claude sheet: a task or an interactive session, one or two lines. */
-data class ClaudeSheetRowUi(
-    /** Set for a task (tap opens its dialog); null for an interactive session. */
-    val taskId: Int?,
-    val machine: String,
-    val doing: String,
-    val statusText: String,
-    val age: String,
-)
-
-/** What the header sheet draws: the rows, or the read's failure in words. */
-data class ClaudeSheetUi(
-    val loading: Boolean = true,
-    val unavailable: String? = null,
-    val rows: List<ClaudeSheetRowUi> = emptyList(),
-    /** One line per machine that sends health (laptop-health 2026-11-10), above the rows. */
-    val laptops: List<String> = emptyList(),
-)
-
-/** Pure: the engine's rows to the dialog and the sheet. Every status word from [ClaudeSessionRows]. */
+/**
+ * Pure: the engine's rows to the task dialog. Every status word from [ClaudeSessionRows]. The
+ * header's Claude sheet and its rows were here until LAB-517 T2, which put the Lab behind the
+ * header button instead.
+ */
 object ClaudeQuickRows {
     const val REQUEST_WORDS = 10
-    const val SHEET_TASKS = 10
     private val WHITESPACE = Regex("""\s+""")
     private const val NEXT_ANSWER =
         "Nothing on its ask list has run. Answer by voice or on the Claude sessions screen."
@@ -100,34 +84,9 @@ object ClaudeQuickRows {
         }
     }
 
-    /** Newest tasks first (the engine's order), then the interactive sessions, waiting on Kevin first. */
     /** "Alienware: online, CPU 61 C, ..." for each machine that sends health. */
     fun laptops(o: ClaudeOverview, wording: ClaudeWording): List<String> =
         o.status.machines.mapNotNull { LaptopHealthWording.summary(it, wording) }
-
-    fun sheet(o: ClaudeOverview, wording: ClaudeWording): List<ClaudeSheetRowUi> {
-        val tasks = o.tasks.take(SHEET_TASKS).map { t ->
-            val step = if (t.status == ClaudeTask.RUNNING) currentStep(t) else null
-            ClaudeSheetRowUi(
-                taskId = t.id,
-                machine = t.machine ?: "No machine yet",
-                doing = step ?: fewWords(t.request),
-                statusText = ClaudeSessionRows.statusText(t),
-                age = wording.age(t.createdAt),
-            )
-        }
-        val sessions = o.status.sessions.sortedBy { !it.waitingOnYou }.map { s ->
-            val project = s.project.ifBlank { "no project" }
-            ClaudeSheetRowUi(
-                taskId = null,
-                machine = s.machine,
-                doing = s.lastPromptSummary?.let { "$project: $it" } ?: project,
-                statusText = if (s.waitingOnYou) "Waiting on you" else "Session " + s.state,
-                age = wording.age(s.lastSeenAt),
-            )
-        }
-        return tasks + sessions
-    }
 
     /**
      * Reads task [id] every [every] and emits each outcome, until the task is finished and has no

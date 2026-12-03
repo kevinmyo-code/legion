@@ -51,7 +51,10 @@ class ClaudeModalHolder(
     @Synchronized
     fun show(taskId: Int) = set(ClaudeModalPending(taskId, now(), seen = false))
 
-    /** The header sheet's door: Kevin tapped a task, so it is on screen already. */
+    /**
+     * The header sheet's door: Kevin tapped a task, so it is on screen already. The sheet went with
+     * LAB-517 T2, so nothing in the app calls this today; kept for the next tap-to-open door.
+     */
     @Synchronized
     fun open(taskId: Int) = set(ClaudeModalPending(taskId, now(), seen = true))
 

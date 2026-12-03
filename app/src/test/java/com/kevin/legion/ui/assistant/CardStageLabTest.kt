@@ -3,12 +3,15 @@ package com.kevin.legion.ui.assistant
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.kevin.legion.assistant.cards.CardDestination
 import com.kevin.legion.assistant.cards.ConversationCard
 import com.kevin.legion.assistant.cards.ServerCards
 import com.kevin.legion.board.LabFixture
 import com.kevin.legion.ui.theme.soft.SoftTheme
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,8 +21,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The Lab card on the card stage (LAB-517 T2), drawn from `shared/cards/lab.json`: per project its
  * name, counts and the questions under it, where work runs, GitHub's lines, and GitHub not set up
- * said in the engine's words. A board never sent is said in the note and never as "nothing open".
- * Made-up data only.
+ * said in the engine's words, and its link, "Open Lab". A board never sent is said in the note and
+ * never as "nothing open". Made-up data only.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -52,6 +55,18 @@ class CardStageLabTest {
         rule.onNodeWithText("The latest builds passed. 2 open pull requests, 1 open issue.").assertExists()
         rule.onNodeWithText(LabFixture.words.getJSONArray("repos").getString(2)).assertExists()
         rule.onNodeWithText("Nothing is open on the board.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the link reads Open Lab and opens the Lab`() {
+        val lab = ServerCards.parse(LabFixture.card) as ConversationCard.Lab
+        var opened: CardDestination? = null
+        rule.setContent { SoftTheme { CardStage(listOf(lab), onClose = {}, onOpen = { opened = it }) } }
+        // The words are "Open Lab"; the stage draws every card's link in caps.
+        assertEquals("Open Lab", CardDestination.LAB.words)
+        rule.onNodeWithText("OPEN LAB").performClick()
+        assertEquals(CardDestination.LAB, opened)
+        assertEquals(com.kevin.legion.ui.LegionRoute.LAB, cardRoute(CardDestination.LAB))
     }
 
     @Test

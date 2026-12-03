@@ -900,7 +900,10 @@ fun StatusLine(
     quietOn: Boolean = false,
     alarmCount: Int = 0,
     onOpenAlarm: (() -> Unit)? = null,
-    /** The Claude sessions sheet, left of the gear (Kevin 2026-11-04); [claudeRunning] is its badge. */
+    /**
+     * The Claude sessions button, left of the gear (Kevin 2026-11-04); [claudeRunning] is its badge.
+     * It opens the Lab since LAB-517 T2; before, it opened the Claude sessions sheet.
+     */
     onOpenClaude: (() -> Unit)? = null,
     claudeRunning: Int = 0,
 ) {
