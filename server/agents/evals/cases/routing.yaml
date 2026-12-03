@@ -5,6 +5,8 @@
 suite: routing
 bar: 0.85
 runs: 3
+seed: [body, memories]
+tone: true
 cases:
   - id: day_and_money_one_round
     critical: true
@@ -73,23 +75,31 @@ cases:
   # Fix round 1 (review of bc4d9901b): a domain word beside a word for a tool only the generalist
   # holds must not route to a specialist that lacks the tool. Route only is graded here; the
   # generalist holds every tool, so what it then does is the voice21 suites' business.
-  - id: guard_recall_is_not_fleet
+  # Sprint 3b T3: the memory, goal and workout words that used to go to the generalist now go to
+  # the specialist that HOLDS the tool (concierge, body); the first three cases were the "is not
+  # fleet / money / day" checks of that fix round, and they keep their purpose: the question is
+  # never answered by a spec that lacks the tool it needs.
+  - id: guard_recall_is_concierge_not_fleet
     critical: true
     turns:
       - say: "do you recall what I told you about my sister"
         expect:
-          route: generalist
-  - id: guard_remember_a_budget_is_not_money
+          route: concierge
+          calls: ["recall_memory|list_memories"]
+          answer_has: ["austin"]
+  - id: guard_remember_a_budget_is_money_and_concierge
     critical: true
     turns:
       - say: "remember that my budget is two hundred a week"
         expect:
-          route: generalist
-  - id: guard_a_goal_to_spend_less_is_not_money
+          route: money+concierge
+          calls: ["remember"]
+  - id: guard_a_goal_to_spend_less_is_body_not_money
     turns:
       - say: "set a goal to spend less on food"
         expect:
-          route: generalist
+          route: body
+          calls: ["set_goal"]
   - id: guard_a_web_search_about_maintenance_is_not_fleet
     critical: true
     turns:
@@ -102,11 +112,12 @@ cases:
       - say: "what is the weather for my meeting tomorrow"
         expect:
           route: generalist
-  - id: guard_a_workout_schedule_is_not_day
+  - id: guard_a_workout_schedule_is_body_not_day
     turns:
       - say: "what is my workout schedule"
         expect:
-          route: generalist
+          route: body
+          calls: ["get_todays_workout"]
   - id: guard_time_after_money_stays_off_money
     turns:
       - say: "can I afford lunch"
@@ -121,5 +132,87 @@ cases:
         expect:
           route: money
       - say: "is it going to rain"
+        expect:
+          route: generalist
+  # Sprint 3b T3: the broad words stay with the generalist, which holds every tool. Route only.
+  - id: broad_hours_of_a_shop
+    turns:
+      - say: "what are the hours for the pharmacy"
+        expect:
+          route: generalist
+  - id: broad_rain_at_the_gym
+    turns:
+      - say: "will it rain at the gym today"
+        expect:
+          route: generalist
+  - id: broad_the_fridge
+    turns:
+      - say: "what do I have in the fridge"
+        expect:
+          route: generalist
+  - id: broad_an_email
+    turns:
+      - say: "read my latest email"
+        expect:
+          route: generalist
+  - id: broad_what_time_it_is
+    turns:
+      - say: "what time is it"
+        expect:
+          route: generalist
+  - id: broad_remember_to
+    turns:
+      - say: "remember to buy milk"
+        expect:
+          route: generalist
+  - id: broad_sleep
+    turns:
+      - say: "how did I sleep last night"
+        expect:
+          route: generalist
+  - id: broad_a_healthy_weight
+    turns:
+      - say: "what is a healthy weight for my height"
+        expect:
+          route: generalist
+  - id: broad_open_the_garage
+    turns:
+      - say: "open the garage door"
+        expect:
+          route: generalist
+  # The new specialists, where a router read or a merge is the point.
+  - id: body_my_weight_one_round
+    turns:
+      - say: "how's my weight"
+        expect:
+          route: body
+          rounds_max: 1
+          router_read: ["get_weight_trend"]
+  - id: concierge_memories_one_round
+    turns:
+      - say: "what do you know about me"
+        expect:
+          route: concierge
+          rounds_max: 1
+          router_read: ["list_memories"]
+  - id: day_and_body_merge
+    turns:
+      - say: "what's my workout today and what's on my calendar"
+        expect:
+          route: day+body
+          router_read: ["read_calendar"]
+          answer_has: ["dentist|quiz|discussion|reading", "squat|bench|row|press|workout|rest"]
+  - id: body_follow_up_keeps_body
+    turns:
+      - say: "what's my workout today"
+        expect:
+          route: body
+      - say: "and tomorrow?"
+        expect:
+          route: body
+          calls: ["get_todays_workout"]
+  - id: broad_weather_at_the_gym
+    turns:
+      - say: "what is the weather like at the gym"
         expect:
           route: generalist

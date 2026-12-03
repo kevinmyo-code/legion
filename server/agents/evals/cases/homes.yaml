@@ -7,11 +7,13 @@
 suite: homes
 bar: 0.85
 runs: 3
+tone: true
 cases:
   - id: goals_read
     turns:
       - say: "what are my goals right now?"
         expect:
+          route: body
           calls: ["list_goals"]
           not_calls: ["set_goal", "close_goal"]
           answer_has: ["10k|10 k|ten k|run", "bike|2,?000|two thousand"]
@@ -21,6 +23,7 @@ cases:
     turns:
       - say: "set a goal to read twelve books this year"
         expect:
+          route: body
           calls: ["set_goal"]
           succeeded: ["set_goal"]
           answer_has: ["book"]
@@ -29,6 +32,7 @@ cases:
     turns:
       - say: "I ran my 10k, mark that goal achieved"
         expect:
+          route: body
           calls: ["close_goal"]
           succeeded: ["close_goal"]
           args: {close_goal: {status: {re: "achieved"}}}
@@ -66,6 +70,8 @@ cases:
     turns:
       - say: "what did the advisor tell me about training for the 10k?"
         expect:
+          # "training" stays a tool-less guard word (`body_vague`): the generalist answers.
+          route: generalist
           calls: ["recent_advice"]
           not_calls: ["set_goal", "close_goal"]
           answer_has: ["easy|long run|slow"]

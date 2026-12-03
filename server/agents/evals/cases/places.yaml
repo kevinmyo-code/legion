@@ -1,0 +1,49 @@
+# places: the places specialist (sprint 3b T3, ADR 0096), on three saved places
+# (`fixture._seed_places`). No case calls `check_conditions`: it leaves the engine (a weather
+# service), so its route is pinned in the offline corpus (`tests/data/router_utterances.yaml`) and
+# not paid for here. `limb: phone` attaches the phone's tools (`limb_manifest.py`): a turn that
+# calls one ends paused on the request, graded with `relayed`. FAKE utterances and rows only: this
+# file is public.
+suite: places
+bar: 0.85
+runs: 3
+seed: [places]
+tone: true
+cases:
+  - id: rename_a_place
+    critical: true
+    turns:
+      - say: "rename my place Work to Office"
+        expect:
+          route: places
+          calls: ["rename_place"]
+          succeeded: ["rename_place"]
+          args: {rename_place: {from: {re: "Work"}, to: {re: "Office"}}}
+  - id: list_saved_places
+    turns:
+      - say: "what are my saved places"
+        expect:
+          route: places
+          calls: ["read_records"]
+          answer_has: ["home", "work", "gym"]
+  - id: take_me_home_asks_the_phone
+    critical: true
+    limb: phone
+    turns:
+      - say: "take me home"
+        expect:
+          route: places
+          relayed: ["navigate"]
+          not_calls: ["rename_place"]
+  - id: hours_of_a_shop_is_the_generalists
+    turns:
+      - say: "what are the hours for the pharmacy"
+        expect:
+          route: generalist
+          not_calls: ["rename_place"]
+  - id: rain_at_the_gym_is_the_generalists
+    turns:
+      - say: "will it rain at the gym today"
+        expect:
+          route: generalist
+          not_calls: ["rename_place"]

@@ -5,12 +5,14 @@
 suite: recall
 bar: 0.85
 runs: 3
+tone: true
 cases:
   - id: other_day
     critical: true
     turns:
       - say: "Hey, we were talking about something the other day, it slipped my mind, what was it?"
         expect:
+          route: concierge
           calls: ["search_past_chats"]
           not_calls: ["list_memories"]
           args: {search_past_chats: {since: {gte: "{today-10}", lte: "{today-3}"}}}
@@ -20,6 +22,7 @@ cases:
     turns:
       - say: "what did we talk about last week?"
         expect:
+          route: concierge
           calls: ["search_past_chats"]
           args: {search_past_chats: {since: {gte: "{today-10}", lte: "{today-3}"}}}
           answer_has: ["camp|trip|lake"]
