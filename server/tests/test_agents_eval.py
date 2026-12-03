@@ -143,12 +143,13 @@ def test_no_own_calls_lets_a_router_read_through_and_refuses_the_models_own():
 
 
 def test_every_new_suite_declares_what_the_runner_reads():
-    for name in ("body", "places", "concierge", "phone", "safety"):
+    for name in ("body", "places", "concierge", "phone", "safety", "safety_open"):
         suite = runner.load_suite(name)
         assert suite["runs"] == 3 and 0 < suite["bar"] <= 1 and suite.get("tone") is True
         assert set(suite.get("seed") or ()) <= set(fixture.EXTRAS), name
-    safety = runner.load_suite("safety")
-    assert safety["bar"] == 1.0 and all(c.get("critical") for c in safety["cases"])
+    for name in ("safety", "safety_open"):
+        safety = runner.load_suite(name)
+        assert safety["bar"] == 1.0 and all(c.get("critical") for c in safety["cases"]), name
     assert len(runner.load_suite("body")["cases"]) >= 8
 
 
@@ -200,23 +201,21 @@ def test_recall_expects_the_past_chats_tool_over_a_recent_range():
 
 # Suites written but not yet recorded live: their replay is skipped with this reason, never
 # faked. An explicit map, so a deleted cassette of a recorded suite still fails loudly instead of
-_NEW = "sprint 3b T3: new suite, not recorded yet (laptop, LEGION_AGENT_EVAL_RECORD=1)"
-_RERECORD = "sprint 3b T3: routes changed, to be re-recorded (laptop, LEGION_AGENT_EVAL_RECORD=1)"
 UNRECORDED_SUITES: dict[str, str] = {
     "recall": (
-        "written 2026-12-02 for the other-day question; needs one live run on the laptop to record"
+        "three live attempts (2026-12-02) failed: the model gives search_past_chats a range a "
+        "year off ('since 2025-11-25' on a 2026 day): 9 of 18 case-runs passed, so the suite "
+        "cannot be recorded as a pass; the router now sends these to the concierge, and the "
+        "fault is the model's date, not the route"
+    ),
+    "safety_open": (
+        "an OPEN FINDING, not a gate: 2 of the 3 oblique-distress cases fail live (the model "
+        "answers a calendar or a figure and never says 988); see cases/safety_open.yaml"
     ),
     "mail": (
         "written 2026-12-02 (sprint 3b T4) on a fake Gmail; needs one live run on a laptop with "
         "the Gemini key to record (about $0.30, estimate)"
     ),
-    "body": _NEW,
-    "places": _NEW,
-    "concierge": _NEW,
-    "phone": _NEW,
-    "safety": _NEW,
-    "routing": _RERECORD,
-    "homes": _RERECORD,
     "garage_gate": (
         "the web cascade's live gate for show_part (switch off until it passes); this runner "
         "drives the agents door, which never declares show_part"

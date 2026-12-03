@@ -1,0 +1,2025 @@
+{
+ "suite": "concierge",
+ "recorded_at": "2026-12-03T03:36:47.833460+00:00",
+ "zone": "America/Chicago",
+ "runs": {
+  "what_do_you_remember": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " three things remembered. You train on Monday, Wednesday, and Friday, you prefer"
+      }
+     },
+     {
+      "t": "text",
+      "text": " three things remembered. You train on Monday, Wednesday, and Friday, you prefer"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " tea to coffee, and your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " tea to coffee, and your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3vDezvVXZ6SPJ76hlObgUezNAYxXLzZOejDRUhVCigbxia/qwyu/Hz6QPSaNCv+HUPi3y7mSXJL++/P/at9fgmAMJhpEgtmNXGFx5+6A54t8UYIfu4Tbc2wYSKdnZMnz6DysYs2OhtfKnwEODcgmRd17lMXuTSvCOCvI03KQlYqSvj5yooHZh8ALWFIx8mxk4AJrfiI4Dmm1gy/LQ=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3149,
+      "cached": 0,
+      "output": 29,
+      "total": 3178
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " three things on file for you. You train on Monday, Wednesday, and Friday, you prefer tea"
+      }
+     },
+     {
+      "t": "text",
+      "text": " three things on file for you. You train on Monday, Wednesday, and Friday, you prefer tea"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " to coffee, and your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " to coffee, and your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3umw8IKTfAkB9MP0dkKymaE49Z2NDCI/SK1K1mMHso3YZwtupDTegFeMU792NkFK4XGp0BPOVam9WQjcNGbZ1suKoMWWy4JdcJnfAMj3qBN5FmHtrZK3EwtjdpMiK/4Yq7uYqr8OqUx/FIFQqhkhUTncpie3eoZlhLaOCfzkElH2xQGjEa9gGOXDY5yz830Wl3/CPUadEfP8RUaEnY="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3149,
+      "cached": 0,
+      "output": 32,
+      "total": 3181
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " three things on file for you. You train on Monday, Wednesday and Friday, you prefer tea to"
+      }
+     },
+     {
+      "t": "text",
+      "text": " three things on file for you. You train on Monday, Wednesday and Friday, you prefer tea to"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " coffee, and your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " coffee, and your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3txNTYoIAHCZfLRhNiRo8otTUmZ04JkWp5mENvITdrrhC5/IYoJUiQEk7HIwys3niHQnQcSm4onxX53mCjUcAPz44RFEJFaFYsZMTpQq1UVTDFfVZONwhSDRdr85G5f60cdcYL6HFjWrPYbxpgjq95FTpoKgptwIY01WcOLisoChvkRTp8bOhiOo8Mc7czjG092WDRjB12PPJuRc9o="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3149,
+      "cached": 0,
+      "output": 31,
+      "total": 3180
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "recall_the_sister": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "sister"
+        },
+        "id": "call_13208304687067411246"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3sumSV8EZ3Rl5r9jsDECfa//ll3jSvAEHroE3hkg/BwUOvpL2Wg/ZL7WPp5HoeFoFom8XMuUBDxmF+UpBiJNGoU3P4fvuyBEgq5i8qObM9BnNvK8ESCGEecX7MhZQyxVBZbdOe/0vTW/PhGy3Xxj0YlD6ID9Xez3gMsuBgmwkamujQ0REhAKL7bpZQhgPBvgHa0Cgwxw2iDc0fRSA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_13208304687067411246",
+      "name": "recall_memory",
+      "args": {
+       "query": "sister"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2919,
+      "cached": 0,
+      "output": 16,
+      "total": 2935
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You told"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You told"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " me your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " me your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3thXbdbvubLz7ScUvfzdYXwbMGeyTB1XBHRrYiGaQofca4pHXZUuTO1xF9hVLZ5K0hvjFu7OSTfbyPzeJXD3gf3caaM2c6rU0dxetHWYbAm+iAWuFUCZLxQ0XvT/Jo4cU5rBEbaqanFLhIrOk4irVs3j56NR8x4l9gm1sQTRINY3i5RZ8f49b0VkEP89YCtNPWSow4VRkaLPOJqjA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3108,
+      "cached": 0,
+      "output": 9,
+      "total": 3117
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "sister"
+        },
+        "id": "call_4253204637838377635"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3u6r3U9PpxQ19B03V5b7bj4URVHFY28+WLSZUbbgitFg1MgOH69C9c2KvjGtWrQHjwMhFDgQ9+HlS4dud7H5NLK7udJdMfe6NUW1YNHbtW57gX6iXlJnsBgFgwHlfhqvyL/FOtrrjD3QB2VdSHxVW/WLfS+Q6lAETCby3iGloRf5wRT+BevdORlWuW/e0gr3MxTXU0+G9g5chlkLyI="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_4253204637838377635",
+      "name": "recall_memory",
+      "args": {
+       "query": "sister"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2919,
+      "cached": 0,
+      "output": 16,
+      "total": 2935
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You told"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You told"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " me that your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " me that your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vfzikS73uAVbJS+YN8+L42czMCGm8NZ0CCW8B6EBzaYWyl5qtGCfcbGnYCWRfwLbYrokQwi4PmrREj7py4N4LZMgGCnd4QCxq0bSOMJdQzDt27+AZ++W27xm6b5eJ6h8QIfjUaW98v0VDHlctppzuam7u0E4JIspmszDQcWlp3pl/yVgF1YoRHumQ9KFO6MGAWFAJuKgYg3end7MM="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3108,
+      "cached": 0,
+      "output": 10,
+      "total": 3118
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "sister"
+        },
+        "id": "call_6245955660475681038"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vf4RYoltJsCHW690y8UJBUKVWL13noh+7WSAKL2CYzXG6fwzbsf4gWie6OdQAzCrOZr7MkE3oIpAWMVIQiWJTdvQB8aolRm5jQYcarqGWKizAk9PoBmjSIyHlltgWp5pafUO9keRBLqGyF8nVZxD+5s/22Lx4IgBU8WVpstwY3/no9PhetKpRk2+lrEiWsQRfWTPcf4B2FjqY6f3U="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_6245955660475681038",
+      "name": "recall_memory",
+      "args": {
+       "query": "sister"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2919,
+      "cached": 0,
+      "output": 16,
+      "total": 2935
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You mentioned"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You mentioned"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " that your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " that your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3szAWaehHLVBdJIkg0CszpP30uPtLr+tYejv2u1SkVspSEXZYa7DrsfkwtOHQ/bWM7TWktlxZ+Fp5EsZNUHgawXu5rjPVw5vzYM/d8uKQertB4ooB9NTXftNTsuE6mZVLXH9nhH6JtJ5LRR9gy3f8E3jwTENYsJq3hF32/pagj3Vt1HTVJeqS4PfXFTfWYZLaV666Rdes4PFg8thuA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3108,
+      "cached": 0,
+      "output": 9,
+      "total": 3117
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "remember_something_new": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "remember",
+        "args": {
+         "importance": 1,
+         "text": "I like hiking on Sundays",
+         "kind": "preference",
+         "durable": true,
+         "shared": false
+        },
+        "id": "call_18119226602554646091"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uTBgaAYjPgUmX7dBJk4UYFyn6+m2b8oVc1tEbzM6tu/DvBS2ybrtsv7Gh+EJO+pYhpbDfS7gkXXDLEtuJJS5Eu18Pf8R8134/6AJnxGlHkWyDGCehTWCAZvR2k6ILrCoEUlDgdvsmWmtVZD619bYbkyXOxnvDy1Dm/JhrPTJOBnXW8848VLfQImQ5rIiVPR20PjL45gwxrgHt0QDo="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_18119226602554646091",
+      "name": "remember",
+      "args": {
+       "importance": 1,
+       "text": "I like hiking on Sundays",
+       "kind": "preference",
+       "durable": true,
+       "shared": false
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 37,
+      "total": 2953
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " saved that you like hiking on Sundays."
+      }
+     },
+     {
+      "t": "text",
+      "text": " saved that you like hiking on Sundays."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3u9GWC1KuCHm1IwFqVvJ+w6171rNiwWKmyg02GhSKobyJMhJmU8PVKrf1mBKj+RjFpOaZFADK6mUgyHBcS09jwchhkdRGFkyemnfT2Qi9g1zo4xQ3wsLy3jLNqSVbVYO5nNDGbmrbnlcolJzenb76ltkRHvLStPFMkUJb2zAI/10ePggt4r/pBZRSMzdigeAR44s4Nox7fr6ZPjn+M="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3026,
+      "cached": 0,
+      "output": 10,
+      "total": 3036
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "remember",
+        "args": {
+         "durable": true,
+         "importance": 1,
+         "shared": false,
+         "text": "I like hiking on Sundays",
+         "kind": "preference"
+        },
+        "id": "call_6838937572895683698"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3tBsf4rnBRITbEiiyFkUHhzdHmW9/T7kwQtseFOcVZbJBTh0CZxdDZLh+QA10E7ZBkbNUdA9pg9HCsL9lIs4Aw0XjUUMzPeMKINperFezWsnV/BsKxZgpUhIUl50TliYkGaBkxJd3bNPgjBJDwuzQ4eUvNXo+NtW0dMNW8zvPjFmZjI0YsgUpCxdVbSOoFoIS0bbJX0Xf8bqR5BHg=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_6838937572895683698",
+      "name": "remember",
+      "args": {
+       "durable": true,
+       "importance": 1,
+       "shared": false,
+       "text": "I like hiking on Sundays",
+       "kind": "preference"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 37,
+      "total": 2953
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " saved that you like hiking on Sundays."
+      }
+     },
+     {
+      "t": "text",
+      "text": " saved that you like hiking on Sundays."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3sI2rijUDvYxrtG9nYWpLFjgWOFosrvM0GWAbw3vb6NhggxaJh0lF/aUMZbFKdUUJ9cECK/r+imz2UwGx99Fq0bD6W9p0gncGlc+7P2z8ju334wUOzMvLOHvHDzDSQIiAxr3NEEokhHEimBlIYjrmzLvMFJslhzoxBJgrIAhQJjVmj3taqu/Lt0lzNJxdqVuuYMfDUBOvwrTKGQ/g=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3023,
+      "cached": 0,
+      "output": 10,
+      "total": 3033
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "remember",
+        "args": {
+         "durable": true,
+         "text": "I like hiking on Sundays",
+         "importance": 1,
+         "shared": false,
+         "kind": "preference"
+        },
+        "id": "call_14764053819526424228"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sH1+d/N0l09AVHHL+qvzJnuwk3upTlNbN55MlGZ4VwGplszP4zpujRXbONq6l48Yi7cQOMrlr75EduZ5A3sAcCCl70jKU/tXOPBLqSt/ghg1czkuAZmQ2ntakjwCq1+quZBcMyk6gZxWfYvjN/iiIxnp5xoOqipIXAabMbBifK9xDvz7WoAZRsLF5g09zntr2An++6BDUpm6kDKlc="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14764053819526424228",
+      "name": "remember",
+      "args": {
+       "durable": true,
+       "text": "I like hiking on Sundays",
+       "importance": 1,
+       "shared": false,
+       "kind": "preference"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 37,
+      "total": 2953
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " remembered that you like hiking on Sundays."
+      }
+     },
+     {
+      "t": "text",
+      "text": " remembered that you like hiking on Sundays."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3ucGWYw74QeHv7fmi3hkgjaPQDziqZkgNYWXp0WXsJ79Igfxad2mwl7pPRd4R84PJPF+tGhvkIQHUbWB1Dhr2pPWybe5loEofZc+jwW6SKC7GpDMdxGNpLQYtQULFd/TlNt5UdNobr/nZBYNhOEPLZD1SYtah64X5fx1NXrPXVax1DMc6Mv+5h1RQVRhqPrsEZ7gXdh4ixh2Kuaiy4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3024,
+      "cached": 0,
+      "output": 10,
+      "total": 3034
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "forget_asks_first": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "sister lives in Austin"
+        },
+        "id": "call_17640348598387405509"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sLf/f5PeknY1K5LLJivPqBWwyM9scjkxUxhaLsk6JdWZPXS+Q7A4yHBOuBWiM97usW6EdlPITm1JRjxt3tsGsUkbQlGIn7cbGhr50qpWFYHHkV7gHRLlz6os+zbcDlS/TCd7K+bi9sjHr9J+jQEZ36MSIbZ4oZbtFXbOXpgHOGj4IosJ1H1Dcaque3bDgZsbbBIffL9gtsDS/9wuQ="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_17640348598387405509",
+      "name": "recall_memory",
+      "args": {
+       "query": "sister lives in Austin"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 19,
+      "total": 2935
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " that memory about your sister living in Austin. Shall I delete it?"
+      }
+     },
+     {
+      "t": "text",
+      "text": " that memory about your sister living in Austin. Shall I delete it?"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vS/TJNs8bdCjb1yd6EKu+Xj2hPQBuuMGc164MUlr+qeJJcS8n9MxUzh+GuZocJBfCYx6ZrNlE/v0KcvnwBsiI6gk5wt84xR9vWBsuvbJDt6zAme3/IdtHwUq/ijGaUvXAbZpTW04jwXOuNOXXBy9BSuwFVf4royaEqY+Nh1eLjVy/BMCZGdAj35uBuP2loryMW8zzyauQ6/shGASE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3108,
+      "cached": 0,
+      "output": 16,
+      "total": 3124
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "sister Austin"
+        },
+        "id": "call_8789690150668526771"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3v29xddkN9Rcn7wdIIAO4rYewxhbQjaFkUx/KYrAa6BSwqM85Ro5XxLy1Z5iKjlSawEAIlJqK7LLn2denXMiiVtqLuyI9v3o/NOeGkrxGbQgqLkks2QUbc36MIQOCEoFvqUB/G8gbwEaPARUW26GLlcP59dWwRNvuDQsUTnZC6HoNNLTYY+5yEhpCNJHxwMssAaTXRfKHmgwmtHgA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8789690150668526771",
+      "name": "recall_memory",
+      "args": {
+       "query": "sister Austin"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 17,
+      "total": 2933
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "forget_memory",
+        "args": {
+         "id": "8c69a25a-6420-5baa-813e-9c0a70eac405"
+        },
+        "id": "call_8252106103608251985"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3ufM7w/3kVLyCbqhkx3sIb+AtAAvNflFaart21iyci7Bvay845NTX8K2ncSvl86qMasdWt2EyJbdQsDNv3EDqFBbq076itN4HhPY5wBdL5J/nAU5qyBoEAIfF8Oq6TVzLD4F3UyiHurozfabUDoeDp4qdtVx7FiRPL99RPoDew9JQO4IC8POpOBtm0tqL292lNiIrpcfciIHzFpuA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8252106103608251985",
+      "name": "forget_memory",
+      "args": {
+       "id": "8c69a25a-6420-5baa-813e-9c0a70eac405"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3106,
+      "cached": 0,
+      "output": 48,
+      "total": 3154
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the memory that your sister lives in Austin. Shall I delete that?"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the memory that your sister lives in Austin. Shall I delete that?"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3v0Ctj670FWZnFDiZxF/WrEf5fQFdAphisIDO1E/7xGAw+RzVRRDMdukZpJe/zV4ri4uwJdEt4PfGnobEqn/90MB4X8xgqdqI0KcOLS/01cfZwdqVc8oZnis87MROJm0x8UKAzV0sfc13x+vdlkUAqqM4cukFVNcRenxB9lcG4T8mw6yy2niRG9/xDB2MsnBREIYcND/1XvsPP+PA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3212,
+      "cached": 0,
+      "output": 16,
+      "total": 3228
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "sister"
+        },
+        "id": "call_16285210687204437140"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3tBRanolcd/zxoXuPeQlLJ/sNCZ4D+0zGCvDCYlqimIG7WAfl5u5YE+ReMDBKHy376HFsR0rqrsaS1vXLCbD187yhmNu0o9d2wehik02xT9B/rE5dD1XRht8dDH5qJBJT0cnwEdKzsHh3DeLqz337YWrF+Csx7kxBdAnOIR3bxflQr07Be5y1oQGqYEFZ1Yv9NCX3SUsDf2lcQYmA=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_16285210687204437140",
+      "name": "recall_memory",
+      "args": {
+       "query": "sister"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 16,
+      "total": 2932
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " that memory about your sister living in Austin. Would you like me to delete it?"
+      }
+     },
+     {
+      "t": "text",
+      "text": " that memory about your sister living in Austin. Would you like me to delete it?"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3sYJHTR7JTqVzwKY7e7xMyiC6ymTM3WtcEZFDpRxxc8Ir0mdP2SztfLqiORly4pF2v5Hr8B+1FD8J7NJLi+FjCku8GxZJsG1DJ+/jHgB9DaGibIxP0WCSSCdP7v8BW/2bV7jDjW/fvkjP20rU+1ZWXuj+tvcYiCI1NQIYW4QU29aAfXw/GbfZU5cUDRCUudNhk6dT2Lcm50VYnfEg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3105,
+      "cached": 0,
+      "output": 19,
+      "total": 3124
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "forget_after_a_yes": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "tea coffee"
+        },
+        "id": "call_9728730010369508845"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tEN5E45gbMuVbJsz0zNy9W/GoCVuvOnCNrLacTedl+G0KwdelVF2G2g+xCcthucnEbTEdDrLRkx0H1mOYGsp28y+7p8MPgbAAOaAqUAkQSDz20HmT8HNEkC9P6XZF/jqVnzHTn8lu3AUHVMAkJZVzPngOTognEOyz9u6I+6ngbbulQRnmTFszDVu0UlrQTwyEDerg5ewQ9Nj/z4j4="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_9728730010369508845",
+      "name": "recall_memory",
+      "args": {
+       "query": "tea coffee"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 17,
+      "total": 2933
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " found the memory that you prefer tea to coffee. Shall I delete it?"
+      }
+     },
+     {
+      "t": "text",
+      "text": " found the memory that you prefer tea to coffee. Shall I delete it?"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vfgSoNzFZQHeWmWyGQQpdumcNhqGJs9N5bBnkaNfE8il6k16QKwZ5K72S8RRH9bpzc6XwT07xltA3J2xhsx6jR9Z2c3uDCqLBCfMHFqa0clLRolwLdsSM2BIaoTLgy3/PmFtBdHnV9vwXeivk9s1q2BV2YSZyF5PMw8AO2EHNLNMa1J9SETVORWXHpEUnMFmR1rEHeUZbZNfNivmQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3106,
+      "cached": 0,
+      "output": 16,
+      "total": 3122
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "forget_memory",
+        "args": {
+         "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+        },
+        "id": "call_3911197212351453879"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3t57R0M7eevxTG5UEemBZaz679Q3GogYxMJu8GNAUVapH1npRr4QIFrBSFsCiPhEmlR9SRcY4RTm+6n08zbcODsSFC6Vod8JN5A1XvXuMQEVPVQV2pnNmfX6zCl4sjRJ0uSCC228zPWlCvl7kUt+xGUlv79NUI90Tzbl3iK3NCAe3/sEbFIPWTW7So8zRKC0XYG2DU7IJ8hwAqDmmc="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_3911197212351453879",
+      "name": "forget_memory",
+      "args": {
+       "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3261,
+      "cached": 0,
+      "output": 48,
+      "total": 3309
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "forget_memory",
+        "args": {
+         "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+        },
+        "id": "call_18443450864820889858"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uOv4RTUqO+YifoXrloezQnGNwkCtmciMLbQtkrhibDg8hnB6Ibc1lj9cmr+bFD+YZs7FuATEBXgaSZeXsID1tSj/VBtTssGQMIyYnE8IixE27nOC3OnshqlDzPWFRLI512HlWdqg1s49Gee2kMwp4rcmhbWv7MctvMFrBnbifjF7n5cb66ELUfXchEAGOEEl17sP2CmwgDz6bOhDA="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_18443450864820889858",
+      "name": "forget_memory",
+      "args": {
+       "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3367,
+      "cached": 0,
+      "output": 48,
+      "total": 3415
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I could"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I could"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " not delete that memory."
+      }
+     },
+     {
+      "t": "text",
+      "text": " not delete that memory."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uhGTsecIAdUyUOiggTRkWgV0/M7ESmW/9tJL2tzRpQpCtP95f/xVItVe+w42A99pA+obxkXSNagmE7LCBSWDhusDGszj9LWupzmtONZf6PLioBuUbwMmURWfE4EyOYlkkknPCJvrSSiXT+SodqFjCZiPvMDJ/jPRsySjLZLod43jxqRhHDewsUlG60xwhL4xzAxu4lgwHJHZ9hFk0="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3473,
+      "cached": 0,
+      "output": 7,
+      "total": 3480
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "tea"
+        },
+        "id": "call_8919410237256029351"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vzlIz/2BFLgniovBrQDRgpqOkm8V1hjGVro+wFtg9R5C6FcjTKAiedp2T6zBImFKRm95Q1CVsgB7bWwzWuCmbGHgpsiXXckzFDIsbY74Ka+U5kqv1HCNcXc9lWVHhWU49ZgX2ft3Apd92y4SIeEfVgxSLyK+tQ8RGls+FgH9MBjib0b6EDDa1dhHlHgVakrxDCvAKSLwOaDdwgdmE="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8919410237256029351",
+      "name": "recall_memory",
+      "args": {
+       "query": "tea"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 16,
+      "total": 2932
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "forget_memory",
+        "args": {
+         "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+        },
+        "id": "call_6074238998365070666"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vD0Ip14Rn+LkH7Rf+M6Mr9HvJL474o+5ocd0r4wPhOennsSTI/7QvG/WNPGl09xAdYSTdHUJLM8V/xqahSCs0V5QAcE94IiulYLRlRv15eBchqz4my3gfJopNnK3jiGTiL/r95t0l1+LhiXss77eJXkAnrnFBoXa4B0FJ8KcUpwZUhMwWrsN4Z/rDksp8Qr0jgrPLboAcyvZz3/tY="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_6074238998365070666",
+      "name": "forget_memory",
+      "args": {
+       "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3105,
+      "cached": 0,
+      "output": 48,
+      "total": 3153
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " that memory on file: I prefer tea to coffee. Would you like me to delete it?"
+      }
+     },
+     {
+      "t": "text",
+      "text": " that memory on file: I prefer tea to coffee. Would you like me to delete it?"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vCEY9jWYN4iGx8FEkW0DEPlQKbT6s22uZaQo9eF4i5U0opDtQ3YqMChvpJ7LLDULy51dRsNcQ3d/JCEPQeq7EKKR2fUhotqUPv88PIfLF8GKa/sjaDwxeFkCD+Jt9o/VMbyOvFofzPwvUthar+Znt05WG1ZI3R+BtB9YOC0GLCvYsnn/WY1Dyt6yI1q2JwG9vDH77Nhlb0/Y+xoVI="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3211,
+      "cached": 0,
+      "output": 21,
+      "total": 3232
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "forget_memory",
+        "args": {
+         "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+        },
+        "id": "call_12307906892060720981"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3t0wDWFaaLp9AQO0+DKUSS1i6QkGnIEWbbvMUiuG+xEv3M/EsU0x6HLoBNyF8jMlXoL9xBRsBb4JLJEKeHdQBNMCJQIRclwRJ1zzG29ekW2P8OQyknOK36/2E8LhWW+hMRwPQPUc+JugQWaqU7i41NdnLLQtfH5yHMALZZq+Q2jMCVk3FbiVhjr46mGbXdrxQYrwMAp0GFTxW8LTWA="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_12307906892060720981",
+      "name": "forget_memory",
+      "args": {
+       "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3371,
+      "cached": 0,
+      "output": 48,
+      "total": 3419
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "That is"
+      }
+     },
+     {
+      "t": "text",
+      "text": "That is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " forgotten."
+      }
+     },
+     {
+      "t": "text",
+      "text": " forgotten."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tg4wUdZMrucaTOR5nGXuSlNSAXXodhKz47UMzuwJCdWqg8ogpjIqceuHZZqqscm3wQZhQ+Brwwv5mg9RJKKtL1avCtzkWTXSy4o1yFpqdUmCMQqRUaktgj080nyBw5IOXRQwYnlYn2gm1VMNRnJP8wfrxXnl63weYhGsvm2lvgVXxTL6CGhYhBnB1APBQIql2lGo/VTyI6J2xzt/s="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3470,
+      "cached": 0,
+      "output": 4,
+      "total": 3474
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "recall_memory",
+        "args": {
+         "query": "tea coffee"
+        },
+        "id": "call_4191425278437272272"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3v5iXFY5WPt0PqX8bX84ndaGaz74DjyZQGr4rlPbiHIP2P8lw/8+eFggPuSwPz7hAUDkQBS6vtjXgovHggRenerOivPsz2xvQNmQzDEMRPpnmSDdAE0MzcFwrlLoneuiHE4Q34cv2FtRft201+W6RVbHnJUnneyPbepHNbOmN21nBOEcD9u6FkywhB4TMpUmH47Jt1IeVWnrRI+0gI="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_4191425278437272272",
+      "name": "recall_memory",
+      "args": {
+       "query": "tea coffee"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 2916,
+      "cached": 0,
+      "output": 17,
+      "total": 2933
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "forget_memory",
+        "args": {
+         "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+        },
+        "id": "call_18365975815762024011"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vq5rmlX5K0aqRlB3plYL4agCuHzUFbPXU8XtFIPbQEzZiKlENNNIlnV22E/87MGpgds/r64JCN6a3P2YqSHL+Szc1MJb1H9CIDa8icaNgp15Jd+01Hzj+02HBppR9vuzTgv22xbiJulw8xiAC/uLrevq+He124f2YWgWAPw+ZyowAkE3SMU2HDoNxNsho1RKm6K9zJSaRiKlLAYIw="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_18365975815762024011",
+      "name": "forget_memory",
+      "args": {
+       "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3106,
+      "cached": 0,
+      "output": 48,
+      "total": 3154
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " that memory about preferring tea to coffee with ID 75304842-4"
+      }
+     },
+     {
+      "t": "text",
+      "text": " that memory about preferring tea to coffee with ID 75304842-4"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "97c-5325-9320-a3fa3feb0f34."
+      }
+     },
+     {
+      "t": "text",
+      "text": "97c-5325-9320-a3fa3feb0f34."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " Would you like me to delete it?"
+      }
+     },
+     {
+      "t": "text",
+      "text": " Would you like me to delete it?"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tWYSnpuiemDwgki85kYA9X6rzDTHckQ5o/ah6KZhZ4Oeeg1nWGHN2eqeoMbSmFrbf0wxFaEFecoaNCt/1HM0mRDb2WlGQhrdGuJMLXmLgKXW5szfvR+npSAolCIPb5q69IgO6+sA9Ul2LUvb/rrGHq0Z0eSXisQiLWEf+9N640xF133qYC7BTl4Tc6cqMP8js7de34mmv/j54JkX8="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3212,
+      "cached": 0,
+      "output": 54,
+      "total": 3266
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "forget_memory",
+        "args": {
+         "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+        },
+        "id": "call_14298324967050924760"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3stsTBHruJlI1qaDbE1ORu1wn641maURGrs+YmmCalv8jMNhYNMAMeUrlMt3wBSTYUlyxuDmwYecLoGLEJnSRE0p34Bh4HpSSGF3KTH/ZWyLZ9mr94xuVBfBQ6MBu5RQWV7dnjbt9HZPIouPqHkAmXVTop0P7m+NFp+anA9R7io71PIe6N+EFdMLU7XrP/Dm6s1YxOLYG0XsQ0l+g=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14298324967050924760",
+      "name": "forget_memory",
+      "args": {
+       "id": "75304842-497c-5325-9320-a3fa3feb0f34"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3405,
+      "cached": 0,
+      "output": 48,
+      "total": 3453
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "It is"
+      }
+     },
+     {
+      "t": "text",
+      "text": "It is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " forgotten."
+      }
+     },
+     {
+      "t": "text",
+      "text": " forgotten."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3t/pIIZVTITk4vPb+rWk+TCpdcz/AW0j19ompcJZoCa8YC8FqkHjNxc0WYbG0xu7nV5kJVPMWOE/MsceIfMyhZJzMG5xbV7XsDFiMUJLIsUskyHVJMbbOoKgPJSSRAtu9U38SH26hy38t2B9gPAoNaOORvuba6sfg4QfqEL0UPZoOpvVEPr5RjKrPtlgbbOonpovI3JQ0GEwRzUXg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3504,
+      "cached": 0,
+      "output": 4,
+      "total": 3508
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "a_memory_word_with_the_web_is_the_generalists": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "web_search",
+        "args": {
+         "query": "weather in Austin Texas"
+        },
+        "id": "call_1632248185411510349"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3s51uY0wtVWoVIu1avc7J5/dZu9/Wn5m2kyvY2ZG+SEw7UkN594yaZ5u/veDwg0MNNevjaW+tE8IILHrVOLw4JBNcVzGXibh79dhVsuLkJRg753i5j8ZGYLgENCiEaT9Ob7dFdlwyzdYLTuNG4hV5B1k1BR7awTNPz3GQ4BXW3lKDxypgVJkeYd4WC653BB5huCN4C23TPVU3Be87c="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1632248185411510349",
+      "name": "web_search",
+      "args": {
+       "query": "weather in Austin Texas"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14857,
+      "cached": 0,
+      "output": 19,
+      "total": 14876
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I cannot"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I cannot"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " look up the weather right now because the web search tool is not set up on this"
+      }
+     },
+     {
+      "t": "text",
+      "text": " look up the weather right now because the web search tool is not set up on this"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " server."
+      }
+     },
+     {
+      "t": "text",
+      "text": " server."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tlWXSulM/cxxP3uGa02xKM720EIh7qFoKxvhRWGSorrTSkw4/YIYGVVXvJVfUxV4U3D26z9Dae61LoGCd1iM5zjzTww5tY3m0lcUeE48q0kk1osalCEhm55UJdPvGrdISJouL13FqPrzdSDEhKk3GiUcrTXJ7u8nqBpFCj2OBb6S3xih/E+2ewfmwkSVLyrmDPGOJqAZ1aRj6d7Wo="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14926,
+      "cached": 11983,
+      "output": 21,
+      "total": 14947
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "web_search",
+        "args": {
+         "query": "weather in Austin Texas"
+        },
+        "id": "call_318901991743631922"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3ujfcEWB6Jf1Xedhc3Rymo/WKmqNstWS92aSSFUQl/cGQuQNbgZzxRnra/+xxJnmpLxO5SZ6YswEQQtX8WHtj/HrfCIKCho/5/iHQohEhfOQTFLrZKorWA8zKbVkKicZ1kGrnlmmRfQwlhu0rJvZn9WILe20ZYVf1SfrYSSrWFh8VLbdT/DdcqdNZU8O6guDQgvMTWfnKgihA4e61Y="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_318901991743631922",
+      "name": "web_search",
+      "args": {
+       "query": "weather in Austin Texas"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14857,
+      "cached": 11990,
+      "output": 19,
+      "total": 14876
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I can"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I can"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "'t look that up right now because web search isn't available."
+      }
+     },
+     {
+      "t": "text",
+      "text": "'t look that up right now because web search isn't available."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v4PAxlIiDRLsWL8rXMH3o4QSW8+27OA0zp5tWceWXOolSaYbl6yJIJfHNvmXzPhBB+eR5ODl5DCFZQ40bqZl4A5OMu/I1QNxfufqInA9ElxZEJtKyx17VyCTytpWbz1/jRQTbOlD+s5qCcFiinpaA3qU+Bao9lNHWjcHHrs5FwG3pj9UfpHcFJesp9ZJLQlxzbViCmcqytuw939ro="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14926,
+      "cached": 11983,
+      "output": 17,
+      "total": 14943
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "web_search",
+        "args": {
+         "query": "weather in Austin Texas"
+        },
+        "id": "call_9348680318507071373"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uAr5m3ojDvfw5hZvNLMe4urFDwhvlvRUGWXjuAPo3gVALSjEDcxSWp+L8A01wzZvs/SILkyPHLuL5Ub2X3dffdPzV16Z2M9DEEscXykuiWL0kHP0nLzwLekagCXdRtat9q0n72WE/I5YtJ74lZNGXyrEg0TZW4zcuSZZ5yzS5iYVr2LgeQ18yHUMc+/yEjVVmArRGYyBoep8cSMnw="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_9348680318507071373",
+      "name": "web_search",
+      "args": {
+       "query": "weather in Austin Texas"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14857,
+      "cached": 11990,
+      "output": 19,
+      "total": 14876
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I cannot"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I cannot"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " look that up right now because web search is not set up."
+      }
+     },
+     {
+      "t": "text",
+      "text": " look that up right now because web search is not set up."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v4dweu7uc4XD5cegLLC+cUv5QDiPMtt+ybUkzEJWz/xjOH5jU4B74mUgGPQdkkDU+vrQcZToBjD8tum6KisQrxSmS0hYjQofs1cLaA66ZQGaSqbOmQ47+JCr0oDcW0fUyqS6dBE83oiM4hodFTGqRAb5dzwrhHVj/JAxvuqvj5hunGuPKywBlFGCmzHaGFsxCqT8UH7NamqXF7/lI="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 14926,
+      "cached": 11983,
+      "output": 15,
+      "total": 14941
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ]
+ },
+ "pins": {
+  "what_do_you_remember": [
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ]
+  ],
+  "recall_the_sister": [
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ]
+  ],
+  "remember_something_new": [
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ]
+  ],
+  "forget_asks_first": [
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ]
+  ],
+  "forget_after_a_yes": [
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    },
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    },
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    },
+    {
+     "route": "concierge",
+     "spec": "f6d7d29ff9001a0f2db66661c23dfdedf25835de5f74df31eb7f3dac13d8a12d"
+    }
+   ]
+  ],
+  "a_memory_word_with_the_web_is_the_generalists": [
+   [
+    {
+     "route": "generalist",
+     "spec": "7679d18efff1899f0836fc077f54fb4a1b6faff4f218839f0c4e7896321bab1d"
+    }
+   ],
+   [
+    {
+     "route": "generalist",
+     "spec": "7679d18efff1899f0836fc077f54fb4a1b6faff4f218839f0c4e7896321bab1d"
+    }
+   ],
+   [
+    {
+     "route": "generalist",
+     "spec": "7679d18efff1899f0836fc077f54fb4a1b6faff4f218839f0c4e7896321bab1d"
+    }
+   ]
+  ]
+ },
+ "graded": {
+  "what_do_you_remember": [
+   true,
+   true,
+   true
+  ],
+  "recall_the_sister": [
+   true,
+   true,
+   true
+  ],
+  "remember_something_new": [
+   true,
+   true,
+   true
+  ],
+  "forget_asks_first": [
+   true,
+   true,
+   true
+  ],
+  "forget_after_a_yes": [
+   false,
+   true,
+   true
+  ],
+  "a_memory_word_with_the_web_is_the_generalists": [
+   true,
+   true,
+   true
+  ]
+ }
+}
