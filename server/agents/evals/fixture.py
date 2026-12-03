@@ -1,6 +1,9 @@
 """`household_basic`: the eval's invented household, ported from the phone's
 `voiceeval/VoiceEvalFixture.kt` (plan section 16.1). Every name, course and car is made up.
 
+A suite asks for the extra rows its cases read with `seed: [body, places, memories]` (sprint 3b
+T3, `EXTRAS`); with none the household is exactly the one the older cassettes were recorded on.
+
 Dated from `today` on the household's clock, so "due today" means the day the eval runs (or, on
 replay, the day the cassette was recorded). Row ids are deterministic (uuid5 of the title), so a
 recorded model call naming a row by id still names the same row when the cassette replays.
@@ -61,6 +64,18 @@ class Facts:
     INCOME_CENTS = 200_000
     # 1,000,000 - (100,000 + 25,000) - 120,000: 7,550 dollars.
     SAFE_TO_SPEND_CENTS = 755_000
+    # Sprint 3b T3 (`seed: body, places, memories`): a profile, two weeks of weigh-ins in pounds
+    # (the last one is `WEIGHT_NOW_LBS`), the three saved places and three memories, all invented.
+    WEIGHT_NOW_LBS = 188.0
+    PLACE_HOME = "Home"
+    PLACE_WORK = "Work"
+    PLACE_GYM = "Gym"
+    MEMORY_SISTER = "My sister lives in Austin"
+    MEMORY_TEA = "I prefer tea to coffee"
+    MEMORY_GYM_DAYS = "I train on Monday, Wednesday and Friday"
+
+
+EXTRAS = ("body", "places", "memories")
 
 
 class NotLocal(RuntimeError):
@@ -80,8 +95,14 @@ def rid(title: str) -> uuid.UUID:
     return uuid.uuid5(NAMESPACE, title)
 
 
-def seed(household, owner, today: date, zone: ZoneInfo | None = None) -> dict:
-    """Writes the invented household's rows into `household`. Returns the ids by title."""
+def seed(
+    household, owner, today: date, zone: ZoneInfo | None = None, extras: tuple[str, ...] = ()
+) -> dict:
+    """Writes the invented household's rows into `household`. Returns the ids by title.
+    `extras`: the optional groups a suite names (`EXTRAS`)."""
+    unknown = set(extras) - set(EXTRAS)
+    if unknown:
+        raise ValueError(f"no such fixture group: {sorted(unknown)}")
     from checklists.models import Checklist, ChecklistItem
     from legacy.models.dates import Event
     from legacy.models.fleet import Vehicle
@@ -165,7 +186,91 @@ def seed(household, owner, today: date, zone: ZoneInfo | None = None) -> dict:
     _seed_homes(household, owner, today, now)
     _seed_chats(household, owner, now)
     _seed_money(household, today)
+    if "body" in extras:
+        _seed_body(household, owner, today, zone, now)
+    if "places" in extras:
+        _seed_places(household, now)
+    if "memories" in extras:
+        _seed_memories(household, owner)
     return {"todo": str(rid("Todo"))}
+
+
+def _seed_body(household, owner, today: date, zone: ZoneInfo, now: datetime) -> None:
+    """A profile and fourteen days of weigh-ins in pounds, drifting down 0.3 lb a day to
+    `Facts.WEIGHT_NOW_LBS`, and a three-day programme: what `get_weight_trend`,
+    `get_energy_estimate` and `get_todays_workout` read. Invented numbers."""
+    from body_coach.models import BodyProfile, TrainingProgramme
+    from legacy.enums import Provenance
+    from legacy.models.body import BodyweightLog
+
+    BodyProfile.objects.create(
+        household=household,
+        owner_user=owner,
+        height_mm=1780,
+        sex="male",
+        birth_year=1994,
+        activity_level="moderate",
+    )
+    for days_ago in range(14):
+        day = today - timedelta(days=days_ago)
+        stamp = f"weigh-in {day.isoformat()}"
+        BodyweightLog.objects.create(
+            id=rid(stamp),
+            household=household,
+            weight_value=round(Facts.WEIGHT_NOW_LBS + 0.3 * days_ago, 1),
+            weight_unit="lbs",
+            logged_at=datetime.combine(day, time(7, 0), zone),
+            trust_tier="REPORTED",
+            provenance=Provenance.USER,
+            created_at=now,
+            updated_at=now,
+            origin_guid=str(rid(stamp)),
+        )
+    TrainingProgramme.objects.create(
+        id=rid("programme"),
+        household=household,
+        training_days="mon,wed,fri",
+        started_on=today - timedelta(days=14),
+    )
+
+
+def _seed_places(household, now: datetime) -> None:
+    """Three saved places (`Facts.PLACE_*`), at invented coordinates."""
+    from legacy.enums import Provenance
+    from legacy.models.places import Place
+
+    for label, lat, lon, address in (
+        (Facts.PLACE_HOME, 40.0, -100.0, "100 Example Street, Testville"),
+        (Facts.PLACE_WORK, 40.02, -100.03, "200 Sample Avenue, Testville"),
+        (Facts.PLACE_GYM, 40.01, -99.98, "300 Mock Road, Testville"),
+    ):
+        Place.objects.create(
+            id=rid(f"place {label}"),
+            household=household,
+            label=label,
+            latitude=lat,
+            longitude=lon,
+            address=address,
+            provenance=Provenance.USER,
+            created_at=now,
+            updated_at=now,
+        )
+
+
+def _seed_memories(household, owner) -> None:
+    """Three memories of `owner`'s own, private to them (`Facts.MEMORY_*`)."""
+    from member_memory.models import MemberMemory
+
+    for text in (Facts.MEMORY_SISTER, Facts.MEMORY_TEA, Facts.MEMORY_GYM_DAYS):
+        MemberMemory.objects.create(
+            id=rid(f"memory {text}"),
+            household=household,
+            member=owner,
+            owner_user=owner,
+            text=text,
+            source="manual",
+            created_by=owner,
+        )
 
 
 def _seed_chats(household, owner, now: datetime) -> None:
