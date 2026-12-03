@@ -83,25 +83,12 @@ internal object EngineBrainRules {
     /** The voice contract this client speaks (wire v1). */
     const val CONTRACT_VERSION = 1
 
-    /**
-     * Why the PHONE loop answers this turn though the engine is the brain: **never** (sprint 3b T5).
-     * This used to return a reason for a test conversation, a prompt (the greeting, an opener, a
-     * check-in), his mail and brief words, a turn the phone waited on, and a conversation the engine
-     * had not (yet) become the brain of. Each of those is now the engine's:
-     * - a test conversation sends `client_facts.test_mode` and the engine refuses its writes and acting
-     *   calls (the phone's `TestTurnPolicy` still guards every relayed tool as well);
-     * - a prompt is a structured kind ([TurnKind]) the engine composes;
-     * - mail and the brief are the engine's reads (it says in words when mail is not connected);
-     * - a check-in's reply and a phone tool's question go to the engine like any turn (its own confirm
-     *   window answers a "yes"); the check-in's state machine (window, closer) stays on the phone;
-     * - a conversation the engine is not the brain of is [engineAbsent], decided once at attach.
-     * What stays is the seam: callers still ask, a test pins the answer null for every [Facts].
-     * A line the phone spoke itself, a read-through line and the phone's own turns are told to the
-     * engine (`prior_line`, `carry_tainted`, `phone_turns`, [EnginePhoneContext]).
-     */
-    // The seam keeps its signature, so a ruling that brings a keep back is a change to this one line.
-    @Suppress("UNUSED_PARAMETER", "FunctionOnlyReturningConstant")
-    fun phoneKeeps(words: String, facts: Facts): String? = null
+    // History: this object once held `phoneKeeps`, the reason the PHONE loop answered a turn (a test
+    // conversation, a prompt, mail and brief words, a turn still attaching). Sprint 3b T5 made each of
+    // them the engine's (a test conversation sends `client_facts.test_mode`; a prompt is a structured
+    // [TurnKind]; mail and the brief are the engine's reads; a check-in's reply is an ordinary turn),
+    // so it was deleted: a conversation the engine is not the brain of is [engineAbsent], decided once
+    // at attach. What the engine is told about the phone's own turns: [EnginePhoneContext].
 
     /**
      * The engine is not this conversation's brain, settled at attach: no switch, no engine address,
@@ -110,17 +97,6 @@ internal object EngineBrainRules {
      * waits for it (at most [ATTACH_MS]) rather than handing the turn to the phone.
      */
     fun engineAbsent(state: EngineBrain.State): Boolean = state == EngineBrain.State.OFF
-
-    /**
-     * [engineHeard]: the engine heard the turn (or may get its words: the laptop voice, a merge);
-     * false, the phone transcribed it and the words are posted as a transcript. [kind] is what the
-     * turn is ([TurnKind]); [test] a test conversation.
-     */
-    data class Facts(
-        val test: Boolean = false,
-        val kind: TurnKind = TurnKind.User,
-        val engineHeard: Boolean = true,
-    )
 
     /** A go after the hold ran out, or on a cancelled turn (Contract v2 12.6). */
     const val TURN_OVER = "turn_over"

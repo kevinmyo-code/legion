@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * phone's own gate on what it offered ([EngineCallGate]).
  *
  * What moves: speech-to-text (streamed while he speaks, [EngineUtterance]) and the model with its
- * tools. A turn the phone must keep ([EngineBrainRules.phoneKeeps]) goes to the phone loop.
+ * tools.
  *
  * The phone sends `speak:false` on both routes (the form route and the stream route), so the
  * engine makes no speech for these turns: no `audio`, filler or `speech_*` events and no
@@ -57,8 +57,9 @@ internal class EngineBrain(
 
     /**
      * The turn kinds the engine says it builds (the attach answer's `kinds`), or null: an engine that
-     * did not say (older) builds none of the four prompt kinds, so the phone says its own scripted
-     * line or posts a notification, never composes the line itself (no fallback brain).
+     * did not say (older) builds none of the four prompt kinds, so [route] sends such a kind down the
+     * unsaid path (a scripted greeting, a notification, a dropped check-in), never the phone loop
+     * (no fallback brain).
      */
     @Volatile var kinds: Set<String>? = null
         private set
@@ -67,7 +68,7 @@ internal class EngineBrain(
      * The attach got NO answer (no network, a 5xx, a timeout), as opposed to the engine saying it is not
      * the brain (`brain: phone`, 404, a refusal). A prompt kind the engine could not be asked for is the
      * unsaid path then (a scripted greeting, a raise posted as a notification), never the phone
-     * composing the line (orchestrator default 5, 2026-12-03). A turn of HIS words in that state still
+     * composing the line (no fallback brain: contract voice-wire-v1.md 6a). A turn of HIS words in that state still
      * goes to the phone loop as with the switch off (K3 stays the owner's call: review A-3).
      */
     @Volatile var unreachable = false
@@ -177,8 +178,7 @@ internal class EngineBrain(
      * turn that comes while the attach is still in flight waits for its answer, at most
      * [EngineBrainRules.ATTACH_MS], instead of being handed to the phone.
      *
-     * [EngineBrainRules.phoneKeeps] is null in every case, so nothing here takes a turn back for the
-     * phone any more. A turn whose utterance was taken back before it was routed
+     * Nothing here takes a turn back for the phone. A turn whose utterance was taken back before it was routed
      * ([EngineUtterance.released]: it waited behind another turn, review R2, or the phone's own checks
      * took it while tools were still running) is posted AGAIN as a transcript under a new `turn_id`;
      * the caller routes only words that passed the phone's own word checks (stop, crisis, the guard),
@@ -190,16 +190,16 @@ internal class EngineBrain(
         val kind = facts.kind
         val on = state == State.ON && !EngineBrainRules.engineAbsent(state)
         val live = utt?.takeIf { !it.released && !kind.isPrompt }
-        // [EngineBrainRules.phoneKeeps] is null for every turn (T5), so the engine being absent is the only
-        // way a turn is the phone's: a held turn is taken back and the phone loop answers.
+        // The engine being absent is the only way a turn is the phone's: a held turn is taken back and the phone loop answers.
         if (!on) {
             utt?.release()
             context.lastEngineTurn = null
         }
         return when {
             !on -> absentRoute(kind, unreachable)
-            // An older engine that does not list the kind: the phone loop, as before.
-            kind.isPrompt && kind.wire !in kinds.orEmpty() -> null
+            // The engine is the brain but its attach answer does not list this prompt kind (an older one):
+            // the unsaid path, never the phone composing the line (no fallback brain; contract 6a).
+            kind.isPrompt && kind.wire !in kinds.orEmpty() -> suspend { WireReply.Unreachable("kind") }
             // Cancelled AFTER its go: it may already have acted, so it is never posted again (a take is).
             utt?.cancelled == true -> null
             live != null -> suspend { live.go() }
@@ -219,9 +219,7 @@ internal class EngineBrain(
         val kind: TurnKind,
         /** The engine heard this turn (streamed audio), or the laptop voice's words may go to it. */
         val engineHeard: Boolean,
-    ) {
-        fun facts(engineHeard: Boolean) = EngineBrainRules.Facts(test, kind, engineHeard || this.engineHeard)
-    }
+    )
 
     /**
      * The engine answers the turn [start] opened: its sentences to [listener] as they arrive (the

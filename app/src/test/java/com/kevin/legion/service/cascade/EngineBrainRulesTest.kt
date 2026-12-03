@@ -1,7 +1,6 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.cascade.EngineBrainRules.AfterPost
-import com.kevin.legion.service.cascade.EngineBrainRules.Facts
 import com.kevin.legion.service.cascade.FakeEngineWire.Companion.json
 import kotlinx.coroutines.channels.Channel
 import org.json.JSONObject
@@ -15,37 +14,9 @@ import org.robolectric.RobolectricTestRunner
 /** The engine brain's pure decisions. Invented words only. Robolectric only for `org.json`. */
 @RunWith(RobolectricTestRunner::class)
 class EngineBrainRulesTest {
-    private val his = Facts(test = false, kind = TurnKind.User)
-
     @Test
     fun `K3 as written, the engine unreachable at open says so and answers nothing`() {
         assertEquals(EngineBrainRules.WhenUnreachable.SAY_AND_CLOSE, EngineBrainRules.UNREACHABLE_AT_OPEN)
-    }
-
-    @Test
-    fun `his plain words go to the engine`() {
-        for (words in listOf("set a timer for ten minutes", "what's on today", "pause the music")) {
-            assertNull(words, EngineBrainRules.phoneKeeps(words, his))
-        }
-    }
-
-    @Test
-    fun `phoneKeeps is null for every Facts (sprint 3b T5)`() {
-        val prompts = listOf(
-            TurnKind.User,
-            TurnKind.Greeting(),
-            TurnKind.CheckIn("morning", "t", "s", "f", null, false),
-            TurnKind.Proactive("rule_x", "timing", "r", "f", false, false),
-            TurnKind.Opener.brief,
-        )
-        for (kind in prompts) for (test in listOf(false, true)) for (heard in listOf(false, true)) {
-            val facts = Facts(test = test, kind = kind, engineHeard = heard)
-            val said = listOf("", "hello", "any new email", "brief me", "where's my package", "yes", "my flight")
-            for (words in said) {
-                val why = "${kind.wire} test=$test heard=$heard words=$words"
-                assertNull(why, EngineBrainRules.phoneKeeps(words, facts))
-            }
-        }
     }
 
     @Test

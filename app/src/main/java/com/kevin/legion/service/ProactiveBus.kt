@@ -213,6 +213,20 @@ object ProactiveBus {
     }
 
     /**
+     * A raise recorded as spoken that was not: the engine had no line for it and the phone posted it
+     * as a notification instead (T5). The row says how it really reached him, and the reply window
+     * is disarmed, so his next words (said about something else) are never read as brushing off a
+     * line he did not hear.
+     */
+    suspend fun noteUnsaid(context: Context, raise: ProactiveRaise) {
+        if (awaitingReplyFor == raise.ruleId) awaitingReplyFor = null
+        CarDatabase.getDatabase(context).proactiveRaiseDao()
+            .setDelivery(raise.ruleId, ProactiveRaiseRow.DELIVERY_NOTIFIED)
+        // Re-sends the rule's last row to the engine (that call only re-puts it, whatever changed it).
+        com.kevin.legion.backend.HomesWriteThrough.raiseDeclined(context, raise.ruleId)
+    }
+
+    /**
      * The only place that touches the raw flow. **A reply microphone opens only when it can hear**
      * ([ProactiveDelivery.mayListen], ADR 0082): with the screen off and no `microphone` foreground
      * type the capture would hear silence, so the line is spoken without listening. One place, so

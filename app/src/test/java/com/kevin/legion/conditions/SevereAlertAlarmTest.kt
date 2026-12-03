@@ -97,6 +97,18 @@ class SevereAlertAlarmTest {
     }
 
     @Test
+    fun `the alert's own text is in facts only, never in the reason the engine reads as an instruction`() {
+        val raise = SevereAlertPolling.raise(alert("a1", "Severe"), "at home", null)
+        assertFalse("reason holds no NWS text", raise.reason.contains("Tornado"))
+        assertFalse(raise.reason.contains("Example County"))
+        assertTrue(raise.facts.contains("Tornado Warning"))
+        assertTrue("posted, the alert's words show", raise.notificationText!!.contains("Tornado Warning"))
+        val wire = com.kevin.legion.service.cascade.TurnKind.of(raise).fields().getJSONObject("raise")
+        assertFalse(wire.getString("reason").contains("Tornado"))
+        assertTrue(wire.getString("reason") != wire.getString("facts"))
+    }
+
+    @Test
     fun `a Severe alert in quiet hours rings, and the same id does not ring twice`() {
         assertTrue(deliver(alert("q1", "Severe"), night) is ProactiveBus.RaiseOutcome.Rang)
         assertTrue(rang())

@@ -328,6 +328,17 @@ def test_the_safety_fallback_is_bounded_and_ends_a_sentence():
     assert prompt_kinds.safety_fallback({"reason": "", "facts": "Only facts"}) == "Only facts."
 
 
+def test_the_safety_fallback_does_not_say_a_line_twice_when_reason_is_the_facts():
+    alert = "Example Warning in effect until 4 PM for Example County."
+    for reason in (alert, alert.rstrip("."), alert.upper()):
+        line = prompt_kinds.safety_fallback({"reason": reason, "facts": alert})
+        assert line.lower().count("example warning") == 1, line
+        assert line == alert
+    # A distinct reason still leads, as before.
+    distinct = prompt_kinds.safety_fallback({"reason": "A severe weather alert is active", "facts": alert})
+    assert distinct == f"A severe weather alert is active. {alert}"
+
+
 # ---- the compulsion check: what it keeps and what it lets through ---------------------------
 
 FLAGGED = [

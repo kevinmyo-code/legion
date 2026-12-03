@@ -92,6 +92,16 @@ interface ProactiveRaiseDao {
     )
     suspend fun markDeclined(ruleId: String)
 
+    /**
+     * Corrects the most recent raise of [ruleId] to how it really reached him: a raise recorded as
+     * spoken that the engine then did not say and the phone posted as a notification.
+     */
+    @Query(
+        "UPDATE proactive_raises SET delivery = :delivery WHERE id = " +
+            "(SELECT id FROM proactive_raises WHERE ruleId = :ruleId ORDER BY spokenAt DESC LIMIT 1)"
+    )
+    suspend fun setDelivery(ruleId: String, delivery: String)
+
     /** Backs "why did you say that?" - the last thing raised, whatever it was. */
     @Query("SELECT * FROM proactive_raises ORDER BY spokenAt DESC LIMIT 1")
     suspend fun mostRecent(): ProactiveRaiseRow?

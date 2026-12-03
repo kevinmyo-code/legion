@@ -100,8 +100,9 @@ sealed interface TurnKind {
             fun placeJson(source: GreetingSource): JSONObject = when (source.state) {
                 SourceState.FACTS -> {
                     val item = source.items.firstOrNull()
-                    if (item == null) {
-                        JSONObject().put("state", "unreadable").put("reason", "The place had no item.")
+                    // A blank `says` would 400 the whole request (greeting or client_facts): not a place line at all.
+                    if (item == null || item.says.isBlank()) {
+                        JSONObject().put("state", "unreadable").put("reason", "The place had no line to say.")
                     } else {
                         JSONObject().put("state", "facts").put("topic", item.topic.take(MAX_TOPIC_CHARS))
                             .put("says", item.says.take(MAX_SAYS_CHARS))

@@ -260,7 +260,8 @@ class ToolGateTest {
         val engine = src.substring(src.indexOf("val sent = if (engineStart != null)"))
         // A draft is never adopted over the engine (T5), so there is no draft verdict to log on this branch.
         assertTrue("an engine turn arms sticky and logs that the engine answered", engine.substring(0, 700).let {
-            it.contains("fullToolsUsed = true") && !it.contains("via=draft") && it.contains("engine why=engine_answered")
+            it.contains("fullToolsUsed = true") && !it.contains("via=draft") &&
+                it.contains("engine why=engine_answered")
         })
         assertTrue("a draft is sent with its own verdict, unlogged", src.contains("toolsFor(pfx, heard, fromUser = true, log = false)"))
     }

@@ -80,6 +80,7 @@ class DatesReminderAlarmReceiver : BroadcastReceiver() {
             ProactiveRaise(
                 ruleId = "dates_reminder:${item.recordId}",
                 category = ProactiveCategory.TIMING,
+                // The title is a record the user made (first-party), so it may ride in the engine's reason slot.
                 reason = "\"${item.title}\" came due $timeText",
                 facts = "\"${item.title}\" is due $timeText$locationSuffix",
                 prompt = "(System: the event \"${item.title}\" just came due $timeText$locationSuffix. " +

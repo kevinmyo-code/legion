@@ -115,21 +115,7 @@ class AndroidUpdateNotifier(private val app: Application) : UpdateNotifier {
     }
 
     override suspend fun speak(release: ReleaseInfo): Boolean {
-        val facts = "An update to the LEGION app is downloaded and checked: ${UpdateRules.describe(release)}."
-        val raise = ProactiveRaise(
-            ruleId = "app_update_ready_${release.versionCode}",
-            category = ProactiveCategory.UPDATES,
-            reason = facts,
-            facts = facts,
-            prompt = "$facts Tell the user in one short sentence, in your own words, and ask whether to " +
-                "install it now. Installing closes LEGION for about a minute. Call phone with " +
-                "action=update_install and confirmed=true only if they say yes in their reply; otherwise say " +
-                "nothing more about it. Mention no other subject.",
-            callerPostsItsOwnNotification = true,
-            listensForReply = true,
-            listenHoldMs = LISTEN_HOLD_MS,
-        )
-        return ProactiveBus.speakIfAllowed(app, raise) is ProactiveBus.RaiseOutcome.Raised
+        return ProactiveBus.speakIfAllowed(app, readyRaise(release)) is ProactiveBus.RaiseOutcome.Raised
     }
 
     /** Android's own confirm, for the first update after an adb install. */
@@ -195,6 +181,26 @@ class AndroidUpdateNotifier(private val app: Application) : UpdateNotifier {
         private const val NOTIFICATION_ID = 0x0AD7E
         /** How long the spoken ask listens for the yes, as Claude task questions do. */
         const val LISTEN_HOLD_MS = 20_000L
+
+        /** The spoken ask for a downloaded update. Pure, so a test reads what goes to the engine. */
+        internal fun readyRaise(release: ReleaseInfo): ProactiveRaise {
+            val facts = "An update to the LEGION app is downloaded and checked: ${UpdateRules.describe(release)}."
+            return ProactiveRaise(
+                ruleId = "app_update_ready_${release.versionCode}",
+                category = ProactiveCategory.UPDATES,
+                // Phone-authored: `facts` holds release notes (outside text), which only the fenced facts
+                // slot may hold; the engine puts `reason` in an instruction slot.
+                reason = "An app update is downloaded and ready to install",
+                facts = facts,
+                prompt = "$facts Tell the user in one short sentence, in your own words, and ask whether to " +
+                    "install it now. Installing closes LEGION for about a minute. Call phone with " +
+                    "action=update_install and confirmed=true only if they say yes in their reply; otherwise say " +
+                    "nothing more about it. Mention no other subject.",
+                callerPostsItsOwnNotification = true,
+                listensForReply = true,
+                listenHoldMs = LISTEN_HOLD_MS,
+            )
+        }
     }
 }
 

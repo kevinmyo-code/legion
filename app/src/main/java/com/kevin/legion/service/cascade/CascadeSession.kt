@@ -2241,7 +2241,7 @@ internal class CascadeSession(
      * A prompt turn nobody heard, and what the phone does about it (T5):
      * - a listening check-in is spoken or nothing: [dropCheckIn], no outcome counted;
      * - an unsolicited rule's raise ([TurnKind.Proactive], nobody asked for it) is POSTED as a notification
-     *   with its facts, never lost (orchestrator default 5, 2026-12-03); when the line was the session's
+     *   with its facts, never lost (no fallback brain: contract voice-wire-v1.md 6a); when the line was the session's
      *   own opener the conversation, which was only for that line, closes. A check-in is never posted (a
      *   question in the shade is a nag) and the startup opener's facts are not a notification's words;
      *   both fall through and say nothing;
@@ -2286,6 +2286,8 @@ internal class CascadeSession(
 
     /** A raise the engine did not say, posted with its facts (never lost). */
     private suspend fun postUnsaid(raise: ProactiveRaise) = withContext(Dispatchers.IO) {
+        // The bus recorded it as spoken and armed decline detection before the engine tried: correct both.
+        runCatching { ProactiveBus.noteUnsaid(ctx, raise) }
         ProactiveDelivery.notify(ctx, raise, raise.notificationText ?: raise.facts.take(NOTIFY_CHARS))
     }
 
@@ -2690,12 +2692,11 @@ internal class CascadeSession(
         val stt = e.result(0) as? SttResult.Text
         withTimeoutOrNull(EARLY_WAIT_MS) { while (toolsInFlight.get() > 0) delay(EARLY_POLL_MS) }
         val words = stt?.text.orEmpty()
-        val facts = EngineBrainRules.Facts(test != null, TurnKind.User, true)
         val unsettled = toolsInFlight.get() > 0 || carry.isNotBlank()
         val phoneOnly = unsettled || stt == null || phoneOnlyNow(stt)
         // A stop or goodbye said over a reply: every turn whose go went early is cancelled too.
         if (endsConversation(words)) brain.earlyTurns.forEach { it.release() }
-        if (phoneOnly || EngineBrainRules.phoneKeeps(words, facts) != null) e.release() else e.goNow()
+        if (phoneOnly) e.release() else e.goNow()
         LiveLatency.log(LiveLatency.TAG, "engine_early go=${if (e.goPosted) 1 else 0} for=u${u.id}")
     }
 

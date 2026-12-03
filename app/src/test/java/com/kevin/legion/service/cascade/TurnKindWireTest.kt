@@ -116,6 +116,14 @@ class TurnKindWireTest {
         )
         assertFalse(clientFacts.has("topic"))
         assertEquals("He is in Austin.", clientFacts.getString("says"))
+        // A blank `says` is refused by the engine (400 for the whole turn): never sent as a facts place.
+        val blank = GreetingSource(
+            "place", SourceState.FACTS, "x", items = listOf(GreetingItem("place:austin", "  ")),
+        )
+        for (j in listOf(TurnKind.Greeting.placeJson(blank), TurnKind.Greeting.clientPlace(blank))) {
+            assertEquals("unreadable", j.getString("state"))
+            assertFalse(j.has("says"))
+        }
     }
 
     @Test
@@ -218,10 +226,16 @@ class TurnKindWireTest {
     }
 
     @Test
-    fun `an older engine that does not list a kind is not asked for it, the phone loop answers as before`() =
+    fun `an engine that does not list a prompt kind gets the unsaid path, never the phone loop`() =
         runBlocking {
-            val old = brain(this, json(200, """{"brain": "engine", "limb_id": "l1"}"""))
-            assertNull(old.route(null, "", facts(TurnKind.Greeting())))
+            val old = brain(this, json(200, """{"brain": "engine", "limb_id": "l1", "kinds": ["user"]}"""))
+            assertEquals(EngineBrain.State.ON, old.state)
+            val raise = TurnKind.Proactive("r", "timing", "r", "f", false, false)
+            val kindsOf = listOf(TurnKind.Greeting(), TurnKind.CheckIn("morning", "t", "s", "f", null, false), raise)
+            for (kind in kindsOf + TurnKind.Opener.brief) {
+                val start = checkNotNull(old.route(null, "", facts(kind))) { "${kind.wire} went to the phone loop" }
+                assertTrue(kind.wire, start() is WireReply.Unreachable)
+            }
             assertTrue("nothing was posted", wire.texts.isEmpty())
             // His own words are not a kind: they always go.
             wire.textAnswers.add(done)

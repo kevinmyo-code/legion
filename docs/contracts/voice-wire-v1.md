@@ -232,8 +232,8 @@ reason?}`: three states, three different context notes. Empty (read, nothing wor
 unreadable (not read), and neither says he is home.
 
 The limb attach answer (`POST /api/agents/limb`) adds `kinds`: the turn kinds the engine builds
-(`["user","say","greeting","check_in","proactive","opener"]`), so a client composes a kind itself until
-its list holds it.
+(`["user","say","greeting","check_in","proactive","opener"]`). A phone that is on the engine and finds a
+prompt kind missing from the list takes the unsaid path (below) for it; it never composes the line itself.
 
 **What the phone sends (sprint 3b T5 PR2, `service/cascade/TurnKind.kt`).** With the engine as the brain
 the phone answers no turn itself: every greeting, check-in, raise and opener is one of these kinds, and
@@ -253,9 +253,10 @@ adds `lead` to the greeting's `done` closes that.
 attach that got no answer (no network, a 5xx) is not the phone composing it: a greeting is the scripted
 line; a listening check-in is dropped with no outcome counted; a rule's raise nobody asked for is posted
 as a phone notification with its facts (the raise is never lost); a line he asked for (Brief me, Test
-voice) says in words that the engine could not. An engine that answers the attach but does not list a kind
-in `kinds` (an older one), or says it is not the brain (`brain: phone`, 404), leaves the phone to answer as
-it did before the engine spoke first: the phone loop.
+voice) says in words that the engine could not. **An engine that answers the attach as the brain but does
+not list a prompt kind in `kinds` (an older one) is the same unsaid path**, not a phone loop: the phone
+has no fallback brain. Only an engine that says it is not the brain (`brain: phone`, 404) or a switch that
+is off leaves the phone to answer as it did before the engine spoke first.
 
 ## 7. Cancel
 

@@ -448,8 +448,11 @@ def safety_fallback(payload: dict) -> str:
     """The fixed factual line a SAFETY raise says when the model's line was dropped (CLAUDE.md
     section 7: never silence a safety raise): the raise's own reason and the first of its facts,
     from code, no model. Said as the client gave them; nothing is added."""
-    reason = (payload.get("reason") or "").strip().rstrip(".")
+    reason = " ".join((payload.get("reason") or "").split()).rstrip(".")
     facts = " ".join((payload.get("facts") or "").split())
+    # A client that sent the same words as both (an older phone) must not have the line said twice.
+    if reason and facts.lower().startswith(reason.lower()):
+        reason = ""
     line = f"{reason}. {facts}".strip(". ") if reason else facts
     if len(line) > FALLBACK_CHARS:
         cut = line[:FALLBACK_CHARS]
