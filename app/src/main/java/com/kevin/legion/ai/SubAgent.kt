@@ -343,13 +343,20 @@ class SubAgent internal constructor(
      * stamps [probe] (async-lookups ticket 03). The clock starts before the caller's budget and
      * stops in `finally`, so a call cut at its budget still reports its total.
      */
+    /**
+     * Whole ms since a [System.nanoTime] mark. The probe's stages are measured on the monotonic clock
+     * the coroutine timeout itself runs on: with the wall clock (`currentTimeMillis`, 1 to 15 ms
+     * granular and steppable) a call cut at its 100 ms budget could read 99 ms (flaky test, 2026-12).
+     */
+    private fun elapsedMs(markNanos: Long): Long = (System.nanoTime() - markNanos) / 1_000_000L
+
     private suspend fun probed(probe: LookupProbe?, block: suspend () -> AgentResult): AgentResult {
         probe?.model = model
-        val startedAt = System.currentTimeMillis()
+        val startedAt = System.nanoTime()
         return try {
             withContext(Dispatchers.IO + CallState(this, model, probe)) { block() }
         } finally {
-            probe?.totalMs = System.currentTimeMillis() - startedAt
+            probe?.totalMs = elapsedMs(startedAt)
         }
     }
 
@@ -527,7 +534,7 @@ class SubAgent internal constructor(
         val toolsByName = tools.associateBy { it.name }
         val probe = callState().probe
         probe?.toolNames = calls.map { it.name }
-        val fanOutAt = System.currentTimeMillis()
+        val fanOutAt = System.nanoTime()
         val runs = try {
             coroutineScope {
                 calls.map { call ->
@@ -535,7 +542,7 @@ class SubAgent internal constructor(
                 }.awaitAll()
             }
         } finally {
-            probe?.toolsMs = System.currentTimeMillis() - fanOutAt
+            probe?.toolsMs = elapsedMs(fanOutAt)
         }
         val mutated = calls.zip(runs)
             .filter { (call, run) -> run.output != null && call.name in mutatingToolNames }
@@ -649,7 +656,7 @@ class SubAgent internal constructor(
         val state = callState()
         val probe = state.probe
         probe?.let { it.rounds++ }
-        val postAt = System.currentTimeMillis()
+        val postAt = System.nanoTime()
         try {
             val first = send(state.model, body)
             val reason = (first as? RestOutcome.HttpError)?.let(GeminiRest::fallbackReason)
@@ -660,7 +667,7 @@ class SubAgent internal constructor(
             LiveLatency.log(LiveLatency.TAG, LiveLatency.fallbackLine(from, FALLBACK_MODEL, reason, probe?.tool))
             return send(FALLBACK_MODEL, body)
         } finally {
-            probe?.let { it.postMs += System.currentTimeMillis() - postAt }
+            probe?.let { it.postMs += elapsedMs(postAt) }
         }
     }
 
