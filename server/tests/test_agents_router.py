@@ -103,6 +103,15 @@ TABLE = [
     ("what's the news", "generalist"),
     ("how do I get to the airport", "generalist"),
     ("open the garage door", "generalist"),
+    # T7 prerequisite: narrow car-history phrases are the fleet's; bare "codes", "health" and
+    # "engine" stay the generalist's, and anything naming Claude is the generalist's own.
+    ("is the check engine light a problem", "fleet"),
+    ("any trouble codes on the Ranger", "fleet"),
+    ("how was the last cold start", "fleet"),
+    ("what are the codes", "generalist"),
+    ("how is my health", "generalist"),
+    ("ask Claude to look into the engine noise", "generalist"),
+    ("what did my Claude session say", "generalist"),
     ("", "generalist"),
 ]
 

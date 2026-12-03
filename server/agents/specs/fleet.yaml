@@ -1,5 +1,5 @@
 name: fleet
-version: 2
+version: 3
 # Sprint 3b T2 (ADR 0096): the fleet specialist, for a plainly maintenance or recall question about
 # the cars on file. `write_record` and `delete_record` are the generalist's own (a delete always
 # needs a yes: `EngineTool.destructive`). No read-through tool, so `taint_ok` is false.
@@ -13,6 +13,12 @@ tools:
     - read_records
     - write_record
     - delete_record
+    # T7 prerequisite: the car's stored history. Its live-link tools (get_codes, get_health,
+    # check_readiness, diagnose_codes, triage_symptom) are the phone's, relayed to any spec.
+    - get_code_history
+    - get_trend
+    - get_mpg
+    - check_cold_start
   relay: []
 writes: allowed
 confirm: []
@@ -33,3 +39,10 @@ router:
     - oil change
     - recall
     - recalls
+    # Narrow phrases only: bare "codes", "engine" or "health" are too broad (router_guard).
+    - check engine
+    - trouble code
+    - trouble codes
+    - code history
+    - cold start
+    - freeze frame

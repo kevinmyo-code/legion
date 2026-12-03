@@ -8,12 +8,12 @@
     "version": 2
   },
   "fleet": {
-    "sha256": "e42bb4e517cf2812100aa8d66e340d76948e9b36281deb864dacd922edfc2bb8",
-    "version": 2
+    "sha256": "23019b81d159df7bc7fbcb9f0f9503c47e96b7cd4086864c7d49d5273564a7e2",
+    "version": 3
   },
   "generalist": {
-    "sha256": "7679d18efff1899f0836fc077f54fb4a1b6faff4f218839f0c4e7896321bab1d",
-    "version": 12
+    "sha256": "19c54850819b264ab6edf886a8c26b9084a1a38cf04c1fd3f0ad4bc4c0cf71df",
+    "version": 13
   },
   "money": {
     "sha256": "71cb51db7c2bc1c50887d4c4fc01f4e4dee42dcc135d345fd5a96b0561171480",

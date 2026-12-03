@@ -36,6 +36,20 @@ class Family:
 
 
 FAMILIES: tuple[Family, ...] = (
+    # First, so "ask Claude to remember ..." is the Claude session's, not memory's.
+    Family(
+        "claude",
+        ("claude_check", "claude_send", "claude_answer", "claude_assign"),
+        (
+            "claude",
+            "claude session",
+            "alienware",
+            "work laptop",
+            "my laptop",
+            "my laptops",
+        ),
+        "send that to my Claude session",
+    ),
     Family(
         "memory",
         ("recall_memory", "search_past_chats", "list_memories", "remember", "forget_memory"),
