@@ -88,3 +88,53 @@ def test_the_phone_and_the_engine_use_the_same_note():
 def test_the_engine_prompt_carries_the_instruction_line():
     prompt = " ".join((ROOT / "server/agents/specs/generalist.md").read_text("utf-8").split())
     assert INSTRUCTION in prompt
+
+
+def _replayed(*turns: list[dict]) -> list[dict]:
+    history = []
+    for contents in turns:
+        history.extend(redact.history_for_storage(contents, outside={"web_search"}))
+    return redact.for_replay(history)
+
+
+def test_a_replayed_search_leaves_no_call_its_tool_would_refuse():
+    # 12-04: three news turns in a row each called web_search({"note": ...}) first, copied from
+    # the stub of the search before, and spent a round on the schema's refusal.
+    from engine_mcp.tools import TOOLS_BY_NAME
+
+    replayed = _replayed(_search_turn("About 1,900."), _search_turn("Still about 1,900."))
+    calls = [p["functionCall"] for c in replayed for p in c["parts"] if "functionCall" in p]
+    for call in calls:
+        assert not list(TOOLS_BY_NAME[call["name"]].validator.iter_errors(call["args"]))
+    assert redact.OUTSIDE_ARGS not in [call["args"] for call in calls]
+    assert [c["parts"] for c in replayed if c["role"] == "model"] == [[{"text": ANSWERED}]] * 2
+    assert all(c["parts"] for c in replayed)
+
+
+def test_a_call_before_the_outside_read_keeps_its_exchange():
+    turn = [
+        {"role": "user", "parts": [{"text": "what do I owe and what is in the news"}]},
+        {
+            "role": "model",
+            "parts": [
+                {"functionCall": {"name": "budgets", "args": {}}},
+                {"functionCall": {"name": "web_search", "args": {"query": "news"}}},
+            ],
+        },
+        {
+            "role": "user",
+            "parts": [
+                {"functionResponse": {"name": "budgets", "response": {"message": "Two left."}}},
+                {"functionResponse": {"name": "web_search", "response": {"message": "A story."}}},
+            ],
+        },
+        {"role": "model", "parts": [{"text": "Two budgets left, and one story."}]},
+    ]
+    replayed = _replayed(turn)
+    assert replayed[1]["parts"] == [{"functionCall": {"name": "budgets", "args": {}}}]
+    assert [p["functionResponse"]["name"] for p in replayed[2]["parts"]] == ["budgets"]
+
+
+def test_a_turn_with_no_outside_read_replays_as_stored():
+    stored = redact.history_for_storage(_search_turn("About 1,900."))
+    assert redact.for_replay(stored) == stored

@@ -33,7 +33,7 @@ from django.utils import timezone as dj_timezone
 
 from agents.graph.nodes import NodeContext, turn_graph
 from agents.graph.state import TurnState
-from agents.legion import carry, flags, guards, kinds, late, prompt_turn, relay_turn, router
+from agents.legion import carry, flags, guards, kinds, late, prompt_turn, redact, relay_turn, router
 from agents.legion import client_facts as facts_of
 from agents.legion.gateway import LegionGateway
 from agents.legion.hold import TurnHold
@@ -323,6 +323,8 @@ def run_turn(
     history: list[dict] = []
     for earlier in conversation.turns.filter(seq__lt=seq).order_by("seq"):
         history.extend(heard[1] if heard and earlier.pk == heard[0] else earlier.history or [])
+    # A call stubbed after an outside read is not replayed: the model copied the stub (`redact`).
+    history = redact.for_replay(history)
     conversation.refresh_from_db(fields=["pending_confirm", "mail_draft"])
     # The confirm window counts his turns only (`prompt_turn.pending_window`). A prompt turn holds
     # the waiting write aside, so the graph's confirm step never drops it, and puts it back

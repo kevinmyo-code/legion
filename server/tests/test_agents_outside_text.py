@@ -223,3 +223,18 @@ def test_the_scan_finds_the_marker_where_it_is(auth_client, limb, engine):
     tables = {t for t, _c in _columns()}
     assert set(SCANNED) <= tables
     assert {"agents_turn", "agents_checkpoint", "agents_tool_call", "agents_limb"} <= tables
+
+
+def test_the_next_turn_replays_no_stubbed_call_to_copy(auth_client, limb, engine, engine_outside):
+    # 12-04: the stub `{"note": ...}` replayed as the last search's arguments was copied into the
+    # next turn's own search, which the schema refused: one wasted round per news follow-up.
+    from agents.legion import redact
+
+    engine.rounds = [m.call("web_search", {"query": "the invented ferry"}), m.say("It sails.")]
+    first = say_turn(auth_client, "look it up")
+    engine.rounds = [m.say("Nothing more.")]
+    say_turn(auth_client, "and then", conversation_id=first[0][1]["conversation_id"])
+    replayed = engine.models[-1].requests[0].contents
+    args = [p["functionCall"]["args"] for c in replayed for p in c["parts"] if "functionCall" in p]
+    assert redact.OUTSIDE_ARGS not in args
+    assert redact.OUTSIDE_ANSWER_NOTE in str(replayed)
