@@ -156,8 +156,8 @@ def due_words(result: dict, args: dict, day: date) -> tuple[str, ...] | None:
         lines.append(f"{head} due {words}: {'; '.join(said['open'])}.")
     else:
         lines.append(f"Nothing open is due {words}.")
-    if not said["overdue"] and NOTHING_OVERDUE in str(due.get("says", "")):
-        # Only the read knows it looked for overdue rows; with none it says so in `says`.
+    if not said["overdue"] and due.get("nothing_overdue") is True:
+        # Only the read knows it looked for overdue rows; with none it sets `nothing_overdue`.
         lines.append(NOTHING_OVERDUE)
     done = due.get("done")
     if isinstance(done, int) and not isinstance(done, bool) and done > 0:

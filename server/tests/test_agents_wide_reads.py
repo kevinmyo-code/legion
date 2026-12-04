@@ -319,11 +319,11 @@ def test_the_loader_refuses_a_third_party_read_in_the_wide_table(monkeypatch):
 # =============================================================================
 
 
-def _due(open_items, done=0, says=twins.NOTHING_OVERDUE, today="Tuesday 2026-03-10"):
-    return {
-        "success": True,
-        "due": {"open_items": open_items, "done": done, "says": says, "today": today},
-    }
+def _due(open_items, done=0, says=None, today="Tuesday 2026-03-10", nothing_overdue=None):
+    """A `read_calendar` result as code reads it; by default it looked and found none overdue."""
+    looked = says is None if nothing_overdue is None else nothing_overdue
+    due = {"open_items": open_items, "done": done, "says": says or twins.NOTHING_OVERDUE}
+    return {"success": True, "due": {**due, "today": today, "nothing_overdue": looked}}
 
 
 def _item(title, due, overdue=False):
@@ -459,6 +459,16 @@ def test_nothing_is_overdue_is_said_only_when_the_read_says_it_looked():
     # `twins.says` leaves the sentence out when the window never reached today.
     did_not_look = _due([], says="Nothing open is due in this window.")
     assert read_words.due_words(did_not_look, TODAY_ARGS, TODAY) == ("Nothing open is due today.",)
+    # The flag says it, never the words: a task can be titled with the sentence.
+    titled = _due(
+        [_item("Nothing is overdue.", "today, Tue Mar 10, 2026 23:59")],
+        says="1 open and due, not done, not overdue yet: Nothing is overdue. (due today, "
+        "Tue Mar 10, 2026 23:59, calendar).",
+        nothing_overdue=False,
+    )
+    assert read_words.due_words(titled, TODAY_ARGS, TODAY) == (
+        "One thing is due today: Nothing is overdue. at 11:59 PM.",
+    )
     looked = twins.summarize([], TODAY, TODAY, TODAY, NOW)
     assert twins.NOTHING_OVERDUE in twins.says(looked)
     not_looked = twins.summarize([], BEHIND, BEHIND, TODAY, NOW)
@@ -774,7 +784,9 @@ def _days_ago(days, hour=8, minute=0):
 
 def _read(user, start, end, tool=twins.READ_CALENDAR):
     args = {} if tool is twins.READ_LIST else {"from": start, "to": end}
-    return json.loads(run_engine_tool(member_request(user), tool, args).text)
+    # What code reads (`call.data`): the text and `nothing_overdue`, which only code is given.
+    result = run_engine_tool(member_request(user), tool, args)
+    return result.structured if result.structured is not None else json.loads(result.text)
 
 
 def _dues(out, title="Take vitamins"):

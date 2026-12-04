@@ -61,7 +61,8 @@ CALENDAR = "calendar"
 TODO = "todo"
 TODO_KEY = "todo_list"
 # `says` adds this only when the read looked for overdue rows (the window reaches today, every
-# source read) and found none; code repeats it only from there (`read_words.due_words`).
+# source read) and found none; code repeats it only on the structured `due.nothing_overdue`
+# (`read_words.due_words`), never by finding it in `says`.
 NOTHING_OVERDUE = "Nothing is overdue."
 # `says` (and `read_list`'s message) name rows that were read but left out with this; code never
 # speaks a read that carries it (`read_words`).
@@ -229,6 +230,11 @@ def _looked_for_overdue(s: DueSummary) -> bool:
     )
 
 
+def nothing_overdue(s: DueSummary) -> bool:
+    """`says` says `NOTHING_OVERDUE`: the read looked for overdue rows and found none."""
+    return not any(e.overdue for e in s.open) and _looked_for_overdue(s)
+
+
 def due_when(item: DueInput, today: date | None) -> str:
     """ "today, Sun Nov 15, 2026 23:59": the weekday always, and the word for the day when it has
     one."""
@@ -257,7 +263,7 @@ def says(s: DueSummary) -> str:
         parts.append(open_says(not_yet, False, s.today))
     elif (scope := _nothing_due_scope(s)) is not None:
         parts.append(f"Nothing {'else ' if overdue else ''}open is due {scope}.")
-    if not overdue and _looked_for_overdue(s):
+    if nothing_overdue(s):
         parts.append(NOTHING_OVERDUE)
     if s.done_count > 0:
         parts.append(f"{s.done_count} already done.")
@@ -579,7 +585,11 @@ def _read_calendar(request, args) -> object:
             if summary.open
             else "Nothing on the calendar in this window and nothing open is due."
         )
-    return ok(json.dumps(result, ensure_ascii=False), structured=result)
+    text = json.dumps(result, ensure_ascii=False)
+    # For code only (`read_words`), so it never reads the sentence out of `says`, where a title
+    # can carry it too; the model has `says`.
+    due["nothing_overdue"] = nothing_overdue(summary)
+    return ok(text, structured=result)
 
 
 def _read_list(request, args) -> object:
