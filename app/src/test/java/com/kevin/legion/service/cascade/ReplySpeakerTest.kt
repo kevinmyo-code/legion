@@ -937,4 +937,47 @@ class ReplySpeakerTest {
         withTimeout(2_000) { s.await() }
         assertEquals(listOf(Mood.NEUTRAL), voice.tones)
     }
+
+    @Test
+    fun `a figure the phone says itself, and the model's words after it, are said in no mood`() = runBlocking<Unit> {
+        for (streams in listOf(false, true)) {
+            // Words in a mood, then the figure: the words keep their tone, the rest is plain.
+            val a = FakeVoice(streamsText = streams, moods = Mood.entries.toSet())
+            val s = speaker(a, Ear())
+            assertTrue(s.mood(Mood.UPBEAT))
+            s.text("The car is fine. ")
+            s.roundEnded()
+            assertTrue(s.mood(Mood.NEUTRAL))
+            s.text("Net cash is forty-five dollars. ")
+            assertFalse(s.mood(Mood.UPBEAT))
+            s.text("Your quiz is due tonight.")
+            s.finishText()
+            assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+            // Streamed: one clip to the figure, one after. Sentences: one clip each.
+            val plainClips = if (streams) 1 else 2
+            assertEquals("streams=$streams", listOf(Mood.UPBEAT) + List(plainClips) { Mood.NEUTRAL }, a.tones)
+
+            // A mood with no words yet, then the figure: nothing is said in that mood.
+            val b = FakeVoice(streamsText = streams, moods = Mood.entries.toSet())
+            val t = speaker(b, Ear())
+            assertTrue(t.mood(Mood.WARM))
+            t.mood(Mood.NEUTRAL)
+            t.text("Net cash is forty-five dollars. ")
+            t.text("Your quiz is due tonight.")
+            t.finishText()
+            withTimeout(2_000) { t.await() }
+            assertTrue("streams=$streams ${b.tones}", b.tones.isNotEmpty() && b.tones.all { it == Mood.NEUTRAL })
+
+            // The figure first, then the model's tag: too late, the reply stays plain.
+            val c = FakeVoice(streamsText = streams, moods = Mood.entries.toSet())
+            val u = speaker(c, Ear())
+            u.mood(Mood.NEUTRAL)
+            u.text("Net cash is forty-five dollars. ")
+            assertFalse(u.mood(Mood.UPBEAT))
+            u.text("Your quiz is due tonight.")
+            u.finishText()
+            withTimeout(2_000) { u.await() }
+            assertTrue("streams=$streams ${c.tones}", c.tones.isNotEmpty() && c.tones.all { it == Mood.NEUTRAL })
+        }
+    }
 }

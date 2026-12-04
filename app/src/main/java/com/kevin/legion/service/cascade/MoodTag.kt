@@ -43,34 +43,45 @@ enum class Mood(val word: String, val voice: String?, val use: String) {
  * so every place that strips expression tags strips this too). Pure.
  */
 internal object MoodTag {
-    /** Longest text held while it may still become a tag. */
-    const val CAP = 24
+    /**
+     * Longest a tag may be, `[` to `]`: text that may still become one is held no longer than this. Every
+     * tag [strip] and [leading] match fits in it, so a tag split across deltas is held whole.
+     */
+    const val CAP = 32
 
     /** A sentence this long with no end is judged as it is ([MoodHold]). */
     const val JUDGE_CAP = 120
 
-    private val ANY = Regex("""\[\s*mood\s*:\s*[a-zA-Z]*\s*]\s*""", RegexOption.IGNORE_CASE)
-    private val LEADING = Regex("""^\s*\[\s*mood\s*:\s*([a-zA-Z]*)\s*]\s*""", RegexOption.IGNORE_CASE)
+    /** What a tag may hold after `mood`: anything but a bracket or a line break, so the tag fits in [CAP]. */
+    private const val BODY = CAP - 9
 
-    /** A tag's head that never closed. */
-    private val OPEN_HEAD = Regex("""^\s*\[\s*mood\s*:\s*[a-zA-Z]*\s*""", RegexOption.IGNORE_CASE)
+    /**
+     * A tag is `[`, up to 3 spaces, `mood` as a whole word, any short body, `]` (review 12-04: whatever
+     * the model put inside, `[mood: very warm]` and `[mood:ex03_happy]` included). Its mood is the body
+     * after a `:` or `=` when that is a [Mood] word, else neutral.
+     */
+    private val ANY = Regex("""\[\s{0,3}mood(?!\w)[^\[\]\n]{0,$BODY}]\s*""", RegexOption.IGNORE_CASE)
+    private val LEADING = Regex("""^\s*\[\s{0,3}mood(?!\w)([^\[\]\n]{0,$BODY})]\s*""", RegexOption.IGNORE_CASE)
+
+    /** Every prefix of a tag, before its `]`: `[`, `[mo`, `[mood`, `[mood: very wa`. */
+    private val PARTIAL =
+        Regex("""\[\s{0,3}(?:m(?:o(?:o(?:d(?!\w)[^\[\]\n]{0,$BODY})?)?)?)?""", RegexOption.IGNORE_CASE)
+
+    /** A tag's head that never closed, and the one word after it. */
+    private val OPEN_HEAD = Regex("""^\s*\[\s{0,3}mood(?!\w)\s*[:=]?\s*[\w-]*\s*""", RegexOption.IGNORE_CASE)
     private val SENTENCE_END = Regex("""[.!?]["')]*\s""")
-    private const val HEAD = "[mood:"
 
     /** [text] with every whole tag removed. Any other bracket is left as written. */
     fun strip(text: String): String = if ('[' !in text) text else ANY.replace(text, "")
 
-    /** The leading tag of [text], if it has one: its mood (unknown word: neutral) and where the text resumes. */
-    fun leading(text: String): Pair<Mood, Int>? =
-        LEADING.find(text)?.let { (Mood.of(it.groupValues[1]) ?: Mood.NEUTRAL) to it.range.last + 1 }
-
-    /** [text] (from a `[` on) may still become a tag: nothing closed it, it is short, and it reads like one. */
-    fun mayBecome(text: String): Boolean {
-        if (']' in text || text.length > CAP) return false
-        val n = text.filterNot(Char::isWhitespace).lowercase()
-        return n.startsWith("[") &&
-            (HEAD.startsWith(n) || (n.startsWith(HEAD) && n.drop(HEAD.length).all(Char::isLetter)))
+    /** The leading tag of [text], if it has one: its mood (anything else: neutral) and where the text resumes. */
+    fun leading(text: String): Pair<Mood, Int>? = LEADING.find(text)?.let {
+        val word = it.groupValues[1].trim().removePrefix(":").removePrefix("=")
+        (Mood.of(word) ?: Mood.NEUTRAL) to it.range.last + 1
     }
+
+    /** [text] (from a `[` on) may still become a tag: nothing closed it, and it is the start of one. */
+    fun mayBecome(text: String): Boolean = text.length <= CAP && PARTIAL.matches(text)
 
     /** [text] with an unclosed tag head at its start removed. */
     fun dropOpenHead(text: String): String = OPEN_HEAD.find(text)?.let { text.substring(it.range.last + 1) } ?: text

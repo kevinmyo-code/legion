@@ -136,6 +136,9 @@ internal class ReplySpeaker(
 
     /** This reply's tone ([mood]): the model's clips only, never a filler, a scripted line or a code line. */
     @Volatile private var tone = Mood.NEUTRAL
+
+    /** The phone's own words came ([plainFromHere]): the rest of the reply is neutral, and no mood is taken. */
+    @Volatile private var plain = false
     private var streaming = tts.streamsText
     @Volatile private var current: SpeechClip? = null
     @Volatile private var interrupted = false
@@ -183,14 +186,16 @@ internal class ReplySpeaker(
     private val player: Job = scope.launch { result = drain() }
 
     /**
-     * The model chose [mood] for this reply ([MoodHold]). Taken only before its first words, one tone
-     * for the whole reply, and only when the voice has it; true when taken. A crisis turn never gets
-     * here: the session stops before the model runs.
+     * The tone of the words from here ([GeminiTextLoop.Listener.onMood]), only when the voice has it;
+     * true when taken. A crisis turn never gets here: the session stops before the model runs.
+     * - The model's mood ([MoodHold]) is taken only before its first words: one tone for the reply.
+     * - Neutral is taken at any time, and is final ([plainFromHere]): the phone's own words follow (a
+     *   figure it says itself, [com.kevin.legion.ai.VerbatimSpeech]).
      */
     fun mood(mood: Mood): Boolean {
-        if (anyText || interrupted || mood !in tts.moods) return false
-        tone = mood
-        return true
+        val taken = mood in tts.moods && !interrupted && (mood == Mood.NEUTRAL || (!anyText && !plain))
+        if (mood == Mood.NEUTRAL) plainFromHere() else if (taken) tone = mood
+        return taken
     }
 
     /**
@@ -249,10 +254,13 @@ internal class ReplySpeaker(
         if (mood == Mood.NEUTRAL) tts.speak(text) else tts.speak(text, mood)
 
     /**
-     * The phone's own words follow the model's (a failure line): the model's words so far go out in the
-     * reply's tone, and what follows in the voice's own. A failure is never said in a mood.
+     * The phone's own words follow the model's (a failure line, a figure it says itself): the model's
+     * words so far go out in the reply's tone, and everything after in the voice's own, the model's later
+     * words included. A failure or a figure is never said in a mood, and the tone never comes back: one
+     * mood per reply, never a wobble mid-answer (design, slice 2).
      */
     fun plainFromHere() {
+        plain = true
         if (interrupted || tone == Mood.NEUTRAL || queue.isClosedForSend) return
         closeModelText()
         tone = Mood.NEUTRAL

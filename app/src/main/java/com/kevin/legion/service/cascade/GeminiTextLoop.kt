@@ -81,8 +81,10 @@ class GeminiTextLoop(
 ) {
     interface Listener {
         /**
-         * The reply's tone ([Mood]), from the tag the model wrote first ([MoodHold]): once a turn that has
-         * words, before its first [onText]; neutral when it wrote none. The tag never reaches [onText].
+         * The tone of the words that follow ([Mood]). The tag the model wrote first ([MoodHold]): once a
+         * turn that has words, before its first [onText]; neutral when it wrote none. The tag never
+         * reaches [onText]. And neutral again before the phone's own words ([speakVerbatim]): a figure
+         * is said plain, and so is the rest of the reply.
          */
         fun onMood(mood: Mood) {}
 
@@ -527,6 +529,8 @@ class GeminiTextLoop(
         if (state.verbatim) return
         val hit = results.firstOrNull { VerbatimSpeech.of(it.response) != null } ?: return
         val words = VerbatimSpeech.of(hit.response).orEmpty()
+        // The phone's figures are never said in the model's tone (review 12-04, F2).
+        listener.onMood(Mood.NEUTRAL)
         if (state.text.isNotEmpty() && !state.text.last().isWhitespace()) emit(" ", state, listener)
         // A trailing space, so a sentence of the model's after it is never glued on (the result is trimmed).
         emit("$words ", state, listener)

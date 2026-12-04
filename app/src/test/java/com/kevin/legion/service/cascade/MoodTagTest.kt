@@ -58,6 +58,60 @@ class MoodTagTest {
         assertEquals(Mood.NEUTRAL to "", hold("[mood:warm"))
     }
 
+    /** [text] fed whole, split in two at every index, and one char at a time: every way it may stream. */
+    private fun everyStream(text: String): List<Pair<Mood?, String>> =
+        listOf(hold(text)) +
+            (1 until text.length).map { hold(text.substring(0, it), text.substring(it)) } +
+            listOf(hold(*text.map(Char::toString).toTypedArray()))
+
+    /** Spaces as the voice hears them: a split tag may leave one more between two words. */
+    private fun heard(words: String) = words.replace(Regex("\\s+"), " ").trim()
+
+    /** Tags the model wrote that are not a mood word (review 12-04, F1): any of them leaked as words. */
+    private val oddTags = listOf("[mood: very warm]", "[mood:upbeat, warm]", "[mood:up-beat]", "[mood:ex03_happy]")
+
+    @Test
+    fun `a tag with anything inside is removed whole and is neutral, however it streams`() {
+        for (tag in oddTags) {
+            for ((mood, words) in everyStream("$tag Hello.")) {
+                assertEquals(tag, Mood.NEUTRAL, mood)
+                assertEquals(tag, "Hello.", heard(words))
+            }
+        }
+    }
+
+    @Test
+    fun `a tag with anything inside is removed mid-reply too, however it streams`() {
+        for (tag in oddTags + "[mood:warm]") {
+            for ((mood, words) in everyStream("Done. $tag And that's it.")) {
+                assertEquals(tag, Mood.NEUTRAL, mood)
+                assertEquals(tag, "Done. And that's it.", heard(words))
+            }
+        }
+    }
+
+    @Test
+    fun `a known mood word parses with spaces or no colon, and a word that only starts with mood is text`() {
+        for (tag in listOf("[mood: warm]", "[ mood : Warm ]", "[mood warm]", "[mood=warm]")) {
+            for ((mood, words) in everyStream("$tag Hello.")) {
+                assertEquals(tag, Mood.WARM, mood)
+                assertEquals(tag, "Hello.", heard(words))
+            }
+        }
+        assertEquals(Mood.NEUTRAL to "[moody] Hello.", hold("[moody] Hello."))
+        assertEquals("[moody] Hello.", MoodTag.strip("[moody] Hello."))
+    }
+
+    @Test
+    fun `the expression tag strip and the voice's text agree with the hold on every tag`() {
+        for (tag in oddTags + "[mood:warm]") {
+            assertEquals(tag, "Hello.", TtsTags.strip("$tag Hello."))
+            assertEquals(tag, "Done. And that's it.", TtsTags.strip("Done. $tag And that's it."))
+            assertEquals(tag, "Hello.", TtsTags.forSpeech("$tag Hello.", TtsTags.Budget()))
+            assertEquals(tag, "Done. And.", TtsTags.forSpeech("Done. $tag And.", TtsTags.Budget()))
+        }
+    }
+
     @Test
     fun `a tag split across deltas is held until it closes`() {
         val h = MoodHold()

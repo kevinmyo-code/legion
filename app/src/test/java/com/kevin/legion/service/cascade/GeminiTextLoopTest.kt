@@ -671,6 +671,37 @@ class GeminiTextLoopTest {
     }
 
     @Test
+    fun `the phone's own figure is said in no mood, and the model's later tag never reaches the words`() =
+        runBlocking<Unit> {
+            val t = Scripted(
+                ok(textEv("[mood:warm] The car is fine. "), callEv("get_weather")),
+                ok(textEv("[mood:upbeat] Your quiz is due tonight.")),
+            )
+            val events = mutableListOf<String>()
+            val l = object : GeminiTextLoop.Listener {
+                override fun onMood(mood: Mood) {
+                    events.add("mood=${mood.word}")
+                }
+                override fun onText(delta: String) {
+                    events.add(delta)
+                }
+            }
+            val r = loop(t).answer(prefix, contents, verbatimTool("get_balance"), l)
+            assertNull(r.failure)
+            assertTrue(r.verbatimSpoken)
+            assertEquals("mood=warm", events.first())
+            val plain = events.indexOf("mood=neutral")
+            val figure = events.indexOfFirst { it.contains("Net cash") }
+            assertTrue(events.toString(), plain in 1 until figure)
+            assertEquals("The car is fine.", events.subList(1, plain).joinToString("").trim())
+            assertFalse(events.toString(), events.any { it.contains("[mood") || it.contains("upbeat") })
+            assertEquals(
+                "The car is fine. Net cash is forty-five dollars, as of today at 9:04 PM. Your quiz is due tonight.",
+                r.text,
+            )
+        }
+
+    @Test
     fun `the factory board's words are spoken but never handed to the model`() = runBlocking<Unit> {
         val board = "Fresh. 1 in flight. Working on Pick a teapot."
         val tool = TextToolExecutor { _, _, _ ->
