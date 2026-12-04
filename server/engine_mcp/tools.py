@@ -3702,9 +3702,9 @@ TOOLS: tuple[EngineTool, ...] = (
         name="board_status",
         title="Factory board",
         description=(
-            "What is in flight on the member's laptop: agents working, ships and tests, and what "
-            "is waiting on him. Code reads the board aloud and shows it; that is the answer and "
-            "the turn ends there. Say nothing about the board yourself: you are never shown it."
+            "The laptop's factory board card by card: its column counts and the cards' own "
+            "titles. Code reads the board aloud and shows it; that is the answer and the turn "
+            "ends there. Say nothing about the board yourself: you are never shown it."
         ),
         input_schema=_object({}),
         handler=_board_status,
@@ -3716,11 +3716,11 @@ TOOLS: tuple[EngineTool, ...] = (
         name="lab_status",
         title="Lab",
         description=(
-            "Where things stand in the member's lab: per project what is working and what waits "
-            "on him, his Claude machines, and GitHub builds and open counts. Code reads it aloud "
-            "and shows the Lab card; that is the answer and the turn ends there. Say nothing "
-            "about it yourself: you are never shown it. For the whole board use board_status; "
-            "for one repo's titles use github_status."
+            "Where are we: per project what is working and what waits on him, his Claude "
+            "machines, and GitHub builds and open counts. Code reads it aloud and shows the Lab "
+            "card; that is the answer and the turn ends there. Say nothing about it yourself: you "
+            "are never shown it. For the board card by card use board_status; for one repo's "
+            "titles use github_status."
         ),
         input_schema=_object({}),
         handler=_lab_status,
