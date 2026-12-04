@@ -1,0 +1,41 @@
+--------- beginning of main
+12-03 18:00:00.100  4242  4300 I LIVE_LATENCY: backchannel at_ms=20 clip_ms=520 word=0 take=0 rejected=0 answer_text=0
+12-03 18:00:00.110  4242  4300 I LIVE_AUDIT: filler kind=backchannel text="Mm."
+12-03 18:00:00.900  4242  4300 I LIVE_AUDIT: user final=true text="What time is it?"
+12-03 18:00:01.000  4242  4300 I LIVE_LATENCY: eot_reply_ms=900
+12-03 18:00:01.000  4242  4300 I LIVE_LATENCY: gap_max_ms=380 gap_after=backchannel fillers=backchannel answer_ms=900 first_sound_ms=20 first_sentence_at_ms=700 answer_audio_at_ms=900 tool_known_at_ms=none tool=none tool_kind=none key=none
+12-03 18:00:10.050  4242  4300 I LIVE_LATENCY: backchannel at_ms=30 clip_ms=600 word=1 take=1 rejected=0 answer_text=0
+12-03 18:00:10.060  4242  4300 I LIVE_AUDIT: filler kind=backchannel text="Right."
+12-03 18:00:11.900  4242  4300 I LIVE_LATENCY: filler kind=task at_ms=1900 tool_known_at_ms=1100 tool=list_events tool_kind=local key=list_events line_key=list_events at=late duplex=full fallback=0
+12-03 18:00:11.910  4242  4300 I LIVE_AUDIT: filler kind=task text="Looking at the week."
+12-03 18:00:13.800  4242  4300 I LIVE_LATENCY: filler kind=wait at_ms=3800 idx=0 answer_asked=0 tool_known_at_ms=1100 tool=list_events tool_kind=local key=list_events
+12-03 18:00:13.810  4242  4300 I LIVE_AUDIT: filler kind=wait text="Still on it."
+12-03 18:00:14.200  4242  4300 I LIVE_LATENCY: gap_max_ms=1300 gap_after=backchannel fillers=backchannel+tool+wait answer_ms=4200 first_sound_ms=30 first_sentence_at_ms=3600 answer_audio_at_ms=4200 tool_known_at_ms=1100 tool=list_events tool_kind=local key=list_events
+12-03 18:00:20.020  4242  4300 I LIVE_LATENCY: backchannel at_ms=20 clip_ms=500 word=0 take=1 rejected=0 answer_text=0
+12-03 18:00:20.030  4242  4300 I LIVE_AUDIT: filler kind=backchannel text="Mm."
+12-03 18:00:21.300  4242  4300 I LIVE_LATENCY: filler kind=task at_ms=1300 tool_known_at_ms=1250 tool=web_search tool_kind=slow key=web_search line_key=web_search at=start duplex=full fallback=0
+12-03 18:00:21.310  4242  4300 I LIVE_AUDIT: filler kind=task text="Searching for that."
+12-03 18:00:23.800  4242  4300 I LIVE_LATENCY: filler kind=wait at_ms=3800 idx=1 answer_asked=0 tool_known_at_ms=1250 tool=web_search tool_kind=slow key=web_search
+12-03 18:00:23.810  4242  4300 I LIVE_AUDIT: filler kind=wait text="Still checking."
+12-03 18:00:27.300  4242  4300 I LIVE_LATENCY: filler kind=wait at_ms=7300 idx=2 answer_asked=0 tool_known_at_ms=1250 tool=web_search tool_kind=slow key=web_search
+12-03 18:00:27.310  4242  4300 I LIVE_AUDIT: filler kind=wait text="One moment more."
+12-03 18:00:28.100  4242  4300 I LIVE_LATENCY: gap_max_ms=1500 gap_after=wait fillers=backchannel+tool+wait+wait answer_ms=8100 first_sound_ms=20 first_sentence_at_ms=7400 answer_audio_at_ms=8100 tool_known_at_ms=1250 tool=web_search tool_kind=slow key=web_search
+12-03 18:00:30.000  4242  4300 I LIVE_LATENCY: backchannel_skip reason=quiet
+12-03 18:00:31.500  4242  4300 I LIVE_LATENCY: filler kind=wait at_ms=1500 idx=0 answer_asked=0 tool_known_at_ms=none tool=none tool_kind=none key=none
+12-03 18:00:31.510  4242  4300 I LIVE_AUDIT: filler kind=wait text="Still on it."
+12-03 18:00:32.600  4242  4300 I LIVE_LATENCY: gap_max_ms=1500 gap_after=eot fillers=wait answer_ms=2600 first_sound_ms=1500 first_sentence_at_ms=2100 answer_audio_at_ms=2600 tool_known_at_ms=none tool=none tool_kind=none key=none
+12-03 18:00:40.040  4242  4300 I LIVE_LATENCY: backchannel at_ms=40 clip_ms=480 word=3 take=0 rejected=0 answer_text=0
+12-03 18:00:40.050  4242  4300 I LIVE_AUDIT: filler kind=backchannel text="Hmm."
+12-03 18:00:42.000  4242  4300 I LIVE_LATENCY: filler kind=wait at_ms=2000 idx=3 answer_asked=0 tool_known_at_ms=none tool=none tool_kind=none key=none
+12-03 18:00:42.010  4242  4300 I LIVE_AUDIT: filler kind=wait text="Bear with me."
+12-03 18:00:50.030  4242  4300 I LIVE_LATENCY: backchannel at_ms=30 clip_ms=510 word=4 take=0 rejected=0 answer_text=0
+12-03 18:00:50.040  4242  4300 I LIVE_AUDIT: filler kind=backchannel text="Okay."
+12-03 18:00:51.000  4242  4300 I LIVE_LATENCY: filler kind=task at_ms=1000 tool_known_at_ms=200 tool=add_event tool_kind=write key=generic line_key=generic at=late duplex=half fallback=0
+12-03 18:00:51.010  4242  4300 I LIVE_AUDIT: filler kind=task text="On it."
+12-03 18:00:51.800  4242  4300 I LIVE_LATENCY: gap_max_ms=500 gap_after=tool fillers=backchannel+tool answer_ms=1800 first_sound_ms=30 first_sentence_at_ms=1500 answer_audio_at_ms=1800 tool_known_at_ms=200 tool=add_event tool_kind=write key=generic
+12-03 18:01:00.020  4242  4300 I LIVE_LATENCY: backchannel at_ms=20 clip_ms=520 word=0 take=0 rejected=0 answer_text=0
+12-03 18:01:00.030  4242  4300 I LIVE_AUDIT: filler kind=backchannel text="Mm."
+12-03 18:01:00.900  4242  4300 I LIVE_LATENCY: filler kind=task at_ms=900 tool_known_at_ms=150 tool=next_service tool_kind=local key=next_service line_key=next_service at=late duplex=full fallback=1
+12-03 18:01:00.910  4242  4300 I LIVE_AUDIT: filler kind=task text="Working on it."
+12-03 18:01:03.000  4242  4300 I LIVE_LATENCY: gap_max_ms=1400 gap_after=tool fillers=backchannel+tool answer_ms=3000 first_sound_ms=20 first_sentence_at_ms=2700 answer_audio_at_ms=3000 tool_known_at_ms=150 tool=next_service tool_kind=local key=next_service
+12-03 18:01:05.000  4242  4300 W SomethingElse: filler kind=task at_ms=1 not a phone line

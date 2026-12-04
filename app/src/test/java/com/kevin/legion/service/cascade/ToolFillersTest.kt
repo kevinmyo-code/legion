@@ -176,5 +176,9 @@ class ToolFillersTest {
         assertTrue(body.contains("ToolFillers.choose("))
         assertTrue(body.contains("choice.fetch?.let { tts?.warm("))
         assertTrue(body.contains("reply.filler(line)"))
+        // #521 T1: the bench's task line, with the turn's first tool and the said line's key.
+        assertTrue(body.contains("\"filler kind=task at_ms="))
+        assertTrue(body.contains("facts?.toolFields() ?: TurnFacts.NO_TOOL"))
+        assertTrue(body.contains("line_key="))
     }
 }

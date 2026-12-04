@@ -207,6 +207,13 @@ internal object ToolFillers {
         }
     }
 
+    /** The bench's name for a tool's lines ([TurnFacts]): its key when it has lines of its own. */
+    fun lineKey(name: String, args: JSONObject): String =
+        keyOf(name, args)?.let { if (it in LINES) it else GENERIC_KEY } ?: SILENT_KEY
+
+    const val GENERIC_KEY = "generic"
+    const val SILENT_KEY = "silent"
+
     /**
      * The line for this round: a slow read first (the one the wait is for), else the first other
      * call, said late. A write is never slow (the guard may refuse it at once).

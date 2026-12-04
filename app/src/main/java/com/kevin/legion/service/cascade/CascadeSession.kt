@@ -1786,7 +1786,8 @@ internal class CascadeSession(
                 LiveLatency.TAG,
                 "filler kind=wait at_ms=${System.currentTimeMillis() - eotAtMs} " +
                     "idx=${WaitFillers.LINES.indexOf(chosen.line)} " +
-                    "answer_asked=${if (answerAskedAtMs != null) 1 else 0}",
+                    "answer_asked=${if (answerAskedAtMs != null) 1 else 0} " +
+                    (turnGap?.facts?.toolFields() ?: TurnFacts.NO_TOOL),
             )
             audit.filler("wait", chosen.line)
             // Half-duplex (Bluetooth): his audio through the line is kept and handed on, as for a backchannel.
@@ -2964,6 +2965,7 @@ internal class CascadeSession(
         override fun onText(delta: String) {
             record.reply.append(delta)
             if (!record.holdLine) reply.text(delta)
+            if (record.fromUser && turn === record) turnGap?.facts?.firstText(System.currentTimeMillis())
         }
 
         override fun onToolCalls(names: List<String>) {
@@ -2993,6 +2995,11 @@ internal class CascadeSession(
         }
 
         private fun toolFiller(calls: List<ToolFillers.Call>) {
+            // The bench's first tool of the turn (#521 T1): when it was known, and which line it has.
+            calls.firstOrNull()?.takeIf { record.fromUser && turn === record }?.let { c ->
+                val key = ToolFillers.lineKey(c.name, c.args)
+                turnGap?.facts?.toolStarted(c.name, c.kind ?: TurnFacts.PHONE, key, System.currentTimeMillis())
+            }
             if (!record.fromUser || record.fillerPlayed || reply.anyText) return
             val plan = ToolFillers.plan(calls) ?: return
             // fillerPlayed is set when a line actually plays ([sayToolFiller]): a fast tool in round 1
@@ -3072,8 +3079,16 @@ internal class CascadeSession(
         val timing = if (plan.slow) "start" else "late"
         if (reply.filler(line)) {
             record.fillerPlayed = true
-            val generic = if (choice.fetch != null) " generic=true" else ""
-            LiveLatency.log(LiveLatency.TAG, "filler tool=${plan.key} at=$timing duplex=$duplex$generic")
+            // #521 T1: line_key is the said line's key, `generic` when the tool has no lines of its own;
+            // fallback=1 when its own line was not in memory and a generic one stood in.
+            val facts = turnGap?.facts
+            val lineKey = if (plan.lines == ToolFillers.GENERIC) ToolFillers.GENERIC_KEY else plan.key
+            LiveLatency.log(
+                LiveLatency.TAG,
+                "filler kind=task at_ms=${facts?.sinceEot(System.currentTimeMillis()) ?: -1} " +
+                    "${facts?.toolFields() ?: TurnFacts.NO_TOOL} line_key=${TurnFacts.token(lineKey)} " +
+                    "at=$timing duplex=$duplex fallback=${if (choice.fetch != null) 1 else 0}",
+            )
         }
     }
 

@@ -5,7 +5,9 @@ package com.kevin.legion.service.cascade
  * clip (backchannel, task line, wait line) from its first write to its drain, then the answer's first
  * audio. [line] is the longest silent stretch in that window and what filled it, numbers and fixed
  * tokens only, in the LIVE_LATENCY style:
- * `gap_max_ms=<n> gap_after=<eot|backchannel|tool|wait> fillers=<kind+kind|none> answer_ms=<n> first_sound_ms=<n>`.
+ * `gap_max_ms=<n> gap_after=<eot|backchannel|tool|wait> fillers=<kind+kind|none> answer_ms=<n> first_sound_ms=<n>`,
+ * then (#521 T1) `first_sentence_at_ms=<n|none> answer_audio_at_ms=<n>` and the turn's [TurnFacts.toolFields].
+ * `answer_audio_at_ms` is the same instant as `answer_ms`, named for the report beside the first text.
  * A clip still playing when the answer's audio is in covers the time up to it. Thread-safe.
  *
  * Every turn also gets one first-sound line ([firstSoundLine], [silentLine]; 2026-11-21, the guard
@@ -16,6 +18,9 @@ package com.kevin.legion.service.cascade
  */
 internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Long = 0L) {
     private class Sound(val kind: String, val startMs: Long, var endMs: Long?)
+
+    /** The turn's first tool and first text ([TurnFacts]), for its filler lines and [line]. */
+    val facts = TurnFacts(eotAtMs)
 
     private val sounds = mutableListOf<Sound>()
     private var logged = false
@@ -125,7 +130,8 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
         // The first thing he hears after his turn, a filler or the answer itself (2026-11-21).
         val firstSound = (heard.minOfOrNull { it.startMs } ?: answerAtMs) - eotAtMs
         return "gap_max_ms=$maxGap gap_after=$maxAfter fillers=$fillers answer_ms=${answerAtMs - eotAtMs} " +
-            "first_sound_ms=$firstSound"
+            "first_sound_ms=$firstSound ${facts.firstTextField()} answer_audio_at_ms=${answerAtMs - eotAtMs} " +
+            facts.toolFields()
     }
 
     companion object {
