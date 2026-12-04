@@ -88,3 +88,27 @@ def test_the_phone_and_the_engine_use_the_same_note():
 def test_the_engine_prompt_carries_the_instruction_line():
     prompt = " ".join((ROOT / "server/agents/specs/generalist.md").read_text("utf-8").split())
     assert INSTRUCTION in prompt
+
+
+def test_a_follow_up_looks_up_only_a_specific_fact_again():
+    # Kevin, 2026-12-04: one search chained a search onto every follow-up. Only a specific fact
+    # the search returned is looked up again; an opinion on the same topic is the model's own.
+    prompt = " ".join((ROOT / "server/agents/specs/generalist.md").read_text("utf-8").split())
+    assert '"That topic again" means only asking for a specific fact that search returned' in prompt
+    assert "never repeat that fact from memory" in prompt
+    assert "An opinion, a suggestion or chat about the same topic" in prompt
+    assert "answered from what you know, with no search" in prompt
+
+
+def test_every_specialist_answers_from_its_own_knowledge_by_default():
+    from agents.specs.locked import LOCKED
+    from assistant.prompt import MEMORY_CLAUSE
+
+    line = (
+        "opinions, suggestions, plans you are asked to make, general knowledge and chat are "
+        "answered directly, with no tool and no search"
+    )
+    assert line in LOCKED
+    # Saving is never the model's own choice on the engine brain; the web door is unchanged.
+    assert "never call remember on your own" in LOCKED
+    assert "never call remember on your own" not in MEMORY_CLAUSE

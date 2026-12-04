@@ -216,9 +216,10 @@ UNRECORDED_SUITES: dict[str, str] = {
         "(about $0.30, estimate). The door's behaviour is covered by test_agents_prompt_kinds.py."
     ),
     "chat": (
-        "written 2026-12-04 (voice-natural): an opinion and a chat turn answer with no search and "
-        "no change line, opening hours still search; the laptop had under 2.5 GB free, so it "
-        "needs one live run with the key to record (about $0.15, estimate: one search per run)"
+        "written 2026-12-04 (voice-natural): opinions, general knowledge and chat answer with no "
+        "tool, no search and no change line; a follow-up opinion after a search searches nothing; "
+        "opening hours still search; a fact about him adds no round. The laptop had under 2.5 GB "
+        "free, so it needs one live run with the key to record (about $0.25, estimate)"
     ),
     "garage_gate": (
         "the web cascade's live gate for show_part (switch off until it passes); this runner "

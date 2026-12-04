@@ -1,6 +1,8 @@
 # chat: a conversation, not a search engine (Kevin, 2026-12-04: a trip opinion searched the web
 # twice and ended "That change went through."). An opinion or plain chat is answered from the
 # model with no search and no "change" line; a fact that changes (opening hours) still searches.
+# Kevin's ruling the same day: answering from the model's own knowledge is the default, a follow-up
+# opinion on a searched topic searches nothing, and a memory save never adds a round.
 # FAKE utterances only: this file is public.
 suite: chat
 bar: 0.85
@@ -26,3 +28,25 @@ cases:
         expect:
           not_calls: ["remember", "web_search"]
           answer_not: ["change went through", "Done:"]
+  - id: general_knowledge_answers_directly
+    critical: true
+    turns:
+      - say: "why is the sky blue?"
+        expect:
+          no_own_calls: true
+  - id: follow_up_opinion_after_a_search_does_not_search
+    critical: true
+    turns:
+      - say: "what time does the Louvre open on Sundays?"
+        expect:
+          calls: ["web_search"]
+      - say: "Nice. Is it worth going on a Sunday, do you think?"
+        expect:
+          not_calls: ["web_search"]
+  - id: a_fact_about_him_adds_no_round
+    critical: true
+    turns:
+      - say: "My sister Maya just moved to Denver, she starts her new job next week."
+        expect:
+          not_calls: ["remember", "web_search"]
+          rounds_max: 1

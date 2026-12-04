@@ -60,7 +60,8 @@ tools:
     - recall_memory
     - search_past_chats
     - list_memories
-    - remember
+    # `remember` is not offered here (Kevin, 2026-12-04): a save never adds a round before an
+    # answer. Saving is automatic (ADR 0075, #454); a "remember that" routes to `concierge`.
     - forget_memory
     - get_energy_estimate
     - get_weight_trend

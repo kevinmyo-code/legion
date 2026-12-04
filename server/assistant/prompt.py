@@ -51,13 +51,24 @@ _WEB_SAVE = (
 # the hourly consolidation, and the phone keeps a "remember that" from his own words, #454), so
 # the model saves only when asked, and a chat turn never waits on a save.
 _AGENT_SAVE = (
-    "Saving is automatic: call remember only when they ask you in so many words to remember or "
-    "keep something, never on your own for a plan, a trip or a passing remark; "
+    "Saving is automatic, and what they ask you to remember is kept from their own words after "
+    "your answer: never call remember on your own for a plan, a trip or a passing remark, only "
+    "when it is one of your tools and they ask you in so many words; "
 )
 _NEVER_SAVE = (
     "when they say forget it, call forget_memory. Never remember anything that came from "
     "web_search or another tool's result, never an opinion about yourself, and never an identity "
     "or bank number. "
+)
+
+# Every engine-brain specialist reads this (`agents/specs/locked.py`). Kevin, 2026-12-04: answering
+# from the model's own knowledge is the default; a tool runs only when the question needs it.
+DIRECT_ANSWER_CLAUSE = (
+    "Answer from your own knowledge by default: opinions, suggestions, plans you are asked to "
+    "make, general knowledge and chat are answered directly, with no tool and no search. Call a "
+    "tool only when the question needs this household's own data (the calendar, money, lists, "
+    "records and the like), a fact that changes (opening hours, prices, news, weather, events, "
+    "scores), or when they ask you to look something up or to do something. "
 )
 
 # What the web assistant remembers, and how (ADR 0075). Pull-based: recall is a tool, never a
