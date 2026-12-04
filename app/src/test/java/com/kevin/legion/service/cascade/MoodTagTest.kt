@@ -476,7 +476,7 @@ class MoodTagTest {
             emptyList<String>() to "[mood:upbeat] Good morning! You have 3 events today.",
             emptyList<String>() to "[mood:upbeat] Happy birthday, sir. You are 41 today.",
             listOf("[mood:upbeat] Good morning. ") to "You have 3 events today.",
-        )
+        ) + TtsTagsTest.GOOD_WITH_FIGURES.map { emptyList<String>() to "[mood:upbeat] $it" }
         for ((before, text) in cases) {
             val said = (before + text).joinToString("") { TtsTags.strip(it) }
             for (run in everyRun(before, text)) {
@@ -492,13 +492,45 @@ class MoodTagTest {
      * it is the first batch (as upbeat on any bad news is).
      */
     @Test
-    fun `upbeat with a figure and bad news goes neutral`() {
+    fun `upbeat with a figure and bad news is never upbeat, neutral after upbeat words and sympathetic first`() {
         val overdue = "Your rent of \$1,200 is overdue."
         val r = run(listOf(listOf("[mood:upbeat] Good morning. ", overdue)))
         assertEquals(listOf(Mood.UPBEAT to "Good morning. ", Mood.NEUTRAL to overdue), r.tones)
         assertEquals(Mood.SYMPATHETIC to overdue, hold("[mood:upbeat] $overdue"))
         for (run in everyRun(emptyList(), "[mood:upbeat] Good morning. $overdue")) {
             assertFalse(run.tones.toString(), "overdue" in run.said(Mood.UPBEAT))
+        }
+    }
+
+    /**
+     * Review 12-04 r1 F1: bad news with a figure and none of the old marker words went upbeat. Each line,
+     * however it streams: sympathetic as the first batch, neutral after upbeat words, and never a word of it
+     * said upbeat. The moods are asserted, not read back through [TtsTags.badNews].
+     */
+    @Test
+    fun `bad news with a figure and no old marker word is never said upbeat, first batch or later`() {
+        val greeting = "Good morning. "
+        for (bad in TtsTagsTest.BAD_WITH_FIGURES) {
+            for (run in everyRun(emptyList(), "[mood:upbeat] $bad")) {
+                assertEquals(bad, Mood.SYMPATHETIC, run.first)
+                assertEquals(bad, heard(bad), heard(run.said(Mood.SYMPATHETIC)))
+            }
+            for (run in everyRun(emptyList(), "[mood:upbeat] $greeting$bad")) {
+                assertEquals(bad, Mood.UPBEAT, run.first)
+                assertEquals(bad, heard(greeting), heard(run.said(Mood.UPBEAT)))
+                assertEquals(bad, heard(bad), heard(run.said(Mood.NEUTRAL)))
+            }
+        }
+    }
+
+    /** Review 12-04 r1 F1: the tag binds before a tool round, and the bad news comes after it. */
+    @Test
+    fun `upbeat set before a round of tools is sympathetic on the bad news after it`() {
+        val over = "You're \$200 over budget."
+        assertEquals(Mood.SYMPATHETIC to over, rounds(listOf("[mood:upbeat]"), listOf(over)))
+        for (run in everyRun(listOf("[mood:upbeat]"), over)) {
+            assertEquals(run.tones.toString(), Mood.SYMPATHETIC, run.first)
+            assertEquals(run.tones.toString(), "", run.said(Mood.UPBEAT))
         }
     }
 
@@ -521,6 +553,33 @@ class MoodTagTest {
             }
         }
         assertEquals(Mood.SYMPATHETIC to "Sorry, that failed. $good", hold("[mood:upbeat] Sorry, that failed. $good"))
+    }
+
+    /** Review 12-04 r1 F7: the drop holds across rounds of tools, whichever round brought the bad news. */
+    @Test
+    fun `the tone never rises again in a later round`() {
+        val good = "You have 3 events today."
+        val r = run(listOf(listOf("[mood:upbeat] Good morning. "), listOf("That payment failed. "), listOf(good)))
+        assertEquals(
+            listOf(Mood.UPBEAT to "Good morning. ", Mood.NEUTRAL to "That payment failed. ", Mood.NEUTRAL to good),
+            r.tones,
+        )
+        // Upbeat words out first: the rest is neutral. Bad news first: sympathetic for the whole reply.
+        val cases = listOf(
+            listOf("[mood:upbeat] Good morning. That payment failed. ") to Mood.UPBEAT,
+            listOf("[mood:upbeat] Good morning. ", "That payment failed. ") to Mood.UPBEAT,
+            listOf("[mood:upbeat] Sorry, that failed. ") to Mood.SYMPATHETIC,
+            listOf("[mood:upbeat]", "You're \$200 over budget. ") to Mood.SYMPATHETIC,
+        )
+        for ((before, first) in cases) {
+            for (run in everyRun(before, good)) {
+                val case = "$before -> ${run.tones}"
+                assertEquals(case, first, run.first)
+                assertFalse(case, "events" in run.said(Mood.UPBEAT))
+                val later = if (first == Mood.UPBEAT) Mood.NEUTRAL else Mood.SYMPATHETIC
+                assertTrue(case, heard(run.said(later)).endsWith(good))
+            }
+        }
     }
 
     @Test
