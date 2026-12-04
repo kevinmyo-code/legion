@@ -298,6 +298,21 @@ def _save_ask(transcript: str, local_day: str) -> RouteDecision:
     return RouteDecision((_named(joined),), SAVE_ASK, joined, reads)
 
 
+def _with_concierge(kept: tuple[str, ...]) -> tuple[str, ...]:
+    """A yes that also asks to keep a fact ("yes, and remember that X"): the one domain that held
+    the write, with the concierge, the one spec with `remember`. Unchanged when that cannot merge
+    (the generalist's or mail's write, two domains already, specs on different models): the
+    spoken turn's not-saved line covers it (`spoken.py`)."""
+    if len(kept) != 1 or kept[0] not in DOMAINS or kept[0] == CONCIERGE:
+        return kept
+    joined = tuple(d for d in DOMAINS if d == CONCIERGE or d in kept)
+    try:
+        spec_for(_named(joined))
+    except KeyError:
+        return kept
+    return joined
+
+
 def _named(domains: tuple[str, ...]) -> str:
     return "+".join(domains)
 
@@ -322,7 +337,9 @@ def decide(
         # His yes (or no) answers the write the last turn's specialist held: the same specialist,
         # or that write's tool is not in the spec that sees his answer.
         kept = tuple(previous.split("+")) if previous != GENERALIST else ()
-        return RouteDecision((previous,), PENDING_CONFIRM, kept)
+        if remember_ask.asks_to_save(transcript):
+            kept = _with_concierge(kept)
+        return RouteDecision((_named(kept) if kept else previous,), PENDING_CONFIRM, kept)
     if distress_phrases.has_phrase(transcript):
         # No specialist, no read: nothing is looked up ahead of a person in trouble. The raw words,
         # not `_calm`: the phrases' weak-phrase gate reads punctuation.

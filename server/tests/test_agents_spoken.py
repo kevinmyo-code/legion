@@ -787,3 +787,97 @@ def test_the_background_spec_keeps_its_dates_as_the_model_sent_them(seeded):
     assert kept.args == asked.args and note is None
     fixed, _ = gw._his_day(state, spec("generalist"), asked)
     assert fixed.args == {"from": "2026-03-11", "to": "2026-03-11"}
+
+
+# ---- a save he asked for that did not happen (no-double-save r1 F1) ---------------------------
+
+ASK = "remember that the gate code is 4412"
+
+
+def _remembered(ok=True):
+    return ev.Event("tool", {"name": "remember", "ok": ok, "outcome": "saved" if ok else "error"})
+
+
+def test_a_save_ask_answered_got_it_with_no_remember_says_it_was_not_saved():
+    from agents.legion.lines import ASK_NOT_SAVED
+
+    said, done = _run(_state(transcript=ASK), [S("Got it.")])
+    assert said == ["Got it.", ASK_NOT_SAVED]
+    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+
+
+def test_a_save_ask_that_remember_kept_says_nothing_more_and_tells_the_phone_nothing():
+    said, done = _run(_state(transcript=ASK), [_remembered(), S("Noted: the gate code is 4412.")])
+    assert said == ["Noted: the gate code is 4412."]
+    assert spoken.SAVE_ASK_UNSAVED not in done.data
+
+
+def test_a_remember_that_failed_is_not_a_save():
+    from agents.legion.lines import ASK_NOT_SAVED
+
+    said, done = _run(_state(transcript=ASK), [_remembered(ok=False), S("Okay.")])
+    assert said == ["Okay.", ASK_NOT_SAVED]
+    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+
+
+def test_a_reply_that_already_says_it_was_not_saved_is_not_said_twice():
+    said, done = _run(_state(transcript=ASK), [S("I couldn't save that just now.")])
+    assert said == ["I couldn't save that just now."]
+    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+
+
+def test_the_claim_gates_line_covers_it():
+    # "I saved it" with no write: the claim gate's line already says nothing went through.
+    said, done = _run(_state(transcript=ASK), [S("I saved it.")])
+    assert said == [CHANGE_NOT_MADE]
+    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+
+
+def test_a_read_through_refusal_of_remember_covers_it():
+    from agents.legion.lines import READ_THROUGH_WAIT
+    from assistant import read_through
+
+    from agents.legion import carry
+
+    state = _state(transcript=ASK, taint=["web_search", carry.REFUSED_HERE])
+    gw = _gateway([TurnCall("remember", False, read_through.REFUSAL, True)])
+    said, done = _run(state, [S("Okay.")], gw)
+    assert said[-1] == READ_THROUGH_WAIT
+    assert spoken.ASK_NOT_SAVED not in said
+    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+
+
+def test_a_cancelled_turn_says_nothing_and_tells_the_phone_nothing():
+    said, done = _run(_state(transcript=ASK), [S("Got it.")], status="cancelled")
+    assert spoken.ASK_NOT_SAVED not in said
+    assert spoken.SAVE_ASK_UNSAVED not in done.data
+
+
+def test_a_failed_turn_says_its_own_line_and_tells_the_phone():
+    said, done = _run(_state(transcript=ASK), [], status="failed")
+    assert spoken.ASK_NOT_SAVED not in said
+    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+
+
+def test_a_turn_routed_on_distress_words_says_nothing_of_the_save():
+    from agents.legion import router
+
+    state = _state(transcript=ASK, route={"agents": ["generalist"], "reason": router.DISTRESS})
+    said, done = _run(state, [S("I'm here.")])
+    assert said == ["I'm here."]
+    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+
+
+def test_words_that_ask_nothing_kept_get_no_line_and_no_field():
+    said, done = _run(_state(transcript="do you remember the gate code"), [S("It's 4412.")])
+    assert said == ["It's 4412."]
+    assert spoken.SAVE_ASK_UNSAVED not in done.data
+
+
+def test_a_remember_before_a_pause_still_counts_after_it():
+    state = _state(transcript=ASK)
+    _paused(state, [_remembered()])
+    state.status = "running"
+    said, done = _run(state, [S("Got it.")])
+    assert spoken.ASK_NOT_SAVED not in said
+    assert spoken.SAVE_ASK_UNSAVED not in done.data

@@ -15,6 +15,12 @@ background turns are passed through as they are.
   once the turn's status is set) is never checked: it goes out as it is.
 - **At the end of the turn** (`done`, never at a pause on a limb): the held claims are decided
   (`SentenceGate.held`), then one closing line (`closing.py`); a turn that said nothing says so.
+- **A save he asked for that did not happen** (his words ask to keep a fact, `remember_ask`, and no
+  `remember` went through in the turn, across a pause too): code says `ASK_NOT_SAVED` unless what
+  was said already says nothing was saved or changed, and never on a turn that is not `done` (a
+  failed or refused turn's own line says nothing changed) or that came in on distress words.
+  `done.save_ask_unsaved` tells the phone the ask was not kept, on every turn but a cancelled one,
+  so it never keeps its own copy after he heard it was not saved (`TurnAssembler.kt`).
 - **What is stored is what was said**: `done.final_text` and the turn's history carry the sentences
   the limb was sent (`as_heard`), so `heard_until` cuts what he heard. Outside text keeps its stub.
 - **Across a pause on a limb** the turn's speech so far rides in `client_facts["speech"]`
@@ -24,13 +30,15 @@ background turns are passed through as they are.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Generator
 from dataclasses import dataclass, field
 
-from agents.legion import carry, closing, done_lines
+from agents.legion import carry, closing, done_lines, remember_ask, router
 from agents.legion import sentence_gate as gates
 from agents.legion.ask_again import ask_again, asks_again
 from agents.legion.limb_verbatim import restates_result
+from agents.legion.lines import ASK_NOT_SAVED
 from agents.legion.speech_rules import backed_cents, backed_torque, is_stop_utterance
 from agents.legion.spelled_money import states_unbacked_spelled
 from agents.legion.trailing_filler import is_wait_line
@@ -45,6 +53,17 @@ from garage import topic as garage_topic
 # imported from here.
 MAX_SPOKEN_SENTENCES = 12
 SPEECH_KEY = "speech"
+# `done`'s field: his words asked to keep a fact and nothing kept it in this turn (voice wire v1).
+SAVE_ASK_UNSAVED = "save_ask_unsaved"
+# What already says an asked-for save did not happen: a not-saved phrase, or the closing lines that
+# say nothing changed or that the change waits for his next message (`lines.py`).
+_SAYS_UNSAVED = re.compile(
+    r"\bnothing (?:else )?was (?:changed|saved)\b|\bhaven'?t changed anything\b|"
+    r"\bwaits for your next message\b|"
+    r"\b(?:not|never|wasn'?t|isn'?t|haven'?t|didn'?t|couldn'?t|can'?t|cannot|won'?t)\s+"
+    r"(?:been\s+|be\s+|yet\s+)?(?:saved?|kept|keep|remembered|stored?)\b",
+    re.IGNORECASE,
+)
 # The specs whose turns are spoken by these rules: the generalist and the specialists the code
 # router picks (`router.DOMAINS`, pinned by `test_agents_router.py`) and `mail` (ADR 0099, which the
 # router picks ALONE, never merged); the late-answer runner's `background` is not.
@@ -113,6 +132,8 @@ class _Memory:
     end: bool = False
     # The writes that went through (`tool.write_fact`), for the done line.
     facts: list[dict] = field(default_factory=list)
+    # A `remember` went through in this turn (any stream of it): his save ask was kept.
+    remembered: bool = False
 
     def to_json(self, with_words: bool) -> dict:
         out = {
@@ -126,6 +147,7 @@ class _Memory:
             "restated_dropped": self.restated_dropped,
             "backed": self.backed,
             "end": self.end,
+            "remembered": self.remembered,
         }
         if with_words:
             out.update(
@@ -156,6 +178,7 @@ class _Memory:
             backed=list(raw["backed"]) if raw.get("backed") is not None else None,
             end=bool(raw.get("end")),
             facts=list(raw.get("facts") or []),
+            remembered=bool(raw.get("remembered")),
         )
 
 
@@ -210,6 +233,8 @@ class SpokenTurn:
                 elif event.type == "tool":
                     if event.data.get("ok") and event.data.get("write_fact"):
                         self.memory.facts.append(dict(event.data["write_fact"]))
+                    if event.data.get("ok") and event.data.get("name") == "remember":
+                        self.memory.remembered = True
                     yield event
                     yield from self._verbatim(event)
                 elif event.type == "done" and event.data.get("status") != AWAITING_LIMB:
@@ -371,6 +396,13 @@ class SpokenTurn:
         )
         if unsure is not None:
             yield self._say(unsure)
+        if (
+            self._ask_unsaved()
+            and state.status == "done"
+            and (state.route or {}).get("reason") != router.DISTRESS
+            and not _SAYS_UNSAVED.search(" ".join(m.said))
+        ):
+            yield self._say(ASK_NOT_SAVED)
         if not m.said and state.status == "done" and not self._ending():
             yield self._say(closing.nothing_said_line(state.writes_ran))
 
@@ -385,6 +417,8 @@ class SpokenTurn:
         data = dict(event.data)
         if not self.state.outside:
             data["final_text"] = said
+        if data.get("status") != "cancelled" and self._ask_unsaved():
+            data[SAVE_ASK_UNSAVED] = True
         if self._ending() or is_stop_utterance(self.state.transcript):
             # The limb closes the conversation once this answer is said (`done.end`, the web
             # door's `end`): the model called `end_conversation`, or his words were only a stop
@@ -394,6 +428,10 @@ class SpokenTurn:
 
     def _ending(self) -> bool:
         return self.memory.end or bool(getattr(self.gateway, "end_requested", False))
+
+    def _ask_unsaved(self) -> bool:
+        """His words asked to keep a fact and no `remember` went through in this turn."""
+        return not self.memory.remembered and remember_ask.asks_to_save(self.state.transcript or "")
 
 
 NOT_RUN_RESPONSE = {"success": False, "message": "Not run: the turn ended before this call."}

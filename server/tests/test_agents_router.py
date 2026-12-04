@@ -198,6 +198,19 @@ def test_his_yes_to_a_waiting_write_keeps_the_spec_that_asked():
     assert router.decide("yes", "generalist", True, False, "").name == "generalist"
 
 
+def test_a_yes_that_also_asks_to_save_brings_the_concierge_along():
+    # "Yes, and remember that X": the held write's spec keeps his yes, the concierge his save.
+    words = "Yes, and remember that the gate code is 4412"
+    got = router.decide(words, "day", True, False, "2026-03-10")
+    assert (got.name, got.reason) == ("day+concierge", router.PENDING_CONFIRM)
+    assert router.spec_for(got.name).tools.count("remember") == 1
+    # Where it cannot merge, the route stays; the spoken turn says the save did not happen.
+    assert router.decide(words, "generalist", True, False, "").name == "generalist"
+    assert router.decide(words, "mail", True, False, "").name == "mail"
+    assert router.decide(words, "day+money", True, False, "").name == "day+money"
+    assert router.decide(words, "concierge", True, False, "").name == "concierge"
+
+
 def test_a_head_unit_is_never_routed_and_never_read_for():
     got = router.decide(A25, "day", True, True, "2026-03-10")
     assert (got.name, got.reason, got.reads) == ("generalist", router.HEADUNIT, ())

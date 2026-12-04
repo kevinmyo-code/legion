@@ -50,6 +50,9 @@ READ_THROUGH_NOTHING_MORE = (
 CHANGE_NOT_MADE = "Nothing was changed: that change did not go through, so ask me again for it."
 # The same, when a write did go through in this turn (a claim made before its own call).
 CHANGE_MADE = "That change went through."
+# Said when his words asked to keep a fact and no `remember` went through in the turn: the claim
+# gate passes "Noted." or "Got it." with nothing saved, so code says it (`spoken.py`).
+ASK_NOT_SAVED = "That wasn't saved: to keep it, say remember that and the fact again."
 # ADR 0090 after a write in this turn was refused because the turn read outside text, but an
 # earlier write in the same turn went through (finding 3): what happened, not "nothing".
 READ_THROUGH_WAIT_AFTER_WRITE = (

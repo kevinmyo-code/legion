@@ -35,12 +35,13 @@ from agents import turn_locks
 from agents.graph.nodes import NodeContext, turn_graph
 from agents.graph.state import TurnState
 from agents.legion import carry, flags, guards, kinds, late, prompt_turn, redact, relay_turn, router
+from agents.legion import remember_ask
 from agents.legion import client_facts as facts_of
 from agents.legion.gateway import LegionGateway
 from agents.legion.hold import TurnHold
 from agents.legion.mail.send_gate import TTL_S
 from agents.legion.retention import prune
-from agents.legion.spoken import spoken_turn
+from agents.legion.spoken import SAVE_ASK_UNSAVED, spoken_turn
 from agents.legion.store import TurnStore, save_cut
 from agents.models import (
     TURN_AWAITING_LIMB,
@@ -439,8 +440,15 @@ def run_turn(
         board_ideas.set_turn(request, conversation.id, seq, gentle.question)
         store.transcript = gentle.question
         AgentTurn.objects.filter(pk=turn.pk).update(transcript=gentle.question)
+        # A save ask in his words is not kept (nothing of them is) and not spoken of: the phone is
+        # told, so it keeps no copy of its own either.
         yield from _code_answer(
-            state, store, distress_phrases.LINE, started, reason=GENTLE_DISTRESS
+            state,
+            store,
+            distress_phrases.LINE,
+            started,
+            reason=GENTLE_DISTRESS,
+            unsaved_ask=remember_ask.asks_to_save(transcript),
         )
         return state
     late_may_run = not facts.get("test_mode") and (not late.enabled() or hold.wait() == "go")
@@ -679,6 +687,7 @@ def _code_answer(
     owed=None,
     client: str = "",
     reason: str = LATE_ANSWER,
+    unsaved_ask: bool = False,
 ):
     """A turn answered by code alone: one sentence, `done`, the turn row finished. The words join
     the conversation's history as the model's, so the next turn's model knows what was said;
@@ -695,8 +704,10 @@ def _code_answer(
     # A late-answer turn's taint goes out as every model turn's `done` does: a read-back of a line
     # built on web pages is outside text, and the client keeps it as such. Only there: the gentle
     # line's `done` stays as it was (it runs with the late-answer switch off).
-    taint = {"tainted": state.tainted} if reason == LATE_ANSWER else {}
-    yield ev.done("done", words, False, honesty_flag=False, pending_confirm=False, **taint)
+    extra = {"tainted": state.tainted} if reason == LATE_ANSWER else {}
+    if unsaved_ask:
+        extra[SAVE_ASK_UNSAVED] = True
+    yield ev.done("done", words, False, honesty_flag=False, pending_confirm=False, **extra)
     store.finish(state, latency_ms=int((time.monotonic() - started) * 1000), first_sentence_ms=0)
 
 
