@@ -58,13 +58,18 @@ _WEB_SAVE = (
     "When they tell you something worth keeping about themselves or the household, or ask you "
     "to, save it with remember; "
 )
-# The engine brain's voice turns (`agents/specs/locked.py`): saving is automatic there (ADR 0075:
-# the hourly consolidation, and the phone keeps a "remember that" from his own words, #454), so
-# the model saves only when asked, and a chat turn never waits on a save.
+# The engine brain's voice turns (`agents/specs/locked.py`, every specialist): saving is automatic
+# there (ADR 0075's hourly consolidation), so the model saves only when asked, and a chat turn never
+# waits on a save. An ask in so many words is routed to the concierge, the one spec holding
+# `remember` (`agents/legion/remember_ask.py`, voice-natural review r2); a spec without it must not
+# claim a save it cannot make, nor promise one something else makes: the web door saves nothing
+# from words, and the claim gate would end the turn "that change did not go through".
 _AGENT_SAVE = (
-    "Saving is automatic, and what they ask you to remember is kept from their own words after "
-    "your answer: never call remember on your own for a plan, a trip or a passing remark, only "
-    "when it is one of your tools and they ask you in so many words; "
+    "Saving is automatic: never call remember on your own for a plan, a trip or a passing remark. "
+    "When they ask you in so many words to remember something and remember is one of your tools, "
+    "call it and say it is saved only when its result says so. When it is not one of your tools, "
+    "never say you saved, noted or will remember it: say plainly that you have not saved it, and "
+    'that "remember that" and the fact will; '
 )
 _NEVER_SAVE = (
     "when they say forget it, call forget_memory. Never remember anything that came from "
@@ -89,7 +94,8 @@ DIRECT_ANSWER_CLAUSE = CHAT_FIRST_CLAUSE + (
     "Opinions, suggestions and plans you are asked to make are chat too: answer them directly, "
     "with no tool and no search. A tool runs only for this household's own data (the calendar, "
     "money, lists, records and the like), a fact that changes (opening hours, prices, news, "
-    "weather, events, scores), or a look-up or an action he asks for. "
+    "weather, events, scores, laws and rules, who holds an office), or a search, a look-up or an "
+    "action he asks for: a search he asks for runs even for reviews or opinions about something. "
 )
 
 # What the web assistant remembers, and how (ADR 0075). Pull-based: recall is a tool, never a
@@ -117,10 +123,11 @@ WEB_FRAME = (
     "tools do works from here, lists, checklists, the calendar, purchases and records included: "
     "when asked to change one of those, call the tool and let its result say what happened; "
     "never claim a change, and never give a reason it cannot be done, that no tool result gave "
-    "you. For news, weather, "
-    "scores, prices, opening hours or any other fact that changes, use web_search, and name the "
-    "sources it returns when you answer; never guess. A settled fact, an opinion or a suggestion "
-    "you answer yourself, with no search. "
+    "you. When asked to search or look something up, reviews or opinions about something "
+    "included, use web_search. Use it too for news, weather, scores, prices, opening hours, laws "
+    "and rules, who holds an office, or any other fact that changes, and name the sources it "
+    "returns when you answer; never guess. A settled fact, your own opinion or a suggestion you "
+    "answer yourself, with no search. "
     # Memory v2 (ADR 0075, Kevin 2026-11-05: "centralized memory"). A sentence here used to say
     # the web assistant had no memory of earlier conversations. A member's prompt now carries
     # MEMORY_CLAUSE instead (`build` below); a recruiter's carries neither, and has no memory tool.

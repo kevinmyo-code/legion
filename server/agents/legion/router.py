@@ -11,6 +11,14 @@ read code runs for it before the model's first round (ADR 0097).
   check, not the mail specialist, which `turn.py` never runs it for); a yes to a held write keeps
   its spec. `has_phrase`, not `detect`: `detect` is None for distress with no question in it, and
   that turn must still not run a read ahead of the model;
+- **an asked-for save (voice-natural review r2)**: words that ask for a fact to be kept, by the
+  phone's own rule (`remember_ask`, the port of `RememberAsk.kt`: "remember that X", "keep in mind
+  X", "don't forget X", "X, remember that"; never "remember to ..." or a question), always reach
+  the concierge, the one spec holding `remember`, before mail and whatever the guard says: the fact
+  itself may hold any other domain's or guard family's word ("remember the game is on Friday").
+  One other domain the lexicon names joins it as for any turn ("remember that my budget is 200 a
+  week" is `money+concierge`, as recorded); a guard word or two others leave the concierge alone,
+  and whatever else the words ask is its to refuse in words;
 - **mail (ADR 0099, sprint 3b T4), only with LEGION_MAIL on:** a mail word (`mail.yaml`
   `router.terms`) anywhere in the words routes to the `mail` specialist ALONE, before the lexicon
   and before the guard, never merged; so does a bare "send" while the conversation holds a fresh
@@ -60,7 +68,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
 
-from agents.legion import flags, read_words, router_guard
+from agents.legion import flags, read_words, remember_ask, router_guard
 from agents.legion.mail import send_gate
 from agents.legion.router_reads import FOLLOW_UP, rules_for
 from agents.legion.specs import load_specs
@@ -72,6 +80,8 @@ from agents.runtime.tools import ToolCall
 from agents.voice import distress_phrases
 
 GENERALIST = "generalist"
+# The one spec holding `remember`: an asked-for save goes there alone (`remember_ask`).
+CONCIERGE = "concierge"
 # The mail specialist is routed alone and is not one of the merge-able DOMAINS below.
 MAIL = "mail"
 # The built domains, and the order their names join in: `day+money`, never `money+day`.
@@ -116,6 +126,10 @@ LEXICON = "lexicon"
 STICKY = "sticky"
 MAIL_WORDS = "mail_words"
 MAIL_SEND = "mail_send"
+SAVE_ASK = "save_ask"
+# The words of an ask itself, taken out before the guard looks at an asked-for save's fact: the
+# `memory_vague` family holds "remember" and "forget".
+_ASK_WORDS = re.compile(r"\b(remember|forget|keep in mind)\b")
 PENDING_CONFIRM = "pending_confirm"
 GENERALIST_MISS = "generalist_miss"
 DISTRESS = "distress_words"
@@ -269,6 +283,21 @@ def _follow_up_reads(previous: str, previous_reads, transcript: str, local_day: 
     return () if args is None else (_read(FOLLOW_UP, args),)
 
 
+def _save_ask(transcript: str, local_day: str) -> RouteDecision:
+    """An asked-for save's route: the lexicon's own when it already holds the concierge (the
+    reason stays `lexicon`); else the concierge, with one other domain the lexicon names."""
+    found = domains_of(transcript)
+    if CONCIERGE in found and len(found) <= 2:
+        reads = _reads_for(found, transcript, local_day)
+        return RouteDecision((_named(found),), LEXICON, found, reads)
+    # The ask's own words ("don't forget") are not a reason to leave a domain the fact names.
+    plain = _ASK_WORDS.sub(" ", _calm(transcript))
+    others = tuple(d for d in domains_of(plain) if d != CONCIERGE)
+    joined = tuple(d for d in DOMAINS if d == CONCIERGE or (len(others) == 1 and d in others))
+    reads = _reads_for(joined, transcript, local_day)
+    return RouteDecision((_named(joined),), SAVE_ASK, joined, reads)
+
+
 def _named(domains: tuple[str, ...]) -> str:
     return "+".join(domains)
 
@@ -298,6 +327,8 @@ def decide(
         # No specialist, no read: nothing is looked up ahead of a person in trouble. The raw words,
         # not `_calm`: the phrases' weak-phrase gate reads punctuation.
         return RouteDecision(reason=DISTRESS)
+    if remember_ask.asks_to_save(transcript):
+        return _save_ask(transcript, local_day)
     if flags.mail_enabled():
         if mail_words(transcript):
             return RouteDecision((MAIL,), MAIL_WORDS, (MAIL,))

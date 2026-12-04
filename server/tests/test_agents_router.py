@@ -264,7 +264,8 @@ def test_the_read_follows_the_turns_own_day_not_the_servers():
 def test_every_specialist_holds_only_tools_the_generalist_holds():
     loaded = specs.load_specs()
     # One exception: `remember` is the concierge's alone, so a save never adds a round to a chat
-    # turn (Kevin, 2026-12-04); a "remember that" the router misses is kept from his own words.
+    # turn (Kevin, 2026-12-04); every ask the phone's `RememberAsk` keeps is routed there
+    # (`remember_ask`, tests/test_agents_remember_ask.py).
     generalist = set(loaded["generalist"].tools) | {"remember"}
     for name in router.DOMAINS:
         spec = loaded[name]
