@@ -31,6 +31,8 @@ internal data class EngineTurnEnd(
     val lead: String? = null,
     /** What the engine answered where its stream was due, as `http_<status>:<code>`: for the log, never spoken. */
     val refusal: String? = null,
+    /** `done.pending_confirm`: a write waits for his yes, so his next short answer ends fast (r1 F3). */
+    val pendingConfirm: Boolean = false,
 ) {
     /** The engine vetted the prompt line whole and dropped it: nothing was said, and the caller says its own. */
     val dropped: Boolean get() = status == EngineEvent.DROPPED
@@ -80,13 +82,22 @@ internal class EngineRelay(
     private val calls: EngineCalls,
     private val sink: EngineRelaySink,
     private val poster: EngineResultPoster = EngineResultPoster(wire),
+    /** The `turn_id` the phone minted for a text post ([EngineBrain.route]): a cancel before any answer names it. */
+    private val posted: String? = null,
 ) {
     @Volatile var turnId: String? = null
+        private set
+
+    /** [posted], when its cancel came before any answer and found no turn yet (404): ask again (r1 F2). */
+    @Volatile var unlanded: String? = null
         private set
 
     /** The current round's calls whose result is not posted yet (what a cancel answers for). */
     private val unposted = java.util.concurrent.CopyOnWriteArrayList<EngineCall>()
     @Volatile private var over = false
+
+    /** A change could have run in this turn ([mayChange]): only then does a refused post's stopped line say so. */
+    @Volatile private var writePossible = false
 
     private class Read(val requests: List<EngineCall>, val done: EngineEvent.Done?, val failure: String?)
 
@@ -104,7 +115,7 @@ internal class EngineRelay(
 
     private suspend fun next(go: Hop.Go): Hop {
         val stream = go.reply as? WireReply.Events
-            ?: return Hop.End(ended(EngineBrainRules.wordsFor(go.reply), refusalOf(go.reply)))
+            ?: return Hop.End(ended(EngineBrainRules.wordsFor(go.reply, writePossible), refusalOf(go.reply)))
         val read = read(stream, go.waitMs)
         val done = read.done
         return when {
@@ -115,6 +126,7 @@ internal class EngineRelay(
                     EngineTurnEnd(
                         done.status, turnId, done.tainted, done.end, read.failure, done.deviceActions,
                         done.reason, done.question, done.fallback, done.lead,
+                        pendingConfirm = done.pendingConfirm,
                     ),
                 )
             }
@@ -130,9 +142,13 @@ internal class EngineRelay(
 
     /** The stream ended with no `done`: an `error` ends the turn; a drop is recovered once. */
     private suspend fun afterDrop(read: Read, recovered: Boolean): Hop {
+        // A dropped stream was cut mid-turn: a write may have started past the last event it carried,
+        // so the rest of the turn keeps the cautious line whatever was seen, the recovered round's
+        // refused post included (its calls come from the status route, never through mayChange).
+        writePossible = true
         val gaveUp = read.failure != null || recovered || turnId == null
         val again = if (gaveUp) null else recover()
-        val lost = if (turnId == null) EngineBrainRules.UNREACHABLE_LINE else EngineBrainRules.STOPPED_LINE
+        val lost = if (turnId == null) EngineBrainRules.UNREACHABLE_LINE else EngineBrainRules.STOPPED_WRITE_LINE
         val words = read.failure ?: lost
         return if (again == null) Hop.End(ended(words)) else Hop.Go(again.first, again.second, recovered = true)
     }
@@ -152,6 +168,7 @@ internal class EngineRelay(
                     is EngineEvent.Failed -> failure = event.words.ifBlank { null }
                     else -> Unit
                 }
+                if (event.mayChange()) writePossible = true
                 sink.event(event)
                 next = stream.events.receiveCatching()
             }
@@ -207,10 +224,12 @@ internal class EngineRelay(
      * posted yet: its result if it finished (or once it does, within its deadline), else `not_run`.
      */
     suspend fun cancel() {
-        val id = turnId
+        val answered = turnId
+        val id = answered ?: posted
         if (over || id == null) return
         over = true
-        wire.cancel(id)
+        val reply = wire.cancel(id)
+        if (answered == null && (reply as? WireReply.Json)?.status == EngineBrainRules.HTTP_NOT_FOUND) unlanded = id
         for (call in unposted.toList()) {
             val running = calls.inFlight(call.callId)
             val outcome = calls.stored(call.callId)

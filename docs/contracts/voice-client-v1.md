@@ -68,6 +68,7 @@ Rules (both clients, P `service/turn/EndOfTurnPolicy.kt:8-30`):
 - **"done" is the Smart Turn verdict, not a word.** No client shortens the wait on spoken words.
 - **The 500 ms rule applies only when Smart Turn runs on the device** (P `service/cascade/CascadeRules.kt:159-185`). With no Smart Turn the base is 700 ms.
 - **End reasons** (wire values): `base`, `finished`, `extended`, `cap`, `fallback`.
+- **Phone only, a short start (12-04):** with under 600 ms of speech, a first "done" under 0.95 ends the turn at 1.8 s of silence (`short`), not 500 ms (P `service/turn/EndOfTurnPolicy.kt`).
 - **Pre-roll:** the uploaded turn starts 544 ms before the confirmed onset: `(SPAN_WINDOWS + 1) * 32` (P `service/turn/TurnTaker.kt:407`, `:424`; W `turn/detector.ts:28`, 17 windows). Same on both.
 - **Smart Turn's input** starts 200 ms before onset (P `service/turn/TurnTaker.kt:428`) and is at most the newest `WhisperLogMel.N_SAMPLES` (8 s by the code comment at P `service/turn/TurnTaker.kt:384-394`).
 - **Utterance cap:** 28 s (P `service/cascade/CascadeTimings.kt:29`; W `endpointer.ts:28`, `turn/detector.ts:35`). At 28 s the turn ends and is sent. The engine refuses more than 28 s (E `assistant/views.py:781-782`).

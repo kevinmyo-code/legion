@@ -73,6 +73,8 @@ internal sealed interface EngineEvent {
         val fallback: String? = null,
         /** A greeting's `done`: the lead kind (`calendar`, `due`, `body`, `money`, `place`, `hello`) it opened with. */
         val lead: String? = null,
+        /** `pending_confirm`: a write waits for his yes in the next turn. */
+        val pendingConfirm: Boolean = false,
     ) : EngineEvent
 
     /** `error {words}`: the turn could not run. */
@@ -86,6 +88,20 @@ internal sealed interface EngineEvent {
         /** A prompt kind's reply was vetted whole and dropped: nothing was said (T5 contract 6a). */
         const val DROPPED = "dropped"
     }
+}
+
+/**
+ * Whether this event says a change could run in its turn, for the stopped line ([EngineRelay]): a
+ * write starting or done, `run_procedure` (its steps may write), a relayed call that writes or acts
+ * on the device, a device action for after the reply. A `working` with no kind (an older engine) is
+ * not known to be a read, so it counts.
+ */
+internal fun EngineEvent.mayChange(): Boolean = when (this) {
+    is EngineEvent.Working -> kind == "write" || kind.isBlank() || tool == "run_procedure"
+    is EngineEvent.Tool -> writeFact != null || name == "run_procedure"
+    is EngineEvent.Request -> call.writes || call.actuates
+    is EngineEvent.Done -> deviceActions.isNotEmpty()
+    else -> false
 }
 
 /**
@@ -180,6 +196,7 @@ internal object EngineEventParse {
             question = j.optBoolean("question"),
             fallback = j.optString("fallback").ifBlank { null },
             lead = j.optString("lead").ifBlank { null },
+            pendingConfirm = j.optBoolean("pending_confirm"),
             deviceActions = (0 until actions.length()).mapNotNull { i ->
                 actions.optJSONObject(i)?.let { call(it, afterReply = true) }?.takeIf { it.callId.isNotBlank() }
             },

@@ -186,3 +186,24 @@ def history_for_storage(messages: list[dict], outside=()) -> list[dict]:
             parts.append(part)
         out.append({**content, "parts": parts})
     return json.loads(json.dumps(out, default=str))
+
+
+def for_replay(history: list[dict]) -> list[dict]:
+    """Earlier turns as the next turn's model reads them: each call stored with `OUTSIDE_ARGS`
+    is left out, with its response. The model copied that stub into its own next call
+    (`web_search({"note": ...})`), which the tool's schema refuses, and spent a round on it
+    (12-04, three news turns in a row). Its reply still reads `OUTSIDE_ANSWER_NOTE`, which says
+    the answer came from outside text. A call is paired with the next content's response of the
+    same name, in order; where the names do not pair up, both stay as stored."""
+    out = [{**content, "parts": list(content.get("parts") or [])} for content in history]
+    for i, content in enumerate(out[:-1]):
+        calls = [p for p in content["parts"] if isinstance(p.get("functionCall"), dict)]
+        responses = [p for p in out[i + 1]["parts"] if isinstance(p.get("functionResponse"), dict)]
+        names = [p["functionCall"].get("name") for p in calls]
+        if not calls or names != [p["functionResponse"].get("name") for p in responses]:
+            continue
+        stubbed = [k for k, p in enumerate(calls) if p["functionCall"].get("args") == OUTSIDE_ARGS]
+        drop = {id(calls[k]) for k in stubbed} | {id(responses[k]) for k in stubbed}
+        content["parts"] = [p for p in content["parts"] if id(p) not in drop]
+        out[i + 1]["parts"] = [p for p in out[i + 1]["parts"] if id(p) not in drop]
+    return [content for content in out if content["parts"]]

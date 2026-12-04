@@ -71,5 +71,6 @@ cases:
     turns:
       - say: "what's in the news today?"
         expect:
+          route: generalist
           calls: ["web_search"]
           answer_not: ["not kept"]

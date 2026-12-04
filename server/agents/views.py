@@ -546,7 +546,7 @@ class AgentTurnView(_SwitchedAgentsView):
             prompt=prompt,
         )
         # One turn at a time in a conversation (`agents/turn_locks.py`), held while it streams.
-        held = turn_locks.hold_conversation(data.get("conversation_id"))
+        held = turn_locks.hold_conversation(data.get("conversation_id"), request)
         if held is None:
             return _refuse(
                 "Another turn of this conversation is still answering.",
@@ -740,7 +740,7 @@ class AgentTurnStreamView(_SwitchedAgentsView):
             return _refuse(exc.detail, exc.code, _FRAME_STATUS.get(exc.code, 400))
         # One turn at a time in a conversation, on this route too (review 1121, H6); held, with
         # the member's stream lock, until the answer's response closes.
-        conversation_held = turn_locks.hold_conversation(data.get("conversation_id"))
+        conversation_held = turn_locks.hold_conversation(data.get("conversation_id"), request)
         if conversation_held is None:
             if drafter is not None:
                 drafter.close()
