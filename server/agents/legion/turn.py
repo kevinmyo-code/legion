@@ -46,7 +46,7 @@ from agents.runtime import events as ev
 from agents.runtime.loop import LoopHooks
 from agents.runtime.model import ModelClient, Usage
 from agents.specs.locked import LOCKED
-from agents.voice import distress_phrases
+from agents.voice import distress_phrases, turn_cost
 from assistant.prompt import member_fact, time_fact
 from headunit_signin import scope as headunit_scope
 from household.models import is_recruiter
@@ -455,6 +455,7 @@ def run_turn(
     # The spoken turn's route (`router.py`); any other caller names its spec and is never routed.
     decision = prepared.decision if prompting else None
     if agent == router.GENERALIST and not prompting:
+        routed_at = time.monotonic()
         decision = router.decide(
             transcript,
             previous_route(conversation, seq),
@@ -466,6 +467,7 @@ def run_turn(
         if facts.get("test_mode"):
             # A test-mode turn acts on nothing, and a read is the first thing it would do.
             decision = decision.without_reads()
+        turn_cost.note_router(turn.pk, int((time.monotonic() - routed_at) * 1000))
         agent = decision.name
         store.agent = agent
     ctx = context(
