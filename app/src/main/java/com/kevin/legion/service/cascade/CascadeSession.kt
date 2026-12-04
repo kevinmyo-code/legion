@@ -1293,10 +1293,12 @@ internal class CascadeSession(
             val held = bargeHold.attach(u)
             resumeThroughClip(u)
             scope.launch(loop) {
-                if (!held) onUserTurnStart()
-                // No drafts for a turn the engine hears (plan 1119 row 25); the phone's own turns keep them.
-                // Nor for a held one: a cough is not worth a speculative answer.
-                if (!held && speculate && b.kind == SpeechBackend.Kind.CLOUD && u.engine == null) watchCloudSilence(u)
+                // A held one neither starts nor drafts: a cough is not worth a speculative answer.
+                if (!held) {
+                    onUserTurnStart()
+                    // No drafts for a turn the engine hears (plan 1119 row 25); the phone's own turns keep them.
+                    if (speculate && b.kind == SpeechBackend.Kind.CLOUD && u.engine == null) watchCloudSilence(u)
+                }
                 // A wall-clock cap under the service's 30 s: in steady noise the silence cap never
                 // fires, and a turn must still end.
                 uttCapJob?.cancel()
@@ -1348,8 +1350,8 @@ internal class CascadeSession(
             // The reply's text is all written, so nothing of its turn can start: paused, not cut, and his
             // words decide ([BargeHold]). The open utterance, if his speech began before the reply, is
             // the one; otherwise the start this fire makes attaches in [sendActivityStart].
-            val p = player
-            if (p != null && backend != null && speaker?.textDone == true && bargeHold.hold(currentUtt)) {
+            val p = player?.takeIf { backend != null && speaker?.textDone == true }
+            if (p != null && bargeHold.hold(currentUtt)) {
                 p.pause()
                 // What he heard goes with the utterance this fire starts, as it does after a cut: a
                 // stream opened before the decision carries it, and a resumed reply leaves it as it is.

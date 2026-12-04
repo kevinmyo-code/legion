@@ -833,7 +833,8 @@ class CascadeWiringTest {
     @Test
     fun `a barge-in pauses a reply whose text is all written, and otherwise cuts it as before`() {
         val fire = bodyOf(session(), "onBargeIn")
-        val held = fire.indexOf("speaker?.textDone == true && bargeHold.hold(currentUtt)")
+        assertTrue(fire.indexOf("speaker?.textDone == true") in 0 until fire.indexOf("bargeHold.hold(currentUtt)"))
+        val held = fire.indexOf("bargeHold.hold(currentUtt)")
         val pause = fire.indexOf("p.pause()")
         // The engine hears what he heard with the held utterance, exactly as after a cut.
         val heard = fire.indexOf("engineBrain?.context?.cutOff(s.spoken().length)")
@@ -841,7 +842,9 @@ class CascadeWiringTest {
         assertTrue("$held $pause $heard $cut", held in 0 until pause && pause < heard && heard < cut)
         // The utterance the fire starts is held: none of his turn begins until his words decide it.
         val start = bodyOf(session(), "sendActivityStart")
-        assertTrue(start.indexOf("bargeHold.attach(u)") in 0 until start.indexOf("if (!held) onUserTurnStart()"))
+        val gated = start.indexOf("if (!held) {")
+        assertTrue(start.indexOf("bargeHold.attach(u)") in 0 until gated)
+        assertTrue(gated < start.indexOf("onUserTurnStart()") && gated < start.indexOf("watchCloudSilence(u)"))
     }
 
     @Test

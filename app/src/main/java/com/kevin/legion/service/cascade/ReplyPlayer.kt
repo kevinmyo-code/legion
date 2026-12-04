@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * usage. [flush] stops a reply at once (barge-in, tap) and makes every write still in flight for
  * the old reply a no-op.
  */
+@Suppress("TooManyFunctions") // one track's life: write, pause and resume, flush, rebuild, drain, release
 internal class ReplyPlayer(
     val sampleRate: Int,
     private val callAudio: () -> Boolean,
