@@ -80,6 +80,12 @@ class GeminiTextLoop(
     private val undeclared: ((name: String, offered: Set<String>) -> JSONObject?)? = null,
 ) {
     interface Listener {
+        /**
+         * The reply's tone ([Mood]), from the tag the model wrote first ([MoodHold]): once a turn that has
+         * words, before its first [onText]; neutral when it wrote none. The tag never reaches [onText].
+         */
+        fun onMood(mood: Mood) {}
+
         /** Spoken text, as it streams. */
         fun onText(delta: String) {}
 
@@ -285,12 +291,15 @@ class GeminiTextLoop(
                 if (holdClosing) closing.append(t) else emit(t, state, listener)
             }
             fun pass(t: String) = out(trail.feed(filtered(t)))
+            // The mood tag comes off first, so no filter and no listener ever sees it ([MoodHold]).
+            fun toned(t: String) {
+                state.mood.takeMood()?.let(listener::onMood)
+                if (t.isNotEmpty()) pass(held?.feed(t) ?: first?.feed(t) ?: t)
+            }
             val outcome = try {
                 transport.stream(prefix.model, body) { ev ->
                     val before = turn.text.length + turn.calls.size
-                    turn.onEvent(ev) { delta ->
-                        pass(held?.feed(delta) ?: first?.feed(delta) ?: delta)
-                    }
+                    turn.onEvent(ev) { delta -> toned(state.mood.feed(delta)) }
                     if (!firstSeen && turn.text.length + turn.calls.size > before) {
                         firstSeen = true
                         listener.onFirstPart(round, now() - sentAt)
@@ -300,6 +309,7 @@ class GeminiTextLoop(
                 discarded(prefix.model, turn.usage, turn.text.length)
                 throw e
             }
+            toned(state.mood.endRound())
             when (outcome) {
                 is StreamOutcome.HttpError -> {
                     if (cacheName != null && isCacheError(outcome)) {
@@ -377,9 +387,10 @@ class GeminiTextLoop(
                 // A tool turn that ended on filler: never said as the answer; asked once more, tool-free.
                 // Not after a verbatim answer: that turn already said what was asked, so it just ends.
                 // Nor after a write code said: that line is the answer, and the model has nothing to add.
+                val roundBlank = MoodTag.strip(turn.text.toString()).isBlank()
                 val fillerOnly = !state.verbatim && state.codeLines == 0 && (
                     held?.filler == true ||
-                        (held != null && turn.text.isBlank() && FillerTurn.isFillerOnly(state.text.toString()))
+                        (held != null && roundBlank && FillerTurn.isFillerOnly(state.text.toString()))
                     )
                 if (fillerOnly && state.fillerContinued == 0) {
                     state.fillerContinued = 1

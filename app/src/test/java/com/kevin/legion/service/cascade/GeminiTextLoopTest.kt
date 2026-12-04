@@ -193,6 +193,25 @@ class GeminiTextLoopTest {
     // --- the loop -----------------------------------------------------------------------------------
 
     @Test
+    fun `the mood tag is taken off before any listener or the result sees it`() = runBlocking<Unit> {
+        val t = Scripted(ok(textEv("[mood:"), textEv("warm] All "), textEv("good here."), usageEv(10, 0, 4)))
+        val events = mutableListOf<String>()
+        val l = object : GeminiTextLoop.Listener {
+            override fun onMood(mood: Mood) {
+                events.add("mood=${mood.word}")
+            }
+            override fun onText(delta: String) {
+                events.add(delta)
+            }
+        }
+        val r = loop(t).answer(prefix, contents, okTool, l)
+        assertNull(r.failure)
+        assertEquals("mood=warm", events.first())
+        assertEquals("All good here.", events.drop(1).joinToString(""))
+        assertEquals("All good here.", r.text)
+    }
+
+    @Test
     fun `a plain answer streams to the listener and counts usage`() = runBlocking<Unit> {
         val t = Scripted(ok(textEv("Hello "), textEv("there."), usageEv(1000, 0, 4)))
         val l = Collect()

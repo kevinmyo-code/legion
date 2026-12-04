@@ -102,6 +102,10 @@ class LaptopVoiceConnection(
     /** The service's voice model and voice, from `ready` (kept lines are per voice). */
     @Volatile private var voiceKey: String = ""
 
+    /** The tones the service can voice for this conversation ([Mood.offered]), from `ready`; none until then. */
+    @Volatile override var moods: Set<Mood> = emptySet()
+        private set
+
     private fun keyOf(text: String) = "laptop|$voiceKey|$sampleRate|$text"
 
     /**
@@ -331,7 +335,15 @@ class LaptopVoiceConnection(
         w?.cancel()
     }
 
-    override fun speak(text: String): SpeechClip {
+    override fun speak(text: String): SpeechClip = speak(text, Mood.NEUTRAL)
+
+    /**
+     * [text] in [mood]'s voice when the service offers it, else the conversation's. Only the
+     * conversation's own voice plays a kept line, since the kept audio is that voice's.
+     */
+    override fun speak(text: String, mood: Mood): SpeechClip {
+        val toned = toned(mood)
+        if (toned != null) return liveClip(text, warm = false, voiceId = toned)
         val cached = if (text in keepLines) kept[keyOf(text)] else null
         if (cached != null && !dropped.get()) {
             // Played from memory: nothing goes to the laptop, and warming carries on.
@@ -344,12 +356,18 @@ class LaptopVoiceConnection(
         return liveClip(text, warm = false)
     }
 
-    /** [text] asked of the laptop. A [warm] clip only fills the kept lines; its frames are never read. */
-    private fun liveClip(text: String, warm: Boolean): Clip {
+    /** The clip key for [mood], or null for the conversation's own voice. */
+    private fun toned(mood: Mood): String? = mood.voice?.takeIf { mood in moods }
+
+    /**
+     * [text] asked of the laptop, in [voiceId] (null: the conversation's voice). A [warm] clip only fills
+     * the kept lines; its frames are never read.
+     */
+    private fun liveClip(text: String, warm: Boolean, voiceId: String? = null): Clip {
         val id = nextTts.addAndGet(2)
         val clip = Clip(id, streamed = false, warm = warm)
         clip.sent.append(text)
-        if (text in keepLines) clip.keepAs = keyOf(text)
+        if (voiceId == null && text in keepLines) clip.keepAs = keyOf(text)
         clips[id] = clip
         // Real speech registers first, then pushes the warm aside (see [openStream]).
         if (!warm) yieldWarm()
@@ -358,14 +376,16 @@ class LaptopVoiceConnection(
             text.isBlank() -> clip.finish(TtsOutcome.Done(0, null))
             else -> {
                 val msg = JSONObject().put("type", "tts.speak").put("id", id).put("text", text.take(MAX_TTS_CHARS))
-                voice?.let { msg.put("voice", it) }
+                (voiceId ?: voice)?.let { msg.put("voice", it) }
                 if (!send(msg)) clip.finish(TtsOutcome.Failed("not_sent"))
             }
         }
         return clip
     }
 
-    override fun openStream(): StreamingSpeechClip {
+    override fun openStream(): StreamingSpeechClip = openStream(Mood.NEUTRAL)
+
+    override fun openStream(mood: Mood): StreamingSpeechClip {
         val id = nextTts.addAndGet(2)
         val clip = Clip(id, streamed = true)
         // Registered BEFORE the warm is yielded: cancelling the warm wakes [scheduleWarm] on another
@@ -377,7 +397,7 @@ class LaptopVoiceConnection(
             clip.finish(TtsOutcome.Failed(dropReason ?: "dropped"))
         } else {
             val msg = JSONObject().put("type", "tts.stream.start").put("id", id)
-            voice?.let { msg.put("voice", it) }
+            (toned(mood) ?: voice)?.let { msg.put("voice", it) }
             if (!send(msg)) clip.finish(TtsOutcome.Failed("not_sent"))
         }
         return clip
@@ -482,6 +502,9 @@ class LaptopVoiceConnection(
                     // What the kept lines are keyed by: the service's voice model and voice.
                     val voiceName = voice ?: tts?.optString("default_voice").orEmpty()
                     voiceKey = "${tts?.optString("model").orEmpty()}|$voiceName"
+                    val listed = tts?.optJSONArray("voices")
+                    val voices = if (listed == null) emptyList() else List(listed.length(), listed::optString)
+                    moods = Mood.offered(voiceName, voices)
                     tts?.optInt("sample_rate", DEFAULT_TTS_RATE)?.takeIf { it > 0 }?.let { sampleRate = it }
                     val caps = m.optJSONObject("capabilities")
                     streamsText = tts?.optBoolean("text_streaming", false) == true ||
