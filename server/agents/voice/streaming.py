@@ -2,6 +2,12 @@
 `LEGION_AGENTS_STREAM_STT` on top of `LEGION_AGENTS_TURN`). The client streams the audio to the
 engine while the member speaks, and a streaming transcription model hears it as it comes.
 
+The switch has three values (`agents/legion/flags.py`): `off` answers 404 before the body is read;
+`probe` answers only the diagnostic below and refuses every real turn as switched off (404, code
+`stream_off`) right after the metadata frame, before the allowance, the key or any session; `on`
+takes turns. A refusal written before the end frame shuts the connection's read side once it is
+sent (`FrameReader.abandon`), so the server does not drain the rest of the upload.
+
 ## The transport: one long request per utterance
 
 The request body is the utterance, sent as it is spoken (HTTP/1.1 chunked), in frames:
@@ -58,6 +64,7 @@ under the 32 MiB HTTP/1 cap (a 28 s utterance is 0.9 MB).
 from __future__ import annotations
 
 import json
+import socket
 import struct
 import time
 from collections.abc import Callable
@@ -140,6 +147,8 @@ class FrameReader:
         self.wall_s = UPLOAD_WALL_MS / 1000
         self.first_done = False
         self.over_wall = False
+        # The end frame came (or the body ended): nothing more of this body will be read.
+        self.ended = False
 
     def _fill(self, wanted: int) -> bool:
         # Asks for exactly what the next frame still needs: gunicorn's `Body.read(n)` waits until
@@ -208,6 +217,23 @@ class FrameReader:
                 pass
             self._restore = None
 
+    @property
+    def done(self) -> bool:
+        return self.ended or self.eof
+
+    def abandon(self) -> None:
+        """Shuts the connection's read side, for a refusal written before the end frame: the
+        server would otherwise read the rest of the upload to its end before taking the next
+        request on the connection (gunicorn 23, `http/parser.py`), holding a worker for as long as
+        the client keeps speaking. Never on the normal path. Idempotent; a closed socket is
+        ignored."""
+        if self.sock is None:
+            return
+        try:
+            self.sock.shutdown(socket.SHUT_RD)
+        except Exception:  # noqa: BLE001 - already closed or never connected
+            pass
+
     def next(self) -> tuple[bytes, bytes] | None:
         if not self._fill(HEADER.size):
             self._cut_off()
@@ -230,6 +256,8 @@ class FrameReader:
         payload = self.buffer[HEADER.size : HEADER.size + length]
         self.buffer = self.buffer[HEADER.size + length :]
         self.first_done = True
+        if kind == b"E":
+            self.ended = True
         return kind, payload
 
 
@@ -243,6 +271,18 @@ def json_payload(payload: bytes, limit: int = MAX_META_BYTES) -> dict:
     if not isinstance(data, dict):
         raise FrameError("bad_request", "A metadata frame is not a JSON object.")
     return data
+
+
+# The stream's timing marks on the `agents_voice_turn` line (ms from the request's arrival;
+# `upload_span_ms` is the first audio frame to the end frame).
+LOG_MARKS = (
+    "stream_open_ms",
+    "audio_first_ms",
+    "end_signal_ms",
+    "upload_span_ms",
+    "stt_done_ms",
+    "stt_gated_early",
+)
 
 
 @dataclass
@@ -262,9 +302,13 @@ class Streamed:
     usage_mode: str = "none"
 
     def log_tail(self) -> str:
-        """The stream's part of the `agents_voice_turn` line: names and numbers only."""
+        """The stream's part of the `agents_voice_turn` line: names and numbers only. A mark the
+        utterance did not reach is -1 (`stt_gated_early` is 0 or 1)."""
+        marks = " ".join(
+            f"{k}={self.marks.get(k, 0 if k == 'stt_gated_early' else -1)}" for k in LOG_MARKS
+        )
         return (
-            f" stream=1 stt_fallback={self.fallback} stt_failure={self.failure or '-'}"
+            f" stream=1 stt_fallback={self.fallback} stt_failure={self.failure or '-'} {marks}"
             f" stt_usage={self.usage_mode}"
         )
 
@@ -290,6 +334,7 @@ def take_utterance(
     failure = ""
     try:
         session.open()
+        marks["stream_open_ms"] = ms()
     except StreamFailure as exc:
         session, failure = None, str(exc)
     pcm = bytearray()
@@ -338,6 +383,8 @@ def _read_and_finish(
                         on_interim(session.interim)
             elif kind == b"E":
                 marks["end_signal_ms"] = ms()
+                if "audio_first_ms" in marks:
+                    marks["upload_span_ms"] = marks["end_signal_ms"] - marks["audio_first_ms"]
                 total = json_payload(payload).get("bytes")
                 if total != len(pcm):
                     raise FrameError(
