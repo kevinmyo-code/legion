@@ -137,8 +137,10 @@ internal class ReplyPlayer(
         var movedAt = System.currentTimeMillis()
         while (System.currentTimeMillis() < deadline) {
             if (paused && !released) {
+                // The time actually held, not the poll asked for: a long pause must not run the deadline out.
+                val heldFrom = System.currentTimeMillis()
                 delay(POLL_MS)
-                deadline += POLL_MS
+                deadline += System.currentTimeMillis() - heldFrom
                 movedAt = System.currentTimeMillis()
                 continue
             }
