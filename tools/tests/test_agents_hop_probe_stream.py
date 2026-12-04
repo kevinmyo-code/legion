@@ -114,18 +114,67 @@ def test_the_probe_posts_a_probe_and_prints_the_lag(tmp_path, capsys):
 def test_the_refusal_check_sends_a_real_turn_and_wants_stream_off(tmp_path, capsys):
     connection = FakeConnection(404, {"detail": "switched off", "code": "stream_off"})
     code = probe.stream(
-        "http://engine.invalid", _token(tmp_path), 0.2, True, lambda b: connection
+        "http://engine.invalid",
+        _token(tmp_path),
+        0.2,
+        True,
+        lambda b: connection,
+        paid=True,
     )
     assert code == 0
     assert json.loads(_frames(_unchunk(connection.sent))[0][1])["probe"] is False
-    assert "stream_refusal: HTTP 404 code=stream_off" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert probe.PAID_STREAM_ESTIMATE in out
+    assert "stream_refusal: HTTP 404 code=stream_off" in out and "cut=no" in out
+
+
+def test_the_refusal_check_is_not_sent_without_paid(tmp_path, capsys):
+    connected = []
+    code = probe.stream(
+        "http://engine.invalid", _token(tmp_path), 0.1, True, connected.append
+    )
+    assert code == 2 and connected == []
+    out = capsys.readouterr().out
+    assert probe.PAID_STREAM_ESTIMATE in out and "Add --paid" in out
+    # From the command line too: no --paid, nothing sent (the default connection is never made).
+    argv = ["--base", "http://engine.invalid", "--stream", "--refusal"]
+    assert probe.main(argv + ["--token-file", _token(tmp_path)]) == 2
 
 
 def test_a_refusal_that_is_not_stream_off_fails(tmp_path):
     connection = FakeConnection(404, {"detail": "switched off"})
     assert probe.stream(
-        "http://engine.invalid", _token(tmp_path), 0.1, True, lambda b: connection
+        "http://engine.invalid",
+        _token(tmp_path),
+        0.1,
+        True,
+        lambda b: connection,
+        paid=True,
     )
+
+
+class CutConnection(FakeConnection):
+    """The engine answers `stream_off` but the connection breaks under the upload: the phone,
+    which reads only once its upload ends, would never see the 404."""
+
+    def sendall(self, data: bytes) -> None:
+        if self.sent:
+            raise ConnectionResetError()
+        self.sent += data
+
+
+def test_a_stream_off_whose_upload_was_cut_fails(tmp_path, capsys):
+    connection = CutConnection(404, {"detail": "switched off", "code": "stream_off"})
+    code = probe.stream(
+        "http://engine.invalid",
+        _token(tmp_path),
+        0.1,
+        True,
+        lambda b: connection,
+        paid=True,
+    )
+    assert code == 1
+    assert "cut=ConnectionResetError" in capsys.readouterr().out
 
 
 def test_no_token_file_sends_nothing(capsys):

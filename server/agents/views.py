@@ -649,7 +649,15 @@ class AgentTurnStreamView(_SwitchedAgentsView):
             return _refuse(exc.detail, exc.code, _FRAME_STATUS.get(exc.code, 400))
         if flags.stream_stt_mode() == "probe" and meta.get("probe") is not True:
             # Probe mode: a real turn is refused as switched off, before the allowance, the key or
-            # any session, so the phone's turns go the batch way as with the switch off.
+            # any session, so the phone's turns go the batch way as with the switch off. The rest of
+            # the body is read first and dropped: the phone reads an answer only once its upload
+            # has ended, and shutting the read side mid-upload can reset the connection before
+            # then, so the phone never sees this 404 and streams again on every turn.
+            try:
+                while not reader.ended and reader.next() is not None:
+                    pass
+            except streaming.FrameError:
+                pass  # Cut off: the read side is shut once this is sent (`reader.done` is false).
             return Response(
                 {"detail": STREAM_OFF_WORDS, "code": "stream_off"},
                 status=status.HTTP_404_NOT_FOUND,
