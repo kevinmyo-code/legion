@@ -123,7 +123,11 @@ def summarize(inputs, from_day, to_day, today, now, unreadable=()) -> DueSummary
         )
         if in_window or before:
             kept.append(DueEntry(item, overdue))
-    open_ = sorted((e for e in kept if not e.item.done), key=lambda e: (not e.overdue, e.item.at))
+    # Title breaks a tie: two rows due at one instant come back in no set order from the table.
+    open_ = sorted(
+        (e for e in kept if not e.item.done),
+        key=lambda e: (not e.overdue, e.item.at, normalise(e.item.title)),
+    )
     done = sum(1 for e in kept if e.item.done and from_day <= e.item.date <= to_day)
     return DueSummary(from_day, to_day, open_, done, list(unreadable), today)
 
