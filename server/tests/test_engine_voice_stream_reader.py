@@ -212,6 +212,7 @@ def test_a_client_that_stops_sending_is_refused_as_stalled_not_held():
     with pytest.raises(streaming.FrameError) as caught:
         reader.next()
     assert caught.value.code == "stalled"
+    assert not reader.done  # the client may still be sending: its refusal shuts the read side
 
 
 # ---- review 1120 finding 6: audio sent before a send failed is paid for ------------------------
@@ -286,7 +287,7 @@ def test_a_client_dripping_the_first_frame_is_cut_off_at_its_deadline():
     reader = streaming.FrameReader(DripBody(meta(client="phone", padding="x" * 200)), clock=Ticks())
     with pytest.raises(streaming.FrameError) as caught:
         reader.next()
-    assert caught.value.code == "stalled"
+    assert caught.value.code == "stalled" and not reader.done
 
 
 def test_a_client_dripping_audio_is_cut_off_at_the_upload_wall():
@@ -296,7 +297,7 @@ def test_a_client_dripping_audio_is_cut_off_at_the_upload_wall():
     reader.next()
     with pytest.raises(streaming.FrameError) as caught:
         reader.next()
-    assert caught.value.code == "too_long"
+    assert caught.value.code == "too_long" and not reader.done
 
 
 # ---- noise at the end frame (no wait for words that would be dropped) -------------------------
