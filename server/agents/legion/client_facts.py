@@ -36,8 +36,8 @@ phone client's gap G3): `client_facts` in the turn request or the stream's metad
   turn carries it too (`hold.decide`), stored whatever the decision's answer, so a turn that never
   becomes the engine's (a stop's take, a take then a repost, a go after the 5 s hold ran out) still
   leaves the earlier answer cut; a resume's take carries none (review r2 L4). The phone sends it
-  until a later cut replaces it: a repeat is stored once. Stored by `store.save_cut`, recomputed
-  then, with that turn's row locked, so a late result patched into it meanwhile stays.
+  until a turn that carried it is answered: a repeat is stored once. Stored by `store.save_cut`,
+  recomputed then, with that turn's row locked, so a late result patched into it meanwhile stays.
 """
 
 from __future__ import annotations

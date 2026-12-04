@@ -9,7 +9,7 @@ import java.util.TimeZone
  * `client_facts`): the turns and lines the PHONE answered since the engine's last turn, the last line
  * it spoke, whether that line read outside text, his language, the clock's offset, and how much of a
  * cut-off engine reply he heard. Sent on the engine's next turn, then cleared; what he heard stays
- * until a later cut replaces it or a resume takes it back ([heard]).
+ * until a turn that carried it is answered ([heard]).
  *
  * Read-through answers are never sent in clear: a tainted phone turn goes with its answer blanked
  * (the engine blanks it too), and a read-through line is never a `prior_line`; it sets
@@ -80,12 +80,19 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
 
     /**
      * What he heard of a cut-off engine reply (`heard_until`), for every turn and every decision on a
-     * held turn (`go`, `take`) until a later cut replaces it or [uncut] takes it back (review r2 L4).
-     * Not cleared when a turn carries it: that turn may never be the engine's (a take then a repost,
-     * a stop's take, a go after the engine's 5 s hold ran out), and the engine stores a repeat once.
+     * held turn (`go`, `take`) until an engine turn that carried it is answered ([delivered]), a later
+     * cut replaces it, or [uncut] takes it back (review r2 L4). Not cleared when a turn merely carries
+     * it: that turn may never be the engine's (a take then a repost, a stop's take, a go after the
+     * engine's 5 s hold ran out), and the engine stores a repeat once.
      */
+    val heard: JSONObject?
+        @Synchronized get() = heardUntil
+
+    /** The engine answered a turn that carried [sent] as [heard]: it has it, so it goes no more. */
     @Synchronized
-    fun heard(): JSONObject? = heardUntil
+    fun delivered(sent: JSONObject?) {
+        if (sent != null && heardUntil === sent) heardUntil = null
+    }
 
     /**
      * The cut [cutOff] noted for [turn] did not happen: a held barge-in said nothing and the reply
