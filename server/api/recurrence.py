@@ -192,10 +192,12 @@ def occurrences_in_window(
     window_start: dt.datetime,
     window_end: dt.datetime,
     zone: ZoneInfo,
+    limit: int | None = None,
 ) -> list[dt.datetime]:
     """Every occurrence of `rule` from `starts_at` (aware) within the
     inclusive window, as aware UTC instants, ascending. `skipped_dates` are
-    LOCAL dates in `zone`. `Recurrence.occurrencesInWindow`, line for line."""
+    LOCAL dates in `zone`. `Recurrence.occurrencesInWindow`, line for line.
+    `limit` stops at that many: the first ones, for a caller that keeps no more."""
     if window_end < window_start or not _well_formed(rule):
         return []
     start_local = starts_at.astimezone(zone)
@@ -221,6 +223,8 @@ def occurrences_in_window(
         occurrence = _at(date, time_of_day, zone)
         if window_start <= occurrence <= window_end and date not in skipped:
             result.append(occurrence)
+            if len(result) == limit:
+                break
     return result
 
 
@@ -230,6 +234,7 @@ def series_occurrences(
     window_start: dt.datetime,
     window_end: dt.datetime,
     zone: ZoneInfo,
+    limit: int | None = None,
 ) -> list[dt.datetime]:
     """Occurrences of one stored event (a model instance or a dict of its
     fields) in the window. A one-off event is its own single occurrence; an
@@ -249,5 +254,5 @@ def series_occurrences(
     if rule is None:
         return []
     return occurrences_in_window(
-        starts_at, rule, end_from_series(series), skipped, window_start, window_end, zone
+        starts_at, rule, end_from_series(series), skipped, window_start, window_end, zone, limit
     )
