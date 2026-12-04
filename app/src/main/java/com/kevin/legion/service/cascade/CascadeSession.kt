@@ -3146,7 +3146,7 @@ internal class CascadeSession(
             answerAskedAtMs?.let { asked -> lastFirstAudioMs = now - asked }
             turnGap?.answerHeard(now)
             logFirstSound()
-            turnGap?.line(now)?.let { line -> LiveLatency.log(LiveLatency.TAG, line) }
+            turnGap?.line(now, askedAtMs)?.let { line -> LiveLatency.log(LiveLatency.TAG, line) }
         }
         // From the reply's first clip asked of the voice (it was timed from the clip's own first
         // audio, so it read about 0); a clip queued behind a task line counts that wait too.

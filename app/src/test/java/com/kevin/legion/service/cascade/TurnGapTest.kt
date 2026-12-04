@@ -14,7 +14,11 @@ class TurnGapTest {
         val g = TurnGap(eotAtMs = 10_000)
         val bc = g.started(TurnGap.BACKCHANNEL, 10_600)
         g.ended(bc, 11_000)
-        assertEquals("gap_max_ms=3900 gap_after=backchannel fillers=backchannel answer_ms=4900 first_sound_ms=600", g.line(14_900))
+        assertEquals(
+            "gap_max_ms=3900 gap_after=backchannel fillers=backchannel answer_ms=4900 " +
+                "first_sound_ms=600 tts_first_ms=none",
+            g.line(14_900),
+        )
     }
 
     @Test
@@ -24,13 +28,30 @@ class TurnGapTest {
         g.ended(g.started(TurnGap.WAIT, 2_800), 3_600)
         g.ended(g.started(TurnGap.TOOL, 3_700), 4_500)
         val line = g.line(5_000)
-        assertEquals("gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait+tool answer_ms=5000 first_sound_ms=600", line)
+        assertEquals(
+            "gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait+tool answer_ms=5000 " +
+                "first_sound_ms=600 tts_first_ms=none",
+            line,
+        )
+    }
+
+    @Test
+    fun `tts_first_ms is the voice's share, from the first clip asked to its first audio`() {
+        val g = TurnGap(eotAtMs = 1_000)
+        assertEquals(
+            "gap_max_ms=2500 gap_after=eot fillers=none answer_ms=2500 first_sound_ms=2500 tts_first_ms=700",
+            g.line(answerAtMs = 3_500, ttsAskedAtMs = 2_800),
+        )
     }
 
     @Test
     fun `no filler at all, the gap is the whole wait from his end of speech`() {
         val g = TurnGap(eotAtMs = 100)
-        assertEquals("gap_max_ms=1900 gap_after=eot fillers=none answer_ms=1900 first_sound_ms=1900", g.line(2_000))
+        assertEquals(
+            "gap_max_ms=1900 gap_after=eot fillers=none answer_ms=1900 " +
+                "first_sound_ms=1900 tts_first_ms=none",
+            g.line(2_000),
+        )
     }
 
     @Test
@@ -38,7 +59,11 @@ class TurnGapTest {
         val g = TurnGap(eotAtMs = 0)
         g.ended(g.started(TurnGap.BACKCHANNEL, 600), 1_000)
         g.started(TurnGap.WAIT, 2_800)
-        assertEquals("gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait answer_ms=3100 first_sound_ms=600", g.line(3_100))
+        assertEquals(
+            "gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait answer_ms=3100 " +
+                "first_sound_ms=600 tts_first_ms=none",
+            g.line(3_100),
+        )
         assertNull(g.line(3_200))
     }
 
@@ -48,7 +73,8 @@ class TurnGapTest {
         g.ended(g.started(TurnGap.BACKCHANNEL, 40), 500)
         g.ended(g.started(TurnGap.WAIT, 500 + FillerTiming.FIRST_WAIT_GAP_MS), 2_800)
         assertEquals(
-            "gap_max_ms=1500 gap_after=backchannel fillers=backchannel+wait answer_ms=3000 first_sound_ms=40",
+            "gap_max_ms=1500 gap_after=backchannel fillers=backchannel+wait answer_ms=3000 " +
+                "first_sound_ms=40 tts_first_ms=none",
             g.line(3_000),
         )
     }
