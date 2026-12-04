@@ -33,11 +33,11 @@ import kotlin.math.sin
  * skipped unless `LEGION_FIRST_SOUND_BENCH` names the file to write. The first-sound gate reads that file.
  *
  * Audio time is deterministic: 100 ms mic chunks fed unpaced, Silero scripted by window, and Smart Turn's
- * verdict landing [VERDICT_LATENCY_MS] of audio after the chunk that asked for it, so the policy has seen
- * [VERDICT_CHUNKS] more chunks (the A25's first verdict, 2026-11-20 cloud session n=23, lands at 288 to
- * 416 ms of silence when asked at [EndOfTurnPolicy.GATE_MS]; 224 is the slowest). Only the acknowledgement
- * runs on the wall clock, measured to the first sample handed to the player, not heard: there is no
- * AudioTrack in a JVM.
+ * verdict landing once the policy has seen [VERDICT_CHUNKS] more chunks after the one that asked. On the A25
+ * the first verdict arrives at 288 to 416 ms of policy silence (`st_arrive_ms`, 2026-11-20 cloud session,
+ * n=23; [EndOfTurnPolicy] doc): the chunk after the asking one. Here it arrives at 384 (`st_arrive_ms` in the
+ * detail lines). Only the acknowledgement runs on the wall clock, measured to the first sample handed to
+ * the player, not heard: there is no AudioTrack in a JVM.
  *
  * Not measured: the phone's CPU for Silero, the mel features and Smart Turn's inference; the laptop
  * voice's service end of turn; and skips that live only in [CascadeSession], such as the cue wait.
@@ -81,7 +81,7 @@ class FirstSoundBench {
                     Turn(null, null, "error", "error=${e.javaClass.simpleName}")
                 }
                 lines += t.line(s, run)
-                println("$DETAIL_TAG scenario=${s.name} run=$run ${t.detail}")
+                lines += "$DETAIL_TAG scenario=${s.name} run=$run ${t.detail}"
             }
         }
         lines += "$TAG end turns=$turns"
@@ -313,10 +313,8 @@ class FirstSoundBench {
 
         /** 100 ms at 16 kHz PCM16, the mic's buffer (`CascadeMic.CHUNK_BYTES`, private there). */
         const val CHUNK_BYTES = 3_200
-        const val VERDICT_LATENCY_MS = 224
-
-        /** Whole chunks the policy sees before the verdict lands: it lands inside the next one. */
-        const val VERDICT_CHUNKS = VERDICT_LATENCY_MS / CHUNK_MS
+        /** Chunks the policy sees after the asking one before the verdict lands (the A25's arrival, above). */
+        const val VERDICT_CHUNKS = 1
         const val SPEECH_PROB = 0.9f
         const val SILENCE_PROB = 0.05f
         const val WAIT_S = 30L

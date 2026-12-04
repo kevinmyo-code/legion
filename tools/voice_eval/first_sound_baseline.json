@@ -1,11 +1,11 @@
 {
- "doc": "Limits for tools/first_sound_gate.py, in ms from his last voiced sample to the acknowledgement's first sample handed to the player (FirstSoundBench). Each scenario's baseline is its end-of-turn time in audio time, which is deterministic: 500/600/800/500 on all 100 turns of 5 runners x 5 runs (run 47334655028, 2026-12-04). margin_ms covers the hand-off, the only wall-clock part: 0-11 ms over those 100 turns. 50 ms is about 4x the worst seen and half a mic chunk, so a change that moves the end of turn by one chunk (100 ms) fails. Raise a baseline only with the reason in the same commit.",
+ "doc": "PENDING re-measure after the verdict calibration (VERDICT_CHUNKS 2 -> 1).",
  "runs": 5,
  "margin_ms": 50,
  "scenarios": {
-  "clear": 500,
+  "clear": 400,
   "done": 600,
   "silence_only": 800,
-  "short_yes": 500
+  "short_yes": 400
  }
 }
