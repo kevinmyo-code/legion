@@ -5,8 +5,11 @@ package com.kevin.legion.service.cascade
  * clip (backchannel, task line, wait line) from its first write to its drain, then the answer's first
  * audio. [line] is the longest silent stretch in that window and what filled it, numbers and fixed
  * tokens only, in the LIVE_LATENCY style:
- * `gap_max_ms=<n> gap_after=<eot|backchannel|tool|wait> fillers=<kind+kind|none> answer_ms=<n> first_sound_ms=<n>`.
- * A clip still playing when the answer's audio is in covers the time up to it. Thread-safe.
+ * `gap_max_ms=<n> gap_after=<eot|backchannel|tool|wait> fillers=<kind+kind|none> answer_ms=<n> first_sound_ms=<n>
+ * tts_first_ms=<n|none>`. tts_first_ms is the voice's own share of answer_ms: from the reply's first
+ * clip asked of the voice to its first audio in hand (a filler holding the player after that is
+ * `answer_hold_ms`). A clip still playing when the answer's audio is in covers the time up to it.
+ * Thread-safe.
  *
  * Every turn also gets one first-sound line ([firstSoundLine], [silentLine]; 2026-11-21, the guard
  * on the instant acknowledgement), numbers and fixed tokens only:
@@ -94,9 +97,12 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
         sounds.getOrNull(id)?.endMs = atMs
     }
 
-    /** The line at the answer's first audio [answerAtMs]; null the second time (one line a turn). */
+    /**
+     * The line at the answer's first audio [answerAtMs]; null the second time (one line a turn).
+     * [ttsAskedAtMs]: when the reply's first clip was asked of the voice, null if not known.
+     */
     @Synchronized
-    fun line(answerAtMs: Long): String? {
+    fun line(answerAtMs: Long, ttsAskedAtMs: Long? = null): String? {
         if (logged) return null
         logged = true
         var cursor = eotAtMs
@@ -124,8 +130,9 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
         val fillers = heard.joinToString("+") { it.kind }.ifEmpty { "none" }
         // The first thing he hears after his turn, a filler or the answer itself (2026-11-21).
         val firstSound = (heard.minOfOrNull { it.startMs } ?: answerAtMs) - eotAtMs
+        val ttsFirst = ttsAskedAtMs?.let { "${answerAtMs - it}" } ?: "none"
         return "gap_max_ms=$maxGap gap_after=$maxAfter fillers=$fillers answer_ms=${answerAtMs - eotAtMs} " +
-            "first_sound_ms=$firstSound"
+            "first_sound_ms=$firstSound tts_first_ms=$ttsFirst"
     }
 
     companion object {
