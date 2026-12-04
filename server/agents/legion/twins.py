@@ -22,7 +22,7 @@ whole days: the rest are named in `says` as not listed from the day they start, 
 turn to the model, and a series is expanded no further than that. `open_items` holds at most
 `READ_LIMIT_MAX` in all: the window's, then the newest of those from before it, the rest named.
 Open reminders older than the look-back are read only to that bound, the rest counted in SQL and
-said as "up to" (two alike count twice there).
+said as "up to" (two alike count twice there); a ticked task twin settles each one read.
 **Nothing is said to be empty past what was read and listed:** on a cut read "nothing open is due"
 names the days before the cut, and with a source unread it is not said at all. A Canvas
 task is done when ticked or when its `structured_meta` says submitted or excused
@@ -45,7 +45,8 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from django.db.models import Q
+from django.db.models import Case, DateField, Q, When
+from django.db.models.functions import TruncDate
 
 from api.recurrence import _well_formed, end_from_series, parse_weekdays, rule_from_series
 from engine_mcp import tools as reg
@@ -389,6 +390,36 @@ def _skips(ids) -> dict:
     return out
 
 
+def _ticked_twins(one_offs, reminders, zone) -> set:
+    """(title, day) of each ticked task with one of `reminders`' titles on its day: at most a
+    few per reminder (a day on the household's clock spans two UTC dates), never a row built.
+    A title is matched exactly, not by `normalise`, and a task handed in but not ticked is not
+    one."""
+    near = Q()
+    for e in reminders:
+        d = _row_date(e.starts_at, e.all_day, zone)
+        edges = [
+            datetime.combine(d + timedelta(days=n), time.min, tz)
+            for n in (0, 1)
+            for tz in (UTC, zone)
+        ]
+        near |= Q(title=e.title, starts_at__gte=min(edges), starts_at__lt=max(edges))
+    if not near:
+        return set()
+    day = Case(
+        When(all_day=True, then=TruncDate("starts_at", tzinfo=UTC)),
+        default=TruncDate("starts_at", tzinfo=zone),
+        output_field=DateField(),
+    )
+    return set(
+        one_offs.filter(near, kind="task", done=True)
+        .annotate(day=day)
+        .order_by()
+        .values_list("title", "day")
+        .distinct()
+    )
+
+
 def _zone_and_now(request):
     zone = reg._household_zone(request) or ZoneInfo("UTC")
     return zone, reg._now()
@@ -500,14 +531,20 @@ def _read_calendar(request, args) -> object:
             )
         )
         old = before.filter(kind="reminder", done=False)
+        old_rows = []
         for q in (
             old.filter(all_day=True, starts_at__lt=floor_utc),
             old.filter(all_day=False, starts_at__lt=floor_local),
         ):
             rows = list(q.order_by("-starts_at")[: cap + 1])
-            earlier += rows
+            old_rows += rows
             if len(rows) > cap:
                 unread += q.count() - len(rows)
+        # A ticked task twin settles its reminder, as `dedupe` does from the floor on.
+        ticked = _ticked_twins(one_offs, old_rows, zone)
+        earlier += [
+            e for e in old_rows if (e.title, _row_date(e.starts_at, e.all_day, zone)) not in ticked
+        ]
         # Newest first, as one query gave them: `dedupe` keeps the first of two alike.
         earlier.sort(key=lambda e: e.starts_at, reverse=True)
     inputs = [
