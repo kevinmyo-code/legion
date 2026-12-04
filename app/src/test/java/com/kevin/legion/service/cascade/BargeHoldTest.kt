@@ -289,7 +289,7 @@ class BargeHoldTest {
     }
 
     @Test
-    fun `a name of under three letters never cuts alone, so noise heard as it plays on`() {
+    fun `a name of under three letters never cuts alone, so noise heard as it plays on`() = runTest {
         for (name in listOf("Al", "J", "B2", "  ")) {
             assertEquals(name, playedOn, heldOver(text("$name.", voicedMs = 20), name = name))
             assertFalse(name, WakePhrases.isInterrupt(name, name))
