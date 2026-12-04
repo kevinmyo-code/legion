@@ -343,7 +343,7 @@ class VoiceSpeedWiringTest {
     // --- #521 review r1: the wait lines carry across conversations; the task line keeps the cap ----------
 
     @Test
-    fun `the session's wait lines and switch come from what the last conversation left, and the task line keeps the cap`() {
+    fun `the wait lines carry from the last conversation, and the task line keeps the cap`() {
         val s = session()
         // WaitLineState reads Settings' switch and the carried rotation (WaitLineStateTest).
         assertTrue(s.contains("private val waitLines = WaitLineState(ctx)"))
