@@ -8,7 +8,8 @@ Empty is said as empty ("Nothing open is due today."). A read that failed or was
 that says it could not see something, a shape these do not know, or a list longer than
 `MAX_ITEMS` gives None: the model then answers from the result in one round, as it would have.
 So does any open row that repeats (`repeats`): its date is a real occurrence (the reads expand
-each series), but one dated line would drop the rule ("every day at 8") the model says with it.
+each series), and code could say it; it stays the model's, which has the rule ("every day") to
+hand, until a ruling says code may (the 12-04 recording's model did not say the rule).
 
 **One today.** `day` is the turn's own day (the device's when it sent its offset), the day the
 router built the window from. The reads count overdue rows and say "today" on the household's
@@ -90,7 +91,7 @@ def _when(due: str, window_day: date | None, day: date) -> str | None:
 
 
 def _repeats(rows: list) -> bool:
-    """A row with a repeat rule: the model says it with its rule (module docstring)."""
+    """A row with a repeat rule: left to the model (module docstring)."""
     return any(r.get("repeats") for r in rows)
 
 
