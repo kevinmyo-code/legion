@@ -24,7 +24,7 @@ from agents.runtime.model import (
 )
 from assistant.prompt_cache import CacheStore, CachingModel, key_of
 
-DECLS = [{"name": "read_calendar", "description": "Reads the day.", "parameters": {"type": "OBJECT"}}]
+DECLS = [{"name": "read_calendar", "description": "Reads.", "parameters": {"type": "OBJECT"}}]
 
 
 def req(**kw) -> ModelRequest:

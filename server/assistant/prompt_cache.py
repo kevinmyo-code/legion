@@ -145,7 +145,7 @@ class CachingModel:
                     self.inner, req.model, req.system, req.declarations, create=self.allow_create
                 )
             except Exception:  # noqa: BLE001 - a cache fault must never cost the turn its round
-                log.warning("assistant prompt cache: lookup failed, round sent inline", exc_info=True)
+                log.warning("assistant prompt cache: lookup failed, sent inline", exc_info=True)
                 name = None
         if name is None:
             yield from self.inner.stream(req)
