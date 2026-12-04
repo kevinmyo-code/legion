@@ -63,6 +63,9 @@ class CardStageLabTest {
         rule.onNodeWithText("No machine").assertExists()
         rule.onNodeWithText("Claude task 7").assertExists()
         rule.onNodeWithText("Waits for your yes, 3 h").assertExists()
+        // A task waiting for him to pick a machine waits there too, in words (LAB-517 T2 review 2).
+        rule.onNodeWithText("Claude task 9").assertExists()
+        rule.onNodeWithText("Waits for you to pick a machine, 45 min").assertExists()
         rule.onNodeWithText("GITHUB").assertExists()
         rule.onNodeWithText("The latest builds passed. 2 open pull requests, 1 open issue.").assertExists()
         rule.onNodeWithText(LabFixture.words.getJSONArray("repos").getString(2)).assertExists()

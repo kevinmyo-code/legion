@@ -50,7 +50,10 @@
         "state": "unknown",
         "sessions": 0,
         "tasks": 0,
-        "needs": [{"kind": "approval", "title": "Claude task 7", "age_min": 200}],
+        "needs": [
+          {"kind": "approval", "title": "Claude task 7", "age_min": 200},
+          {"kind": "pick_machine", "title": "Claude task 9", "age_min": 45}
+        ],
         "more": 0
       }
     ],
@@ -91,7 +94,7 @@
     ],
     "places": [
       {"line": "On, busy. 2 sessions, 1 task running.", "needs": ["Waiting on you, 12 min", "Waits for your yes, 30 min"]},
-      {"line": "Unknown. 0 sessions.", "needs": ["Waits for your yes, 3 h"]}
+      {"line": "Unknown. 0 sessions.", "needs": ["Waits for your yes, 3 h", "Waits for you to pick a machine, 45 min"]}
     ],
     "repos": [
       "The latest builds passed. 2 open pull requests, 1 open issue.",
