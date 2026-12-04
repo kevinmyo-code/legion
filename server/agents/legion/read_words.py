@@ -8,7 +8,9 @@ Empty is said as empty ("Nothing open is due today."). A read that failed or was
 that says it could not see something, a shape these do not know, or a list longer than
 `MAX_ITEMS` gives None: the model then answers from the result in one round, as it would have.
 So does any open row that repeats (`repeats`): its date is the series' anchor, which can be weeks
-past or skipped, and code does not work out the next occurrence.
+past or skipped, and code does not work out the next occurrence. A "what's due" read also gives None
+whenever the household has an open repeating task or reminder (`due.has_repeating`): a series
+anchored before the window is not in `open_items`, and "Nothing open is due" would be false.
 
 **One today.** `day` is the turn's own day (the device's when it sent its offset), the day the
 router built the window from. The reads count overdue rows and say "today" on the household's
@@ -125,6 +127,8 @@ def due_words(result: dict, args: dict, day: date) -> tuple[str, ...] | None:
         return None
     items = due.get("open_items")
     if not isinstance(items, list) or len(items) > MAX_ITEMS or _repeats(items):
+        return None
+    if due.get("has_repeating"):
         return None
     try:
         today = date.fromisoformat(str(due.get("today", "")).split()[-1])
