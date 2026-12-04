@@ -55,6 +55,12 @@ internal class TurnTaker(
          * runs at the next reply audio). Live never changes the path this way: false.
          */
         fun takeAudioPathChange(): Boolean = false
+
+        /**
+         * Alfred waits for an answer (his question, a confirm), so a short start ends as fast as it
+         * did before the short start's wait ([EndOfTurnPolicy], r1 F3). Asked when speech starts. Live: false.
+         */
+        fun answerExpected(): Boolean = false
     }
 
     private val lock = Any()
@@ -66,6 +72,7 @@ internal class TurnTaker(
         baseMs = endBaseMs,
         finishedMs = endFinishedMs,
         earlyEnd = config.earlyEnd,
+        answerExpected = { sink.answerExpected() },
     )
     private val earlyEnds = EarlyEndWatch()
     private val gate = BargeInGate()

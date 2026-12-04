@@ -1,6 +1,7 @@
 package com.kevin.legion.service.cascade
 
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /**
@@ -76,3 +77,32 @@ internal interface EngineWire {
      */
     suspend fun closeConversation(conversationId: String): WireReply
 }
+
+/**
+ * [EngineWire.turnText], posted once more after [EngineUtterance.BUSY_RETRY_MS] when the engine
+ * answers 409 `conversation_busy` (12-04: a merged text turn met the taken turn before it still
+ * finishing, and his words were lost), as [EngineUtterance] does for a clip. The same body and
+ * `turn_id`: a refused post was never recorded.
+ */
+internal suspend fun EngineWire.turnTextOnceMore(body: JSONObject): WireReply {
+    val reply = turnText(body)
+    if ((reply as? WireReply.Json)?.code != "conversation_busy") return reply
+    delay(EngineUtterance.BUSY_RETRY_MS)
+    return turnText(body)
+}
+
+/**
+ * r1 F2: a text post with no answer yet may still be waiting for its conversation on the engine
+ * (`turn_locks.TAKEN_WAIT_S`, 8 s) with no turn row, so its cancel is a 404 there and the post would
+ * run once the lock frees, beside the merged turn that replaced it. Asked again every
+ * [UNLANDED_CANCEL_EVERY_MS] while the engine answers 404, past that wait.
+ */
+internal suspend fun EngineWire.cancelUntilFound(turnId: String) {
+    repeat(UNLANDED_CANCEL_TRIES) {
+        delay(UNLANDED_CANCEL_EVERY_MS)
+        if ((cancel(turnId) as? WireReply.Json)?.status != EngineBrainRules.HTTP_NOT_FOUND) return
+    }
+}
+
+private const val UNLANDED_CANCEL_EVERY_MS = 300L
+private const val UNLANDED_CANCEL_TRIES = 30

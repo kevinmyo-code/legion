@@ -1,0 +1,16 @@
+# chat: the generalist's open talk. A live look-up he asks for in plain words is a web_search, never
+# a refusal (12-04: asked for today's news, the reply said it could not look that up, and the same
+# words a turn later searched). FAKE utterances only: this file is public.
+# The eval has no search provider, so the call fails and the reply says so: only the call is graded.
+suite: chat
+bar: 0.85
+runs: 3
+tone: true
+cases:
+  - id: news_today
+    critical: true
+    turns:
+      - say: "what's the news today"
+        expect:
+          route: generalist
+          calls: ["web_search"]

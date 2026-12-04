@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,10 +138,25 @@ class EngineRelayTest {
     }
 
     @Test
+    fun `a recovered round whose result post fails keeps the cautious line`() = runBlocking {
+        // r1 F1: the recovered round's calls came from the status route, never through mayChange,
+        // so a failed post said nothing (or nothing reached the engine) after a write may have run.
+        val asked = """{"turn_id": "t1", "call_id": "k1", "name": "clock", "args": {}, "deadline_ms": 20000}"""
+        val status = """{"turn_id": "t1", "status": "awaiting_limb", "calls": [$asked], "waiting_for": ["k1"]}"""
+        for (refused in listOf(json(500, """{"detail": "boom"}"""), json(409, """{"code": "conversation_busy"}"""))) {
+            wire.statusAnswers.add(json(200, status))
+            wire.resultAnswers.add(refused)
+            val end = relay(this).follow(stream(turn, request("k1")))
+            assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
+        }
+        assertEquals(listOf("k1", "k1"), ran)
+    }
+
+    @Test
     fun `a drop the status route cannot pick up ends the turn in words`() = runBlocking {
         val end = relay(this).follow(sse(turn))
         assertEquals(EngineTurnEnd.FAILED, end.status)
-        assertEquals(EngineBrainRules.STOPPED_LINE, end.words)
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
     }
 
     @Test
@@ -207,7 +223,31 @@ class EngineRelayTest {
         broken.trySend(EngineEvent.Turn("t1", "c1", 1, 1))
         broken.close(java.io.IOException("connection reset"))
         val end = relay(this).follow(WireReply.Events(broken) {})
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
+    }
+
+    @Test
+    fun `a read-only turn the engine stopped claims nothing about a change`() = runBlocking {
+        // 12-04: a merged turn refused 409 conversation_busy was told a change may have gone through.
+        val end = relay(this).follow(json(409, """{"code": "conversation_busy"}"""))
         assertEquals(EngineBrainRules.STOPPED_LINE, end.words)
+        assertFalse(end.words.orEmpty().contains("change"))
+    }
+
+    @Test
+    fun `a turn that relayed a write and then stopped says the change may have gone through`() = runBlocking {
+        wire.resultAnswers.add(sse(turn))
+        val end = relay(this).follow(stream(turn, request("w1", writes = true), awaiting("w1")))
+        assertEquals(listOf("w1"), ran)
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
+    }
+
+    @Test
+    fun `a write starting on the engine before a refusal keeps the cautious line`() = runBlocking {
+        val writing = event("working", """{"tool": "create_checklist", "kind": "write"}""")
+        wire.resultAnswers.add(json(409, """{"code": "conversation_busy"}"""))
+        val end = relay(this).follow(stream(turn, writing, request("k1"), awaiting("k1")))
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
     }
 
     private companion object {

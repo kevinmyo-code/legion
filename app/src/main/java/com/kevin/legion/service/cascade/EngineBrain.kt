@@ -85,6 +85,9 @@ internal class EngineBrain(
     @Volatile private var deviceActions: List<EngineCall> = emptyList()
     @Volatile private var crisis = false
     @Volatile private var lastCancel: Job? = null
+
+    /** The `turn_id` of the text post [route] made, for [answer]'s cancel before any answer (r1 F2). */
+    @Volatile private var postedTurnId: String? = null
     private val failures = AtomicInteger()
     private val early: MutableSet<EngineUtterance> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -198,6 +201,7 @@ internal class EngineBrain(
      */
     suspend fun route(utt: EngineUtterance?, words: String, facts: RouteFacts): (suspend () -> WireReply)? {
         context.newTurn()
+        postedTurnId = null
         withTimeoutOrNull(EngineBrainRules.ATTACH_MS + SETTLE_GRACE_MS) { settled.await() }
         val kind = facts.kind
         val on = state == State.ON && !EngineBrainRules.engineAbsent(state)
@@ -216,11 +220,16 @@ internal class EngineBrain(
             // Cancelled AFTER its go: it may already have acted, so it is never posted again (a take is).
             utt?.cancelled == true -> null
             live != null -> suspend { live.go() }
-            kind.isPrompt -> suspend { wire.turnText(kind.request(meta())) }
+            kind.isPrompt -> {
+                val id = java.util.UUID.randomUUID().toString().also { postedTurnId = it }
+                suspend { wire.turnTextOnceMore(kind.request(meta()).put("turn_id", id)) }
+            }
             words.isBlank() -> null
-            else -> suspend {
-                val id = java.util.UUID.randomUUID().toString()
-                wire.turnText(meta().put("kind", "user").put("transcript", words).put("turn_id", id))
+            else -> {
+                val id = java.util.UUID.randomUUID().toString().also { postedTurnId = it }
+                suspend {
+                    wire.turnTextOnceMore(meta().put("kind", "user").put("transcript", words).put("turn_id", id))
+                }
             }
         }
     }
@@ -256,7 +265,7 @@ internal class EngineBrain(
         this.listener = listener
         gate?.newTurn()
         val turn = EngineTurnSink(listener, now)
-        val r = EngineRelay(wire, calls, turn, poster)
+        val r = EngineRelay(wire, calls, turn, poster, postedTurnId.also { postedTurnId = null })
         relay = r
         // What this turn's request or go carries as heard; a go that went early read it then.
         val heard = context.heard.takeIf { utt?.goPosted != true }
@@ -269,7 +278,13 @@ internal class EngineBrain(
                 listener.onReadThrough(READ_THROUGH_SOURCE)
                 ReadThroughWriteGuard.noteRead(READ_THROUGH_SOURCE)
             }
-            lastCancel = tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { r.cancel() } }
+            val cancelled = tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { r.cancel() } }
+            lastCancel = cancelled
+            // A post with no turn yet is asked again apart: the next utterance's open waits on lastCancel.
+            tail.launch {
+                cancelled.join()
+                r.unlanded?.let { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { wire.cancelUntilFound(it) } }
+            }
             log(EngineTimings.line(utt, turn, "cancelled", r.turnId != null))
             throw e
         }

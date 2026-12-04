@@ -81,6 +81,13 @@ class EngineEventsTest {
     }
 
     @Test
+    fun `done says when a write waits for his yes`() {
+        val waiting = event("done", """{"status": "done", "writes_ran": false, "pending_confirm": true}""")
+        assertTrue((read(waiting).single() as EngineEvent.Done).pendingConfirm)
+        assertFalse((read(event("done", """{"status": "done"}""")).single() as EngineEvent.Done).pendingConfirm)
+    }
+
+    @Test
     fun `a tool event with no guard, an error and a broken data line`() {
         val events = read(
             event("tool", """{"name": "read_calendar", "ok": true, "outcome": "ok", "guard": null}"""),

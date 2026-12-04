@@ -205,8 +205,19 @@ internal object EngineBrainRules {
         else -> null
     }
 
-    /** A non-stream answer where the turn's stream was due, as the words he hears (null: say nothing more). */
-    fun wordsFor(reply: WireReply): String? = when ((reply as? WireReply.Json)?.code) {
+    /**
+     * A non-stream answer where the turn's stream was due, as the words he hears (null: say nothing
+     * more). [writePossible]: a change could have run in this turn already ([EngineRelay] saw one),
+     * so every line that says nothing happened becomes the one that says a change may have gone
+     * through (r1 F1: a 5xx mid-turn said "nothing was answered" after a write may have run); with
+     * none it says nothing about changes.
+     */
+    fun wordsFor(reply: WireReply, writePossible: Boolean = false): String? {
+        val words = plainWordsFor(reply)
+        return if (writePossible && words in NOTHING_RAN_LINES) STOPPED_WRITE_LINE else words
+    }
+
+    private fun plainWordsFor(reply: WireReply): String? = when ((reply as? WireReply.Json)?.code) {
         "contract_unsupported" -> UPDATE_LINE
         // The engine had this turn already (a re-post after a lost answer); held, nothing acted.
         "duplicate" -> NO_ANSWER_LINE
@@ -225,7 +236,18 @@ internal object EngineBrainRules {
 
     /** Words for the end of a turn the engine could not finish (each is said, never invented). */
     const val REVOKED_LINE = "The engine signed this phone out, so I couldn't finish that."
-    const val STOPPED_LINE = "The engine stopped answering. A change may or may not have gone through."
+
+    /**
+     * The engine stopped before the turn's end, and nothing in it could have changed anything (12-04:
+     * a read-only turn was told a change may have gone through). Claims nothing about changes.
+     */
+    const val STOPPED_LINE = "The engine stopped answering."
+
+    /** The same, in a turn where a change could have run: a write, a procedure or a device action. */
+    const val STOPPED_WRITE_LINE = "The engine stopped answering. A change may or may not have gone through."
+
+    /** The lines that say or imply nothing ran: never said once a change may have ([wordsFor]). */
+    private val NOTHING_RAN_LINES = setOf(STOPPED_LINE, UNREACHABLE_LINE, NO_ANSWER_LINE, UPDATE_LINE)
 
     /**
      * Whether a stream-route refusal sends the held clip to the batch route in the same turn: the
