@@ -1,0 +1,11 @@
+{
+ "doc": "PLACEHOLDER until the first measured runs: every limit is 0, so the gate fails.",
+ "runs": 5,
+ "margin_ms": 0,
+ "scenarios": {
+  "clear": 0,
+  "done": 0,
+  "silence_only": 0,
+  "short_yes": 0
+ }
+}
