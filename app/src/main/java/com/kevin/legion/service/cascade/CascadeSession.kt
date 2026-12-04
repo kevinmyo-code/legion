@@ -1415,6 +1415,9 @@ internal class CascadeSession(
         }
 
         override fun log(tag: String, message: String) = LiveLatency.log(tag, message)
+
+        // His "yes" to a question or a confirm ends as fast as before the short start's wait (r1 F3).
+        override fun answerExpected(): Boolean = awaitingAnswer() || engineBrain?.lastEnd?.pendingConfirm == true
     }
 
     /** He spoke over "Starting the recording": the ask is abandoned, with the dismissal it set. */

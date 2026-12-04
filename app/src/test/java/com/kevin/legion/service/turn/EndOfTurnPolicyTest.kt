@@ -348,22 +348,26 @@ class EndOfTurnPolicyTest {
     // --- a short start waits (12-04): 0.2-0.4 s of speech scored 0.94, then he went on ----------------
 
     /** The cascade, speech confirmed with [windows] windows of it in all (the onset is 7). */
-    private fun cascadeSaid(windows: Int): EndOfTurnPolicy {
-        val p = EndOfTurnPolicy(true, finishedMs = EndOfTurnPolicy.FINISHED_MS, earlyEnd = true)
+    private fun cascadeSaid(windows: Int, answerDue: Boolean = false): EndOfTurnPolicy {
+        val p = EndOfTurnPolicy(
+            true, finishedMs = EndOfTurnPolicy.FINISHED_MS, earlyEnd = true, answerExpected = { answerDue },
+        )
         repeat(windows) { p.onWindow(speech) }
         assertTrue(p.inActivity)
         return p
     }
 
     @Test
-    fun `a short start with an unclear done waits past the pause he went on after`() {
-        val p = cascadeSaid(7)
-        assertTrue(firstVerdict(p, 288, 0.94f).isEmpty())
-        assertTrue(actions(p, 1_400).none { it is Action.EndActivity })
-        val end = actions(p, 600).filterIsInstance<Action.EndActivity>().single()
-        assertEquals(Reason.SHORT, end.reason)
-        // The first 32 ms window at or past the mark.
-        assertEquals(1_824, end.silenceMs)
+    fun `both fragment shapes from the log, an unclear done on 0_2 and 0_4 s of speech, wait`() {
+        for (windows in listOf(7, 12)) {
+            val p = cascadeSaid(windows)
+            assertTrue(firstVerdict(p, 288, 0.94f).isEmpty())
+            assertTrue(actions(p, 1_400).none { it is Action.EndActivity })
+            val end = actions(p, 600).filterIsInstance<Action.EndActivity>().single()
+            assertEquals(Reason.SHORT, end.reason)
+            // The first 32 ms window at or past the mark.
+            assertEquals(1_824, end.silenceMs)
+        }
     }
 
     @Test
@@ -376,12 +380,37 @@ class EndOfTurnPolicyTest {
     }
 
     @Test
-    fun `a barge-in of a few words with an unclear done waits too`() {
+    fun `a barge-in stop with an unclear done ends as fast as before`() {
+        // r1 F3: "stop" over his reply waited 1.8 s; a barge-in is never a short start's first half.
         val p = EndOfTurnPolicy(true, finishedMs = EndOfTurnPolicy.FINISHED_MS, earlyEnd = true)
         assertEquals(Action.StartActivity(0), p.forceStart())
         repeat(12) { p.onWindow(speech) }
-        assertTrue(firstVerdict(p, 320, 0.94f).isEmpty())
-        assertTrue(actions(p, 1_000).none { it is Action.EndActivity })
+        assertTrue(firstVerdict(p, 288, 0.94f).isEmpty())
+        val end = actions(p, 400).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.FINISHED, end.reason)
+        assertEquals(512, end.silenceMs)
+    }
+
+    @Test
+    fun `a short yes while Alfred waits for an answer ends as fast as before`() {
+        // r1 F3: his question or a confirm is pending when he starts, so the short start does not wait.
+        val p = cascadeSaid(7, answerDue = true)
+        assertTrue(firstVerdict(p, 288, 0.94f).isEmpty())
+        val end = actions(p, 400).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.FINISHED, end.reason)
+        assertEquals(512, end.silenceMs)
+    }
+
+    @Test
+    fun `not done then done on a short start waits, unless an answer was due`() {
+        for (answerDue in listOf(false, true)) {
+            val p = cascadeSaid(7, answerDue)
+            val again = firstVerdict(p, 288, 0.3f).filterIsInstance<Action.RequestCheck>().single()
+            assertTrue(p.onCheckResult(again.checkId, 0.99f).isEmpty())
+            val end = actions(p, 1_700).filterIsInstance<Action.EndActivity>().single()
+            assertEquals(if (answerDue) Reason.FINISHED else Reason.SHORT, end.reason)
+            assertEquals(if (answerDue) 512 else 1_824, end.silenceMs)
+        }
     }
 
     @Test

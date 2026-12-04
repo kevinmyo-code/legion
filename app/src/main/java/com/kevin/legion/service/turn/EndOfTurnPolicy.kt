@@ -39,10 +39,14 @@ package com.kevin.legion.service.turn
  *   heard "not done" keeps the [finishedMs] rule however high a later check scores, and a verdict
  *   that lands at or after [finishedMs] (a slow phone) ends exactly as before.
  * - **A short start waits (12-04, Kevin's split requests):** with [finishedMs] on, a turn with under
- *   [SHORT_SPEECH_MS] of speech whose "done" is not clear (under [EARLY_THRESHOLD]) ends at
- *   [SHORT_END_MS] of silence, [Reason.SHORT], not at [finishedMs]. Both of that day's fragments were
- *   0.2-0.4 s of speech scored 0.94 and ended at 512 ms; he went on 1.3-1.45 s into the silence, and
- *   each half was sent alone. The short replies that were whole (0.98) still end early.
+ *   [SHORT_SPEECH_MS] of speech whose "done" is not clear ends at [SHORT_END_MS] of silence,
+ *   [Reason.SHORT], not at [finishedMs]. Not clear: the silence's first verdict scored under
+ *   [EARLY_THRESHOLD], or it said "not done" and a later check said "done" (whatever that one
+ *   scored). Both of that day's fragments were 0.2-0.4 s of speech scored 0.94 and ended at 512 ms;
+ *   he went on 1.3-1.45 s into the silence, and each half was sent alone. The short replies that were
+ *   whole (0.98) still end early. **Never when a short answer is due (r1 F3):** a turn that began as a
+ *   barge-in ([forceStart]: "stop") or while Alfred waits for an answer ([answerExpected], sampled
+ *   when speech starts: his question, a confirm) ends as it did before this rule.
  */
 @Suppress("TooManyFunctions") // the fold, plus one small step per rule (the finished end added three)
 internal class EndOfTurnPolicy(
@@ -58,6 +62,8 @@ internal class EndOfTurnPolicy(
     private val finishedMs: Int = baseMs,
     /** The early end on top of [finishedMs]; the cascade passes its setting, Live nothing. */
     private val earlyEnd: Boolean = false,
+    /** Alfred waits for an answer now (a question, a confirm): a short start does not wait. Live: never. */
+    private val answerExpected: () -> Boolean = { false },
 ) {
 
     enum class Reason(val wire: String) {
@@ -95,6 +101,9 @@ internal class EndOfTurnPolicy(
 
     /** Speech heard in this turn so far: its onset, then every window at or above [END_PROB]. */
     private var speechMs = 0
+
+    /** This turn may take the short start's wait: not a barge-in, and no answer was due when it began. */
+    private var shortMayWait = false
     private var hold = false
     private var anyResult = false
 
@@ -161,6 +170,7 @@ internal class EndOfTurnPolicy(
         phase = Phase.SPEAKING
         candidateWindows = 0
         speechMs = 0
+        shortMayWait = false
         resetSilence()
         scores.clear()
         extendedThisTurn = false
@@ -210,6 +220,7 @@ internal class EndOfTurnPolicy(
         phase = Phase.IDLE
         candidateWindows = 0
         speechMs = 0
+        shortMayWait = false
         resetSilence()
         scores.clear()
         extendedThisTurn = false
@@ -222,6 +233,7 @@ internal class EndOfTurnPolicy(
         val onset = candidateWindows
         candidateWindows = 0
         speechMs = onset * WINDOW_MS
+        shortMayWait = !answerExpected()
         resetSilence()
         scores.clear()
         extendedThisTurn = false
@@ -246,13 +258,14 @@ internal class EndOfTurnPolicy(
 
     /**
      * [clear]: the silence's first verdict, scoring high. It ends early only if it beat [finishedMs];
-     * a verdict that is not clear on a short start waits [SHORT_END_MS].
+     * a verdict that is not clear (a low first score, or "done" after "not done") on a short start
+     * waits [SHORT_END_MS], unless no wait applies to this turn ([shortMayWait]).
      */
     private fun finish(clear: Boolean): List<Action> {
         hold = false
         val at = when {
             earlyEnd && clear && silenceMs < finishedMs -> EARLY_MS
-            !clear && speechMs < SHORT_SPEECH_MS -> SHORT_END_MS
+            !clear && shortMayWait && speechMs < SHORT_SPEECH_MS -> SHORT_END_MS
             else -> finishedMs
         }
         finishAtMs = at

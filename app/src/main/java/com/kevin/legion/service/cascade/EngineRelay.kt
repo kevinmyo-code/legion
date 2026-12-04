@@ -31,6 +31,8 @@ internal data class EngineTurnEnd(
     val lead: String? = null,
     /** What the engine answered where its stream was due, as `http_<status>:<code>`: for the log, never spoken. */
     val refusal: String? = null,
+    /** `done.pending_confirm`: a write waits for his yes, so his next short answer ends fast (r1 F3). */
+    val pendingConfirm: Boolean = false,
 ) {
     /** The engine vetted the prompt line whole and dropped it: nothing was said, and the caller says its own. */
     val dropped: Boolean get() = status == EngineEvent.DROPPED
@@ -120,6 +122,7 @@ internal class EngineRelay(
                     EngineTurnEnd(
                         done.status, turnId, done.tainted, done.end, read.failure, done.deviceActions,
                         done.reason, done.question, done.fallback, done.lead,
+                        pendingConfirm = done.pendingConfirm,
                     ),
                 )
             }

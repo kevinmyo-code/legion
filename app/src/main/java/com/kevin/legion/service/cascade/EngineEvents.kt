@@ -73,6 +73,8 @@ internal sealed interface EngineEvent {
         val fallback: String? = null,
         /** A greeting's `done`: the lead kind (`calendar`, `due`, `body`, `money`, `place`, `hello`) it opened with. */
         val lead: String? = null,
+        /** `pending_confirm`: a write waits for his yes in the next turn. */
+        val pendingConfirm: Boolean = false,
     ) : EngineEvent
 
     /** `error {words}`: the turn could not run. */
@@ -194,6 +196,7 @@ internal object EngineEventParse {
             question = j.optBoolean("question"),
             fallback = j.optString("fallback").ifBlank { null },
             lead = j.optString("lead").ifBlank { null },
+            pendingConfirm = j.optBoolean("pending_confirm"),
             deviceActions = (0 until actions.length()).mapNotNull { i ->
                 actions.optJSONObject(i)?.let { call(it, afterReply = true) }?.takeIf { it.callId.isNotBlank() }
             },
