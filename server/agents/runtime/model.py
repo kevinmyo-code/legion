@@ -240,7 +240,7 @@ class KeepAliveTransport:
                 return host, conn, conn.getresponse()
             except (OSError, http.client.HTTPException) as exc:
                 conn.close()
-                stale = isinstance(exc, (ConnectionError, http.client.HTTPException, ssl.SSLError))
+                stale = isinstance(exc, ConnectionError | http.client.HTTPException | ssl.SSLError)
                 if reused and attempt == 0 and stale and not isinstance(exc, TimeoutError):
                     continue
                 raise ModelFailure(f"Gemini could not be reached ({type(exc).__name__})") from None
