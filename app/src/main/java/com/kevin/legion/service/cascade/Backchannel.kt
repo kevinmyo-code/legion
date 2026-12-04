@@ -71,6 +71,7 @@ internal object Backchannel {
     const val MAX_CLIP_MS = 700L
 
     // "Let's see." was tried (2026-11-19) and dropped: trimmed, 3 of 10 renders fit the length gate.
+    // The words live in assets/fixed_clips/lines.json (slot ack); FixedLinesTest pins this list to it.
     val LINES = listOf("Mm.", "Right.", "Yeah.", "Hmm.", "Okay.", "Mhm.", "Uh-huh.", "Alright.")
 
     /**

@@ -1,13 +1,15 @@
 """The chained wait lines' rule (`agents/voice/wait_lines.py`), and that it is the phone's rule.
 
 Kevin, 2026-11-24: the guide on /try and Alfred on the phone behave the same in every voice
-behavior, only the personality differs, and the phone is the default to match. So the numbers and
-the words here are read off the phone's own two files rather than written twice: a change to either
-side with no change to the other fails. Invented examples only.
+behavior, only the personality differs, and the phone is the default to match. So the numbers here
+are read off the phone's own two files, and the words off the fixed lines' one list (`lines.json`,
+#521 T2a), rather than written twice: a change to either side with no change to the other fails.
+Invented examples only.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -22,7 +24,14 @@ CASCADE_KT = (
 )
 TIMING_KT = CASCADE_KT / "FillerTiming.kt"
 WAIT_KT = CASCADE_KT / "WaitFillers.kt"
-BACKCHANNEL_KT = CASCADE_KT / "Backchannel.kt"
+# The fixed lines' one list (#521 T2a): the phone's `FixedLinesTest` pins its lists to it.
+LINES_JSON = Path(__file__).resolve().parents[2] / "app/src/main/assets/fixed_clips/lines.json"
+
+
+def _slot(name: str) -> tuple[str, ...]:
+    """The texts of one slot of `lines.json`, in its order."""
+    rows = json.loads(LINES_JSON.read_text(encoding="utf-8"))["lines"]
+    return tuple(r["text"] for r in rows if r["slot"] == name)
 
 
 def _const(path: Path, name: str) -> int:
@@ -88,18 +97,18 @@ def test_a_voice_slower_than_expected_lets_the_lines_start_again():
 
 
 def test_the_wait_lines_are_the_phones_words():
-    found = re.search(r"val LINES = listOf\(([^)]*)\)", WAIT_KT.read_text(encoding="utf-8"))
-    assert found is not None, "WaitFillers.LINES moved: the phone's words are the source"
-    assert tuple(re.findall(r'"([^"]+)"', found.group(1))) == w.LINES
+    assert _slot("wait"), "lines.json has no wait lines: the phone's words are the source"
+    assert _slot("wait") == w.LINES
+    # `fillers.WAIT` warms the same lines on the web.
+    assert _slot("wait") == fillers.WAIT
 
 
 def test_the_acknowledgement_says_the_phones_backchannel_words():
     # Kevin, 2026-11-24: the demo's voice behavior is the phone's, only the persona differs. The
     # words were "Yeah, one sec." and three variants, which promised a look; the phone's claim
     # nothing, which is why every turn of theirs can have one.
-    found = re.search(r"val LINES = listOf\(([^)]*)\)", BACKCHANNEL_KT.read_text(encoding="utf-8"))
-    assert found is not None, "Backchannel.LINES moved: the phone's words are the source"
-    assert tuple(re.findall(r'"([^"]+)"', found.group(1))) == fillers.ACK
+    assert _slot("ack"), "lines.json has no acknowledgements: the phone's words are the source"
+    assert _slot("ack") == fillers.ACK
 
 
 def test_the_closing_chime_is_the_phones():

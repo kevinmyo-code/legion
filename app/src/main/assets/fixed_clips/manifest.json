@@ -6,6 +6,9 @@
   "clips": [
     {
       "line": "Mm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_mm_0.wav",
       "ms": 699,
@@ -13,6 +16,9 @@
     },
     {
       "line": "Mm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_mm_1.wav",
       "ms": 558,
@@ -20,6 +26,9 @@
     },
     {
       "line": "Right.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_right_0.wav",
       "ms": 797,
@@ -27,6 +36,9 @@
     },
     {
       "line": "Right.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_right_1.wav",
       "ms": 632,
@@ -34,6 +46,9 @@
     },
     {
       "line": "Yeah.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_yeah_0.wav",
       "ms": 679,
@@ -41,6 +56,9 @@
     },
     {
       "line": "Yeah.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_yeah_1.wav",
       "ms": 808,
@@ -48,6 +66,9 @@
     },
     {
       "line": "Hmm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_hmm_0.wav",
       "ms": 781,
@@ -55,6 +76,9 @@
     },
     {
       "line": "Hmm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_hmm_1.wav",
       "ms": 617,
@@ -62,6 +86,9 @@
     },
     {
       "line": "Okay.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_okay_0.wav",
       "ms": 725,
@@ -69,6 +96,9 @@
     },
     {
       "line": "Okay.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_okay_1.wav",
       "ms": 747,
@@ -76,6 +106,9 @@
     },
     {
       "line": "Mhm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_mhm_0.wav",
       "ms": 511,
@@ -83,6 +116,9 @@
     },
     {
       "line": "Mhm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_mhm_1.wav",
       "ms": 496,
@@ -90,6 +126,9 @@
     },
     {
       "line": "Uh-huh.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_uh_huh_0.wav",
       "ms": 573,
@@ -97,6 +136,9 @@
     },
     {
       "line": "Uh-huh.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_uh_huh_1.wav",
       "ms": 648,
@@ -104,6 +146,9 @@
     },
     {
       "line": "Alright.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "ack_alright_0.wav",
       "ms": 550,
@@ -111,6 +156,9 @@
     },
     {
       "line": "Alright.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "ack_alright_1.wav",
       "ms": 524,
@@ -118,6 +166,9 @@
     },
     {
       "line": "Still on it.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "wait_still_on_it_0.wav",
       "ms": 907,
@@ -125,6 +176,9 @@
     },
     {
       "line": "Still on it.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "wait_still_on_it_1.wav",
       "ms": 990,
@@ -132,6 +186,9 @@
     },
     {
       "line": "Still checking.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "wait_still_checking_0.wav",
       "ms": 1069,
@@ -139,6 +196,9 @@
     },
     {
       "line": "Still checking.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "wait_still_checking_1.wav",
       "ms": 1168,
@@ -146,6 +206,9 @@
     },
     {
       "line": "One moment more.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "wait_one_moment_more_0.wav",
       "ms": 1180,
@@ -153,6 +216,9 @@
     },
     {
       "line": "One moment more.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "wait_one_moment_more_1.wav",
       "ms": 1036,
@@ -160,6 +226,9 @@
     },
     {
       "line": "Bear with me.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "wait_bear_with_me_0.wav",
       "ms": 655,
@@ -167,6 +236,9 @@
     },
     {
       "line": "Bear with me.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "wait_bear_with_me_1.wav",
       "ms": 953,
@@ -174,6 +246,9 @@
     },
     {
       "line": "Working on it.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "wait_working_on_it_0.wav",
       "ms": 1020,
@@ -181,6 +256,9 @@
     },
     {
       "line": "Working on it.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
       "take": 1,
       "file": "wait_working_on_it_1.wav",
       "ms": 843,
@@ -188,6 +266,9 @@
     },
     {
       "line": "Goodbye.",
+      "slot": "farewell",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "farewell_goodbye_0.wav",
       "ms": 671,
@@ -195,6 +276,9 @@
     },
     {
       "line": "Bye for now.",
+      "slot": "farewell",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "farewell_bye_for_now_0.wav",
       "ms": 828,
@@ -202,6 +286,9 @@
     },
     {
       "line": "Talk soon.",
+      "slot": "farewell",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "farewell_talk_soon_0.wav",
       "ms": 711,
@@ -209,6 +296,9 @@
     },
     {
       "line": "Didn't catch that. Say it again?",
+      "slot": "missed",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "missed_0.wav",
       "ms": 2106,
@@ -216,6 +306,9 @@
     },
     {
       "line": "Sorry, I lost my voice for a second.",
+      "slot": "voice_lost",
+      "kind": "any",
+      "tod": "any",
       "take": 0,
       "file": "voice_lost_0.wav",
       "ms": 2047,

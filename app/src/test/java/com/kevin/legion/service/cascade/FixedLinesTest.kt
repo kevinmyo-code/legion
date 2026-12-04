@@ -1,0 +1,127 @@
+package com.kevin.legion.service.cascade
+
+import com.kevin.legion.ai.ALFRED
+import com.kevin.legion.service.Farewells
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * The cloud voice's fixed lines have one list (#521 T2a): `assets/fixed_clips/lines.json`. The
+ * render script reads it; here the phone's own lists are pinned to it, in its order (the logs name a
+ * backchannel or wait line by its index), the manifest's slot, kind and tod are its own, and every
+ * line is linted. Robolectric only for `org.json`.
+ */
+@RunWith(RobolectricTestRunner::class)
+class FixedLinesTest {
+    private val dir = listOf("src/main/assets/${BundledLines.DIR}", "app/src/main/assets/${BundledLines.DIR}")
+        .map(::File).first { it.isDirectory }
+    private val rows = JSONObject(File(dir, "lines.json").readText()).getJSONArray("lines")
+        .let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+
+    private fun slot(name: String) = rows.filter { it.getString("slot") == name }.map { it.getString("text") }
+
+    @Test
+    fun `the phone's lists are the file's, in its order`() {
+        assertEquals(Backchannel.LINES, slot("ack"))
+        assertEquals(WaitFillers.LINES, slot("wait"))
+        assertEquals(Farewells.SPOKEN, slot("farewell"))
+        assertEquals(listOf(ScriptedLines.MISSED), slot("missed"))
+        assertEquals(listOf(ScriptedLines.VOICE_LOST), slot("voice_lost"))
+        assertEquals("a slot nothing plays", SLOTS, rows.map { it.getString("slot") }.toSet())
+        assertEquals("a line listed twice", rows.size, rows.map { it.getString("text") }.distinct().size)
+    }
+
+    @Test
+    fun `every line names its kind and time of day, and the manifest says the same`() {
+        val byText = rows.associateBy { it.getString("text") }
+        for (r in rows) {
+            for (key in listOf("kind", "tod")) assertTrue("$r $key", TOKEN.matches(r.getString(key)))
+        }
+        val clips = JSONObject(File(dir, "manifest.json").readText()).getJSONArray("clips")
+        for (i in 0 until clips.length()) {
+            val c = clips.getJSONObject(i)
+            val row = checkNotNull(byText[c.getString("line")]) { "${c.getString("file")} is not a line of the file" }
+            for (key in listOf("slot", "kind", "tod")) {
+                assertEquals(c.getString("file"), row.getString(key), c.getString(key))
+            }
+        }
+    }
+
+    @Test
+    fun `the file is not empty and every line passes the lint`() {
+        assertTrue(rows.size >= Backchannel.LINES.size + WaitFillers.LINES.size)
+        for (r in rows) {
+            val text = r.getString("text")
+            assertEquals(text, emptyList<String>(), lint(text))
+        }
+    }
+
+    @Test
+    fun `the lint catches each thing it is for`() {
+        val bad = mapOf(
+            "Alfred is on it." to "name",
+            "Moose here." to "name",
+            "Found it." to "outcome",
+            "Got it." to "outcome",
+            "All done." to "outcome",
+            "Timer set." to "outcome",
+            "That's sent." to "outcome",
+            "Saved." to "outcome",
+            "Added." to "outcome",
+            "Updated." to "outcome",
+            "Booked." to "outcome",
+            "Paid." to "outcome",
+            "Cancelled." to "outcome",
+            "Fixed." to "outcome",
+            "Ready." to "outcome",
+            "All clear." to "outcome",
+            "Nothing there." to "outcome",
+            "Two secs, 2 more." to "digits",
+            "<sigh> Still on it." to "tag",
+            "[laughs] Okay." to "tag",
+            "Yes, sir." to "register",
+            "Of course, Mr Wayne." to "register",
+            "Right away." to "register",
+            "Very good." to "register",
+        )
+        for ((line, why) in bad) assertTrue("$line should fail for $why", lint(line).any { it.startsWith(why) })
+        // Word boundaries: the plain acknowledgements pass, and a word inside a word is not the word.
+        for (ok in listOf("Right.", "Alright.", "Mm.", "Settling in.", "Getting there.", "Mister.", "Sire.")) {
+            assertEquals(ok, emptyList<String>(), lint(ok))
+        }
+    }
+
+    /** Why [text] may not be a fixed line; empty when it may. */
+    private fun lint(text: String): List<String> = buildList {
+        if (NAMES.any { word(it).containsMatchIn(text) }) add("name")
+        OUTCOME.find(text)?.let { add("outcome: ${it.value}") }
+        if (text.any(Char::isDigit)) add("digits")
+        if (TtsTags.hasTag(text) || text.any { it in "[]<>" }) add("tag")
+        REGISTER.find(text)?.let { add("register: ${it.value}") }
+    }
+
+    private companion object {
+        val SLOTS = setOf("ack", "wait", "farewell", "missed", "voice_lost")
+        val TOKEN = Regex("[a-z_]+")
+
+        /** The companions' names: a fixed clip is said by whichever voice is on. */
+        val NAMES = listOf(ALFRED.defaultName, "Moose", "Jarvis", "Legion")
+
+        /** CLAUDE.md sec 7: a filler plays before anything happened, so it names no outcome. */
+        val OUTCOME = Regex(
+            """\b(found|got|done|sent|set|saved|added|updated|booked|paid|cancell?ed|fixed|ready|""" +
+                """all clear|nothing there)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+
+        fun word(w: String) = Regex("""\b${Regex.escape(w)}\b""", RegexOption.IGNORE_CASE)
+
+        /** The butler register the persona copy steers away from (ADR 0063). */
+        val REGISTER = Regex("""\b(sir|mr|right away|very good)\b""", RegexOption.IGNORE_CASE)
+    }
+}

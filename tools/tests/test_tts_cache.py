@@ -6,6 +6,7 @@ twice (cost cut 5, 2026-11-26). No network: every render is a counting fake. Run
 
 from __future__ import annotations
 
+import json
 import math
 import struct
 import sys
@@ -138,7 +139,15 @@ def test_the_two_takes_of_a_line_are_two_renders(monkeypatch, tmp_path):
     calls = []
     _fixed_setup(monkeypatch, tmp_path, calls, [])
     fixed.main()
-    assert calls.count(fixed.ACKS[0]) == 2  # take 0 and take 1 are meant to differ
+    first_ack = next(r["text"] for r in fixed.lines() if r["slot"] == "ack")
+    assert calls.count(first_ack) == 2  # take 0 and take 1 are meant to differ
+
+
+def test_lines_json_names_every_shipped_clip_as_the_manifest_does():
+    # #521 T2a: the clips come from lines.json, and the id rule gives the same files, in order.
+    manifest = json.loads((fixed.OUT / "manifest.json").read_text(encoding="utf-8"))
+    shipped = [(c["file"], c["line"], c["take"], c["slot"]) for c in manifest["clips"]]
+    assert [(f"{c['id']}.wav", c["line"], c["take"], c["slot"]) for c in fixed.clips()] == shipped
 
 
 def test_the_listen_cues_gemini_renderer_reuses_a_line(monkeypatch, tmp_path):

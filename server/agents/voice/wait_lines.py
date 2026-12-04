@@ -3,8 +3,9 @@ Alfred and the guide behave the same in every voice behavior, only the personali
 phone is the default to match).
 
 The phone's own copy is `app/.../service/cascade/FillerTiming.kt` and `WaitFillers.kt`; this module
-is the same rule in Python and `test_assistant_wait_lines.py` reads those two files so the numbers
-and the words cannot drift apart.
+is the same rule in Python and `test_assistant_wait_lines.py` reads those two files for the numbers
+and `app/src/main/assets/fixed_clips/lines.json` (the fixed lines' one list) for the words, so
+neither can drift apart.
 
 What a turn says, measured from the moment the door has the person's words (the phone measures from
 its own end-of-turn decision, which it owns; a browser door's first moment is after upload and

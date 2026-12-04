@@ -43,6 +43,7 @@ internal object WaitFillers {
     const val MIN_CLIP_MS = 200L
     const val MAX_CLIP_MS = 1_300L
 
+    /** The words live in `assets/fixed_clips/lines.json` (slot wait); `FixedLinesTest` pins this list to it. */
     val LINES = listOf("Still on it.", "Still checking.", "One moment more.", "Bear with me.", "Working on it.")
 
     /**

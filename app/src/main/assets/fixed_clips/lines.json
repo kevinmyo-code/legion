@@ -1,0 +1,113 @@
+{
+  "_comment": "The cloud voice's fixed lines (#521 T2a), the one list of their words: tools/render_fixed_clips.py renders its clips from it, FixedLinesTest pins Backchannel.LINES, WaitFillers.LINES, Farewells.SPOKEN and the missed and voice-lost lines to it in this order (the logs name a line by its index), and server/tests/test_assistant_wait_lines.py pins the web's copies. slot: where it plays (ack, wait, farewell, missed, voice_lost). kind: the turn it suits (any: every turn). tod: the time of day it suits (any: all day). FixedLinesTest lints every line: no assistant name, no outcome verb, no digits, no voice tags, no butler register.",
+  "lines": [
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Mm."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Right."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Yeah."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Hmm."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Okay."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Mhm."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Uh-huh."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Alright."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Still on it."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Still checking."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "One moment more."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Bear with me."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Working on it."
+    },
+    {
+      "slot": "farewell",
+      "kind": "any",
+      "tod": "any",
+      "text": "Goodbye."
+    },
+    {
+      "slot": "farewell",
+      "kind": "any",
+      "tod": "any",
+      "text": "Bye for now."
+    },
+    {
+      "slot": "farewell",
+      "kind": "any",
+      "tod": "any",
+      "text": "Talk soon."
+    },
+    {
+      "slot": "missed",
+      "kind": "any",
+      "tod": "any",
+      "text": "Didn't catch that. Say it again?"
+    },
+    {
+      "slot": "voice_lost",
+      "kind": "any",
+      "tod": "any",
+      "text": "Sorry, I lost my voice for a second."
+    }
+  ]
+}
