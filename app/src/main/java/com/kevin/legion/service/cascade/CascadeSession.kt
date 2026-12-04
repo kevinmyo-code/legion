@@ -2968,6 +2968,8 @@ internal class CascadeSession(
 
         override fun onToolCalls(names: List<String>) {
             synchronized(record) { record.toolsRan.addAll(names) }
+            // The text before a round of tools is spoken now, not held behind them ([BreathGroups]).
+            reply.roundEnded()
         }
 
         /**
@@ -2978,6 +2980,8 @@ internal class CascadeSession(
          * only gets here after confirmation ([SpeculativeAnswer] holds this call until then).
          */
         override fun onToolsStarting(calls: List<Pair<String, JSONObject>>) {
+            // The engine's `working` comes here alone, before its tool event: spoken now, too.
+            reply.roundEnded()
             // Before any of this round runs: the date fix only touches a turn's one date-taking call.
             record.dateCalls += calls.count { (n, a) ->
                 LiveSurface.resolve(n, a).let { RelativeDay.isDateCall(it.name, it.args) }

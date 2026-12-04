@@ -623,7 +623,7 @@ class CloudSpeechTest {
     }
 
     @Test
-    fun `a reply speaks sentence by sentence through the cloud voice, in order`() = runBlocking<Unit> {
+    fun `a reply speaks through the cloud voice in order, first sentence alone, rest together`() = runBlocking<Unit> {
         val fake = FakeGemini { _, body, on ->
             val text = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
             // The first sentence is the slowest: order must still hold.
@@ -645,7 +645,12 @@ class CloudSpeechTest {
         speaker.text("tences now. Three.")
         speaker.finishText()
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(3_000) { speaker.await() })
-        assertEquals(listOf("One sentence here.", "Two sentences now.", "Three."), played.map { it.trim() })
+        val asked = fake.calls.map { (_, b) ->
+            b.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
+        }
+        assertEquals(listOf("One sentence here.", "Two sentences now. Three."), asked)
+        // The fake echoes the text as audio; an odd trailing byte waits for a next chunk that never comes.
+        assertEquals(listOf("One sentence here.", "Two sentences now. Three"), played.map { it.trim() })
     }
 
     // --- the seam ---------------------------------------------------------------------------------

@@ -472,11 +472,11 @@ internal class GeminiStt(
 }
 
 /**
- * Text-to-speech on Gemini TTS in [voice] (Settings' cloud voice; [CloudSpeechWire.VOICE] by default). Sentence by
- * sentence ([streamsText] is false, so [ReplySpeaker] splits with [SentenceSplitter]): each [speak]
- * starts its own streamed
- * request at once (at most [maxParallel] at a time), so the first sentence plays while the model is
- * still writing the rest and the next one is already on its way.
+ * Text-to-speech on Gemini TTS in [voice] (Settings' cloud voice; [CloudSpeechWire.VOICE] by default). Piece by
+ * piece ([streamsText] is false, so [ReplySpeaker] splits with [SentenceSplitter], and [groupsSentences]
+ * puts the sentences after the first piece a few to a request, [BreathGroups]): each [speak] starts its
+ * own streamed request at once (at most [maxParallel] at a time), so the first piece plays while the
+ * model is still writing the rest and the next one is already on its way.
  *
  * The scripted lines ([keepLines]) are kept once spoken, in memory and on disk ([KeptLineAudio]): the
  * same short line is not paid for, or waited for, twice.
@@ -525,6 +525,8 @@ internal class GeminiTts(
     private fun mayRetryInPuck(sentIn: String): Boolean = allowFallback && sentIn != CloudSpeechWire.FALLBACK_VOICE
 
     override val performsTags = true
+
+    override val groupsSentences = true
 
     override fun speak(text: String): SpeechClip = speakTake(text, 0)
 

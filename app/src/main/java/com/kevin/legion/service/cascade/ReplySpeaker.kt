@@ -33,7 +33,9 @@ class WordChunker {
  * One reply's speech, from streamed model text to the speaker: text in ([text], [finishText]),
  * clips out to the [TextToSpeech] engine, audio played in order through [play]. Two ways in:
  * - the voice streams text ([TextToSpeech.streamsText], Kyutai): one clip, fed whole words;
- * - it does not (Kokoro): one clip per sentence from [SentenceSplitter].
+ * - it does not (Kokoro): one clip per sentence from [SentenceSplitter];
+ * - it does not, and it groups ([TextToSpeech.groupsSentences], Gemini TTS): the first piece alone,
+ *   then the sentences after it a few to a clip ([BreathGroups]).
  *
  * Ends with a [Outcome]: played to the end, interrupted, or failed (a laptop that stopped
  * speaking mid-reply; the session then hands over to Live). [spoken] is what was actually heard
@@ -69,6 +71,7 @@ internal class ReplySpeaker(
 
     private val queue = Channel<SpeechClip>(Channel.UNLIMITED)
     private val splitter = SentenceSplitter()
+    private val groups: BreathGroups? = if (tts.groupsSentences) BreathGroups() else null
     private val chunker = WordChunker()
 
     /** Drops a leading "Checking." the model wrote itself, before anything is spoken or logged. */
@@ -132,8 +135,16 @@ internal class ReplySpeaker(
             if (bare.isEmpty()) return
             chunker.feed(bare)?.let { appendStreamed(speakable(it)) }
         } else {
-            splitter.feed(text).forEach { enqueue(it) }
+            splitter.feed(text).forEach { sentence(it) }
         }
+    }
+
+    /**
+     * The model's text stops here for a round of tools: what [BreathGroups] holds goes now, so it is
+     * not held silent behind the tools.
+     */
+    fun roundEnded() {
+        if (!interrupted && !queue.isClosedForSend) flushGroup()
     }
 
     /** The model is done writing. A reply that is only a filler line is spoken as it is. */
@@ -145,7 +156,8 @@ internal class ReplySpeaker(
             chunker.flush()?.let { appendStreamed(speakable(it)) }
             stream?.finish()
         } else {
-            splitter.flush()?.let { enqueue(it) }
+            splitter.flush()?.let { sentence(it) }
+            flushGroup()
         }
         queue.close()
     }
@@ -172,7 +184,7 @@ internal class ReplySpeaker(
     fun say(line: String, tagsAllowed: Boolean = false) {
         if (!interrupted && line.isNotBlank() && line.length <= SAY_WHOLE_CHARS) {
             anyText = true
-            enqueue(line, plain = !tagsAllowed)
+            forVoice(line, plain = !tagsAllowed)?.let { send(it) }
             queue.close()
             return
         }
@@ -201,7 +213,8 @@ internal class ReplySpeaker(
             stream?.finish()
             stream = null
         } else {
-            splitter.flush()?.let { enqueue(it) }
+            splitter.flush()?.let { sentence(it) }
+            flushGroup()
         }
         val clip = tts.speak(normalise(TtsTags.strip(text)))
         asked()
@@ -215,6 +228,7 @@ internal class ReplySpeaker(
     /** Stops now: no more audio from this reply. */
     fun interrupt() {
         interrupted = true
+        groups?.drop()
         queue.close()
         current?.cancel()
         while (true) {
@@ -263,14 +277,28 @@ internal class ReplySpeaker(
         return if (core.isEmpty()) chunk else lead + core + trail
     }
 
+    /** One sentence of the model's: to the voice now, or into the group the voice gets later. */
+    private fun sentence(s: String) {
+        val line = forVoice(s, plain = false) ?: return
+        if (groups == null) send(line) else groups.add(line)?.let { send(it) }
+    }
+
+    private fun flushGroup() {
+        groups?.flush()?.let { send(it) }
+    }
+
     /**
-     * One sentence to the voice. Tags ([TtsTags]) only for a voice that performs them, within this
-     * reply's allowance, never on a [plain] line (a scripted error or failure) or a figure or bad news.
+     * A sentence as the voice gets it, or null if nothing is left to say. Tags ([TtsTags]) only for a
+     * voice that performs them, within this reply's allowance, never on a [plain] line (a scripted
+     * error or failure) or a figure or bad news: judged per sentence, before any grouping.
      */
-    private fun enqueue(sentence: String, plain: Boolean = false) {
+    private fun forVoice(sentence: String, plain: Boolean): String? {
         val tagged = if (tts.performsTags) TtsTags.forSpeech(sentence, tagBudget, plain) else TtsTags.strip(sentence)
         val line = normalise(tagged)
-        if (TtsTags.strip(line).isBlank()) return
+        return line.takeUnless { TtsTags.strip(it).isBlank() }
+    }
+
+    private fun send(line: String) {
         asked()
         queue.trySend(tts.speak(line))
     }
