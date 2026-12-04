@@ -3437,6 +3437,8 @@ internal class CascadeSession(
 
         override fun stopWords(words: String): Boolean = endsConversation(words)
 
+        override fun companionName(): String = CompanionProfile.name(ctx)
+
         override fun verdict(stt: SttResult.Text): SttGuard.Verdict = verdictOf(stt)
 
         /**
