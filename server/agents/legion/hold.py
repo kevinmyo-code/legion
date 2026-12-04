@@ -89,31 +89,39 @@ def _pause(seconds: float) -> None:
 
 
 class TurnHold:
-    """One turn's hold. `needed` False: always go, no query."""
+    """One turn's hold. `needed` False: always go, no query. `on_over` runs once, when the turn
+    is read as taken or timed out: it lets the conversation go (`agents/turn_locks.py`)."""
 
-    def __init__(self, turn_id, needed: bool, clock=time.monotonic):
+    def __init__(self, turn_id, needed: bool, clock=time.monotonic, on_over=None):
         self.turn_id = turn_id
         self.needed = needed
         self.decision = None if needed else GO
         self._clock = clock
         self._deadline = clock() + HOLD_TIMEOUT_S
+        self._on_over = on_over
 
     def peek(self) -> str | None:
         """The decision if one came, without waiting."""
         if self.decision is None:
-            self.decision = _decision(self.turn_id)
+            self._settle(_decision(self.turn_id))
         return self.decision
+
+    def _settle(self, decision: str | None) -> None:
+        self.decision = decision
+        if decision in (TAKE, TIMEOUT) and self._on_over is not None:
+            over, self._on_over = self._on_over, None
+            over()
 
     def wait(self) -> str:
         """Blocks until the phone decides or the hold times out (then the turn is cancelled)."""
         while self.peek() is None:
             if self._clock() >= self._deadline:
-                self.decision = TIMEOUT
                 # Recorded, so a go that comes later is told the turn is over (409 `turn_over`).
                 AgentTurn.objects.filter(pk=self.turn_id, pending_relay__isnull=True).update(
                     cancel_requested=True, pending_relay={"go": TIMEOUT}
                 )
                 AgentTurn.objects.filter(pk=self.turn_id).update(cancel_requested=True)
+                self._settle(TIMEOUT)
                 break
             _pause(POLL_S)
         return self.decision

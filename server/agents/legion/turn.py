@@ -31,6 +31,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone as dj_timezone
 
+from agents import turn_locks
 from agents.graph.nodes import NodeContext, turn_graph
 from agents.graph.state import TurnState
 from agents.legion import carry, flags, guards, kinds, late, prompt_turn, redact, relay_turn, router
@@ -41,7 +42,14 @@ from agents.legion.mail.send_gate import TTL_S
 from agents.legion.retention import prune
 from agents.legion.spoken import spoken_turn
 from agents.legion.store import TurnStore, save_cut
-from agents.models import TURN_CANCELLED, AgentConversation, AgentToolCall, AgentTurn
+from agents.models import (
+    TURN_AWAITING_LIMB,
+    TURN_CANCELLED,
+    TURN_RUNNING,
+    AgentConversation,
+    AgentToolCall,
+    AgentTurn,
+)
 from agents.runtime import events as ev
 from agents.runtime.loop import LoopHooks
 from agents.runtime.model import ModelClient, Usage
@@ -314,7 +322,8 @@ def run_turn(
     store = TurnStore(turn)
     # The kind stays the row's `route_reason` through every finish (`TurnStore.finish`).
     store.kind = kind if prompting else ""
-    hold = TurnHold(turn.pk, needed=not go)
+    # Taken (or no go in time): the conversation is free for his next turn now (`turn_locks`).
+    hold = TurnHold(turn.pk, needed=not go, on_over=lambda: turn_locks.release_taken(request))
     if hold.needed:
         store.held = hold
         store.transcript = transcript
@@ -633,6 +642,7 @@ def _last_model_text(history: list[dict]) -> str:
 
 # How far back the carry looks past turns that were never answered (one query either way).
 _LOOK_BACK = 5
+_RUNNING = (TURN_RUNNING, TURN_AWAITING_LIMB)
 
 
 def _taint_before(conversation: AgentConversation, seq: int) -> list:
@@ -647,10 +657,13 @@ def _taint_before(conversation: AgentConversation, seq: int) -> list:
         conversation.turns.filter(seq__lt=seq)
         .exclude(route_reason__in=kinds.PROMPT_KINDS, tainted=False)
         .order_by("-seq")
-        .values_list("status", "taint_sources", "route_reason")[:_LOOK_BACK]
+        .values_list("status", "taint_sources", "route_reason", "cancel_requested")[:_LOOK_BACK]
     )
-    for status, taint, reason in rows:
-        if (status == TURN_CANCELLED or kinds.is_prompt_row(reason)) and not carry.carries(taint):
+    for status, taint, reason, cancelling in rows:
+        # A taken turn may still be finishing its round (`turn_locks.release_taken`): it ends
+        # cancelled, and counts as that already.
+        cancelled = status == TURN_CANCELLED or (cancelling and status in _RUNNING)
+        if (cancelled or kinds.is_prompt_row(reason)) and not carry.carries(taint):
             continue
         return list(taint or [])
     return []

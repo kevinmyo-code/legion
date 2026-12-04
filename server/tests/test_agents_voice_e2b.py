@@ -343,9 +343,7 @@ def test_a_held_turn_reads_what_he_heard_but_a_take_leaves_the_answer_whole(
     if decision is None:
         monkeypatch.setattr(hold, "HOLD_TIMEOUT_S", 0.0)
     engine.rounds = [m.say("Go on.")]
-    events_of(
-        turn(auth_client, "mm", conversation_id=conversation, client_facts=facts, go=False)
-    )
+    events_of(turn(auth_client, "mm", conversation_id=conversation, client_facts=facts, go=False))
     sent = _contents(engine)
     assert "He cut in here" in sent and "never heard" not in sent, "the held turn read it cut"
     assert AgentTurn.objects.get(pk=turn_id).history == before
@@ -355,9 +353,7 @@ def test_a_held_turn_stores_the_cut_at_its_go(auth_client, engine, phone):
     turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
     phone.decision = hold.GO
     engine.rounds = [m.say("Go on.")]
-    events_of(
-        turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False)
-    )
+    events_of(turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False))
     history = json.dumps(AgentTurn.objects.get(pk=turn_id).history)
     assert "He cut in here" in history and "never heard" not in history
     # The next turn reads the stored cut.
@@ -451,9 +447,7 @@ def test_the_cut_at_the_go_keeps_a_late_result_patched_in_meanwhile(
     monkeypatch.setattr(hold, "_pause", phone_goes)
     monkeypatch.setattr(hold, "HOLD_TIMEOUT_S", 2.0)
     engine.rounds = [m.say("Go on.")]
-    events_of(
-        turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False)
-    )
+    events_of(turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False))
     assert _cut_stored(turn_id)
     assert "late-patch" in json.dumps(AgentTurn.objects.get(pk=turn_id).history)
 
@@ -638,6 +632,75 @@ def test_a_taker_waits_for_the_previous_stream_to_release(other_session, househo
     other_session.dec_thread_sharing()
     assert held is not None
     held.release()
+
+
+def _lock_is_free(session, conversation) -> bool:
+    from agents.voice import streaming
+    from assistant import turn_slots
+
+    key = turn_slots._key(f"conversation:{conversation}")
+    with session.cursor() as cur:
+        cur.execute("SELECT pg_try_advisory_lock(%s, %s)", [streaming.STREAM_LOCK_NS, key])
+        free = cur.fetchone()[0]
+        if free:
+            cur.execute("SELECT pg_advisory_unlock(%s, %s)", [streaming.STREAM_LOCK_NS, key])
+    return free
+
+
+def test_a_taken_turn_lets_its_conversation_go_before_its_stream_closes(
+    auth_client, engine, phone, other_session, monkeypatch
+):
+    # 12-04: the merged turn met 409 conversation_busy 0.1 s before the taken turn closed.
+    from agents.legion.store import TurnStore
+
+    engine.rounds = [m.say("Hello.")]
+    conversation = events_of(turn(auth_client, "hello"))[0][1]["conversation_id"]
+    free_at_finish = []
+    real = TurnStore.finish
+
+    def finish(self, state, **timings):
+        free_at_finish.append(_lock_is_free(other_session, conversation))
+        return real(self, state, **timings)
+
+    monkeypatch.setattr(TurnStore, "finish", finish)
+    for decision in (hold.GO, hold.TAKE):
+        phone.decision, phone.polls = decision, 0
+        engine.rounds = [m.say("Something.")]
+        events_of(turn(auth_client, "wait", conversation_id=conversation, go=False))
+    assert free_at_finish == [False, True]
+
+
+@pytest.mark.parametrize("taken", [True, False])
+def test_a_taker_waits_on_only_for_a_taken_turn(
+    auth_client, engine, other_session, monkeypatch, taken
+):
+    import threading
+
+    from agents import turn_locks
+    from agents.voice import streaming
+    from assistant import turn_slots
+
+    engine.rounds = [m.say("Hello.")]
+    conversation = events_of(turn(auth_client, "hello"))[0][1]["conversation_id"]
+    AgentTurn.objects.update(status="running", cancel_requested=taken)
+    monkeypatch.setattr(turn_locks, "WAIT_S", 0.1)
+    key = turn_slots._key(f"conversation:{conversation}")
+    with other_session.cursor() as cur:
+        cur.execute("SELECT pg_try_advisory_lock(%s, %s)", [streaming.STREAM_LOCK_NS, key])
+
+    def release():
+        with other_session.cursor() as cur:
+            cur.execute("SELECT pg_advisory_unlock(%s, %s)", [streaming.STREAM_LOCK_NS, key])
+
+    other_session.inc_thread_sharing()  # the release runs on the timer's thread
+    timer = threading.Timer(0.5, release)
+    timer.start()
+    held = turn_locks.hold_conversation(conversation)
+    timer.join()
+    other_session.dec_thread_sharing()
+    assert (held is not None) is taken
+    if held is not None:
+        held.release()
 
 
 def test_the_attach_answer_names_what_the_engine_dropped_and_why(auth_client, engine):
