@@ -1,5 +1,10 @@
 package com.kevin.legion.service.cascade
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
 /**
  * A barge-in that may not be one: a cough, the TV, a door (board card voice-bargein-resume, contract
  * section 3). The gate fires exactly as before, with no grace added (Kevin, 2026-11-19, Q2: the phone's
@@ -8,31 +13,63 @@ package com.kevin.legion.service.cascade
  *
  * ```
  * PLAYING --fire, the reply's text all written--> HELD --nothing said ([nothingSaid])--> RESUMED
- *                                                      --anything else-----------------> CANCELLED
+ *                                                      --anything else, or stale--------> CANCELLED
  * PLAYING --fire, the reply still being written--------------------------------------> CANCELLED
+ * RESUMED --the gate listens again, a later fire--> HELD
  * ```
  *
  * - **Held only once the reply's text is all written** ([ReplySpeaker.textDone]): by then the turn's
  *   model and every tool it called have finished, so nothing can start while it waits. Earlier, a fire
  *   cuts at once, as it always did, so a real barge-in still stops a write, a taint or a turn exactly
  *   as before.
- * - **RESUMED**: playback goes on from the frame it paused at (the track keeps its buffer); his
- *   utterance is dropped as if never heard. The gate is not armed again: one fire per reply.
- * - **CANCELLED**: today's cut, then his turn as an unheld barge-in's: its start, then its end, in
- *   that order, both held until now ([Released]).
+ * - **RESUMED** ([Port.playOn]): playback goes on from the frame it paused at (the track keeps its
+ *   buffer); his utterance is dropped as if never heard; the gate listens again, so a real
+ *   interruption over the rest of the reply still fires (review r1 H1).
+ * - **CANCELLED** ([Port.cut]): today's cut, then his turn as an unheld barge-in's: its start, then
+ *   its end, in that order, both held until now ([Released.replay]).
+ * - **Stale** (review r1 L5): a hold with no utterance of his [CascadeTimings.BARGE_ATTACH_MS] after
+ *   the fire, or no decision by [CascadeTimings.UTTERANCE_CAP_MS], cuts, so a reply is never left
+ *   paused until a tap.
  *
- * [U] is the session's utterance; the class itself only keeps it. Every call takes the object's lock:
- * [hold] and [attach] come from the mic thread, the rest from the session's loop.
+ * [U] is the session's utterance; the class only keeps it. State takes the object's lock: [hold] and
+ * [attach] come from the mic thread, the rest from [scope], the session's loop.
  */
-internal class BargeHold<U : Any> {
+internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val port: Port<U>) {
+
+    /** What a hold needs from its session. */
+    interface Port<U : Any> {
+        /** His words on [u], the ones [CascadeSession.runTurn] would read next; null when a draft took them. */
+        suspend fun words(u: U): SttResult?
+
+        /** [words] is a stop phrase, voiced or not ([CascadeSession.endsConversation]). */
+        fun stopWords(words: String): Boolean
+
+        /** The guard's verdict on [stt], with the session's names and languages ([SttGuard.verdict]). */
+        fun verdict(stt: SttResult.Text): SttGuard.Verdict
+
+        /** Nothing said: [u] goes as never heard, the reply plays on, and the gate listens again. */
+        fun playOn(u: U)
+
+        /** Anything else, or a stale hold ([reason]): today's cut, which [release]s this hold. */
+        fun cut(reason: String)
+    }
 
     /** What a cut must replay: his utterance, whether its start waited, and its end if it came. */
-    data class Released<U>(val utt: U?, val startHeld: Boolean, val end: (() -> Unit)?)
+    data class Released<U>(val utt: U?, val startHeld: Boolean, val end: (() -> Unit)?) {
+        /** His turn after the cut, as an unheld barge-in's: its start if it waited, then its end if it came. */
+        fun replay(start: () -> Unit) {
+            if (startHeld) start()
+            end?.invoke()
+        }
+    }
 
     private var open = false
     private var utt: U? = null
     private var startHeld = false
     private var end: (() -> Unit)? = null
+    /** Counts holds, so a watchdog only ever cuts the hold it was started for. */
+    private var opened = 0
+    private var watchdog: Job? = null
 
     val held: Boolean get() = synchronized(this) { open }
 
@@ -47,7 +84,24 @@ internal class BargeHold<U : Any> {
         utt = existing
         startHeld = false
         end = null
+        opened++
+        watchdog = watch(opened)
         true
+    }
+
+    /** Cuts the hold opened as [id] if it goes stale (class doc). */
+    private fun watch(id: Int): Job = scope.launch {
+        delay(CascadeTimings.BARGE_ATTACH_MS)
+        if (stale(id, unattached = true)) {
+            port.cut(NO_UTTERANCE)
+        } else {
+            delay(CascadeTimings.UTTERANCE_CAP_MS - CascadeTimings.BARGE_ATTACH_MS)
+            if (stale(id, unattached = false)) port.cut(NO_DECISION)
+        }
+    }
+
+    private fun stale(id: Int, unattached: Boolean): Boolean = synchronized(this) {
+        open && opened == id && (!unattached || utt == null)
     }
 
     /**
@@ -63,11 +117,28 @@ internal class BargeHold<U : Any> {
 
     fun holds(u: U): Boolean = synchronized(this) { open && utt === u }
 
-    /** His held utterance ended: [replay] is its end of turn, run only if the hold is cut. False when not held. */
-    fun ended(u: U, replay: () -> Unit): Boolean = synchronized(this) {
-        if (!open || utt !== u) return false
-        end = replay
-        true
+    /**
+     * His held utterance ended: its words decide, on [scope]. [replay] is its end of turn, run only if
+     * the hold is cut. False when [u] is not held: its end runs as it always did.
+     */
+    fun ended(u: U, replay: () -> Unit): Boolean {
+        synchronized(this) {
+            if (!open || utt !== u) return false
+            end = replay
+        }
+        scope.launch { decide(u) }
+        return true
+    }
+
+    private suspend fun decide(u: U) {
+        val stt = port.words(u)
+        // A tap, the gate turning off or the watchdog cut it while the words were on their way.
+        if (!holds(u)) return
+        if (stt != null && nothingSaid(stt, port::stopWords, port::verdict)) {
+            if (release() != null) port.playOn(u)
+        } else {
+            port.cut(WORDS)
+        }
     }
 
     /** Closes the hold; what it held, or null when none was open. */
@@ -78,6 +149,8 @@ internal class BargeHold<U : Any> {
         utt = null
         startHeld = false
         end = null
+        watchdog?.cancel()
+        watchdog = null
         r
     }
 
@@ -85,17 +158,30 @@ internal class BargeHold<U : Any> {
         /** The transcriber's own word for an utterance cancelled under it. */
         const val CANCELLED = "cancelled"
 
+        /** [Port.cut]'s reasons, for the log. */
+        const val WORDS = "words"
+        const val NO_UTTERANCE = "no_utterance"
+        const val NO_DECISION = "no_decision"
+
         /**
-         * Whether the held utterance said nothing, so the reply plays on: a blank transcript, one
-         * [SttGuard] drops as noise ([SttGuard.SILENT_REASONS], the drops the phone already answers
-         * with silence), or an utterance cancelled under it. [stop] is a voiced stop phrase, a cut even
-         * where the guard would drop it, as in [CascadeSession.runTurn]. [drop] is the guard's drop
-         * reason, null when it kept the words. Anything else is his: words, a language the guard will
-         * not take, a transcriber that failed or timed out.
+         * Whether the held utterance said nothing, so the reply plays on: a blank transcript, one the
+         * guard drops as noise ([SttGuard.SILENT_REASONS], the drops the phone already answers with
+         * silence), or an utterance cancelled under it. A stop phrase is a cut by its words alone
+         * ([stopWords]), voiced or not (review r1 H2: a quiet one-word "Stop." is exactly what the noise
+         * drop catches); [CascadeSession.runTurn] then decides what the stop does with the conversation.
+         * [verdict] is the guard's. Anything else is his: words, a language the guard will not take, a
+         * transcriber that failed or timed out.
          */
-        fun nothingSaid(stt: SttResult, stop: Boolean, drop: String?): Boolean = when (stt) {
+        fun nothingSaid(
+            stt: SttResult,
+            stopWords: (String) -> Boolean,
+            verdict: (SttResult.Text) -> SttGuard.Verdict,
+        ): Boolean = when (stt) {
             is SttResult.Failed -> stt.reason == CANCELLED
-            is SttResult.Text -> !stop && (stt.text.isBlank() || (drop != null && drop in SttGuard.SILENT_REASONS))
+            is SttResult.Text -> stt.text.isBlank() || (!stopWords(stt.text) && silent(verdict(stt)))
         }
+
+        private fun silent(v: SttGuard.Verdict): Boolean =
+            v is SttGuard.Verdict.Drop && v.reason in SttGuard.SILENT_REASONS
     }
 }

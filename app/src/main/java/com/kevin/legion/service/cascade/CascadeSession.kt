@@ -91,6 +91,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -353,7 +354,10 @@ internal class CascadeSession(
     @Volatile private var speaker: ReplySpeaker? = null
 
     /** A barge-in held over a paused reply until his words decide it ([BargeHold]). */
-    private val bargeHold = BargeHold<TurnUtterance>()
+    private val bargeHold = BargeHold(scope + loop, HeldBargePort())
+
+    /** The engine turn a held barge-in noted as cut ([EnginePhoneContext.cutOff]), undone on a resume. */
+    @Volatile private var heldCut: String? = null
     @Volatile private var speaking = false
     private val history = mutableListOf<ChatTurn>()
 
@@ -1354,8 +1358,8 @@ internal class CascadeSession(
             if (p != null && bargeHold.hold(currentUtt)) {
                 p.pause()
                 // What he heard goes with the utterance this fire starts, as it does after a cut: a
-                // stream opened before the decision carries it, and a resumed reply leaves it as it is.
-                speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
+                // stream opened before the decision carries it. A resume takes it back ([HeldBargePort]).
+                heldCut = speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
                 LiveLatency.log(TurnTaker.BARGE_TAG, "barge_held level=${fire.level} threshold=${fire.threshold}")
                 return
             }
@@ -1520,11 +1524,8 @@ internal class CascadeSession(
     }
 
     private fun onTurnEnd(u: TurnUtterance, eotAtMs: Long, source: CascadeRules.EotSource, prob: Float?) {
-        // A held barge-in's utterance: its words decide first ([decideHeld]); this end runs only on a cut.
-        if (bargeHold.ended(u) { onTurnEnd(u, eotAtMs, source, prob) }) {
-            decideHeld(u)
-            return
-        }
+        // A held barge-in's utterance: its words decide first ([BargeHold]); this end runs only on a cut.
+        if (bargeHold.ended(u) { onTurnEnd(u, eotAtMs, source, prob) }) return
         // A swap that came while he was speaking: the new backend's turn plan starts now.
         if (replanPending) replan()
         val silence = lastLocalSpeechAtMs.takeIf { it > 0 }?.let { eotAtMs - it }
@@ -3396,34 +3397,37 @@ internal class CascadeSession(
         b.tts.warm(CallPickup.renamedKeep(CompanionProfile.name(ctx), ALFRED.defaultName))
     }
 
-    /**
-     * His held utterance ended ([BargeHold]): its words, the ones [runTurn] reads next if it is cut,
-     * decide. Nothing said plays the reply on ([resumeHeld]); anything else is today's cut.
-     */
-    private fun decideHeld(u: TurnUtterance) {
-        scope.launch(loop) {
+    /** The session's side of a held barge-in ([BargeHold]); every call but [words] runs on [loop]. */
+    private inner class HeldBargePort : BargeHold.Port<TurnUtterance> {
+        override suspend fun words(u: TurnUtterance): SttResult? {
             // A confirmed cloud draft has his words, and [u] was cancelled under it ([sendActivityEnd]).
             val drafted = draft?.let { it.utt === u && it.audioConfirmed } == true
-            val stt = if (drafted) null else u.result(u.backend.sttFinalTimeoutMs)
-            if (!bargeHold.holds(u)) return@launch
-            val text = stt as? SttResult.Text
-            val stop = text != null && endsConversation(text.text) && SttGuard.stopVoiced(text.text, text.voicedMs)
-            val drop = text?.let { (verdictOf(it) as? SttGuard.Verdict.Drop)?.reason }
-            if (stt != null && BargeHold.nothingSaid(stt, stop, drop)) resumeHeld(u) else interrupt("barge_in")
+            return if (drafted) null else u.result(u.backend.sttFinalTimeoutMs)
         }
-    }
 
-    /**
-     * A held barge-in said nothing: the reply plays on from the frame it paused at, and his utterance
-     * goes as if never heard (the engine's held turn is taken back). The gate stays off for the rest of
-     * this reply: one fire per reply.
-     */
-    private fun resumeHeld(u: TurnUtterance) {
-        bargeHold.release() ?: return
-        u.engine?.release()
-        if (currentUtt === u) currentUtt = null
-        val playing = player?.resume() == true
-        LiveLatency.log(TurnTaker.BARGE_TAG, "barge_resumed played_on=$playing")
+        override fun stopWords(words: String): Boolean = endsConversation(words)
+
+        override fun verdict(stt: SttResult.Text): SttGuard.Verdict = verdictOf(stt)
+
+        /**
+         * Nothing said: the reply plays on from the frame it paused at, his utterance goes as if never
+         * heard (the engine's held turn is taken back, and so is the cut noted at the hold), and the
+         * gate listens again, so a real interruption over the rest of the reply still fires.
+         */
+        override fun playOn(u: TurnUtterance) {
+            u.engine?.release()
+            if (currentUtt === u) currentUtt = null
+            heldCut?.let { engineBrain?.context?.uncut(it) }
+            heldCut = null
+            turnTaker?.rearm()
+            val playing = player?.resume() == true
+            LiveLatency.log(TurnTaker.BARGE_TAG, "barge_resumed played_on=$playing")
+        }
+
+        override fun cut(reason: String) {
+            LiveLatency.log(TurnTaker.BARGE_TAG, "barge_decided cut=$reason")
+            interrupt("barge_in")
+        }
     }
 
     /** Tap or barge-in: stop the reply now. A tool already running finishes and is reported. */
@@ -3447,8 +3451,7 @@ internal class CascadeSession(
         // His held utterance goes on as an unheld barge-in's would: its start, then its end if it came.
         held?.let { h ->
             LiveLatency.log(TurnTaker.BARGE_TAG, "barge_cut source=$source")
-            if (h.startHeld) onUserTurnStart()
-            h.end?.invoke()
+            h.replay { onUserTurnStart() }
         }
     }
 
