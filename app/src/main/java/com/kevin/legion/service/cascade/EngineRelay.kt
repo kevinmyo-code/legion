@@ -88,6 +88,10 @@ internal class EngineRelay(
     @Volatile var turnId: String? = null
         private set
 
+    /** [posted], when its cancel came before any answer and found no turn yet (404): ask again (r1 F2). */
+    @Volatile var unlanded: String? = null
+        private set
+
     /** The current round's calls whose result is not posted yet (what a cancel answers for). */
     private val unposted = java.util.concurrent.CopyOnWriteArrayList<EngineCall>()
     @Volatile private var over = false
@@ -224,7 +228,8 @@ internal class EngineRelay(
         val id = answered ?: posted
         if (over || id == null) return
         over = true
-        if (answered == null) cancelUnanswered(id) else wire.cancel(id)
+        val reply = wire.cancel(id)
+        if (answered == null && (reply as? WireReply.Json)?.status == EngineBrainRules.HTTP_NOT_FOUND) unlanded = id
         for (call in unposted.toList()) {
             val running = calls.inFlight(call.callId)
             val outcome = calls.stored(call.callId)
@@ -238,20 +243,6 @@ internal class EngineRelay(
             calls.record(call.callId, outcome)
             poster.post(id, call, outcome)
             unposted.remove(call)
-        }
-    }
-
-    /**
-     * r1 F2: a post with no answer yet may still be waiting for its conversation on the engine
-     * (`turn_locks.TAKEN_WAIT_S`, 8 s) with no turn row, so its cancel is a 404 there and the post
-     * would run once the lock frees, beside the merged turn that replaced it. Asked again until the
-     * row exists and the cancel lands, or the engine's wait is surely over.
-     */
-    private suspend fun cancelUnanswered(id: String) {
-        repeat(UNANSWERED_CANCEL_TRIES) {
-            val reply = wire.cancel(id)
-            if ((reply as? WireReply.Json)?.status != EngineBrainRules.HTTP_NOT_FOUND) return
-            delay(UNANSWERED_CANCEL_EVERY_MS)
         }
     }
 
@@ -285,9 +276,5 @@ internal class EngineRelay(
     private companion object {
         const val MAX_CODE_CHARS = 32
         val OK_RANGE = 200..299
-
-        /** An unanswered post's cancel, asked every 300 ms past the engine's 8 s taken-turn wait. */
-        const val UNANSWERED_CANCEL_EVERY_MS = 300L
-        const val UNANSWERED_CANCEL_TRIES = 31
     }
 }

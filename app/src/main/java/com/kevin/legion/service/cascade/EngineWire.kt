@@ -90,3 +90,19 @@ internal suspend fun EngineWire.turnTextOnceMore(body: JSONObject): WireReply {
     delay(EngineUtterance.BUSY_RETRY_MS)
     return turnText(body)
 }
+
+/**
+ * r1 F2: a text post with no answer yet may still be waiting for its conversation on the engine
+ * (`turn_locks.TAKEN_WAIT_S`, 8 s) with no turn row, so its cancel is a 404 there and the post would
+ * run once the lock frees, beside the merged turn that replaced it. Asked again every
+ * [UNLANDED_CANCEL_EVERY_MS] while the engine answers 404, past that wait.
+ */
+internal suspend fun EngineWire.cancelUntilFound(turnId: String) {
+    repeat(UNLANDED_CANCEL_TRIES) {
+        delay(UNLANDED_CANCEL_EVERY_MS)
+        if ((cancel(turnId) as? WireReply.Json)?.status != EngineBrainRules.HTTP_NOT_FOUND) return
+    }
+}
+
+private const val UNLANDED_CANCEL_EVERY_MS = 300L
+private const val UNLANDED_CANCEL_TRIES = 30

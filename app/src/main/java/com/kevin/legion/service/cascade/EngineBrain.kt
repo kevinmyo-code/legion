@@ -221,20 +221,18 @@ internal class EngineBrain(
             utt?.cancelled == true -> null
             live != null -> suspend { live.go() }
             kind.isPrompt -> {
-                val id = mintTurnId()
+                val id = java.util.UUID.randomUUID().toString().also { postedTurnId = it }
                 suspend { wire.turnTextOnceMore(kind.request(meta()).put("turn_id", id)) }
             }
             words.isBlank() -> null
             else -> {
-                val id = mintTurnId()
+                val id = java.util.UUID.randomUUID().toString().also { postedTurnId = it }
                 suspend {
                     wire.turnTextOnceMore(meta().put("kind", "user").put("transcript", words).put("turn_id", id))
                 }
             }
         }
     }
-
-    private fun mintTurnId(): String = java.util.UUID.randomUUID().toString().also { postedTurnId = it }
 
     /** What [route] needs from the session besides the words. */
     data class RouteFacts(
@@ -280,7 +278,13 @@ internal class EngineBrain(
                 listener.onReadThrough(READ_THROUGH_SOURCE)
                 ReadThroughWriteGuard.noteRead(READ_THROUGH_SOURCE)
             }
-            lastCancel = tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { r.cancel() } }
+            val cancelled = tail.launch { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { r.cancel() } }
+            lastCancel = cancelled
+            // A post with no turn yet is asked again apart: the next utterance's open waits on lastCancel.
+            tail.launch {
+                cancelled.join()
+                r.unlanded?.let { withTimeoutOrNull(EngineBrainRules.TAIL_MS) { wire.cancelUntilFound(it) } }
+            }
             log(EngineTimings.line(utt, turn, "cancelled", r.turnId != null))
             throw e
         }

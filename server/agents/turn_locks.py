@@ -106,11 +106,18 @@ def _take_seat(key: int) -> bool:
 
 
 def _asked_to_leave(key: int) -> bool:
-    """A newer post holds the leave lock while it waits for this waiter's seat."""
-    if not turn_slots._try(_NS_TAKEN_LEAVE, key):
-        return True
-    _unlock(_NS_TAKEN_LEAVE, key)
-    return False
+    """A newer post holds the leave lock while it waits for this waiter's seat. Read from
+    `pg_locks`, never taken: a probe that took it, even for a moment, would make a newer post's one
+    try fail, and that post, the live one, would be refused as a third. A two-int advisory lock
+    shows its keys as unsigned `classid` and `objid`, with `objsubid` 2."""
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted"
+            " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+            " AND classid = %s::bigint::oid AND objid = %s::bigint::oid AND objsubid = 2)",
+            [_NS_TAKEN_LEAVE, key & 0xFFFFFFFF],
+        )
+        return bool(cur.fetchone()[0])
 
 
 def _unlock(ns: int, key: int) -> None:
