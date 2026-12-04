@@ -41,6 +41,9 @@ TASK_OVERDUE_LOOKBACK_DAYS = 30
 CALENDAR = "calendar"
 TODO = "todo"
 TODO_KEY = "todo_list"
+# `says` adds this only when the read looked for overdue rows (the window reaches today, every
+# source read) and found none; code repeats it only from there (`read_words.due_words`).
+NOTHING_OVERDUE = "Nothing is overdue."
 
 _NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
 
@@ -57,6 +60,9 @@ class DueInput:
     when_label: str
     # The row's id, so a follow-up write (`update_event`) can name it.
     id: str = ""
+    # Any row with a repeat rule, task or reminder: its date is the series' anchor, not its next
+    # occurrence, so code never says it (`read_words`).
+    repeats: bool = False
 
 
 @dataclass(frozen=True)
@@ -152,7 +158,7 @@ def says(s: DueSummary) -> str:
         parts.append("Nothing else open is due in this window.")
     looked = s.today is not None and not s.to_day < s.today and not s.unreadable
     if not overdue and looked:
-        parts.append("Nothing is overdue.")
+        parts.append(NOTHING_OVERDUE)
     if s.done_count > 0:
         parts.append(f"{s.done_count} already done.")
     if s.unreadable:
@@ -203,6 +209,7 @@ def _input(event, zone, now) -> DueInput | None:
         recurring=source == TODO and event.repeat_kind is not None,
         when_label=_label(event.starts_at, event.all_day, zone),
         id=str(event.id),
+        repeats=event.repeat_kind is not None,
     )
 
 
@@ -249,6 +256,19 @@ def _read_calendar(request, args) -> object:
     )
     inputs = [i for i in (_input(e, zone, now) for e in [*rows, *old_todos]) if i is not None]
     summary = summarize(inputs, from_day, to_day, today, now)
+    # A series anchored before the window is not in `due`, though an occurrence may fall in it
+    # (nothing here expands a series), so code says nothing while one is open (`read_words`).
+    has_repeating = (
+        visible(Event, request)
+        .filter(
+            deleted_at__isnull=True,
+            kind__in=("task", "reminder"),
+            done=False,
+            repeat_kind__isnull=False,
+            starts_at__lt=hi,
+        )
+        .exists()
+    )
     window = [
         e
         for e in rows
@@ -284,9 +304,11 @@ def _read_calendar(request, args) -> object:
                 "due": due_when(e.item, today),
                 "source": e.item.source,
                 "overdue": e.overdue,
+                **({"repeats": True} if e.item.repeats else {}),
             }
             for e in summary.open
         ],
+        **({"has_repeating": True} if has_repeating else {}),
     }
 
     def label(d: date) -> str:
@@ -397,9 +419,10 @@ READ_CALENDAR = EngineTool(
         "due Sunday', 'what's due for school this week', not only for 'what's on my "
         "calendar'.** A `due` block comes first: everything due in the window from calendar "
         "tasks and dated reminders, overdue ones marked, done ones only counted; answer what is "
-        "due from `due.says`. Every row and open item carries its `id`: pass it to update_event "
-        "to mark a task done. Undated reminders are `read_list`, checklists `list_checklists`. "
-        "Read-only."
+        "due from `due.says`. `repeats` marks a repeating item: its date is the series' start, "
+        "not its next time; `due.has_repeating`: one may fall in the window unlisted. Every row "
+        "and open item carries its `id`: pass it to update_event to mark a task done. Undated "
+        "reminders are `read_list`, checklists `list_checklists`. Read-only."
     ),
     input_schema={
         "type": "object",

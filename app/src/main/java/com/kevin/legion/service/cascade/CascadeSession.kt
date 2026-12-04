@@ -715,6 +715,7 @@ internal class CascadeSession(
         val probeMs = opened.second
         backend = b
         if (closing.get()) return
+        if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm("open")
         requestFocus()
 
         // The prompt and the cache build in the background; nothing he hears waits for them
@@ -1268,6 +1269,8 @@ internal class CascadeSession(
 
         override fun sendActivityStart() {
             val b = backend ?: return
+            // The cloud voice's host, warm before the reply's first clip ([GeminiPrewarm]).
+            if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm("turn")
             var self: TurnUtterance? = null
             // His answer to a check-in, or to a question a phone tool asked, goes to the engine like any
             // turn (T5): the check-in's window and closer stay on the phone, and a "yes" to a relayed
@@ -2080,7 +2083,9 @@ internal class CascadeSession(
         } else {
             toolsFor(checkNotNull(pfx), heard, record.fromUser, log = true)
         }
-        var reply = newSpeaker(eotAtMs)
+        // An engine turn's text comes a sentence at a time and its `done` trails the last one: no
+        // sentence is held for a group ([BreathGroups]) until that wait is measured on the phone.
+        var reply = newSpeaker(eotAtMs, grouped = engineStart == null)
         var outcome: ReplySpeaker.Outcome = ReplySpeaker.Outcome.Interrupted
         try {
             // A confirmed draft replays what it held (text, marks) and only now may run its tools.
@@ -2998,6 +3003,8 @@ internal class CascadeSession(
 
         override fun onToolCalls(names: List<String>) {
             synchronized(record) { record.toolsRan.addAll(names) }
+            // The text before a round of tools is spoken now, not held behind them ([BreathGroups]).
+            reply.roundEnded()
         }
 
         /**
@@ -3008,6 +3015,8 @@ internal class CascadeSession(
          * only gets here after confirmation ([SpeculativeAnswer] holds this call until then).
          */
         override fun onToolsStarting(calls: List<Pair<String, JSONObject>>) {
+            // The engine's `working` comes here alone, before its tool event: spoken now, too.
+            reply.roundEnded()
             // Before any of this round runs: the date fix only touches a turn's one date-taking call.
             record.dateCalls += calls.count { (n, a) ->
                 LiveSurface.resolve(n, a).let { RelativeDay.isDateCall(it.name, it.args) }
@@ -3129,7 +3138,7 @@ internal class CascadeSession(
         }
     }
 
-    private fun newSpeaker(eotAtMs: Long?): ReplySpeaker {
+    private fun newSpeaker(eotAtMs: Long?, grouped: Boolean = true): ReplySpeaker {
         val b = backend!!
         val p = player!!
         val gen = p.generation()
@@ -3141,6 +3150,9 @@ internal class CascadeSession(
             scope = scope,
             play = { pcm -> playGate.withLock { answerGotGate(); p.write(pcm, gen) } },
             firstFrameTimeoutMs = b.ttsFirstAudioTimeoutMs,
+            groupSentences = grouped,
+            // A grouped clip's caption, audit and history move by what is out of the speaker.
+            aheadMs = { p.aheadMs() },
             onFirstAudio = { _, filler ->
                 turnAudioStarted = true
                 val now = System.currentTimeMillis()
@@ -3158,6 +3170,7 @@ internal class CascadeSession(
                     scope.launch(loop) { if (first || !speaking) onReplyAudible() }
                 }
             },
+            // Once per sentence as its audio starts, a grouped clip's too ([SentencePlayhead]).
             onClipStarted = { text ->
                 lastClipText = text
                 // The call is answered when its first audio starts, as a phone's timer is: idempotent,
@@ -3212,11 +3225,9 @@ internal class CascadeSession(
             answerAskedAtMs?.let { asked -> lastFirstAudioMs = now - asked }
             turnGap?.answerHeard(now)
             logFirstSound()
-            turnGap?.line(now)?.let { line -> LiveLatency.log(LiveLatency.TAG, line) }
+            // tts_first_ms rides on this line, from the reply's first clip asked of the voice.
+            turnGap?.line(now, askedAtMs)?.let { line -> LiveLatency.log(LiveLatency.TAG, line) }
         }
-        // From the reply's first clip asked of the voice (it was timed from the clip's own first
-        // audio, so it read about 0); a clip queued behind a task line counts that wait too.
-        askedAtMs?.let { LiveLatency.log(LiveLatency.TAG, "tts_first_ms=${now - it}") }
     }
 
     /** A turn of his ([eotAtMs]): its first answer clip was asked of the voice now ([DeadAir]). */

@@ -163,15 +163,28 @@ internal object CloudSpeechWire {
         )
         .put("generationConfig", JSONObject().put("maxOutputTokens", STT_MAX_OUTPUT_TOKENS))
 
-    /** One clip in [voiceName], in the 3.8 doc's single-speaker shape (`voiceConfig.voice`, answered 200). */
-    fun speak(text: String, voiceName: String = VOICE): JSONObject {
+    /**
+     * How every clip is delivered (voice-out, 2026-12-03), one fixed line, never the assistant's name
+     * (the name is swappable). Sent as the text part's `speechMetadata.style`, beside the text, never
+     * in it: the 3.8 voice reads `text` verbatim. Documented for generateContent's `Part`
+     * (https://aistudio.google.com/api-reference/generate-content, read 2026-12-03: "Optional style
+     * instruction for the speech synthesis"); not yet confirmed by a live call from this code, so a
+     * 400 the clip answers without it turns it off ([GeminiTts.mayBeStyle]).
+     */
+    const val STYLE = "calm, dry, unhurried British butler, natural pauses"
+
+    /**
+     * One clip in [voiceName], in the 3.8 doc's single-speaker shape (`voiceConfig.voice`, answered
+     * 200), delivered in [style] (none when null).
+     */
+    fun speak(text: String, voiceName: String = VOICE, style: String? = STYLE): JSONObject {
         val voice = JSONObject().put("voice", voiceName)
+        val part = JSONObject().put("text", text)
+        style?.let { part.put("speechMetadata", JSONObject().put("style", it)) }
         return JSONObject()
             .put(
                 "contents",
-                JSONArray().put(
-                    JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", text))),
-                ),
+                JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(part))),
             )
             .put(
                 "generationConfig",
@@ -472,11 +485,11 @@ internal class GeminiStt(
 }
 
 /**
- * Text-to-speech on Gemini TTS in [voice] (Settings' cloud voice; [CloudSpeechWire.VOICE] by default). Sentence by
- * sentence ([streamsText] is false, so [ReplySpeaker] splits with [SentenceSplitter]): each [speak]
- * starts its own streamed
- * request at once (at most [maxParallel] at a time), so the first sentence plays while the model is
- * still writing the rest and the next one is already on its way.
+ * Text-to-speech on Gemini TTS in [voice] (Settings' cloud voice; [CloudSpeechWire.VOICE] by default). Piece by
+ * piece ([streamsText] is false, so [ReplySpeaker] splits with [SentenceSplitter], and [groupsSentences]
+ * puts the sentences after the first piece a few to a request, [BreathGroups]): each [speak] starts its
+ * own streamed request at once (at most [maxParallel] at a time), so the first piece plays while the
+ * model is still writing the rest and the next one is already on its way.
  *
  * The scripted lines ([keepLines]) are kept once spoken, in memory and on disk ([KeptLineAudio]): the
  * same short line is not paid for, or waited for, twice.
@@ -497,6 +510,8 @@ internal class GeminiTts(
     private val allowFallback: Boolean = true,
     /** A request with no audio by now is abandoned and asked again, once ([FIRST_AUDIO_MS]). */
     private val firstAudioDeadlineMs: Long = FIRST_AUDIO_MS,
+    /** The APK's clip under a kept-line key, or null ([BundledLines.lookup]). */
+    private val bundled: (String) -> ByteArray? = BundledLines::lookup,
 ) : TextToSpeech {
     override val sampleRate = CloudSpeechWire.OUTPUT_RATE
     override val streamsText = false
@@ -521,17 +536,21 @@ internal class GeminiTts(
 
     private val voiceNow: String get() = if (fallbackVoice) CloudSpeechWire.FALLBACK_VOICE else voice
 
+    /** [CloudSpeechWire.STYLE] until Google refuses the field once; then none, for this process. */
+    private val styleNow: String? get() = if (styleRefused) null else CloudSpeechWire.STYLE
+
     /** Fallback allowed (not Settings' voice test) and the clip was not already sent in Puck. */
     private fun mayRetryInPuck(sentIn: String): Boolean = allowFallback && sentIn != CloudSpeechWire.FALLBACK_VOICE
 
     override val performsTags = true
 
+    override val groupsSentences = true
+
     override fun speak(text: String): SpeechClip = speakTake(text, 0)
 
     override fun speakTake(text: String, take: Int): SpeechClip {
         val clip = Clip(ids.addAndGet(2), text, take = take)
-        val key = keyOf(text, take)
-        val cached = if (text in keepLines) kept[key] else null
+        val cached = keptAudio(text, take)
         when {
             text.isBlank() -> clip.finish(TtsOutcome.Done(0, null))
             cached != null -> {
@@ -546,7 +565,7 @@ internal class GeminiTts(
     /** A kept line: its audio is in memory, or on disk and now loaded into memory ([KeptLineAudio]). */
     override fun inHand(text: String): Boolean = inHandTake(text, 0)
 
-    override fun inHandTake(text: String, take: Int): Boolean = text in keepLines && kept[keyOf(text, take)] != null
+    override fun inHandTake(text: String, take: Int): Boolean = keptAudio(text, take) != null
 
     /**
      * Renders each kept line in [lines] that has no audio yet, so its first use plays from memory
@@ -558,7 +577,8 @@ internal class GeminiTts(
     override fun warmTakes(lines: Collection<String>, take: Int): Int {
         var asked = 0
         for (text in lines.distinct()) {
-            val due = text.isNotBlank() && text in keepLines && kept[keyOf(text, take)] == null
+            // The APK's stand-in counts as in hand: its line is not re-rendered styled behind his back.
+            val due = text.isNotBlank() && text in keepLines && keptAudio(text, take) == null
             if (!due || !warming.add(keyOf(text, take))) continue
             Clip(ids.addAndGet(2), text, warmUp = true, take = take).start()
             asked++
@@ -589,29 +609,17 @@ internal class GeminiTts(
         private var firstAudioMs: Long? = null
         private val whole = ByteArrayOutputStream()
 
-        @Suppress("CyclomaticComplexMethod") // voice fallback, one retry: each once
         fun start() {
             job = scope.launch {
                 (if (warmUp) warmGate else gate).withPermit {
                     if (outcome.isCompleted) return@withPermit
                     val asked = now()
-                    val sentIn = voiceNow
-                    var o = request(asked)
-                    // A voice Google refuses by name: this clip again in Puck at once, whatever another
-                    // clip already flipped, and later conversations start in Puck for a while.
-                    if (CloudSpeechWire.isVoiceRefused(o) && bytes == 0L && mayRetryInPuck(sentIn)) {
-                        if (!fallbackVoice) {
-                            fallbackVoice = true
-                            refusedVoice = voice to now()
-                            log("tts_voice_fallback from=$voice to=${CloudSpeechWire.FALLBACK_VOICE}")
-                        }
-                        o = request(asked)
-                    }
+                    var o = refusalsHandled(asked)
                     // One retry for a dropped, hung or server-failed request, only before any audio
                     // played (a retry after that would say the start of the sentence twice).
                     if (CloudSpeechWire.worthRetry(o) && bytes == 0L) {
                         log("tts_cloud_retry after=${CloudSpeechWire.token(o)}")
-                        o = request(asked)
+                        o = request(asked, sentStyle)
                     }
                     finish(
                         when (o) {
@@ -623,7 +631,7 @@ internal class GeminiTts(
                                 } else {
                                     // Filed under the voice that actually spoke it (a fallback may have changed it).
                                     if (text in keepLines) {
-                                        kept[keyOf(text, take)] = synchronized(whole) { whole.toByteArray() }
+                                        kept[keyOf(text, take, sentStyle)] = synchronized(whole) { whole.toByteArray() }
                                     }
                                     TtsOutcome.Done(bytes / BYTES_PER_MS, firstAudioMs)
                                 }
@@ -638,13 +646,55 @@ internal class GeminiTts(
             }
         }
 
+        /** The style the clip's last request carried: its audio is filed under it ([keyOf]). */
+        private var sentStyle: String? = null
+
+        /**
+         * The clip's first request, and each remedy for a refusal at most once per voice, all before
+         * any audio: a voice Google refuses by name goes again in Puck (later conversations start in
+         * Puck for a while), still styled; a generic 400 on a styled request goes again in the same
+         * voice without the style. The style is off for the process only when that same voice then
+         * speaks unstyled, so a 400 that was the voice's never turns it off.
+         */
+        private suspend fun refusalsHandled(asked: Long): StreamOutcome {
+            val sentIn = voiceNow
+            var puckTried = false
+            var unstyledIn: String? = null
+            var o = request(asked, styleNow)
+            while (bytes == 0L) {
+                o = when {
+                    !puckTried && CloudSpeechWire.isVoiceRefused(o) && mayRetryInPuck(sentIn) -> {
+                        puckTried = true
+                        if (!fallbackVoice) {
+                            fallbackVoice = true
+                            refusedVoice = voice to now()
+                            log("tts_voice_fallback from=$voice to=${CloudSpeechWire.FALLBACK_VOICE}")
+                        }
+                        request(asked, styleNow)
+                    }
+                    sentStyle != null && mayBeStyle(o) && unstyledIn != voiceNow -> {
+                        unstyledIn = voiceNow
+                        request(asked, style = null).also {
+                            if (it == StreamOutcome.Ok && bytes > 0L && !styleRefused) {
+                                styleRefused = true
+                                log("tts_style_off")
+                            }
+                        }
+                    }
+                    else -> return o
+                }
+            }
+            return o
+        }
+
         /**
          * One request, abandoned if no audio arrives within [firstAudioDeadlineMs] of its start (counted
          * once the permit is held): a hung call ends as `network_first_audio_timeout`, retried once.
          */
-        private suspend fun request(asked: Long): StreamOutcome = coroutineScope {
+        private suspend fun request(asked: Long, style: String?): StreamOutcome = coroutineScope {
+            sentStyle = style
             val stalled = AtomicBoolean(false)
-            val call = async { requestOnce(asked) }
+            val call = async { requestOnce(asked, style) }
             val watch = launch {
                 delay(firstAudioDeadlineMs)
                 if (bytes == 0L) {
@@ -663,7 +713,7 @@ internal class GeminiTts(
             }
         }
 
-        private suspend fun requestOnce(asked: Long): StreamOutcome {
+        private suspend fun requestOnce(asked: Long, style: String?): StreamOutcome {
             var usage: JSONObject? = null
             val bytesBefore = bytes
             fun counts(u: JSONObject?, discarded: Boolean) = CallUsage.of(
@@ -676,7 +726,7 @@ internal class GeminiTts(
                 defaultOut = "AUDIO",
             )
             val o = try {
-                transport.stream(CloudSpeechWire.TTS_MODEL, CloudSpeechWire.speak(text, voiceNow)) { ev ->
+                transport.stream(CloudSpeechWire.TTS_MODEL, CloudSpeechWire.speak(text, voiceNow, style)) { ev ->
                     ev.optJSONObject("usageMetadata")?.let { usage = it }
                     for (data in CloudSpeechWire.audioParts(ev)) {
                         val pcm = CloudSpeechWire.unbase64(data) ?: continue
@@ -745,9 +795,21 @@ internal class GeminiTts(
     }
 
     // The voice actually speaking is in the key: a Puck clip is never replayed as another voice, or the reverse.
-    // The same key the APK's clips are filed under ([BundledLines]).
-    private fun keyOf(text: String, take: Int = 0) =
-        BundledLines.cloudKey(CloudSpeechWire.TTS_MODEL, voiceNow, sampleRate, text, take)
+    // So is the style: a styled render and an unstyled one never share an entry. The APK's clips are
+    // filed under the same key ([BundledLines]).
+    private fun keyOf(text: String, take: Int = 0, style: String? = styleNow) =
+        BundledLines.cloudKey(CloudSpeechWire.TTS_MODEL, voiceNow, sampleRate, text, take, style)
+
+    /**
+     * A kept line's audio under the style in use; failing that, while a style is on, the APK's own
+     * clip (rendered unstyled, [BundledLines]): a first install keeps its acknowledgement, and the
+     * shipped line is neither warmed nor re-rendered until the clips are rendered with the style.
+     * Never an unstyled render of his own.
+     */
+    private fun keptAudio(text: String, take: Int): ByteArray? {
+        if (text !in keepLines) return null
+        return kept[keyOf(text, take)] ?: styleNow?.let { bundled(keyOf(text, take, style = null)) }
+    }
 
     companion object {
         /** 24 kHz PCM16 mono. */
@@ -767,9 +829,22 @@ internal class GeminiTts(
         private fun refusedRecently(voice: String, now: Long): Boolean =
             refusedVoice?.let { (v, at) -> v == voice && now - at in 0 until REFUSED_FOR_MS } == true
 
+        /** Google refused [CloudSpeechWire.STYLE] once: no clip sends it again in this process. */
+        @Volatile private var styleRefused = false
+
+        /**
+         * A 400 that may be about the style field ([CloudSpeechWire.STYLE]): any but a refused voice,
+         * since Google's generic "invalid argument" names no field. The clip goes again without it.
+         */
+        fun mayBeStyle(o: StreamOutcome): Boolean =
+            o is StreamOutcome.HttpError && o.code == HTTP_BAD_REQUEST && !CloudSpeechWire.isVoiceRefused(o)
+
+        private const val HTTP_BAD_REQUEST = 400
+
         /** Test seam. */
         internal fun forgetRefusedVoiceForTest() {
             refusedVoice = null
+            styleRefused = false
         }
 
         /** The scripted lines' audio: in memory, and on disk across app starts ([KeptLineAudio]). */

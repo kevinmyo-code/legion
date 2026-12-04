@@ -51,6 +51,7 @@ OUT = REPO / "app" / "src" / "main" / "assets" / "fixed_clips"
 API = "https://generativelanguage.googleapis.com/v1beta"
 MODEL = "gemini-3.8-flash-tts"  # CloudSpeechWire.TTS_MODEL
 VOICE = "en-gb-advisor-3"  # CloudSpeechWire.VOICE
+STYLE = "calm, dry, unhurried British butler, natural pauses"  # CloudSpeechWire.STYLE
 RATE = 24_000  # CloudSpeechWire.OUTPUT_RATE
 
 # The one list of the lines' words (FixedLinesTest pins the phone's lists to it).
@@ -103,9 +104,11 @@ def clips() -> list[dict]:
 
 
 def body(text: str) -> dict:
-    """CloudSpeechWire.speak(text, VOICE), field for field."""
+    """CloudSpeechWire.speak(text, VOICE), field for field, its STYLE included."""
     return {
-        "contents": [{"role": "user", "parts": [{"text": text}]}],
+        "contents": [
+            {"role": "user", "parts": [{"text": text, "speechMetadata": {"style": STYLE}}]},
+        ],
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": VOICE}}},
     }
 
@@ -269,7 +272,7 @@ def write_manifest() -> None:
         "_comment": "Cloud-voice clips shipped in the app (tools/render_fixed_clips.py). Gemini TTS output; "
                     "the phone plays one only when its cache has none for the same model, voice and rate. "
                     "FixedClipsTest checks every sha256.",
-        "model": MODEL, "voice": VOICE, "rate": RATE, "clips": entries,
+        "model": MODEL, "voice": VOICE, "rate": RATE, "style": STYLE, "clips": entries,
     }
     with open(OUT / "manifest.json", "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(manifest, indent=2) + "\n")

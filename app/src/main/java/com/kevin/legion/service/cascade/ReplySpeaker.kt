@@ -30,14 +30,55 @@ class WordChunker {
 }
 
 /**
+ * Where playback is inside one clip whose text is several sentences ([BreathGroups]). The voice gives
+ * one stream for the group with no marks between its sentences, so each sentence's start is placed by
+ * its characters at [bytesPerChar] (measured on the reply's finished clips), then pushed [LATE] later.
+ * A sentence has started once the audio heard passes its start; the first starts with the clip's first
+ * audio. The caption, the audit and history all move by it. The push makes the estimate's error land
+ * late: a heard sentence may count a moment after it starts, an unheard one is not counted early.
+ *
+ * Not thread-safe; one per clip.
+ */
+internal class SentencePlayhead(private val sentences: List<String>, bytesPerChar: Double) {
+    /** Each sentence's first byte in the clip's PCM, estimated; the joining space counts as a char. */
+    private val starts: List<Long> = run {
+        var chars = 0
+        sentences.map { s -> (chars * bytesPerChar * LATE).toLong().also { chars += TtsTags.strip(s).length + 1 } }
+    }
+    private var started = 0
+
+    /** [heardBytes] of the clip have been heard: the sentences that started with them, in order. */
+    fun advance(heardBytes: Long): List<String> {
+        val from = started
+        while (started < sentences.size && (started == 0 || heardBytes > starts[started])) started++
+        return sentences.subList(from, started).toList()
+    }
+
+    /** The clip played to its end: every sentence not yet counted. */
+    fun finish(): List<String> = advance(Long.MAX_VALUE)
+
+    companion object {
+        /**
+         * Every estimated start is placed this much later than the measured pace says (review 12-04):
+         * the pace includes pauses, the player's head is the mixer's and not the ear's, and a Bluetooth
+         * speaker lags behind both.
+         */
+        const val LATE = 1.15
+    }
+}
+
+/**
  * One reply's speech, from streamed model text to the speaker: text in ([text], [finishText]),
  * clips out to the [TextToSpeech] engine, audio played in order through [play]. Two ways in:
  * - the voice streams text ([TextToSpeech.streamsText], Kyutai): one clip, fed whole words;
- * - it does not (Kokoro): one clip per sentence from [SentenceSplitter].
+ * - it does not (Kokoro): one clip per sentence from [SentenceSplitter];
+ * - it does not, and it groups ([TextToSpeech.groupsSentences], Gemini TTS): the first piece alone,
+ *   then the sentences after it a few to a clip ([BreathGroups]).
  *
  * Ends with a [Outcome]: played to the end, interrupted, or failed (a laptop that stopped
  * speaking mid-reply; the session then hands over to Live). [spoken] is what was actually heard
- * (clips whose audio started), which is what history keeps after an interruption.
+ * (sentences whose audio started, [SentencePlayhead]), which is what history keeps after an
+ * interruption.
  */
 @Suppress("TooManyFunctions") // text in, filler, scripted line, interrupt, drain: one reply's speech
 internal class ReplySpeaker(
@@ -60,6 +101,16 @@ internal class ReplySpeaker(
     private val onFillerStarted: (clipText: String) -> Unit = {},
     /** An answer clip (not a scripted filler) was asked of the voice: its audio is on the way ([DeadAir]). */
     private val onAnswerAsked: () -> Unit = {},
+    /**
+     * False when the text comes a sentence at a time from a source whose end trails its last sentence
+     * (the engine's `done`): a held group would wait on it, so each sentence goes alone.
+     */
+    groupSentences: Boolean = true,
+    /**
+     * Audio handed to [play] and not yet out of the speaker, in ms (the player's buffer): what a grouped
+     * clip has been heard to is what was written less this ([SentencePlayhead]).
+     */
+    private val aheadMs: () -> Long = { 0L },
 ) {
     sealed interface Outcome {
         data object Played : Outcome
@@ -69,6 +120,7 @@ internal class ReplySpeaker(
 
     private val queue = Channel<SpeechClip>(Channel.UNLIMITED)
     private val splitter = SentenceSplitter()
+    private val groups: BreathGroups? = if (tts.groupsSentences && groupSentences) BreathGroups() else null
     private val chunker = WordChunker()
 
     /** Drops a leading "Checking." the model wrote itself, before anything is spoken or logged. */
@@ -84,7 +136,20 @@ internal class ReplySpeaker(
     private var streaming = tts.streamsText
     @Volatile private var current: SpeechClip? = null
     @Volatile private var interrupted = false
-    private val started = mutableListOf<SpeechClip>()
+
+    /**
+     * The model's words whose audio started, in order ([spoken]); never a filler. Read when [spoken]
+     * is: a clip of one piece is its text as it is then, since a streamed clip's text grows while it
+     * plays ([StreamingSpeechClip.append]); a group's sentence is fixed.
+     */
+    private val heard = mutableListOf<() -> String>()
+
+    /** A grouped clip's sentences, in order; a clip not here is one sentence. */
+    private val sentencesOf = java.util.concurrent.ConcurrentHashMap<SpeechClip, List<String>>()
+
+    /** This reply's finished answer audio and its characters: the bytes per char a group is placed by. */
+    private var doneBytes = 0L
+    private var doneChars = 0L
     private var anyAudio = false
     private var anyFillerAudio = false
 
@@ -135,8 +200,19 @@ internal class ReplySpeaker(
             if (bare.isEmpty()) return
             chunker.feed(bare)?.let { appendStreamed(speakable(it)) }
         } else {
-            splitter.feed(text).forEach { enqueue(it) }
+            splitter.feed(text).forEach { sentence(it) }
         }
+    }
+
+    /**
+     * The model's text stops here for a round of tools: its last sentence (even with no space after it)
+     * and what [BreathGroups] holds go now, so nothing is held silent behind the tools, and the first
+     * sentence after them goes alone. Idempotent: the session calls it twice a round.
+     */
+    fun roundEnded() {
+        if (interrupted || streaming || queue.isClosedForSend) return
+        splitter.endRound()?.let { sentence(it) }
+        groups?.endRound()?.let { send(it) }
     }
 
     /** The model is done writing. A reply that is only a filler line is spoken as it is. */
@@ -148,7 +224,8 @@ internal class ReplySpeaker(
             chunker.flush()?.let { appendStreamed(speakable(it)) }
             stream?.finish()
         } else {
-            splitter.flush()?.let { enqueue(it) }
+            splitter.flush()?.let { sentence(it) }
+            flushGroup()
         }
         queue.close()
     }
@@ -177,7 +254,7 @@ internal class ReplySpeaker(
     fun say(line: String, tagsAllowed: Boolean = false) {
         if (!interrupted && line.isNotBlank() && line.length <= SAY_WHOLE_CHARS) {
             anyText = true
-            enqueue(line, plain = !tagsAllowed)
+            forVoice(line, plain = !tagsAllowed)?.let { send(listOf(it)) }
             queue.close()
             return
         }
@@ -206,7 +283,8 @@ internal class ReplySpeaker(
             stream?.finish()
             stream = null
         } else {
-            splitter.flush()?.let { enqueue(it) }
+            splitter.flush()?.let { sentence(it) }
+            flushGroup()
         }
         val clip = tts.speak(normalise(TtsTags.strip(text)))
         asked()
@@ -234,10 +312,8 @@ internal class ReplySpeaker(
         return result ?: Outcome.Interrupted
     }
 
-    /** What was heard: whole clips whose audio started. */
-    fun spoken(): String = TtsTags.strip(
-        synchronized(started) { started.filterNot { it in fillers }.joinToString(" ") { it.text.trim() } }.trim(),
-    )
+    /** What was heard: the model's sentences whose audio started ([SentencePlayhead]). */
+    fun spoken(): String = TtsTags.strip(synchronized(heard) { heard.joinToString(" ") { it().trim() } }.trim())
 
     /**
      * Into the current streamed clip; a clip that would pass [STREAM_CHAR_CAP] is finished and the
@@ -268,16 +344,86 @@ internal class ReplySpeaker(
         return if (core.isEmpty()) chunk else lead + core + trail
     }
 
+    /** One sentence of the model's: to the voice now, or into the group the voice gets later. */
+    private fun sentence(s: String) {
+        val line = forVoice(s, plain = false) ?: return
+        if (groups == null) send(listOf(line)) else groups.add(line)?.let { send(it) }
+    }
+
+    private fun flushGroup() {
+        groups?.flush()?.let { send(it) }
+    }
+
     /**
-     * One sentence to the voice. Tags ([TtsTags]) only for a voice that performs them, within this
-     * reply's allowance, never on a [plain] line (a scripted error or failure) or a figure or bad news.
+     * A sentence as the voice gets it, or null if nothing is left to say. Tags ([TtsTags]) only for a
+     * voice that performs them, within this reply's allowance, never on a [plain] line (a scripted
+     * error or failure) or a figure or bad news: judged per sentence, before any grouping.
      */
-    private fun enqueue(sentence: String, plain: Boolean = false) {
+    private fun forVoice(sentence: String, plain: Boolean): String? {
         val tagged = if (tts.performsTags) TtsTags.forSpeech(sentence, tagBudget, plain) else TtsTags.strip(sentence)
         val line = normalise(tagged)
-        if (TtsTags.strip(line).isBlank()) return
+        return line.takeUnless { TtsTags.strip(it).isBlank() }
+    }
+
+    /** One clip of [pieces], spoken together; a group's sentences are kept for its playhead. */
+    private fun send(pieces: List<String>) {
         asked()
-        queue.trySend(tts.speak(line))
+        val clip = tts.speak(pieces.joinToString(" "))
+        if (pieces.size > 1) sentencesOf[clip] = pieces
+        queue.trySend(clip)
+    }
+
+    /** The model's [sentences] started: heard, captioned and audited one by one. */
+    private fun heardNow(sentences: List<String>) {
+        for (s in sentences) {
+            synchronized(heard) { heard.add { s } }
+            // Captions, the audit and history see the words only, never a tag.
+            onClipStarted(TtsTags.strip(s))
+        }
+    }
+
+    /** A clip of one piece started: heard as its whole text, read when [spoken] is. */
+    private fun heardWhole(clip: SpeechClip) {
+        synchronized(heard) { heard.add { clip.text } }
+        onClipStarted(TtsTags.strip(clip.text))
+    }
+
+    /** Bytes of this voice's audio per char: from the reply's finished clips, else [CHARS_PER_S]. */
+    private fun bytesPerChar(): Double =
+        if (doneChars > 0) doneBytes.toDouble() / doneChars else tts.sampleRate * 2.0 / CHARS_PER_S
+
+    /** [written] bytes of the clip went to the player: how many are out of the speaker by now. */
+    private fun heardOf(written: Long): Long = written - aheadMs() * tts.sampleRate * 2 / MS_PER_S
+
+    /**
+     * Plays [clip] from its [first] frame to its last, moving [head] (a grouped clip's only) as its
+     * audio is heard. The bytes written, or null when it was cut off.
+     */
+    @Suppress("ReturnCount") // cut off at its first frame or a later one, or played to the end
+    private suspend fun playOut(clip: SpeechClip, first: ByteArray, head: SentencePlayhead?): Long? {
+        var written = 0L
+        if (!play(first)) return null
+        written += first.size
+        if (!interrupted) head?.let { heardNow(it.advance(heardOf(written))) }
+        for (pcm in clip.frames) {
+            if (interrupted || !play(pcm)) return null
+            written += pcm.size
+            if (!interrupted) head?.let { heardNow(it.advance(heardOf(written))) }
+        }
+        return written
+    }
+
+    /**
+     * [clip] played to its end: a group's sentences not yet counted are heard, an answer clip's audio
+     * measures the voice's pace for the next group, and a code line's caller learns it was said.
+     */
+    private fun played(clip: SpeechClip, isFiller: Boolean, head: SentencePlayhead?, written: Long) {
+        head?.let { heardNow(it.finish()) }
+        if (!isFiller) {
+            doneBytes += written
+            doneChars += TtsTags.strip(clip.text).length
+        }
+        lines.remove(clip)?.invoke()
     }
 
     @Suppress("ReturnCount", "CyclomaticComplexMethod", "LoopWithTooManyJumpStatements") // one exit per clip outcome
@@ -322,9 +468,12 @@ internal class ReplySpeaker(
                 unheard.remove(clip)?.invoke()
                 continue
             }
-            synchronized(started) { started.add(clip) }
-            // Captions, the audit and history see the words only, never a tag.
-            if (isFiller) onFillerStarted(TtsTags.strip(clip.text)) else onClipStarted(TtsTags.strip(clip.text))
+            val head = if (isFiller) null else sentencesOf.remove(clip)?.let { SentencePlayhead(it, bytesPerChar()) }
+            when {
+                isFiller -> onFillerStarted(TtsTags.strip(clip.text))
+                head != null -> heardNow(head.advance(0))
+                else -> heardWhole(clip)
+            }
             if (isFiller && !anyFillerAudio && !anyAudio) {
                 anyFillerAudio = true
                 onFirstAudio(clip.text, true)
@@ -332,16 +481,13 @@ internal class ReplySpeaker(
                 anyAudio = true
                 onFirstAudio(clip.text, false)
             }
-            if (!play(firstPcm)) return Outcome.Interrupted
-            for (pcm in clip.frames) {
-                if (interrupted || !play(pcm)) return Outcome.Interrupted
-            }
+            val written = playOut(clip, firstPcm, head) ?: return Outcome.Interrupted
             if (isFiller && !anyAudio && !interrupted) onFillerPlayed()
             when (val o = clip.outcome()) {
                 is TtsOutcome.Failed ->
                     return if (interrupted) Outcome.Interrupted else Outcome.Failed("tts_${o.reason}")
                 TtsOutcome.Cancelled -> return Outcome.Interrupted
-                is TtsOutcome.Done -> lines.remove(clip)?.invoke()
+                is TtsOutcome.Done -> played(clip, isFiller, head, written)
             }
         }
         return if (interrupted) Outcome.Interrupted else Outcome.Played
@@ -362,7 +508,7 @@ internal class ReplySpeaker(
             current = clip
             val first = withTimeoutOrNull(firstFrameTimeoutMs) { clip.frames.receiveCatching() }
                 ?.getOrNull() ?: continue
-            synchronized(started) { started.add(clip) }
+            synchronized(heard) { heard.add { clip.text } }
             if (!anyAudio) {
                 anyAudio = true
                 onFirstAudio(clip.text, false)
@@ -400,6 +546,15 @@ internal class ReplySpeaker(
 
         /** A [say] line up to this long is one whole clip; longer (a re-voiced reply) goes as usual. */
         const val SAY_WHOLE_CHARS = 300
+
+        /**
+         * A grouped clip's sentences are placed at this many chars a second until the reply has a
+         * finished clip to measure (the reply's first piece always goes alone, so it rarely is used).
+         * Slow on purpose: a slower guess places later sentences later, so it errs toward counting a
+         * heard sentence late, not an unheard one early ([SentencePlayhead]).
+         */
+        const val CHARS_PER_S = 12.0
+        private const val MS_PER_S = 1_000L
     }
 }
 

@@ -42,6 +42,13 @@ id, then puts the call and its result into the turn as the model's own first rou
 first round already holds the figures: "what do I have today and can I afford lunch" is one model
 round. Reads only, and never on a turn that answers a pending write, resumes a pause, comes from a
 head unit, or runs in test mode.
+
+**Wide reads (ADR 0097 amended 2026-12-03), only with LEGION_AGENTS_WIDE_READS on:** each spec's
+rules are `router_reads.WIDE_READS`; a sticky day follow-up ("and tomorrow?") runs the calendar
+read when the last turn's one read was the calendar (`previous_reads`); and a read whose rule
+`speaks` is answered by code (`read_words.py`): its sentences are said and the turn asks the model
+nothing (`run_reads` returns True). Only when it is the turn's one read and its words could be
+made; else the model answers from the read in one round, as for any router read.
 """
 
 from __future__ import annotations
@@ -49,11 +56,12 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from functools import cache
 
-from agents.legion import flags, router_guard
+from agents.legion import flags, read_words, router_guard
 from agents.legion.mail import send_gate
-from agents.legion.router_reads import READS
+from agents.legion.router_reads import FOLLOW_UP, rules_for
 from agents.legion.specs import load_specs
 from agents.runtime import events as ev
 from agents.runtime.budget import LoopLimits
@@ -234,12 +242,30 @@ def _reads_for(domains: tuple[str, ...], transcript: str, local_day: str) -> tup
     reads = []
     for name in domains:
         # The first rule of a domain that plainly asks; never two reads for one domain.
-        for rule in READS.get(name, ()) if local_day else ():
+        for rule in rules_for(name) if local_day else ():
             args = rule.args(transcript, local_day)
             if args is not None:
-                reads.append({"name": rule.tool, "args": args})
+                reads.append(_read(rule, args))
                 break
     return tuple(reads)
+
+
+def _read(rule, args: dict) -> dict:
+    read = {"name": rule.tool, "args": args}
+    if rule.speaks:
+        read["speaks"] = True
+    return read
+
+
+def _follow_up_reads(previous: str, previous_reads, transcript: str, local_day: str):
+    """The calendar read for a day follow-up, only after a day turn whose one read (the router's or
+    the model's) was the calendar: "and tomorrow?" after the to-do list is not a calendar ask."""
+    if not (flags.wide_reads_enabled() and local_day and previous == "day"):
+        return ()
+    if set(previous_reads) != {FOLLOW_UP.tool}:
+        return ()
+    args = FOLLOW_UP.args(transcript, local_day)
+    return () if args is None else (_read(FOLLOW_UP, args),)
 
 
 def _named(domains: tuple[str, ...]) -> str:
@@ -253,10 +279,12 @@ def decide(
     is_headunit: bool = False,
     local_day: str = "",
     mail_draft_live: bool = False,
+    previous_reads: tuple[str, ...] = (),
 ) -> RouteDecision:
     """Where this spoken turn goes. `previous`: the last turn's routed name (`generalist` when
     none); `local_day`: the turn's own day, ISO, for a read's dates (none: no read is picked).
-    `mail_draft_live`: the conversation holds a fresh mail draft (`turn.py`).
+    `mail_draft_live`: the conversation holds a fresh mail draft (`turn.py`). `previous_reads`:
+    the tools the last turn ran (`turn.previous_reads`; read only with wide reads on).
     Never raises and asks nobody: it reads his words and its arguments only."""
     if is_headunit:
         return RouteDecision(reason=HEADUNIT)
@@ -282,7 +310,12 @@ def decide(
     if len(found) > 2:
         return RouteDecision(reason=TOO_MANY, domains=found)
     if previous != GENERALIST and _follow_up(_calm(transcript)):
-        return RouteDecision((previous,), STICKY, tuple(previous.split("+")))
+        return RouteDecision(
+            (previous,),
+            STICKY,
+            tuple(previous.split("+")),
+            _follow_up_reads(previous, previous_reads, transcript, local_day),
+        )
     return RouteDecision()
 
 
@@ -324,9 +357,10 @@ def spec_for(name: str) -> AgentSpec:
 def run_reads(state, ctx, decision: RouteDecision):
     """Runs `decision.reads` (module docstring); a generator of the turn's `tool` events. Each
     read is `gateway.call`ed like the model's own, so a guard that refuses it says so in the
-    result the model reads. Returns nothing; the turn's messages and actions are changed."""
+    result the model reads. The turn's messages and actions are changed. Returns True when code
+    said the turn's whole answer (`_said_by_code`), so no model round is asked; else False."""
     if not decision.reads:
-        return
+        return False
     spec = ctx.spec(decision.name)
     calls: list[ToolCall] = []
     outcomes = []
@@ -350,3 +384,28 @@ def run_reads(state, ctx, decision: RouteDecision):
     asked[0]["thoughtSignature"] = SIGNATURE
     state.messages.append({"role": "model", "parts": asked})
     state.messages.append(function_response_content(outcomes, nudge=False))
+    lines = _said_by_code(ctx.gateway, decision, state.client_facts["local"]["day"])
+    if not lines:
+        return False
+    # The turn's answer is code's from here: with the status set, the speech rules say each line
+    # as it is (`spoken.SpokenTurn._sentence`), and `turn._reads_first` ends the turn.
+    state.status = "done"
+    state.final_text = " ".join(lines)
+    for line in lines:
+        yield ev.sentence(line)
+    return True
+
+
+def _said_by_code(gateway, decision: RouteDecision, local_day: str) -> tuple[str, ...]:
+    """The sentences code says for the turn's one read when its rule `speaks` and the read came
+    back with something `read_words` can say whole; () otherwise (the model answers).
+    `local_day`: the turn's day, which the read's window was built from; the words are made only
+    when the read's own today is that day too (`read_words` module docstring)."""
+    if not flags.wide_reads_enabled() or len(decision.reads) != 1:
+        return ()
+    read = decision.reads[0]
+    words = read_words.WORDS.get(read["name"]) if read.get("speaks") else None
+    call = next((c for c in gateway.calls if c.call_id == f"{CALL_PREFIX}0"), None)
+    if words is None or call is None or not call.ok or not isinstance(call.data, dict):
+        return ()
+    return words(call.data, read["args"], date.fromisoformat(local_day)) or ()

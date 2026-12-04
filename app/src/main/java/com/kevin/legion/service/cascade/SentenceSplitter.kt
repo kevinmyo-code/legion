@@ -44,6 +44,13 @@ class SentenceSplitter(private val firstClauseWords: Int = FIRST_CLAUSE_WORDS) {
         return rest
     }
 
+    /**
+     * The model's text stops here for a round of tools: what is left goes now (a "Let me check." with
+     * no space after it yet is a whole sentence), and the first sentence after the tools is a first
+     * sentence again, so it may be cut at a clause.
+     */
+    fun endRound(): String? = flush().also { emitted = 0 }
+
     /** The end index (exclusive) of the next complete sentence in [buf], or null. */
     @Suppress("ReturnCount")
     private fun nextCut(): Int? {
@@ -115,6 +122,55 @@ class SentenceSplitter(private val firstClauseWords: Int = FIRST_CLAUSE_WORDS) {
             "mr", "mrs", "ms", "dr", "st", "jr", "sr", "vs", "etc", "e.g", "i.e", "a.m", "p.m",
             "approx", "u.s", "u.k", "mt", "inc", "ave",
         )
+    }
+}
+
+/**
+ * "One breath" grouping (voice-out, 2026-12-03), the web demo's shape (ADR 0103,
+ * `server/agents/voice/speaker.py` `SPEECH_GROUPING = "breath"`): the reply's first piece (its first
+ * clause or sentence, from [SentenceSplitter]) goes to the voice alone and at once, for speed; the
+ * sentences after it are held and go together, [GROUP_SENTENCES] at a time or once they reach
+ * [GROUP_CHARS], so a voice that resets its intonation per request does not reset it per sentence.
+ * What is held goes at [flush]: the reply is done, a round of tools starts, or a line comes between.
+ *
+ * Not thread-safe; one per reply.
+ */
+class BreathGroups(
+    private val maxSentences: Int = GROUP_SENTENCES,
+    private val maxChars: Int = GROUP_CHARS,
+) {
+    private val held = mutableListOf<String>()
+    private var firstOut = false
+
+    /**
+     * One speakable sentence; returns the piece that goes to the voice now (its sentences, in order),
+     * or null while it is held.
+     */
+    fun add(sentence: String): List<String>? {
+        if (!firstOut) {
+            firstOut = true
+            return listOf(sentence)
+        }
+        held.add(sentence)
+        return if (held.size >= maxSentences || held.sumOf { it.length } >= maxChars) flush() else null
+    }
+
+    /** Everything held, as one piece; null when nothing is. */
+    fun flush(): List<String>? {
+        if (held.isEmpty()) return null
+        return held.toList().also { held.clear() }
+    }
+
+    /**
+     * A round of tools starts: what is held goes now, and the first sentence after the tools goes
+     * alone again, so he is not kept waiting twice for a group to fill.
+     */
+    fun endRound(): List<String>? = flush().also { firstOut = false }
+
+    companion object {
+        /** The web's numbers (`GROUP_SENTENCES`, `GROUP_CHARS` in `speaker.py`). */
+        const val GROUP_SENTENCES = 3
+        const val GROUP_CHARS = 400
     }
 }
 

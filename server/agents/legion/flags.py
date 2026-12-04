@@ -36,12 +36,23 @@ def stt_hedge_enabled() -> bool:
 
 
 # Streaming speech-to-text on the agents door (`agents/voice/streaming.py`): one long request per
-# utterance, its audio streamed in while he speaks. Off unless `on`; on top of LEGION_AGENTS_TURN.
+# utterance, its audio streamed in while he speaks. On top of LEGION_AGENTS_TURN. Three values:
+# - `on`: the door takes spoken turns;
+# - `probe`: the door answers only the diagnostic (`probe: true` in the metadata: frame arrival
+#   times, no session, no model, no cost) and refuses every real turn as switched off (404), so a
+#   deployed engine's upload path can be measured while the phone's turns stay on the batch path;
+# - anything else, unset included: `off`, the route answers 404 before reading the body.
 STREAM_STT_ENV = "LEGION_AGENTS_STREAM_STT"
+STREAM_STT_MODES = ("off", "probe", "on")
+
+
+def stream_stt_mode() -> str:
+    value = os.environ.get(STREAM_STT_ENV, "").strip().lower()
+    return value if value in STREAM_STT_MODES else "off"
 
 
 def stream_stt_enabled() -> bool:
-    return os.environ.get(STREAM_STT_ENV, "").strip().lower() == "on"
+    return stream_stt_mode() == "on"
 
 
 # The late-answer path (`agents/legion/late.py`, design 2026-11-20): background tasks and the lines
@@ -77,3 +88,35 @@ MAIL_ENV = "LEGION_MAIL"
 
 def mail_enabled() -> bool:
     return os.environ.get(MAIL_ENV, "").strip().lower() == "on"
+
+
+# Wide router reads (ADR 0097 amended 2026-12-03, Kevin: "skip the second round more often"):
+# more reads the router runs before the model's first round, a day read for a plain follow-up,
+# and the reads whose answer code speaks with no model round at all (`router_reads.WIDE_READS`,
+# `read_words.py`). Off unless `on`: with it off the router picks exactly the reads it did before.
+WIDE_READS_ENV = "LEGION_AGENTS_WIDE_READS"
+
+
+def wide_reads_enabled() -> bool:
+    return os.environ.get(WIDE_READS_ENV, "").strip().lower() == "on"
+
+
+# The explicit Gemini context cache on the agents voice door (`assistant/prompt_cache.py`,
+# `agents/views.py` `_voice_model`): the system prompt and tool declarations are sent once to a
+# cache and each round names it, instead of re-sending about twelve thousand tokens per round. Off
+# unless `on`: with it off the door builds the bare `GeminiClient` as before, request for request.
+PROMPT_CACHE_ENV = "LEGION_AGENTS_PROMPT_CACHE"
+
+
+def prompt_cache_enabled() -> bool:
+    return os.environ.get(PROMPT_CACHE_ENV, "").strip().lower() == "on"
+
+
+# A keep-alive transport to Gemini on the agents voice door (`agents/runtime/model.py`,
+# `KeepAliveTransport`): one HTTPS connection per thread, reused across rounds, instead of a new
+# TCP and TLS handshake per round. Off unless `on`: with it off the door uses `urlopen` as before.
+KEEPALIVE_ENV = "LEGION_AGENTS_KEEPALIVE"
+
+
+def keepalive_enabled() -> bool:
+    return os.environ.get(KEEPALIVE_ENV, "").strip().lower() == "on"

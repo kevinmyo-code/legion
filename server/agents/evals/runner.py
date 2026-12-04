@@ -24,8 +24,8 @@ with pass-rate bars.
   ("re-record"). A cassette recorded before this has no pins and replays as it always did.
 - **A case may attach a limb** (`limb: phone`, `limb_manifest.py`): the engine then offers the
   phone's tools, and a turn that calls one ends paused on the request (`relayed` in the record).
-  A suite names the extra rows it reads in `seed:` (`fixture.EXTRAS`) and may opt in to the
-  deterministic tone grader with `tone: true` (`tone.py`).
+  A suite names the extra rows it reads in `seed:` (`fixture.EXTRAS`), a case may add its own,
+  and a suite may opt in to the deterministic tone grader with `tone: true` (`tone.py`).
 
 A suite passes when its pass rate (case-runs passed / case-runs) is at or above its `bar` and no
 `critical` case failed even once (plan section 16.3).
@@ -175,13 +175,20 @@ def member_request(user, token=None):
 
 @contextlib.contextmanager
 def _world(name: str | None, user, household):
-    """A suite's `fixture:` beyond the household. Only `fake_gmail` (sprint 3b T4, ADR 0099): a
+    """A suite's `fixture:` beyond the household: `wide_reads` (LEGION_AGENTS_WIDE_READS on for the
+    run), or `fake_gmail` (sprint 3b T4, ADR 0099): a
     FAKE Google behind the mail transport, mail switched on for the run, the member's grant
     connected, and the REAL transport forbidden for the whole run (`transport.forbid_real`), so a
     mail suite can never reach Gmail, Google's OAuth or Secret Manager. One fresh fake per case-run:
     drafts and sends of one run are gone for the next."""
     if name is None:
         yield
+        return
+    if name == "wide_reads":
+        # The wider router reads and the code-said answers (ADR 0097 amended 2026-12-03), for the
+        # whole run: nothing else changes.
+        with mock.patch.dict("os.environ", {"LEGION_AGENTS_WIDE_READS": "on"}):
+            yield
         return
     if name != "fake_gmail":
         raise ValueError(f"unknown suite fixture {name!r}")
@@ -260,7 +267,7 @@ def _run_once(
     cost = 0
     tokens = 0
     with transaction.atomic(), contextlib.ExitStack() as stack:
-        fixture.seed(household, user, today, zone, extras=tuple(seed))
+        fixture.seed(household, user, today, zone, extras=(*seed, *(case.get("seed") or ())))
         stack.enter_context(_world(world, user, household))
         token = _attach_phone(user, household) if case.get("limb") == "phone" else None
         request = member_request(user, token)

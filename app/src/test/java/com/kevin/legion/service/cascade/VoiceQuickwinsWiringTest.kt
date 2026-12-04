@@ -47,7 +47,7 @@ class VoiceQuickwinsWiringTest {
         assertTrue(speaker.contains("answerAudioIn(eotAtMs, now, self?.firstAskedAtMs)"))
         assertFalse(speaker.contains("ttsAskedAtMs"))
         val audio = bodyOf(s, "answerAudioIn")
-        assertTrue(audio.indexOf("answerAudioStarted = true") in 0 until audio.indexOf("turnGap?.line(now)"))
+        assertTrue(audio.indexOf("answerAudioStarted = true") in 0 until audio.indexOf("turnGap?.line(now, askedAtMs)"))
         assertTrue(bodyOf(s, "answerGotGate").contains("answer_hold_ms="))
         // Every turn of his starts a fresh timeline and clears the last turn's marks.
         val schedule = bodyOf(s, "scheduleBackchannel")
@@ -61,6 +61,26 @@ class VoiceQuickwinsWiringTest {
         assertTrue(ackCode(s).contains("turnGap?.started(TurnGap.BACKCHANNEL"))
         assertTrue(bodyOf(s, "noteTaskFiller").contains("turnGap?.started(TurnGap.TOOL"))
         assertTrue(bodyOf(s, "playPacedWait").contains("turnGap?.started(TurnGap.WAIT"))
+    }
+
+    @Test
+    fun `a cloud conversation warms Gemini's host at open and each turn, and flushes held speech at tools`() {
+        // Only the call sites: the session needs a live Context, a socket and a mic to build. What each
+        // call does is tested on its own: GeminiPrewarmTest, and ReplySpeakerTest's round, grouping and
+        // cut-group tests.
+        val s = session()
+        assertTrue(bodyOf(s, "openNow").contains("GeminiPrewarm.SHARED.warm("))
+        val start = bodyOf(s, "sendActivityStart")
+        assertTrue(start.indexOf("GeminiPrewarm.SHARED.warm(") in 0 until start.indexOf("TurnUtterance("))
+        for (round in listOf("onToolCalls", "onToolsStarting")) {
+            assertTrue(round, bodyOf(s, round).contains("reply.roundEnded()"))
+        }
+        // An engine turn is not grouped: its `done` trails its last sentence.
+        assertTrue(s.contains("grouped = engineStart == null"))
+        // A grouped clip's caption and history move by what is out of the speaker.
+        assertTrue(bodyOf(s, "newSpeaker").contains("aheadMs = { p.aheadMs() }"))
+        // tts_first_ms is a field of the gap line (TurnGapTest), never a line of its own.
+        assertFalse(s.contains("\"tts_first_ms="))
     }
 
     @Test

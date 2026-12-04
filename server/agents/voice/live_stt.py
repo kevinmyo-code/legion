@@ -103,6 +103,77 @@ class StreamResult:
     estimated: bool = False
     # Seconds from `finish()` (the end signal) to the final transcript.
     final_s: float = 0.0
+    # How the server's usage messages were added up (`usage_total`): `last`, `sum`, or `none`
+    # (no usage came, so the counts above are the estimate). `usage_msgs`: how many came.
+    usage_mode: str = "none"
+    usage_msgs: int = 0
+
+
+def _counts(usage: dict) -> tuple[int, int]:
+    prompt = int(usage.get("promptTokenCount") or 0)
+    output = int(usage.get("candidatesTokenCount") or usage.get("responseTokenCount") or 0)
+    return prompt, output
+
+
+def usage_total(usages: list[dict]) -> tuple[int, int, str]:
+    """(prompt, output, mode) from every `usageMetadata` message one session sent.
+
+    The guide says nothing of how the Live API reports usage. Counts that never go down from one
+    message to the next are read as running totals (`last`: the final message is the session's
+    total; one message is that too); counts that go down somewhere are per-message (`sum`).
+    `none`: no usage message came."""
+    counts = [_counts(u) for u in usages]
+    if not counts:
+        return 0, 0, "none"
+    running = all(a[0] <= b[0] and a[1] <= b[1] for a, b in zip(counts, counts[1:], strict=False))
+    if running:
+        return counts[-1][0], counts[-1][1], "last"
+    return sum(c[0] for c in counts), sum(c[1] for c in counts), "sum"
+
+
+@dataclass(frozen=True)
+class LiveSetup:
+    """What one session's setup asks of the transcription model, beyond the model, the text
+    modality and manual activity mode (always sent). Variants are compared by
+    `manage.py stt_eval` (`agents/evals/stt/`) on the same clips.
+
+    - `instruction`: sent as `systemInstruction`. The live-transcribe guide lists no such field for
+      transcription (it names one for the live agent only); the service may ignore it.
+    - `mode`: `inputAudioTranscription.mode`, `VERBATIM` (the service's default) or `SMART`, whose
+      final segments are the whole transcript so far, so each replaces the last.
+    - `transcription_extra`: other `inputAudioTranscription` fields as the guide spells them
+      (`languageCodes`, `customVocabulary`)."""
+
+    instruction: str | None = None
+    mode: str | None = None
+    transcription_extra: dict = field(default_factory=dict)
+
+
+# The setup every session sends. `manage.py stt_eval` on the 22 made-up clips, 2026-12-03, two runs:
+# today's setup, the batch path's instruction (v1) and `languageCodes: ["en-US"]` (v2) each heard
+# 22 of 22 once number formatting is forgiven (17 of 22 as written: all five misses were numbers
+# written as digits) with no setup failure and no fallback, and their median end-to-final times
+# (293 to 312 ms) differed by less than one setup's run-to-run spread. So nothing is added: the
+# instruction is a field the guide does not list for transcription, and a language hint bought
+# nothing. Guide: aistudio.google.com/docs/live-api/live-transcribe (read 2026-12-03).
+DEFAULT_SETUP = LiveSetup()
+
+
+def setup_message(setup: LiveSetup = DEFAULT_SETUP) -> dict:
+    transcription = dict(setup.transcription_extra)
+    if setup.mode:
+        transcription["mode"] = setup.mode
+    body = {
+        "model": f"models/{MODEL}",
+        "generationConfig": {"responseModalities": ["TEXT"]},
+        # Manual activity mode: the client's end of turn ends the speech, never the service's own
+        # pause detection.
+        "realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}},
+        "inputAudioTranscription": transcription,
+    }
+    if setup.instruction:
+        body["systemInstruction"] = {"parts": [{"text": setup.instruction}]}
+    return {"setup": body}
 
 
 @dataclass
@@ -113,28 +184,21 @@ class TranscribeSession:
     key: str
     socket_for: Callable[[str], object]
     clock: Callable[[], float] = time.monotonic
+    setup: LiveSetup = DEFAULT_SETUP
     sent_bytes: int = 0
+    # Final segments received (in SMART mode each replaces the transcript, so this counts them).
+    finals: int = 0
     interim: str = ""
+    # Every `usageMetadata` message the server sent, in order (`usage_total` adds them up).
+    usages: list = field(default_factory=list)
     _final: list = field(default_factory=list)
-    _usage: dict = field(default_factory=dict)
     _socket: object = None
     _pending: bytes = b""
 
     def open(self) -> None:
         try:
             self._socket = self.socket_for(self.key)
-            self._socket.send(
-                {
-                    "setup": {
-                        "model": f"models/{MODEL}",
-                        "generationConfig": {"responseModalities": ["TEXT"]},
-                        # Manual activity mode: the client's end of turn ends the speech, never
-                        # the service's own pause detection.
-                        "realtimeInputConfig": {"automaticActivityDetection": {"disabled": True}},
-                        "inputAudioTranscription": {},
-                    }
-                }
-            )
+            self._socket.send(setup_message(self.setup))
             until = self.clock() + SETUP_TIMEOUT_S
             while True:
                 message = self._socket.recv(max(until - self.clock(), 0.01))
@@ -193,7 +257,7 @@ class TranscribeSession:
                 self._pending = b""
             while (message := self._socket.recv(0)) is not None:
                 self._read(message)
-            finals_before_end = len(self._final)
+            finals_before_end = self.finals
             self._socket.send({"realtimeInput": {"activityEnd": {}}})
             until = started + timeout
             while True:
@@ -207,7 +271,7 @@ class TranscribeSession:
                         raise StreamFailure("no_final_after_end")
                     raise StreamFailure("final_timeout")
                 if self._read(message):
-                    if len(self._final) > finals_before_end:
+                    if self.finals > finals_before_end:
                         break
                     completed_unanswered = True
         except StreamFailure:
@@ -220,15 +284,15 @@ class TranscribeSession:
         if not text and self.interim.strip():
             # Interim words and no final words: the session disagrees with itself.
             raise StreamFailure("no_final_after_interim")
-        prompt = int(self._usage.get("promptTokenCount") or 0)
-        output = int(
-            self._usage.get("candidatesTokenCount") or self._usage.get("responseTokenCount") or 0
-        )
+        prompt, output, mode = usage_total(self.usages)
         estimated = not (prompt or output)
         if estimated:
             prompt = self.sent_bytes * AUDIO_TOKENS_PER_S // 32_000 + 1
             output = len(text) // CHARS_PER_TOKEN + 1
-        return StreamResult(text, prompt, output, estimated, self.clock() - started)
+            mode = "none"
+        return StreamResult(
+            text, prompt, output, estimated, self.clock() - started, mode, len(self.usages)
+        )
 
     def close(self) -> None:
         socket, self._socket = self._socket, None
@@ -264,13 +328,17 @@ class TranscribeSession:
                 # a block is not in its guide, so both places are read.
                 raise StreamFailure(BLOCKED)
         if isinstance(message.get("usageMetadata"), dict):
-            self._usage = message["usageMetadata"]
+            self.usages.append(message["usageMetadata"])
         interim = (content.get("interimInputTranscription") or {}).get("text")
         if interim:
             self.interim = interim
         final = (content.get("inputTranscription") or {}).get("text")
         if final:
-            self._final.append(final)
+            self.finals += 1
+            if self.setup.mode == "SMART":
+                self._final = [final]
+            else:
+                self._final.append(final)
         return bool(content.get("turnComplete") or content.get("generationComplete"))
 
 

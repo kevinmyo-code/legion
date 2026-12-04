@@ -140,9 +140,13 @@ class CachingModel:
     def stream(self, req: ModelRequest) -> Iterator:
         name = None
         if req.allow_tools and req.declarations and not req.cached_content:
-            name = self.store.peek(
-                self.inner, req.model, req.system, req.declarations, create=self.allow_create
-            )
+            try:
+                name = self.store.peek(
+                    self.inner, req.model, req.system, req.declarations, create=self.allow_create
+                )
+            except Exception:  # noqa: BLE001 - a cache fault must never cost the turn its round
+                log.warning("assistant prompt cache: lookup failed, sent inline", exc_info=True)
+                name = None
         if name is None:
             yield from self.inner.stream(req)
             return

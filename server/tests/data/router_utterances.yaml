@@ -31,6 +31,12 @@ utterances:
   - ["what homework is overdue", day]
   - ["any assignments due", day]
   - ["skip the next event", day]
+  # "lab" is coursework too (LAB-517 T2 review): a class's lab keeps the route it had before the
+  # workbench Lab existed. These four hold a day phrase, so day; the ones with none are below.
+  - ["is my physics lab due tomorrow", day]
+  - ["chem lab report due today", day]
+  - ["physics lab homework", day]
+  - ["is the chem lab report overdue", day]
   # ---- money -------------------------------------------------------------------------------
   - ["can I afford lunch", money]
   - ["how much is safe to spend", money]
@@ -243,6 +249,13 @@ utterances:
   # three or more domains
   - ["what's due today, can I afford lunch and is the oil change due", generalist]
   - ["remind me about the oil change, my budget and my workout", generalist]
+  # A class's lab with no day phrase in it went to the generalist before the workbench Lab and
+  # still does (it holds every tool); "lab status" names the workbench and keeps day from a turn
+  # that also asks for the lab, since day holds no lab_status.
+  - ["when is my physics lab due", generalist]
+  - ["chem lab report", generalist]
+  - ["lab tomorrow", generalist]
+  - ["lab status and what's due tomorrow", generalist]
   # ---- a follow-up keeps the last specialist -----------------------------------------------
   - ["and tomorrow?", day, day]
   - ["and next friday", day, day]
@@ -264,3 +277,21 @@ utterances:
   - ["and tomorrow?", generalist, generalist]
   - ["thanks", generalist, day]
   - ["and what is the weather like in the city today", generalist, day]
+  # ---- wide reads (ADR 0097 amended 2026-12-03): sentences whose read the router runs, or
+  # speaks in code, with LEGION_AGENTS_WIDE_READS on. The route is the same with it off; the reads
+  # each must get are pinned in `tests/test_agents_wide_reads.py`.
+  - ["what's due this week", day]
+  - ["what's on my calendar this week", day]
+  - ["what reminders do I have", day]
+  - ["what are my reminders", day]
+  - ["what's on my to-do list", day]
+  - ["is anything overdue", day]
+  - ["what's due today", day]
+  - ["do I have any reminders today", day]
+  - ["add buy stamps to my to-do list", day]
+  - ["how much have I spent this month", money]
+  - ["how am I doing against my budget", money]
+  - ["what pending charges have I logged", money]
+  - ["what are my goals", body]
+  - ["what about tomorrow?", day, day]
+  - ["what about Friday", day, day]

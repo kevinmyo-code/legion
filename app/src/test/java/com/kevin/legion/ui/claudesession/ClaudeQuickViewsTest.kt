@@ -9,10 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.kevin.legion.claude.ClaudeModalHolder
-import com.kevin.legion.claude.ClaudeOutcome
-import com.kevin.legion.claude.ClaudeOverview
 import com.kevin.legion.claude.ClaudeSessionController
-import com.kevin.legion.claude.ClaudeStatus
 import com.kevin.legion.claude.ClaudeStep
 import com.kevin.legion.claude.ClaudeTask
 import com.kevin.legion.claude.ClaudeWording
@@ -32,9 +29,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The Claude task dialog and the header's Claude sheet (Kevin 2026-11-04): the dialog follows one
- * task live, draws its steps, and stays after the task finishes until Close; the sheet says when
- * there is nothing.
+ * The Claude task dialog (Kevin 2026-11-04): it follows one task live, draws its steps, and stays
+ * after the task finishes until Close. The header's Claude sheet and its three tests went with
+ * LAB-517 T2; the header button opens the Lab now (`LabContentTest`).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -98,48 +95,5 @@ class ClaudeQuickViewsTest {
         rule.onNodeWithText("Waiting for your yes").assertExists()
         rule.onNodeWithText("Question: Delete the old exports?").assertExists()
         rule.onNodeWithText("See all").assertExists()
-    }
-
-    @Test
-    fun `the sheet says when there is nothing, and still links to the full screen`() {
-        var openedAll = 0
-        rule.setContent {
-            SoftTheme {
-                ClaudeSessionsSheetBody(ClaudeSheetUi(loading = false), onOpenTask = {}, onOpenAll = { openedAll++ })
-            }
-        }
-        rule.onNodeWithText(EMPTY_SHEET).assertExists()
-        rule.onNodeWithText("Open Claude sessions").performClick()
-        assertEquals(1, openedAll)
-    }
-
-    @Test
-    fun `sheet rows give the machine, what it is doing, the status in words and the age, and open the task`() {
-        val overview = ClaudeOverview(
-            ClaudeStatus(emptyList(), emptyList()),
-            listOf(
-                task(41, ClaudeTask.RUNNING, progress = "reading Gmail"),
-                task(40, ClaudeTask.DONE, request = "find the AW4 wiring PDF"),
-            ),
-        )
-        val rows = ClaudeQuickRows.sheet(overview, wording)
-        var opened: Int? = null
-        rule.setContent {
-            SoftTheme { ClaudeSessionsSheetBody(ClaudeSheetUi(loading = false, rows = rows), { opened = it }, {}) }
-        }
-        rule.onNodeWithText("reading Gmail").assertExists()
-        rule.onNodeWithText("Running, Alienware, just now").assertExists()
-        rule.onNodeWithText("Done, Alienware, just now").performClick()
-        assertEquals(40, opened)
-    }
-
-    @Test
-    fun `the sheet's read failure is said in words, never an empty list`() {
-        val sentence = ClaudeWording.failed(ClaudeOutcome.Unreachable("down"), "read the Claude sessions")
-        rule.setContent {
-            SoftTheme { ClaudeSessionsSheetBody(ClaudeSheetUi(loading = false, unavailable = sentence), {}, {}) }
-        }
-        rule.onNodeWithText(sentence).assertExists()
-        rule.onNodeWithText(EMPTY_SHEET).assertDoesNotExist()
     }
 }

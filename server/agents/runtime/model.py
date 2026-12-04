@@ -18,7 +18,12 @@ from __future__ import annotations
 
 import http.client
 import json
+import selectors
+import ssl
+import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -187,6 +192,149 @@ class UrllibTransport:
             return exc.code, b""
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             raise ModelFailure(f"Gemini could not be reached ({type(exc).__name__})") from None
+
+
+# How long a connection may sit idle in its slot before it is dropped unused. A peer that closed
+# cleanly is caught by `_quiet` whatever the age; this cap is for one that vanished without a word
+# (a NAT or middlebox dropping the flow), whose next round would otherwise wait its whole timeout.
+# Google documents a 610 s client keep-alive on its front end for Cloud Load Balancing
+# (docs.cloud.google.com/load-balancing/docs/https/request-distribution) and none for the Gemini
+# API itself, so 30 s: far under that, and still long enough for every round of one turn and a
+# quick follow-up.
+MAX_IDLE_S = 30.0
+
+
+def _quiet(sock) -> bool:
+    """True when an idle socket has nothing waiting: no stray bytes and no EOF. A readable idle
+    socket means the server closed it (or broke the protocol), so it is never reused. A zero-timeout
+    poll; any error answers False, which costs only a fresh handshake."""
+    try:
+        if isinstance(sock, ssl.SSLSocket) and sock.pending():
+            return False
+        with selectors.DefaultSelector() as selector:
+            selector.register(sock, selectors.EVENT_READ)
+            return not selector.select(0)
+    except (OSError, ValueError):
+        return False
+
+
+class KeepAliveTransport:
+    """The same two calls as `UrllibTransport` over one reused HTTPS connection per thread (flag
+    `LEGION_AGENTS_KEEPALIVE`), so a round after the first skips the TCP and TLS handshake.
+
+    A connection is checked OUT of its thread's slot for the length of a call and put back only
+    after the response was read to its end on a connection the server did not close; a stream
+    abandoned half-way, an error status or a server `Connection: close` closes it instead, so a
+    half-read response is never reused. Each thread has its own slot, so gunicorn threads never
+    share a socket. An idle connection is reused only when it is younger than `max_idle_s` and its
+    socket is quiet (`_quiet`); otherwise a fresh one is opened.
+
+    A request is never sent twice once the server may have it: the one retry, on a fresh
+    connection, is for a reused connection whose SEND failed (the body was never fully written, so
+    the server cannot act on it), and never for a timeout. A failure reading the response
+    (`RemoteDisconnected`, a reset, a TLS error, a bad status line) is a plain failure, because the
+    server may have read the whole request and acted on it: a second `create_cache` would be a
+    second billed cache. The key is in `headers` only and never in an error."""
+
+    def __init__(
+        self,
+        connect: Callable[[str, float], http.client.HTTPSConnection] | None = None,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        max_idle_s: float = MAX_IDLE_S,
+    ):
+        self._connect = connect or (
+            lambda host, timeout: http.client.HTTPSConnection(host, timeout=timeout)
+        )
+        self._clock = clock
+        self._max_idle_s = max_idle_s
+        self._local = threading.local()
+
+    def _slots(self) -> dict:
+        return self._local.__dict__.setdefault("slots", {})
+
+    def _take(self, host: str, timeout: float):
+        """`(connection, reused)`: this thread's idle connection to `host` when it is still fit to
+        reuse, or a fresh one."""
+        conn, idle_since = self._slots().pop(host, (None, 0.0))
+        if conn is not None:
+            sock = getattr(conn, "sock", None)
+            if sock is not None and self._clock() - idle_since <= self._max_idle_s and _quiet(sock):
+                conn.timeout = timeout
+                sock.settimeout(timeout)
+                return conn, True
+            conn.close()
+        return self._connect(host, timeout), False
+
+    def _give_back(self, host: str, conn) -> None:
+        old, _ = self._slots().pop(host, (None, 0.0))
+        if old is not None and old is not conn:
+            old.close()
+        self._slots()[host] = (conn, self._clock())
+
+    def _open(self, method: str, url: str, headers: dict, body: bytes | None, timeout: float):
+        """`(host, connection, response)` with the status line read, or `ModelFailure`."""
+        parts = urllib.parse.urlsplit(url)
+        host = parts.netloc
+        path = parts.path + (f"?{parts.query}" if parts.query else "")
+        for attempt in (0, 1):
+            conn, reused = self._take(host, timeout)
+            try:
+                conn.request(method, path, body=body, headers=headers)
+            except (OSError, http.client.HTTPException) as exc:
+                conn.close()
+                if reused and attempt == 0 and not isinstance(exc, TimeoutError):
+                    continue
+                raise ModelFailure(f"Gemini could not be reached ({type(exc).__name__})") from None
+            try:
+                return host, conn, conn.getresponse()
+            except (OSError, http.client.HTTPException) as exc:
+                conn.close()
+                raise ModelFailure(f"Gemini could not be reached ({type(exc).__name__})") from None
+        raise ModelFailure("Gemini could not be reached")  # pragma: no cover - loop always returns
+
+    def lines(self, url: str, headers: dict, body: bytes, timeout: float) -> Iterable[bytes]:
+        host, conn, resp = self._open("POST", url, headers, body, timeout)
+        clean = False
+        try:
+            if resp.status != 200:
+                raise ModelFailure(f"Gemini answered HTTP {resp.status}{_error_words(resp)}")
+            try:
+                yield from resp
+            except (OSError, http.client.HTTPException) as exc:
+                raise ModelFailure(f"Gemini stopped answering ({type(exc).__name__})") from None
+            clean = True
+        finally:
+            if clean and not resp.will_close:
+                self._give_back(host, conn)
+            else:
+                conn.close()
+
+    def request(
+        self, method: str, url: str, headers: dict, body: bytes | None, timeout: float
+    ) -> tuple[int, bytes]:
+        host, conn, resp = self._open(method, url, headers, body, timeout)
+        clean = False
+        try:
+            try:
+                raw = resp.read()
+            except (OSError, http.client.HTTPException) as exc:
+                raise ModelFailure(f"Gemini stopped answering ({type(exc).__name__})") from None
+            clean = True
+            return resp.status, (raw if 200 <= resp.status < 300 else b"")
+        finally:
+            if clean and not resp.will_close:
+                self._give_back(host, conn)
+            else:
+                conn.close()
+
+
+_SHARED_KEEPALIVE = KeepAliveTransport()
+
+
+def shared_keepalive() -> KeepAliveTransport:
+    """The process's one keep-alive transport (its connections are per thread inside)."""
+    return _SHARED_KEEPALIVE
 
 
 def request_body(req: ModelRequest) -> dict:

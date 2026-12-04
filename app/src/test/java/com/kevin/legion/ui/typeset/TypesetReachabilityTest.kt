@@ -33,8 +33,10 @@ class TypesetReachabilityTest {
         LegionRoute.FLEET to Page("Car"),
         LegionRoute.APPS to Page("All apps"),
         LegionRoute.SETTINGS to Page("Settings"),
-        LegionRoute.CLAUDE_SESSION to Screen("sheet:claude-watch", "See all"),
+        LegionRoute.CLAUDE_SESSION to Screen(LegionRoute.CONTROL_ROOM, "Tasks and workflows"),
         LegionRoute.CONTROL_ROOM to Screen("sheet:controls", "Claude sessions"),
+        // LAB-517 T2: the StatusLine's Claude button opens the Lab (it opened "sheet:claude-watch").
+        LegionRoute.LAB to Page("Claude sessions"),
         LegionRoute.SETTINGS_SPOTIFY_MEDIA to Page("Media"),
         LegionRoute.CHECKLISTS to Screen("sheet:lists", "a list"),
         LegionRoute.BOUGHT to Screen(LegionRoute.CHECKLISTS, "Bought"),
@@ -81,7 +83,6 @@ class TypesetReachabilityTest {
         "sheet:brief" to Page("Brief"),
         "sheet:more" to Page("More"),
         "sheet:controls" to Page("CONTROLS"),
-        "sheet:claude-watch" to Page("Claude sessions"),
         "sheet:groups" to Page("Bank"),
         // Activities.
         "MainActivity" to Page("LEGION"),

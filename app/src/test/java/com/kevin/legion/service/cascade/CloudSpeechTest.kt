@@ -111,6 +111,171 @@ class CloudSpeechTest {
     }
 
     @Test
+    fun `every clip carries the one fixed style beside its text, never in it, and never a name`() {
+        val part = CloudSpeechWire.speak("Invented line.")
+            .getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
+        assertEquals("Invented line.", part.getString("text"))
+        assertEquals(CloudSpeechWire.STYLE, part.getJSONObject("speechMetadata").getString("style"))
+        // The assistant's name is swappable (CLAUDE.md section 1): the style names no one.
+        for (name in listOf("Alfred", "Moose", "LEGION")) {
+            assertFalse(CloudSpeechWire.STYLE.contains(name, ignoreCase = true))
+        }
+        assertFalse(CloudSpeechWire.speak("Invented line.", style = null).toString().contains("speechMetadata"))
+    }
+
+    @Test
+    fun `a 400 on a styled clip sends it again without, and once that speaks no clip sends it`() = runBlocking<Unit> {
+        GeminiTts.forgetRefusedVoiceForTest()
+        val styled = Collections.synchronizedList(mutableListOf<Boolean>())
+        val fake = FakeGemini { _, body, on ->
+            val part = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
+            val hasStyle = part.has("speechMetadata")
+            styled.add(hasStyle)
+            if (hasStyle) {
+                // Google's generic refusal names no field: the retry is what tells.
+                StreamOutcome.HttpError(400, INVALID_ARGUMENT)
+            } else {
+                on(audioEv(byteArrayOf(1, 2)))
+                StreamOutcome.Ok
+            }
+        }
+        val logs = Collections.synchronizedList(mutableListOf<String>())
+        val tts = GeminiTts(fake, scope, log = { logs.add(it) })
+        assertArrayEquals(byteArrayOf(1, 2), collect(tts.speak("Invented first.")))
+        assertArrayEquals(byteArrayOf(1, 2), collect(tts.speak("Invented second.")))
+        assertEquals(listOf(true, false, false), styled)
+        assertEquals(1, logs.count { it == "tts_style_off" })
+        GeminiTts.forgetRefusedVoiceForTest()
+    }
+
+    @Test
+    fun `a 400 the clip gets without the style too fails it, and the style stays on`() = runBlocking<Unit> {
+        GeminiTts.forgetRefusedVoiceForTest()
+        assertTrue(GeminiTts.mayBeStyle(StreamOutcome.HttpError(400, INVALID_ARGUMENT)))
+        assertTrue(GeminiTts.mayBeStyle(StreamOutcome.HttpError(400, EMPTY_TEXT)))
+        assertFalse(GeminiTts.mayBeStyle(StreamOutcome.HttpError(400, UNKNOWN_VOICE)))
+        assertFalse(GeminiTts.mayBeStyle(StreamOutcome.HttpError(500, INVALID_ARGUMENT)))
+        val styled = Collections.synchronizedList(mutableListOf<Boolean>())
+        val fake = FakeGemini { _, body, _ ->
+            val part = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
+            styled.add(part.has("speechMetadata"))
+            StreamOutcome.HttpError(400, EMPTY_TEXT)
+        }
+        val logs = Collections.synchronizedList(mutableListOf<String>())
+        val tts = GeminiTts(fake, scope, log = { logs.add(it) })
+        val clip = tts.speak("Invented.")
+        collect(clip)
+        assertEquals(TtsOutcome.Failed("http_400"), clip.outcome())
+        assertEquals(listOf(true, false), styled)
+        // Not the style's fault: the next clip still asks for it.
+        collect(tts.speak("Invented again."))
+        assertEquals(listOf(true, false, true, false), styled)
+        assertFalse(logs.contains("tts_style_off"))
+        GeminiTts.forgetRefusedVoiceForTest()
+    }
+
+    /** Each request's voice and whether it carried the style, in order. */
+    private fun sent(fake: FakeGemini): List<Pair<String, Boolean>> = fake.calls.map { (_, body) ->
+        val part = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
+        val voice = body.getJSONObject("generationConfig").getJSONObject("speechConfig")
+            .getJSONObject("voiceConfig").getString("voice")
+        voice to part.has("speechMetadata")
+    }
+
+    @Test
+    fun `a styled 400, then the voice refused unstyled, still goes to Puck, and the style stays on`() =
+        runBlocking<Unit> {
+            GeminiTts.forgetRefusedVoiceForTest()
+            val fake = FakeGemini { _, body, on ->
+                val styled = body.toString().contains("speechMetadata")
+                val v = body.getJSONObject("generationConfig").getJSONObject("speechConfig")
+                    .getJSONObject("voiceConfig").getString("voice")
+                when {
+                    v == "en-xx-invented" && styled -> StreamOutcome.HttpError(400, INVALID_ARGUMENT)
+                    v == "en-xx-invented" -> StreamOutcome.HttpError(400, UNKNOWN_VOICE)
+                    else -> {
+                        on(audioEv(byteArrayOf(7, 8)))
+                        StreamOutcome.Ok
+                    }
+                }
+            }
+            val logs = Collections.synchronizedList(mutableListOf<String>())
+            val tts = GeminiTts(fake, scope, log = { logs.add(it) }, voice = "en-xx-invented")
+            assertArrayEquals(byteArrayOf(7, 8), collect(tts.speak("Invented first.")))
+            // The 400 was the voice's: Puck is asked styled, and the style is not turned off.
+            assertEquals(listOf("en-xx-invented" to true, "en-xx-invented" to false, "Puck" to true), sent(fake))
+            assertEquals(1, logs.count { it.startsWith("tts_voice_fallback") })
+            assertFalse(logs.contains("tts_style_off"))
+            collect(tts.speak("Invented second."))
+            assertEquals("Puck" to true, sent(fake).last())
+            GeminiTts.forgetRefusedVoiceForTest()
+        }
+
+    @Test
+    fun `the voice refused, then Puck's styled 400, speaks Puck unstyled and turns the style off`() =
+        runBlocking<Unit> {
+            GeminiTts.forgetRefusedVoiceForTest()
+            val fake = FakeGemini { _, body, on ->
+                val styled = body.toString().contains("speechMetadata")
+                val v = body.getJSONObject("generationConfig").getJSONObject("speechConfig")
+                    .getJSONObject("voiceConfig").getString("voice")
+                when {
+                    v == "en-xx-invented" -> StreamOutcome.HttpError(400, UNKNOWN_VOICE)
+                    styled -> StreamOutcome.HttpError(400, INVALID_ARGUMENT)
+                    else -> {
+                        on(audioEv(byteArrayOf(7, 8)))
+                        StreamOutcome.Ok
+                    }
+                }
+            }
+            val logs = Collections.synchronizedList(mutableListOf<String>())
+            val tts = GeminiTts(fake, scope, log = { logs.add(it) }, voice = "en-xx-invented")
+            assertArrayEquals(byteArrayOf(7, 8), collect(tts.speak("Invented first.")))
+            assertEquals(listOf("en-xx-invented" to true, "Puck" to true, "Puck" to false), sent(fake))
+            assertEquals(1, logs.count { it == "tts_style_off" })
+            collect(tts.speak("Invented second."))
+            assertEquals("Puck" to false, sent(fake).last())
+            GeminiTts.forgetRefusedVoiceForTest()
+        }
+
+    @Test
+    fun `a styled and an unstyled render of a kept line never share an entry, and the APK clip stands in`() =
+        runBlocking<Unit> {
+            GeminiTts.forgetRefusedVoiceForTest()
+            val fake = FakeGemini { _, body, on ->
+                on(audioEv(if (body.toString().contains("speechMetadata")) byteArrayOf(1, 1) else byteArrayOf(2, 2)))
+                StreamOutcome.Ok
+            }
+            fun key(style: String?) = BundledLines.cloudKey(
+                CloudSpeechWire.TTS_MODEL, CloudSpeechWire.VOICE, CloudSpeechWire.OUTPUT_RATE, "Mm.", 0, style,
+            )
+            val before = "cloud|${CloudSpeechWire.TTS_MODEL}|${CloudSpeechWire.VOICE}|24000|Mm."
+            assertEquals("no style: the key as before styles", before, key(null))
+            assertFalse(key(null) == key(CloudSpeechWire.STYLE))
+            // An unstyled render of his own, from before the style: never played for a styled clip.
+            val kept = ConcurrentHashMap<String, ByteArray>().apply { put(key(null), byteArrayOf(2, 2)) }
+            val tts = GeminiTts(fake, scope, keepLines = setOf("Mm."), kept = kept, bundled = { null })
+            assertFalse(tts.inHand("Mm."))
+            assertArrayEquals(byteArrayOf(1, 1), collect(tts.speak("Mm.")))
+            assertArrayEquals(byteArrayOf(1, 1), kept[key(CloudSpeechWire.STYLE)])
+            assertArrayEquals("the unstyled entry is untouched", byteArrayOf(2, 2), kept[key(null)])
+            // A fresh install: the APK's clip (rendered unstyled) answers until the styled one is rendered.
+            val shipped = byteArrayOf(3, 3)
+            val fresh = GeminiTts(
+                fake, scope, keepLines = setOf("Mm."), kept = ConcurrentHashMap(),
+                bundled = { k -> shipped.takeIf { k == key(null) } },
+            )
+            val asked = fake.calls.size
+            assertTrue(fresh.inHand("Mm."))
+            assertArrayEquals(shipped, collect(fresh.speak("Mm.")))
+            assertEquals("played from the APK, not asked", asked, fake.calls.size)
+            // Nor warmed: the shipped line is not re-rendered styled until the clips are.
+            assertEquals(0, fresh.warm(listOf("Mm.")))
+            assertEquals(asked, fake.calls.size)
+            GeminiTts.forgetRefusedVoiceForTest()
+        }
+
+    @Test
     fun `a transcript loses wrapping quotes and whitespace, nothing else`() {
         assertEquals("add oat milk", CloudSpeechWire.cleanTranscript("  \"add oat milk\"\n"))
         assertEquals("it's fine", CloudSpeechWire.cleanTranscript("it's fine"))
@@ -506,7 +671,8 @@ class CloudSpeechTest {
         val clip = GeminiTts(other, scope, voice = "en-xx-invented").speak("Invented.")
         collect(clip)
         assertEquals(TtsOutcome.Failed("http_400"), clip.outcome())
-        assertEquals("no Puck, no second try", listOf("en-xx-invented"), voices)
+        // No Puck; the one second try is the same voice without the style.
+        assertEquals(listOf("en-xx-invented", "en-xx-invented"), voices)
         // Nothing remembered: the next conversation asks in his voice again.
         val next = FakeGemini { _, body, on ->
             assertEquals("en-xx-invented", body.getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig").getString("voice"))
@@ -623,7 +789,7 @@ class CloudSpeechTest {
     }
 
     @Test
-    fun `a reply speaks sentence by sentence through the cloud voice, in order`() = runBlocking<Unit> {
+    fun `a reply speaks through the cloud voice in order, first sentence alone, rest together`() = runBlocking<Unit> {
         val fake = FakeGemini { _, body, on ->
             val text = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
             // The first sentence is the slowest: order must still hold.
@@ -645,7 +811,12 @@ class CloudSpeechTest {
         speaker.text("tences now. Three.")
         speaker.finishText()
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(3_000) { speaker.await() })
-        assertEquals(listOf("One sentence here.", "Two sentences now.", "Three."), played.map { it.trim() })
+        val asked = fake.calls.map { (_, b) ->
+            b.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
+        }
+        assertEquals(listOf("One sentence here.", "Two sentences now. Three."), asked)
+        // The fake echoes the text as audio; an odd trailing byte waits for a next chunk that never comes.
+        assertEquals(listOf("One sentence here.", "Two sentences now. Three"), played.map { it.trim() })
     }
 
     // --- the seam ---------------------------------------------------------------------------------
@@ -694,5 +865,8 @@ class CloudSpeechTest {
         const val UNKNOWN_VOICE = "No matching speaker voice found for name: en-xx-invented and language: "
         const val EMPTY_VOICE = "Received empty voice name."
         const val EMPTY_TEXT = "Input string cannot be empty."
+
+        /** Google's generic 400, which names no field. */
+        const val INVALID_ARGUMENT = "Request contains an invalid argument."
     }
 }

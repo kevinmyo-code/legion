@@ -92,6 +92,27 @@ def test_the_log_line_agrees_with_the_trace(auth_client, engine, caplog):
     assert line["spoken"] == "true"
 
 
+def test_the_log_line_splits_the_brain_step(auth_client, engine, caplog):
+    """Names and numbers only: the router's time, the speech path, and one entry per model round
+    and per tool call. Two rounds: a tool call, then the answer."""
+    caplog.set_level("WARNING", logger=PIPELINE_LOG)
+    engine.rounds = [m.call("read_calendar", {}), m.say("Nothing on today.", 300, 8)]
+    _spoken_turn(auth_client, engine)
+    turn = AgentTurn.objects.get()
+    line = _line(caplog)
+    assert int(line["router_ms"]) >= 0
+    assert line["stt_mode"] in ("batch", "live")
+    rounds = line["round_detail"].split("|")
+    agent = AgentModelCall.objects.filter(turn=turn, node="agent").order_by("round")
+    assert len(rounds) == agent.count() == int(line["rounds"])
+    assert rounds[0].startswith("0:ft") and "/in100/c0" in rounds[0]
+    assert "/in300/c0" in rounds[-1]
+    tools = line["tool_detail"].split("|") if line["tool_detail"] else []
+    assert len(tools) == int(line["tools"])
+    # Nothing said or heard rides the line.
+    assert "Nothing on today" not in " ".join(line.values())
+
+
 def test_a_turn_with_no_row_logs_no_turn_and_keeps_llm_usage_only(
     auth_client, engine, caplog, monkeypatch
 ):

@@ -22,15 +22,22 @@ class ReplySpeakerTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** A fake voice. Each clip sends one frame per word (the word's bytes) and then completes. */
+    /**
+     * A fake voice. Each clip sends one frame per word (the word's bytes) and then completes. With
+     * [streamLive] a streamed clip speaks each word as it is appended, as the laptop's does, so its
+     * audio plays while its text is still growing.
+     */
     private class FakeVoice(
         override val streamsText: Boolean = false,
         val silentFor: Set<String> = emptySet(),
         val failFor: Set<String> = emptySet(),
         val refuseStream: Boolean = false,
         val frameDelayMs: Long = 0,
+        groups: Boolean = false,
+        val streamLive: Boolean = false,
     ) : TextToSpeech {
         override val sampleRate = 24_000
+        override val groupsSentences = groups
         val asked = Collections.synchronizedList(mutableListOf<String>())
         private var nextId = 0
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -59,10 +66,13 @@ class ReplySpeakerTest {
 
             override fun append(text: String) {
                 sb.append(text)
+                if (streamLive) text.split(" ").filter { it.isNotBlank() }.forEach { frames.trySend(it.toByteArray()) }
             }
 
             override fun finish() {
-                if (refuseStream) {
+                if (streamLive) {
+                    if (done.complete(TtsOutcome.Done(10, 5))) frames.close()
+                } else if (refuseStream) {
                     done.complete(TtsOutcome.Failed("bad_request"))
                     frames.close()
                 } else {
@@ -155,6 +165,283 @@ class ReplySpeakerTest {
         assertEquals("Done. The timer is set. Anything else?", s.spoken())
     }
 
+    // --- breath grouping (Gemini TTS) -------------------------------------------------------------
+
+    @Test
+    fun `a grouping voice gets the first piece alone, then the sentences after it together`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val ear = Ear()
+        val s = speaker(voice, ear)
+        s.text("Your next service is due soon. The oil was changed in March. ")
+        s.text("The tyres were rotated then too. The brakes look fine. Anything else?")
+        s.finishText()
+        assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+        assertEquals(
+            listOf(
+                "Your next service is due soon.",
+                "The oil was changed in March. The tyres were rotated then too. The brakes look fine.",
+                "Anything else?",
+            ),
+            voice.asked,
+        )
+        assertEquals(
+            "Your next service is due soon. The oil was changed in March. The tyres were rotated then too. " +
+                "The brakes look fine. Anything else?",
+            s.spoken(),
+        )
+    }
+
+    @Test
+    fun `a long first sentence's first clause goes alone, the rest of it joins the group`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val s = speaker(voice, Ear())
+        // Streamed: the clause mark arrives before the sentence's end does.
+        s.text("Looking at the week ahead for you, there are")
+        s.text(" three things worth knowing. The first is Tuesday.")
+        s.finishText()
+        withTimeout(2_000) { s.await() }
+        assertEquals(
+            listOf("Looking at the week ahead for you,", "there are three things worth knowing. The first is Tuesday."),
+            voice.asked,
+        )
+    }
+
+    @Test
+    fun `a group goes at the char cap before three sentences`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val s = speaker(voice, Ear())
+        // 210 chars each: one is under the cap, two pass it.
+        val long = "word ".repeat(42).trim() + "."
+        s.text("First. $long $long Last one.")
+        // The two long sentences pass 400 chars together: they go before the reply is finished.
+        while (voice.asked.size < 2) delay(5)
+        assertEquals(listOf("First.", "$long $long"), voice.asked.toList())
+        s.finishText()
+        withTimeout(2_000) { s.await() }
+        assertEquals("Last one.", voice.asked.last())
+    }
+
+    @Test
+    fun `a one-sentence reply is one request, a non-grouping voice still one per sentence`() = runBlocking<Unit> {
+        val grouping = FakeVoice(groups = true)
+        val s = speaker(grouping, Ear())
+        s.text("All done.")
+        s.finishText()
+        assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+        assertEquals(listOf("All done."), grouping.asked)
+
+        val plain = FakeVoice()
+        val p = speaker(plain, Ear())
+        p.text("One. Two. Three.")
+        p.finishText()
+        withTimeout(2_000) { p.await() }
+        assertEquals(listOf("One.", "Two.", "Three."), plain.asked)
+    }
+
+    @Test
+    fun `a speaker told not to group sends each sentence alone, even to a grouping voice`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val s = ReplySpeaker(
+            tts = voice, scope = scope, play = { true }, firstFrameTimeoutMs = 500,
+            onFirstAudio = { _, _ -> }, onClipStarted = {}, normalise = { it }, groupSentences = false,
+        )
+        s.text("One. Two. Three.")
+        s.finishText()
+        withTimeout(2_000) { s.await() }
+        assertEquals(listOf("One.", "Two.", "Three."), voice.asked)
+    }
+
+    @Test
+    fun `what is held goes when a round of tools starts, not after it`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val s = speaker(voice, Ear())
+        s.text("Sure thing. Let me look that up for you. ")
+        assertEquals(listOf("Sure thing."), voice.asked.toList())
+        s.roundEnded()
+        assertEquals(listOf("Sure thing.", "Let me look that up for you."), voice.asked.toList())
+        s.text("It is on Friday.")
+        s.finishText()
+        withTimeout(2_000) { s.await() }
+        assertEquals("It is on Friday.", voice.asked.last())
+    }
+
+    @Test
+    fun `a code line between the model's text sends what is held first`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val s = speaker(voice, Ear())
+        s.text("Adding it now. One moment please. ")
+        s.line("Done: added milk to Groceries.") {}
+        s.text("Anything else?")
+        s.finishText()
+        withTimeout(2_000) { s.await() }
+        assertEquals(
+            listOf("Adding it now.", "One moment please.", "Done: added milk to Groceries.", "Anything else?"),
+            voice.asked,
+        )
+    }
+
+    @Test
+    fun `a barge-in while sentences are held drops them unasked`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true, frameDelayMs = 60)
+        val ear = Ear()
+        val s = speaker(voice, ear)
+        s.text("One two three four. Held back here. ")
+        while (ear.heard.isEmpty()) delay(5)
+        s.interrupt()
+        s.finishText()
+        s.roundEnded()
+        assertEquals(ReplySpeaker.Outcome.Interrupted, withTimeout(2_000) { s.await() })
+        assertEquals(listOf("One two three four."), voice.asked.toList())
+        assertEquals("One two three four.", s.spoken())
+    }
+
+    @Test
+    fun `a barge-in mid-group cuts its clip, and only the sentences that started count as heard`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true, frameDelayMs = 60)
+        val ear = Ear()
+        val s = speaker(voice, ear)
+        s.text("Right. First of the group. Second of the group. Third of the group. Never asked.")
+        // "Right." plays, then the group's first word.
+        while (ear.heard.size < 2) delay(5)
+        s.interrupt()
+        assertEquals(ReplySpeaker.Outcome.Interrupted, withTimeout(2_000) { s.await() })
+        val group = "First of the group. Second of the group. Third of the group."
+        assertEquals(listOf("Right.", group), voice.asked.toList())
+        assertTrue(ear.heard.size < 2 + 12)
+        assertEquals("Right. First of the group.", s.spoken())
+    }
+
+    /** A speaker on a grouping voice that is cut off when the word [cutAt] is handed to the player. */
+    private fun cutSpeaker(
+        voice: FakeVoice,
+        captions: MutableList<String>,
+        cutAt: String?,
+        aheadMs: Long = 0,
+    ): ReplySpeaker {
+        lateinit var s: ReplySpeaker
+        s = ReplySpeaker(
+            tts = voice, scope = scope, firstFrameTimeoutMs = 500, normalise = { it },
+            play = { pcm ->
+                if (String(pcm) == cutAt) s.interrupt()
+                true
+            },
+            onFirstAudio = { _, _ -> }, onClipStarted = { captions.add(it) }, aheadMs = { aheadMs },
+        )
+        return s
+    }
+
+    private val cutReply = "Right, here we are now. First of the group is long enough. " +
+        "Second of the group runs on a while. Shall I go on?"
+
+    @Test
+    fun `a question in a cut group's unplayed sentence is not history and opens no follow-up`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val captions = Collections.synchronizedList(mutableListOf<String>())
+        val s = cutSpeaker(voice, captions, cutAt = "runs")
+        s.text(cutReply)
+        s.finishText()
+        assertEquals(ReplySpeaker.Outcome.Interrupted, withTimeout(2_000) { s.await() })
+        assertEquals(
+            listOf(
+                "Right, here we are now.",
+                "First of the group is long enough. Second of the group runs on a while. Shall I go on?",
+            ),
+            voice.asked.toList(),
+        )
+        // The caption moved sentence by sentence as each started, and stopped where he cut in.
+        assertEquals(
+            listOf(
+                "Right, here we are now.", "First of the group is long enough.", "Second of the group runs on a while.",
+            ),
+            captions.toList(),
+        )
+        assertEquals(
+            "Right, here we are now. First of the group is long enough. Second of the group runs on a while.",
+            s.spoken(),
+        )
+        assertFalse(s.spoken().contains("Shall I go on?"))
+        // The session's lastClipText is the last caption: the follow-up window reads it.
+        assertFalse(com.kevin.legion.service.FollowUpWindow.isQuestion(captions.last()))
+    }
+
+    @Test
+    fun `a group played to its end captions each sentence in order, and its question opens the follow-up`() =
+        runBlocking<Unit> {
+            val voice = FakeVoice(groups = true)
+            val captions = Collections.synchronizedList(mutableListOf<String>())
+            val s = cutSpeaker(voice, captions, cutAt = null)
+            s.text(cutReply)
+            s.finishText()
+            assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+            assertEquals(
+                listOf(
+                    "Right, here we are now.", "First of the group is long enough.",
+                    "Second of the group runs on a while.", "Shall I go on?",
+                ),
+                captions.toList(),
+            )
+            assertEquals(cutReply, s.spoken())
+            assertTrue(com.kevin.legion.service.FollowUpWindow.isQuestion(captions.last()))
+        }
+
+    @Test
+    fun `audio still in the player's buffer is not heard yet, so a cut counts the group first sentence only`() =
+        runBlocking<Unit> {
+            val voice = FakeVoice(groups = true)
+            val captions = Collections.synchronizedList(mutableListOf<String>())
+            // Ten seconds ahead of the speaker: nothing past the group's first sentence is out yet.
+            val s = cutSpeaker(voice, captions, cutAt = "runs", aheadMs = 10_000)
+            s.text(cutReply)
+            s.finishText()
+            assertEquals(ReplySpeaker.Outcome.Interrupted, withTimeout(2_000) { s.await() })
+            assertEquals("Right, here we are now. First of the group is long enough.", s.spoken())
+            assertEquals("First of the group is long enough.", captions.last())
+        }
+
+    @Test
+    fun `a round of tools speaks the tail before it, unspaced, and the first sentence after it alone`() =
+        runBlocking<Unit> {
+            val voice = FakeVoice(groups = true)
+            val s = speaker(voice, Ear())
+            s.text("Sure thing. Let me check.")
+            assertEquals(listOf("Sure thing."), voice.asked.toList())
+            // Twice, as the session calls it (the tool calls, then their start): the second does nothing.
+            s.roundEnded()
+            s.roundEnded()
+            assertEquals(listOf("Sure thing.", "Let me check."), voice.asked.toList())
+            s.text("It is on Friday. The time is noon.")
+            // At once, not held for a group behind the reply's first piece.
+            assertEquals(listOf("Sure thing.", "Let me check.", "It is on Friday."), voice.asked.toList())
+            s.text(" Want a reminder? ")
+            assertEquals(3, voice.asked.size)
+            s.finishText()
+            assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+            assertEquals("The time is noon. Want a reminder?", voice.asked.last())
+            assertEquals("Sure thing. Let me check. It is on Friday. The time is noon. Want a reminder?", s.spoken())
+
+            // A voice that does not group speaks the tail before the tools too.
+            val plain = FakeVoice()
+            val p = speaker(plain, Ear())
+            p.text("Let me check.")
+            p.roundEnded()
+            assertEquals(listOf("Let me check."), plain.asked.toList())
+            p.finishText()
+            withTimeout(2_000) { p.await() }
+        }
+
+    @Test
+    fun `after a round of tools a long first sentence may be cut at a clause again`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val s = speaker(voice, Ear())
+        s.text("Let me look at the calendar. Then the weather.")
+        s.roundEnded()
+        s.text("Looking at the week ahead for you, there are")
+        assertEquals("Looking at the week ahead for you,", voice.asked.last())
+        s.text(" three things. The first is Tuesday.")
+        s.finishText()
+        withTimeout(2_000) { s.await() }
+    }
+
     @Test
     fun `a streaming voice gets one clip fed whole words`() = runBlocking<Unit> {
         val voice = FakeVoice(streamsText = true)
@@ -165,6 +452,49 @@ class ReplySpeakerTest {
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
         assertEquals(listOf("<stream>"), voice.asked)
         assertEquals(listOf("It", "is", "\$1,284.17", "today."), ear.heard)
+    }
+
+    @Test
+    fun `a streamed clip heard while its text still grows is heard whole, played out or cut off`() = runBlocking<Unit> {
+        for (cut in listOf(false, true)) {
+            val voice = FakeVoice(streamsText = true, streamLive = true)
+            val ear = Ear()
+            val captions = Collections.synchronizedList(mutableListOf<String>())
+            val s = ReplySpeaker(
+                tts = voice, scope = scope, play = { ear.play(it) }, firstFrameTimeoutMs = 500,
+                onFirstAudio = { _, _ -> }, onClipStarted = { captions.add(it) }, normalise = { it },
+            )
+            s.text("Your balance is ")
+            // Its first words are out of the speaker before the rest of its text is written.
+            withTimeout(2_000) { while (ear.heard.size < 3) delay(5) }
+            s.text("four dollars. ")
+            withTimeout(2_000) { while (ear.heard.size < 5) delay(5) }
+            if (cut) {
+                s.interrupt()
+                s.text("Never said. ")
+                s.finishText()
+                assertEquals(ReplySpeaker.Outcome.Interrupted, withTimeout(2_000) { s.await() })
+            } else {
+                s.finishText()
+                assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+            }
+            assertEquals(listOf("<stream>"), voice.asked.toList())
+            assertEquals(listOf("Your", "balance", "is", "four", "dollars."), ear.heard.toList())
+            assertEquals("cut=$cut", "Your balance is four dollars.", s.spoken())
+            assertEquals(1, captions.size)
+        }
+    }
+
+    @Test
+    fun `a grouped sentence counts as heard only once the audio is a little past its estimated start`() {
+        // Ten bytes a char: the second sentence starts at char 6 (the joining space counts), byte 60
+        // by the pace, about 69 placed late (SentencePlayhead.LATE).
+        val head = SentencePlayhead(listOf("Abcd.", "Efgh."), bytesPerChar = 10.0)
+        assertEquals(listOf("Abcd."), head.advance(0))
+        assertEquals(emptyList<String>(), head.advance(61))
+        assertEquals(emptyList<String>(), head.advance(67))
+        assertEquals(listOf("Efgh."), head.advance(70))
+        assertEquals(emptyList<String>(), head.finish())
     }
 
     @Test

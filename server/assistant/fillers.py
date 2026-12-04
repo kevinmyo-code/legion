@@ -69,6 +69,7 @@ FILLERS: dict[str, tuple[bool, tuple[str, ...]]] = {
     "check_conditions": (True, ("Checking the conditions.", "Looking at the weather feeds.")),
     "github_status": (True, ("Checking GitHub.", "Looking at the builds.")),
     "board_status": (False, ("Checking the board.", "Looking at what's in flight.")),
+    "lab_status": (True, ("Checking the lab.", "Looking at the projects.")),
     "add_backlog_idea": (False, ("Scoring the idea.", "Weighing that one up.")),
     # LEGION itself and the demo
     "legion_docs": (False, ("Looking through the design docs.", "Checking the docs.")),

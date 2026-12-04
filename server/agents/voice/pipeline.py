@@ -320,9 +320,10 @@ def voice_turn(
                     raise SpeechFailure(STT_BLOCKED)
                 if streamed is not None and streamed.heard is not None:
                     heard = streamed.heard
-                    timings.update(audio_ms=heard.audio_ms, stt_ms=heard.ms)
+                    timings.update(audio_ms=heard.audio_ms, stt_ms=heard.ms, stt_mode="live")
                 else:
                     heard = stage.transcribe(speech, utterance.audio, timings)
+                    timings["stt_mode"] = "batch"
             except SpeechFailure as exc:
                 timings["stt_failed"] = str(exc)
                 status = "stt_failed"
@@ -414,11 +415,7 @@ def voice_turn(
             status,
             cancel.turn_id,
             True,
-            (
-                f" stream=1 stt_fallback={streamed.fallback} stt_failure={streamed.failure or '-'}"
-                if streamed is not None
-                else ""
-            ),
+            streamed.log_tail() if streamed is not None else "",
         )
 
 

@@ -2,6 +2,12 @@
 `LEGION_AGENTS_STREAM_STT` on top of `LEGION_AGENTS_TURN`). The client streams the audio to the
 engine while the member speaks, and a streaming transcription model hears it as it comes.
 
+The switch has three values (`agents/legion/flags.py`): `off` answers 404 before the body is read;
+`probe` answers only the diagnostic below and refuses every real turn as switched off (404, code
+`stream_off`) right after the metadata frame, before the allowance, the key or any session; `on`
+takes turns. A refusal written before the end frame shuts the connection's read side once it is
+sent (`FrameReader.abandon`), so the server does not drain the rest of the upload.
+
 ## The transport: one long request per utterance
 
 The request body is the utterance, sent as it is spoken (HTTP/1.1 chunked), in frames:
@@ -42,8 +48,10 @@ under the 32 MiB HTTP/1 cap (a 28 s utterance is 0.9 MB).
 - The final transcript is the stream's, unless the session failed, stalled past
   `live_stt.FINAL_TIMEOUT_S` or disagreed with itself: then the batch path transcribes the held
   audio (with the hedge rule when its switch is on). `stt_fallback` says which.
-- Whatever the stream heard, the clip still passes the speech module's own gates (too short, too
-  quiet, no voice): a clip they call noise is `ignored: noise`, and the stream's words are dropped.
+- At the end frame, before any wait for words, the clip passes the speech module's own gates (too
+  short, too quiet, no voice): a clip they call noise is `ignored: noise` at once. The session is
+  closed with no end signal (`activityEnd`), the audio it already sent is paid for, nothing falls
+  back to the batch path, and the turn line marks `stt_gated_early`.
   Then the pipeline's checks run on the final words as on every turn (no words, the crisis check,
   the write gate in the turn).
 - A transcript the service blocks is refused as the batch path refuses it (`stt_blocked`), and
@@ -56,6 +64,7 @@ under the 32 MiB HTTP/1 cap (a 28 s utterance is 0.9 MB).
 from __future__ import annotations
 
 import json
+import socket
 import struct
 import time
 from collections.abc import Callable
@@ -138,6 +147,8 @@ class FrameReader:
         self.wall_s = UPLOAD_WALL_MS / 1000
         self.first_done = False
         self.over_wall = False
+        # The end frame came (or the body ended): nothing more of this body will be read.
+        self.ended = False
 
     def _fill(self, wanted: int) -> bool:
         # Asks for exactly what the next frame still needs: gunicorn's `Body.read(n)` waits until
@@ -206,6 +217,26 @@ class FrameReader:
                 pass
             self._restore = None
 
+    @property
+    def done(self) -> bool:
+        """The body was read to its end frame, or to its own end. A read cut off (a stall, a
+        deadline, the upload wall, a dropped connection) is not done: the client may still be
+        sending."""
+        return self.ended or (self.eof and not (self.stalled or self.over_wall or self.broken))
+
+    def abandon(self) -> None:
+        """Shuts the connection's read side, for a refusal written before the end frame: the
+        server would otherwise read the rest of the upload to its end before taking the next
+        request on the connection (gunicorn 23, `http/parser.py`), holding a worker for as long as
+        the client keeps speaking. Never on the normal path. Idempotent; a closed socket is
+        ignored."""
+        if self.sock is None:
+            return
+        try:
+            self.sock.shutdown(socket.SHUT_RD)
+        except Exception:  # noqa: BLE001 - already closed or never connected
+            pass
+
     def next(self) -> tuple[bytes, bytes] | None:
         if not self._fill(HEADER.size):
             self._cut_off()
@@ -228,6 +259,8 @@ class FrameReader:
         payload = self.buffer[HEADER.size : HEADER.size + length]
         self.buffer = self.buffer[HEADER.size + length :]
         self.first_done = True
+        if kind == b"E":
+            self.ended = True
         return kind, payload
 
 
@@ -243,6 +276,18 @@ def json_payload(payload: bytes, limit: int = MAX_META_BYTES) -> dict:
     return data
 
 
+# The stream's timing marks on the `agents_voice_turn` line (ms from the request's arrival;
+# `upload_span_ms` is the first audio frame to the end frame).
+LOG_MARKS = (
+    "stream_open_ms",
+    "audio_first_ms",
+    "end_signal_ms",
+    "upload_span_ms",
+    "stt_done_ms",
+    "stt_gated_early",
+)
+
+
 @dataclass
 class Streamed:
     """What the stream gave one utterance, for the pipeline: the held audio, the final transcript
@@ -256,6 +301,19 @@ class Streamed:
     fallback: int = 0
     failure: str = ""
     marks: dict = field(default_factory=dict)
+    # How the stream's usage was counted (`live_stt.usage_total`): last, sum, or none (estimated).
+    usage_mode: str = "none"
+
+    def log_tail(self) -> str:
+        """The stream's part of the `agents_voice_turn` line: names and numbers only. A mark the
+        utterance did not reach is -1 (`stt_gated_early` is 0 or 1)."""
+        marks = " ".join(
+            f"{k}={self.marks.get(k, 0 if k == 'stt_gated_early' else -1)}" for k in LOG_MARKS
+        )
+        return (
+            f" stream=1 stt_fallback={self.fallback} stt_failure={self.failure or '-'} {marks}"
+            f" stt_usage={self.usage_mode}"
+        )
 
 
 def take_utterance(
@@ -279,6 +337,7 @@ def take_utterance(
     failure = ""
     try:
         session.open()
+        marks["stream_open_ms"] = ms()
     except StreamFailure as exc:
         session, failure = None, str(exc)
     pcm = bytearray()
@@ -327,6 +386,8 @@ def _read_and_finish(
                         on_interim(session.interim)
             elif kind == b"E":
                 marks["end_signal_ms"] = ms()
+                if "audio_first_ms" in marks:
+                    marks["upload_span_ms"] = marks["end_signal_ms"] - marks["audio_first_ms"]
                 total = json_payload(payload).get("bytes")
                 if total != len(pcm):
                     raise FrameError(
@@ -337,13 +398,22 @@ def _read_and_finish(
             else:
                 raise FrameError("bad_request", "Only audio and the end frame follow the metadata.")
         pcm_bytes = bytes(pcm)
+        audio_ms = len(pcm_bytes) // 32
         prompt, output = _estimate(dead, pcm_bytes) if dead is not None else (0, 0)
-        heard = None
-        if session is not None:
+        heard = _gate(pcm_bytes, audio_ms)
+        usage_mode = "none"
+        if heard is not None:
+            # Noise: its words would be dropped, so none are waited for. The session closes with
+            # no end signal; the audio it already sent is paid for.
+            marks["stt_gated_early"] = 1
+            if session is not None:
+                prompt, output = _estimate(session, pcm_bytes)
+        elif session is not None:
             try:
                 result = session.finish()
                 prompt, output = result.prompt_tokens, result.output_tokens
-                heard = _gated_or_heard(pcm_bytes, result.text, result.final_s)
+                usage_mode = result.usage_mode
+                heard = _heard(result.text, audio_ms, result.final_s)
             except StreamFailure as exc:
                 failure = str(exc)
                 prompt, output = _estimate(session, pcm_bytes)
@@ -360,6 +430,7 @@ def _read_and_finish(
             fallback=int(heard is None and failure != BLOCKED),
             failure=failure,
             marks=marks,
+            usage_mode=usage_mode,
         )
     finally:
         if session is not None:
@@ -375,16 +446,20 @@ def _estimate(session: TranscribeSession, pcm: bytes) -> tuple[int, int]:
     return session.sent_bytes * AUDIO_TOKENS_PER_S // 32_000 + 1, 0
 
 
-def _gated_or_heard(pcm: bytes, text: str, final_s: float):
-    """The speech module's own gates on the whole clip, whatever the stream heard; then its
-    no-speech rules on the words (`clean_transcript`)."""
-    audio_ms = len(pcm) // 32
+def _gate(pcm: bytes, audio_ms: int):
+    """The speech module's own gates on the whole clip, at the end frame and before any wait for
+    words: a gated `Heard` when the clip is noise (too short, too quiet, no voice), else None."""
     if (
         len(pcm) < speech_mod.MIN_AUDIO_BYTES
         or speech_mod.loudest_100ms(pcm) < speech_mod.LOUDNESS_GATE_RMS
         or not speech_mod.voiced_speech(pcm)
     ):
         return speech_mod.Heard("", audio_ms, 0, gated=True)
+    return None
+
+
+def _heard(text: str, audio_ms: int, final_s: float):
+    """The stream's final words through the speech module's no-speech rules (`clean_transcript`)."""
     return speech_mod.Heard(speech_mod.clean_transcript(text), audio_ms, int(final_s * 1000))
 
 

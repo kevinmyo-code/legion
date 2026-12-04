@@ -102,6 +102,12 @@ interface TextToSpeech {
      * TTS does; any other voice gets every tag stripped.
      */
     val performsTags: Boolean get() = false
+
+    /**
+     * True when the reply's sentences after its first piece go to [speak] together ([BreathGroups]),
+     * so intonation carries across them: Gemini TTS, whose every request starts its prosody afresh.
+     */
+    val groupsSentences: Boolean get() = false
 }
 
 interface StreamingSpeechClip : SpeechClip {

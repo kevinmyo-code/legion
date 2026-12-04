@@ -1,0 +1,864 @@
+"""Wide router reads (ADR 0097 amended 2026-12-03, Kevin: "skip the second round more often"):
+more reads the router runs before the model's first round, a day read for a plain follow-up, and
+two reads whose answer code says with no model round, all behind LEGION_AGENTS_WIDE_READS.
+
+1. **Off is what it was.** `router_reads_flag_off.json` is every corpus and eval sentence's route
+   AND reads as the router decided them before this change (written from the base commit); with
+   the switch off the router decides each the same, follow-up reads included.
+2. **On changes reads, never a route.** The same sentences route identically with it on.
+3. **The new reads**, each pinned to the sentence that asks for it, and what still picks none.
+4. **The loader** refuses a wide rule it must not run, as it does the old table.
+5. **The words code says** (`read_words.py`): only what the read returned; empty is said as empty;
+   anything it cannot say whole goes back to the model.
+6. **A turn**: no model round for a code-said answer, one for a router read, and the model again
+   when the read failed. The eval suite's code-said cases replay with no rounds at all.
+
+Every model answer is scripted (`FakeModel`); nothing reaches Google, every utterance is invented.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+import yaml
+
+from agents.evals import fixture, runner
+from agents.evals.runner import member_request
+from agents.legion import guards, read_words, router, router_reads, specs, twins
+from agents.legion.flags import WIDE_READS_ENV
+from agents.legion.turn import open_conversation, previous_reads, run_turn
+from agents.models import AgentModelCall, AgentToolCall, AgentTurn
+from agents.runtime import model as m
+
+DATA = Path(__file__).resolve().parent / "data"
+GOLDEN = json.loads((DATA / "router_reads_flag_off.json").read_text(encoding="utf-8"))
+DAY = "2026-03-10"  # a Tuesday
+NOW = dt.datetime(2026, 3, 10, 17, 0, tzinfo=dt.UTC)  # 11:00 in Chicago
+TODAY = dt.date(2026, 3, 10)
+
+
+@pytest.fixture
+def off(monkeypatch):
+    monkeypatch.delenv(WIDE_READS_ENV, raising=False)
+    monkeypatch.delenv("LEGION_MAIL", raising=False)
+
+
+@pytest.fixture
+def on(monkeypatch):
+    monkeypatch.setenv(WIDE_READS_ENV, "on")
+    monkeypatch.delenv("LEGION_MAIL", raising=False)
+
+
+def _decide(said, previous=router.GENERALIST, previous_reads=()):
+    return router.decide(said, previous, False, False, DAY, False, previous_reads)
+
+
+# =============================================================================
+# 1-2. Off is what it was; on changes reads, never a route
+# =============================================================================
+
+
+def test_the_golden_covers_the_corpus_and_every_eval_sentence():
+    assert len(GOLDEN) >= 300
+    assert any(row[2]["reads"] for row in GOLDEN)
+
+
+@pytest.mark.parametrize("value", ["", "off", "1", "true", "ON "])
+def test_only_on_turns_it_on(monkeypatch, value):
+    from agents.legion import flags
+
+    monkeypatch.setenv(WIDE_READS_ENV, value)
+    assert flags.wide_reads_enabled() is (value.strip().lower() == "on")
+
+
+def test_off_decides_every_sentence_as_before(off):
+    changed = []
+    for said, previous, want in GOLDEN:
+        # A follow-up's reads are never looked at with the switch off, whatever came before.
+        got = _decide(said, previous, ("read_calendar",)).to_route()
+        if got != want:
+            changed.append((said, previous, got, want))
+    assert changed == []
+
+
+def test_on_routes_every_sentence_as_before(on):
+    moved = []
+    for said, previous, want in GOLDEN:
+        got = _decide(said, previous, ("read_calendar",)).to_route()
+        if {k: got[k] for k in ("agents", "reason", "domains")} != {
+            k: want[k] for k in ("agents", "reason", "domains")
+        }:
+            moved.append((said, previous, got, want))
+    assert moved == []
+
+
+def test_on_keeps_every_read_off_picked_but_the_to_do_list(on):
+    """With it on, a sentence keeps the read it had (the speaking flag aside), except the to-do
+    list, which `_day` used to read as the calendar ("what's on ...")."""
+    lost = []
+    for said, previous, want in GOLDEN:
+        got = [{"name": r["name"], "args": r["args"]} for r in _decide(said, previous).reads]
+        if want["reads"] and got != want["reads"]:
+            lost.append((said, got, want["reads"]))
+    assert lost == [
+        (
+            "what's on my to-do list",
+            [{"name": "read_list", "args": {}}],
+            [{"name": "read_calendar", "args": {"from": DAY, "to": DAY}}],
+        )
+    ]
+
+
+# =============================================================================
+# 3. The new reads
+# =============================================================================
+
+WEEK = {"from": DAY, "to": "2026-03-16"}
+TOMORROW = {"from": "2026-03-11", "to": "2026-03-11"}
+FRIDAY = {"from": "2026-03-13", "to": "2026-03-13"}
+TODAY_ARGS = {"from": DAY, "to": DAY}
+
+# (said, previous, previous turn's reads, the reads with the switch on). A read that `speaks` is
+# written with a trailing "!".
+WIDE = [
+    # code says the answer
+    ("what's due today", "generalist", (), [("read_calendar!", TODAY_ARGS)]),
+    ("is anything overdue?", "generalist", (), [("read_calendar!", TODAY_ARGS)]),
+    ("what do I have due?", "generalist", (), [("read_calendar!", TODAY_ARGS)]),
+    ("anything due tomorrow", "generalist", (), [("read_calendar!", TOMORROW)]),
+    ("what's due this week", "generalist", (), [("read_calendar!", WEEK)]),
+    ("what's due Friday", "generalist", (), [("read_calendar!", FRIDAY)]),
+    ("what reminders do I have", "generalist", (), [("read_list!", {})]),
+    ("what are my reminders?", "generalist", (), [("read_list!", {})]),
+    ("read me my reminders", "generalist", (), [("read_list!", {})]),
+    ("what's on my to-do list", "generalist", (), [("read_list!", {})]),
+    # the model answers from the read
+    ("what's on my calendar this week", "generalist", (), [("read_calendar", WEEK)]),
+    ("any meetings this week", "generalist", (), [("read_calendar", WEEK)]),
+    ("what's on my calendar on Friday", "generalist", (), [("read_calendar", FRIDAY)]),
+    ("what do I have today", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    ("how much have I spent this month?", "generalist", (), [("monthly_spend", {})]),
+    ("how am I doing against my budget?", "generalist", (), [("budgets", {})]),
+    ("what's my budget looking like", "generalist", (), [("budgets", {})]),
+    ("what pending charges have I logged?", "generalist", (), [("list_pending_transactions", {})]),
+    ("what's my net worth", "generalist", (), [("net_worth", {})]),
+    ("what's my runway", "generalist", (), [("runway", {})]),
+    ("what's my cash flow this month", "generalist", (), [("cash_flow", {})]),
+    ("what are my goals", "generalist", (), [("list_goals", {})]),
+    ("what's in my memory", "generalist", (), [("list_memories", {})]),
+    # a day follow-up after a calendar read
+    ("and tomorrow?", "day", ("read_calendar",), [("read_calendar", TOMORROW)]),
+    ("what about tomorrow?", "day", ("read_calendar",), [("read_calendar", TOMORROW)]),
+    ("what about Friday", "day", ("read_calendar",), [("read_calendar", FRIDAY)]),
+    ("and this week", "day", ("read_calendar", "read_calendar"), [("read_calendar", WEEK)]),
+    # two domains: two reads, and the model answers both
+    (
+        "what's due today and can I afford lunch",
+        "generalist",
+        (),
+        [("read_calendar", TODAY_ARGS), ("safe_to_spend", {})],
+    ),
+    # a due ask with more after it: read, but the model answers the rest
+    (
+        "what's due today and when is my dentist appointment",
+        "generalist",
+        (),
+        [("read_calendar", TODAY_ARGS)],
+    ),
+    ("what's due today and how are my grades", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    ("what's due today for chemistry", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    # an ask that names school: code would say reminders too, so the model answers the read
+    ("what's due for school this week", "generalist", (), [("read_calendar", WEEK)]),
+    ("what's due for school today", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    ("what homework is due today", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    ("any assignments due", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    # ---- what still picks no read ----
+    ("is anything due before my meeting on Friday", "generalist", (), []),
+    ("what's due for chem 120", "generalist", (), []),
+    ("what's due by Friday", "generalist", (), []),
+    ("add buy stamps to my to-do list", "generalist", (), []),
+    ("do I have any reminders today", "generalist", (), []),
+    ("remind me to call the landlord tomorrow", "generalist", (), []),
+    ("what's due next week", "generalist", (), []),
+    ("what's on my calendar on Friday and Saturday", "generalist", (), []),
+    ("how much have I spent on groceries", "generalist", (), []),
+    ("forget what I said about my budget", "generalist", (), []),
+    ("what is my workout schedule", "generalist", (), []),
+    # its GET can store a proposal (`get_energy_estimate`): the model's to call, never a pre-run
+    ("how many calories should I eat", "generalist", (), []),
+    ("what's my energy estimate", "generalist", (), []),
+    # a follow-up after anything but one calendar read, or after another spec
+    ("and tomorrow?", "day", ("read_list",), []),
+    ("and tomorrow?", "day", ("read_calendar", "update_event"), []),
+    ("and tomorrow?", "day", (), []),
+    ("and tomorrow?", "body", ("get_todays_workout",), []),
+    ("how about next week", "day", ("read_calendar",), []),
+    ("and my sister", "day", ("read_calendar",), []),
+]
+
+
+def _shown(reads) -> list:
+    return [(r["name"] + ("!" if r.get("speaks") else ""), r["args"]) for r in reads]
+
+
+@pytest.mark.parametrize("row", WIDE, ids=lambda row: f"{row[0][:40]}|{row[1]}|{len(row[2])}")
+def test_each_new_read_is_picked_only_where_it_is_plainly_asked(on, row):
+    said, previous, before, want = row
+    assert _shown(_decide(said, previous, before).reads) == want
+
+
+@pytest.mark.parametrize("row", WIDE, ids=lambda row: f"{row[0][:40]}|{row[1]}|{len(row[2])}")
+def test_with_it_off_none_of_the_new_reads_is_picked(off, row):
+    said, previous, before, _want = row
+    got = _shown(_decide(said, previous, before).reads)
+    old = {r.tool for rules in router_reads.READS.values() for r in rules}
+    assert all(not name.endswith("!") and name in old for name, _ in got), got
+
+
+def test_every_new_sentence_is_in_the_router_corpus():
+    corpus = yaml.safe_load((DATA / "router_utterances.yaml").read_text(encoding="utf-8"))
+    said = {row[0] for row in corpus["utterances"]}
+    for sentence in (
+        "what's due this week",
+        "what reminders do I have",
+        "what's on my to-do list",
+        "how much have I spent this month",
+        "how am I doing against my budget",
+        "what pending charges have I logged",
+        "what are my goals",
+        "what about tomorrow?",
+    ):
+        assert sentence in said, sentence
+
+
+def test_no_local_day_and_no_specialist_pick_no_wide_read(on):
+    assert router.decide("what reminders do I have", local_day="").reads == ()
+    # The preempt draft decides with no day: a routed guess is never drafted (`preempt.py`).
+    assert router.decide("and tomorrow?", "day", previous_reads=("read_calendar",)).reads == ()
+    assert _decide("I can't cope, what's due today").reads == ()
+    assert router.decide("what's due today", "day", True, False, DAY).reads == ()
+    assert router.decide("what's due today", is_headunit=True, local_day=DAY).reads == ()
+
+
+# =============================================================================
+# 4. The loader
+# =============================================================================
+
+
+def _registry():
+    from agents.legion.twins import TWINS
+    from engine_mcp.tools import TOOLS_BY_NAME
+
+    return {**TOOLS_BY_NAME, **TWINS}
+
+
+def test_the_wide_table_passes_the_loader_and_names_its_reads():
+    router_reads.check_router_reads(specs.load_specs(), _registry())
+    wide = {r.tool for rules in router_reads.WIDE_READS.values() for r in rules}
+    old = {r.tool for rules in router_reads.READS.values() for r in rules}
+    assert wide - old == {
+        "read_list",
+        "monthly_spend",
+        "budgets",
+        "list_pending_transactions",
+        "net_worth",
+        "runway",
+        "cash_flow",
+        "list_goals",
+    }
+    # Its GET can store a proposal (review r1): never run ahead of the model.
+    assert "get_energy_estimate" not in wide
+    speaks = {r.tool for rules in router_reads.WIDE_READS.values() for r in rules if r.speaks}
+    assert speaks == set(read_words.WORDS) == {"read_calendar", "read_list"}
+    # Every old rule is still in the wide list of its spec.
+    for name, rules in router_reads.READS.items():
+        assert set(rules) <= set(router_reads.WIDE_READS[name]), name
+
+
+@pytest.mark.parametrize(
+    "spec_name, rule, message",
+    [
+        ("money", router_reads.ReadRule("log_purchase", lambda t, d: {}), "writes"),
+        ("money", router_reads.ReadRule("account_balances", lambda t, d: {}), "spoken verbatim"),
+        ("fleet", router_reads.ReadRule("vehicle_recalls", lambda t, d: {}), "leaves the engine"),
+        ("day", router_reads.ReadRule("web_search", lambda t, d: {}), "not one of its tools"),
+        (
+            "money",
+            router_reads.ReadRule("monthly_spend", lambda t, d: {}, speaks=True),
+            "speaks with no words",
+        ),
+    ],
+)
+def test_the_loader_refuses_a_wide_read_it_must_not_run(monkeypatch, spec_name, rule, message):
+    rules = router_reads.WIDE_READS[spec_name]
+    monkeypatch.setitem(router_reads.WIDE_READS, spec_name, (*rules, rule))
+    with pytest.raises(router_reads.ReadRuleError, match=message):
+        router_reads.check_router_reads(specs.load_specs(), _registry())
+
+
+def test_the_loader_refuses_a_third_party_read_in_the_wide_table(monkeypatch):
+    from assistant.read_through import THIRD_PARTY_TOOLS
+
+    tool = sorted(THIRD_PARTY_TOOLS)[0]
+    monkeypatch.setitem(
+        router_reads.WIDE_READS, "day", (router_reads.ReadRule(tool, lambda t, d: {}),)
+    )
+    with pytest.raises(router_reads.ReadRuleError):
+        router_reads.check_router_reads(specs.load_specs(), _registry())
+
+
+# =============================================================================
+# 5. The words code says
+# =============================================================================
+
+
+def _due(open_items, done=0, says=twins.NOTHING_OVERDUE, today="Tuesday 2026-03-10"):
+    return {
+        "success": True,
+        "due": {"open_items": open_items, "done": done, "says": says, "today": today},
+    }
+
+
+def _item(title, due, overdue=False):
+    return {"id": "x", "title": title, "due": due, "source": "calendar", "overdue": overdue}
+
+
+def test_due_words_say_overdue_then_due_then_done():
+    result = _due(
+        [
+            _item("MATH 110 homework 7", "yesterday, Mon Mar 9, 2026 23:59", overdue=True),
+            _item("Call the landlord", "today, Tue Mar 10, 2026 18:00"),
+            _item("HIST 101 reading quiz", "today, Tue Mar 10, 2026 23:59"),
+        ],
+        done=1,
+    )
+    assert read_words.due_words(result, TODAY_ARGS, TODAY) == (
+        "One thing is overdue: MATH 110 homework 7, yesterday at 11:59 PM.",
+        "Two things are due today: Call the landlord at 6 PM; HIST 101 reading quiz at 11:59 PM.",
+        "One is already done.",
+    )
+
+
+def test_due_words_name_each_day_across_a_week_and_an_all_day_row_has_no_time():
+    result = _due(
+        [
+            _item("HIST 101 reading quiz", "today, Tue Mar 10, 2026 23:59"),
+            _item("CHEM 120 lab report", "Fri Mar 13, 2026 09:30"),
+            _item("Career fair form", "Sat Mar 14, 2026"),
+        ]
+    )
+    assert read_words.due_words(result, WEEK, TODAY) == (
+        "Three things are due this week: HIST 101 reading quiz, today at 11:59 PM; "
+        "CHEM 120 lab report, Friday, March 13 at 9:30 AM; Career fair form, Saturday, March 14.",
+        "Nothing is overdue.",
+    )
+
+
+def test_empty_is_said_as_empty_with_its_window():
+    assert read_words.due_words(_due([]), TOMORROW, TODAY) == (
+        "Nothing open is due tomorrow.",
+        "Nothing is overdue.",
+    )
+    assert read_words.due_words(_due([]), FRIDAY, TODAY)[0] == "Nothing open is due on Friday."
+    overdue_only = _due([_item("MATH 110 homework 7", "Mon Mar 9, 2026 23:59", overdue=True)])
+    assert read_words.due_words(overdue_only, TOMORROW, TODAY) == (
+        "One thing is overdue: MATH 110 homework 7, Monday, March 9 at 11:59 PM.",
+        "Nothing open is due tomorrow.",
+    )
+
+
+@pytest.mark.parametrize(
+    "result, args",
+    [
+        ({"success": False, "message": "Nothing was read."}, TODAY_ARGS),
+        (
+            _due([], says="Could not read the calendar, so this may be missing items: say so."),
+            TODAY_ARGS,
+        ),
+        (_due([_item(f"Task {n}", "today, Tue Mar 10, 2026 23:59") for n in range(9)]), TODAY_ARGS),
+        (_due([_item("Odd", "sometime soon")]), TODAY_ARGS),
+        (_due([]), {"from": DAY, "to": "2026-03-12"}),
+        (_due([], today="garbled"), TODAY_ARGS),
+        ({"success": True}, TODAY_ARGS),
+        ({"success": True, "due": {**_due([])["due"], "has_repeating": True}}, TODAY_ARGS),
+    ],
+    ids=[
+        "failed",
+        "unreadable",
+        "too_long",
+        "unknown_shape",
+        "odd_window",
+        "no_today",
+        "no_due",
+        "has_repeating",
+    ],
+)
+def test_anything_code_cannot_say_whole_goes_to_the_model(result, args):
+    assert read_words.due_words(result, args, TODAY) is None
+
+
+def test_list_words_say_reminders_and_the_to_do_list():
+    result = {
+        "success": True,
+        "items": [
+            {"text": "Call the landlord", "done": False, "due": "today, Tue Mar 10, 2026 18:00"},
+            {"text": "Renew the car registration", "done": False, "due": "no date set"},
+            {"text": "Pick up the parcel", "done": False, "due": "no date set", "place": "Work"},
+            {
+                "text": "Pay the water bill",
+                "done": False,
+                "due": "Mon Mar 9, 2026 09:00",
+                "overdue": True,
+            },
+            {"text": "Old one", "done": True, "due": "no date set"},
+        ],
+        "todo_list": [
+            {"item_id": "1", "text": "Buy printer ink"},
+            {"item_id": "2", "text": "Stamps"},
+        ],
+    }
+    assert read_words.list_words(result, {}, TODAY) == (
+        "Four open reminders: Call the landlord, today at 6 PM; Renew the car registration, no "
+        "date set; Pick up the parcel, no date set, when you get to Work; Pay the water bill, "
+        "Monday, March 9 at 9 AM, overdue.",
+        "On your to-do list: Buy printer ink; Stamps.",
+    )
+
+
+def test_list_words_say_each_empty_half_as_empty():
+    empty = {"success": True, "items": [], "message": "No reminders and no open to-dos."}
+    assert read_words.list_words(empty, {}, TODAY) == (
+        "No open reminders.",
+        "Nothing is open on your to-do list.",
+    )
+    assert read_words.list_words({"success": False}, {}, TODAY) is None
+    many = {"success": True, "items": [], "todo_list": [{"text": f"t{n}"} for n in range(9)]}
+    assert read_words.list_words(many, {}, TODAY) is None
+
+
+# Two clocks: the router builds the window from the turn's day (the device's), the read counts
+# overdue and says "today" on the household's. Code speaks only when both name the same day.
+BEHIND = TODAY - dt.timedelta(days=1)  # the device is still on Monday; the household is on Tuesday
+AHEAD = TODAY + dt.timedelta(days=1)  # the device is on Wednesday already
+
+
+@pytest.mark.parametrize("day", [BEHIND, AHEAD], ids=["device_behind", "device_ahead"])
+def test_due_words_are_none_when_the_reads_today_is_not_the_turns(day):
+    window = {"from": day.isoformat(), "to": day.isoformat()}
+    assert read_words.due_words(_due([]), window, day) is None
+    due_today = _due([_item("HIST 101 reading quiz", "today, Tue Mar 10, 2026 23:59")])
+    assert read_words.due_words(due_today, window, day) is None
+
+
+def test_nothing_is_overdue_is_said_only_when_the_read_says_it_looked():
+    # `twins.says` leaves the sentence out when the window never reached today.
+    did_not_look = _due([], says="Nothing open is due in this window.")
+    assert read_words.due_words(did_not_look, TODAY_ARGS, TODAY) == ("Nothing open is due today.",)
+    looked = twins.summarize([], TODAY, TODAY, TODAY, NOW)
+    assert twins.NOTHING_OVERDUE in twins.says(looked)
+    not_looked = twins.summarize([], BEHIND, BEHIND, TODAY, NOW)
+    assert twins.NOTHING_OVERDUE not in twins.says(not_looked)
+
+
+@pytest.mark.parametrize("day", [BEHIND, AHEAD], ids=["device_behind", "device_ahead"])
+def test_list_words_are_none_when_a_reminders_today_is_not_the_turns(day):
+    result = {
+        "success": True,
+        "items": [
+            {"text": "Call the landlord", "done": False, "due": "today, Tue Mar 10, 2026 18:00"}
+        ],
+    }
+    assert read_words.list_words(result, {}, TODAY) is not None
+    assert read_words.list_words(result, {}, day) is None
+    # A row named by its date alone means the same day on either clock.
+    dated = {
+        "success": True,
+        "items": [{"text": "Renew", "done": False, "due": "Fri Mar 13, 2026"}],
+    }
+    assert read_words.list_words(dated, {}, day) == (
+        "One open reminder: Renew, Friday, March 13.",
+        "Nothing is open on your to-do list.",
+    )
+
+
+# =============================================================================
+# 6. A turn
+# =============================================================================
+
+
+def _drive(gen):
+    events = []
+    try:
+        while True:
+            events.append(next(gen))
+    except StopIteration as stop:
+        return events, stop.value
+
+
+@pytest.fixture
+def seeded(household_user, household_a, monkeypatch):
+    monkeypatch.setattr("engine_mcp.tools._now", lambda: NOW)
+    fixture.seed(household_a, household_user, TODAY)
+    return household_user
+
+
+def _turn(user, text, model, conversation=None):
+    request = member_request(user)
+    conversation = conversation or open_conversation(request, None, "test")
+    events, state = _drive(run_turn(request, text, model, conversation=conversation, now=NOW))
+    return events, state, conversation
+
+
+@pytest.mark.django_db
+def test_whats_due_today_is_said_by_code_with_no_model_round(seeded, on):
+    model = m.FakeModel([])
+    events, state, conversation = _turn(seeded, "what's due today", model)
+    assert model.requests == [] and state.budget.rounds == 0
+    assert state.status == "done" and not state.tainted
+    assert state.route["agents"] == ["day"] and list(state.spec_versions) == ["day"]
+    said = [e.data["text"] for e in events if e.type == "sentence"]
+    assert said == [
+        f"One thing is overdue: {fixture.Facts.TASK_OVERDUE}, yesterday at 11:59 PM.",
+        f"Three things are due today: {fixture.Facts.REMINDER_TODAY} at 6 PM; "
+        f"{fixture.Facts.TASK_TODAY_B} at 11:59 PM; {fixture.Facts.TASK_TODAY_A} at 11:59 PM.",
+        "One is already done.",
+    ]
+    assert events[-1].type == "done" and events[-1].data["final_text"] == " ".join(said)
+    assert [e.type for e in events].index("tool") < [e.type for e in events].index("sentence")
+
+    turn = AgentTurn.objects.get(conversation=conversation)
+    assert turn.route_agents == ["day"] and turn.status == "done"
+    assert turn.final_text == " ".join(said)
+    assert [(r.call_id, r.tool, r.outcome) for r in AgentToolCall.objects.filter(turn=turn)] == [
+        ("router-0", "read_calendar", "ok")
+    ]
+    assert AgentModelCall.objects.filter(turn=turn).count() == 0
+    # The history is a valid exchange the next turn's model reads: the call, its result, the words.
+    roles = [msg["role"] for msg in turn.history]
+    assert roles[-3:] == ["model", "user", "model"]
+    assert turn.history[-1]["parts"] == [{"text": " ".join(said)}]
+
+
+@pytest.mark.django_db
+def test_the_same_question_with_it_off_asks_the_model_as_before(seeded, off):
+    model = m.FakeModel([m.say("The quiz and the discussion post.")])
+    _, state, conversation = _turn(seeded, "what's due today", model)
+    assert len(model.requests) == 1 and state.budget.rounds == 1
+    assert state.final_text == "The quiz and the discussion post."
+    assert previous_reads(conversation) == ("read_calendar",)
+
+
+@pytest.mark.django_db
+def test_a_read_a_guard_refuses_goes_back_to_the_model(seeded, on, monkeypatch):
+    real = guards.check_call
+
+    def refuse(state, spec, name, args, tool, user):
+        if name == "read_list":
+            return guards.Verdict(False, "Nothing was read: held for this test.", "not_allowed")
+        return real(state, spec, name, args, tool, user)
+
+    monkeypatch.setattr(guards, "check_call", refuse)
+    model = m.FakeModel([m.say("I could not read your reminders just now.")])
+    _, state, _ = _turn(seeded, "what reminders do I have", model)
+    assert len(model.requests) == 1 and state.budget.rounds == 1
+    assert state.final_text == "I could not read your reminders just now."
+
+
+@pytest.mark.django_db
+def test_reminders_are_said_by_code_and_a_follow_up_after_them_reads_nothing(seeded, on):
+    model = m.FakeModel([m.say("Tomorrow is the lecture.")])
+    events, state, conversation = _turn(seeded, "what reminders do I have", m.FakeModel([]))
+    said = " ".join(e.data["text"] for e in events if e.type == "sentence")
+    assert state.budget.rounds == 0
+    for words in (fixture.Facts.REMINDER_SOON, fixture.Facts.REMINDER_TODAY, fixture.Facts.TODO_A):
+        assert words in said
+    _, state, _ = _turn(seeded, "and tomorrow?", model, conversation)
+    assert state.route["reason"] == router.STICKY and state.route["reads"] == []
+    assert AgentToolCall.objects.filter(turn__seq=2).count() == 0
+    # The code-said words ride in the next turn's history.
+    assert fixture.Facts.TODO_A in json.dumps(model.requests[0].contents)
+
+
+@pytest.mark.django_db
+def test_a_day_follow_up_after_the_calendar_runs_the_next_days_read_and_one_round(seeded, on):
+    _, _, conversation = _turn(seeded, "what do I have today", m.FakeModel([m.say("A quiz.")]))
+    model = m.FakeModel([m.say("The lecture and the career fair.")])
+    _, state, _ = _turn(seeded, "and tomorrow?", model, conversation)
+    assert state.route["reason"] == router.STICKY
+    assert state.route["reads"] == [{"name": "read_calendar", "args": TOMORROW}]
+    assert len(model.requests) == 1 and state.budget.rounds == 1
+    asked = model.requests[0].contents[-2]["parts"][0]["functionCall"]
+    assert asked == {"name": "read_calendar", "args": TOMORROW}
+    assert [r.call_id for r in AgentToolCall.objects.filter(turn__seq=2)] == ["router-0"]
+
+
+@pytest.mark.django_db
+def test_a_money_read_is_run_by_the_router_and_answered_in_one_round(seeded, on):
+    model = m.FakeModel([m.say("Your coffee at the campus cafe is pending.")])
+    _, state, _ = _turn(seeded, "what pending charges have I logged?", model)
+    assert len(model.requests) == 1 and state.budget.rounds == 1
+    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
+    assert answered["name"] == "list_pending_transactions"
+    assert fixture.Facts.PENDING in json.dumps(answered)
+
+
+@pytest.mark.django_db
+def test_a_recruiter_and_a_member_over_the_cap_run_no_wide_read(
+    seeded, on, household_a, monkeypatch
+):
+    from household.models import HouseholdMember, User
+    from llm import cap
+
+    household_a.is_demo_visit = True
+    household_a.save(update_fields=["is_demo_visit"])
+    visitor = User.objects.create_user(email="visitor-wide@example.com", password=None)
+    HouseholdMember.objects.create(
+        user=visitor, household=household_a, role=HouseholdMember.RECRUITER
+    )
+    model = m.FakeModel([])
+    _, state, _ = _turn(visitor, "what's due today", model)
+    assert state.status == "refused" and model.requests == []
+    assert not AgentToolCall.objects.filter(owner_user=visitor).exists()
+    monkeypatch.setattr(cap, "over_cap", lambda user: True)
+    _, state, _ = _turn(seeded, "what reminders do I have", m.FakeModel([]))
+    assert state.words == cap.USED_UP
+    assert not AgentToolCall.objects.filter(owner_user=seeded).exists()
+
+
+@pytest.mark.django_db
+def test_the_eval_suites_code_said_cases_replay_with_no_model_round(household_user, household_a):
+    suite = runner.load_suite("wide_reads")
+    assert suite["fixture"] == "wide_reads"
+    code_said = {c["id"] for c in suite["cases"] if c["turns"][0]["expect"].get("rounds_max") == 0}
+    assert len(code_said) == 6
+    # No rounds at all: a turn that asked the model would fail as "not in the recording".
+    cassette = {
+        "recorded_at": NOW.isoformat(),
+        "zone": fixture.ZONE,
+        "runs": {case: [[]] * suite["runs"] for case in code_said},
+    }
+    result, _ = runner.run_suite(
+        suite, household_user, household_a, cassette=cassette, only=code_said
+    )
+    failed = {c.id: [r["reasons"] for r in c.runs] for c in result.cases if c.passed < len(c.runs)}
+    assert failed == {} and len(result.cases) == len(code_said)
+
+
+# =============================================================================
+# 7. Two clocks, privacy and the carry on a code-said turn (review r1)
+# =============================================================================
+
+MODEL_WORDS = "The model answered from the read."
+
+
+def _clock_turn(user, text, now, offset=None, client_facts=None):
+    request = member_request(user)
+    conversation = open_conversation(request, None, "test")
+    facts = dict(client_facts or {})
+    if offset is not None:
+        facts["utc_offset_minutes"] = offset
+    model = m.FakeModel([m.say(MODEL_WORDS)])
+    events, state = _drive(
+        run_turn(request, text, model, conversation=conversation, now=now, client_facts=facts)
+    )
+    said = [e.data["text"] for e in events if e.type == "sentence"]
+    return said, state, model, conversation
+
+
+def _the_model_answered(said, state, model, conversation, tool):
+    assert len(model.requests) == 1 and state.budget.rounds == 1
+    assert said == [MODEL_WORDS] and state.final_text == MODEL_WORDS
+    # The read still ran first: the model answers from it in one round.
+    ran = AgentToolCall.objects.filter(turn__conversation=conversation)
+    assert [(r.call_id, r.tool) for r in ran] == [("router-0", tool)]
+
+
+# (UTC instant, household zone, device offset): the household's day and the device's differ.
+DISAGREE = [
+    # Wed 01:30 in Chicago, Tue 22:30 on the device (Pacific, -8)
+    (dt.datetime(2026, 3, 11, 6, 30, tzinfo=dt.UTC), fixture.ZONE, -480),
+    # Tue 23:30 in Chicago, Wed 05:30 on the device (+1)
+    (dt.datetime(2026, 3, 11, 4, 30, tzinfo=dt.UTC), fixture.ZONE, 60),
+    # no zone: the read is on UTC (Wed 02:00), the device on Tue 21:00 (-5), a US evening
+    (dt.datetime(2026, 3, 11, 2, 0, tzinfo=dt.UTC), None, -300),
+]
+DISAGREE_IDS = ["device_behind", "device_ahead", "no_zone_us_evening"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("now, zone, offset", DISAGREE, ids=DISAGREE_IDS)
+@pytest.mark.parametrize(
+    "text, tool", [("what's due today", "read_calendar"), ("what reminders do I have", "read_list")]
+)
+def test_when_the_two_clocks_disagree_the_model_answers(
+    household_user, household_a, on, monkeypatch, now, zone, offset, text, tool
+):
+    monkeypatch.setattr("engine_mcp.tools._now", lambda: now)
+    fixture.seed(household_a, household_user, TODAY)
+    household_a.timezone = zone
+    household_a.save(update_fields=["timezone"])
+    said, state, model, conversation = _clock_turn(household_user, text, now, offset)
+    _the_model_answered(said, state, model, conversation, tool)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "now, zone, offset",
+    [
+        (NOW, fixture.ZONE, -300),  # noon on the device and in Chicago
+        (dt.datetime(2026, 3, 11, 2, 0, tzinfo=dt.UTC), None, None),  # UTC on both
+    ],
+    ids=["same_day_with_an_offset", "no_zone_no_offset"],
+)
+def test_when_the_two_clocks_agree_code_still_speaks(
+    household_user, household_a, on, monkeypatch, now, zone, offset
+):
+    monkeypatch.setattr("engine_mcp.tools._now", lambda: now)
+    fixture.seed(household_a, household_user, TODAY)
+    household_a.timezone = zone
+    household_a.save(update_fields=["timezone"])
+    said, state, model, _ = _clock_turn(household_user, "what's due today", now, offset)
+    assert model.requests == [] and state.budget.rounds == 0
+    assert said and MODEL_WORDS not in said
+
+
+@pytest.mark.django_db
+def test_review_probe_device_day_behind_the_households_says_no_false_overdue(
+    household_user, household_a, on, monkeypatch
+):
+    """Review r1's repro: Mar 12 01:30 in Chicago, Mar 11 22:30 on the device, three rows
+    overdue. Code said "Nothing open is due on Wednesday. Nothing is overdue." (b3650357a)."""
+    now = dt.datetime(2026, 3, 12, 6, 30, tzinfo=dt.UTC)
+    monkeypatch.setattr("engine_mcp.tools._now", lambda: now)
+    fixture.seed(household_a, household_user, TODAY)
+    said, state, model, conversation = _clock_turn(household_user, "what's due today", now, -480)
+    assert twins.NOTHING_OVERDUE not in said
+    _the_model_answered(said, state, model, conversation, "read_calendar")
+
+
+def _daily(household, kind, starts_at):
+    """A daily row with a repeat rule, anchored at `starts_at`: the series' first date."""
+    from legacy.models.dates import Event
+
+    now = dt.datetime.now(dt.UTC)
+    Event.objects.create(
+        id=fixture.rid(f"Take vitamins {kind}"),
+        household=household,
+        title="Take vitamins",
+        kind=kind,
+        starts_at=starts_at,
+        all_day=False,
+        source="legion",
+        done=False,
+        exact=False,
+        exact_downgraded=False,
+        provenance="DETERMINISTIC",
+        repeat_kind="DAILY",
+        repeat_every=1,
+        repeat_end_kind="NEVER",
+        created_at=now,
+        updated_at=now,
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "kind, days, text, tool",
+    [
+        # Review r2's repro: "Take vitamins, Thursday, January 29 at 8 AM" for a row due today.
+        ("reminder", -40, "what reminders do I have", "read_list"),
+        ("reminder", -1, "what reminders do I have", "read_list"),
+        ("reminder", 0, "what's due today", "read_calendar"),
+        ("task", -1, "what's due today", "read_calendar"),
+    ],
+    ids=["reminder_40_days_ago", "reminder_yesterday", "reminder_today_due", "task_yesterday_due"],
+)
+def test_a_repeating_row_goes_to_the_model_never_its_anchor_date(
+    seeded, on, household_a, kind, days, text, tool
+):
+    anchor = dt.datetime.combine(
+        TODAY + dt.timedelta(days=days), dt.time(8, 0), ZoneInfo(fixture.ZONE)
+    )
+    _daily(household_a, kind, anchor)
+    said, state, model, conversation = _clock_turn(seeded, text, NOW)
+    _the_model_answered(said, state, model, conversation, tool)
+    # The model is told the row repeats, so it can say when it is next due.
+    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
+    assert "repeats" in json.dumps(answered)
+
+
+@pytest.mark.django_db
+def test_a_series_anchored_before_the_window_keeps_code_from_saying_nothing_is_due(
+    seeded, on, household_a
+):
+    # The daily reminder is due today, but its row's date is 40 days back, so it is not in `due`:
+    # code would say "Nothing open is due today" over it (review r2's false absence).
+    anchor = dt.datetime.combine(
+        TODAY - dt.timedelta(days=40), dt.time(8, 0), ZoneInfo(fixture.ZONE)
+    )
+    _daily(household_a, "reminder", anchor)
+    said, state, model, conversation = _clock_turn(seeded, "what's due today", NOW)
+    _the_model_answered(said, state, model, conversation, "read_calendar")
+    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
+    assert "has_repeating" in json.dumps(answered)
+
+
+@pytest.mark.django_db
+def test_another_members_private_row_never_reaches_code_said_words(seeded, on, household_a):
+    from household.models import HouseholdMember, User
+    from legacy.models.dates import Event
+
+    other = User.objects.create_user(email="other-wide@example.com", password=None)
+    HouseholdMember.objects.create(user=other, household=household_a, role=HouseholdMember.MEMBER)
+    Event.objects.filter(title=fixture.Facts.TASK_TODAY_A).update(owner_user=other)
+    events, state, _ = _turn(seeded, "what's due today", m.FakeModel([]))
+    said = " ".join(e.data["text"] for e in events if e.type == "sentence")
+    assert state.budget.rounds == 0
+    assert fixture.Facts.TASK_TODAY_B in said and fixture.Facts.TASK_OVERDUE in said
+    assert fixture.Facts.TASK_TODAY_A not in said and "Two things are due today" in said
+
+
+@pytest.mark.django_db
+def test_a_carry_is_recorded_and_spent_on_code_said_turns(seeded, on):
+    from agents.legion import carry
+    from agents.legion.client_facts import CARRY
+
+    request = member_request(seeded)
+
+    def code_said(text, conversation, facts=None):
+        events, state = _drive(
+            run_turn(
+                request,
+                text,
+                m.FakeModel([]),
+                conversation=conversation,
+                now=NOW,
+                client_facts=facts or {},
+            )
+        )
+        assert state.budget.rounds == 0 and state.status == "done"
+        done = [e for e in events if e.type == "done"][-1]
+        row = AgentTurn.objects.get(conversation=conversation, seq=state.seq)
+        return done.data["tainted"], row
+
+    # The phone's carry: this turn is tainted and recorded so; a carry never carries again.
+    conversation = open_conversation(request, None, "test")
+    tainted, row = code_said("what's due today", conversation, {"carry_tainted": True})
+    assert tainted and row.tainted and CARRY in row.taint_sources
+    tainted, row = code_said("what reminders do I have", conversation)
+    assert not tainted and not row.tainted and not row.taint_sources
+
+    # The engine's carry: a turn before that read outside text taints this one, and only this one.
+    conversation = open_conversation(request, None, "test")
+    code_said("what's due today", conversation)
+    AgentTurn.objects.filter(conversation=conversation, seq=1).update(
+        tainted=True, taint_sources=["web_search"]
+    )
+    tainted, row = code_said("what reminders do I have", conversation)
+    assert tainted and row.tainted and carry.PREVIOUS_TURN in row.taint_sources
+    tainted, row = code_said("what's due today", conversation)
+    assert not tainted and not row.tainted

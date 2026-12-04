@@ -33,7 +33,7 @@ from django.utils import timezone as dj_timezone
 
 from agents.graph.nodes import NodeContext, turn_graph
 from agents.graph.state import TurnState
-from agents.legion import carry, guards, kinds, late, prompt_turn, relay_turn, router
+from agents.legion import carry, flags, guards, kinds, late, prompt_turn, relay_turn, router
 from agents.legion import client_facts as facts_of
 from agents.legion.gateway import LegionGateway
 from agents.legion.hold import TurnHold
@@ -41,12 +41,12 @@ from agents.legion.mail.send_gate import TTL_S
 from agents.legion.retention import prune
 from agents.legion.spoken import spoken_turn
 from agents.legion.store import TurnStore
-from agents.models import TURN_CANCELLED, AgentConversation, AgentTurn
+from agents.models import TURN_CANCELLED, AgentConversation, AgentToolCall, AgentTurn
 from agents.runtime import events as ev
 from agents.runtime.loop import LoopHooks
 from agents.runtime.model import ModelClient, Usage
 from agents.specs.locked import LOCKED
-from agents.voice import distress_phrases
+from agents.voice import distress_phrases, turn_cost
 from assistant.prompt import member_fact, time_fact
 from headunit_signin import scope as headunit_scope
 from household.models import is_recruiter
@@ -187,6 +187,20 @@ def previous_route(conversation, before_seq: int | None = None) -> str:
     except KeyError:
         return router.GENERALIST
     return name
+
+
+def previous_reads(conversation, before_seq: int | None = None) -> tuple[str, ...]:
+    """The tools the turn `previous_route` names ran, the router's and the model's, in order: a
+    day follow-up re-runs the calendar read only after a turn whose one read was it
+    (`router._follow_up_reads`, wide reads on)."""
+    turns = conversation.turns.exclude(route_reason__in=kinds.PROMPT_KINDS)
+    if before_seq is not None:
+        turns = turns.filter(seq__lt=before_seq)
+    last = turns.order_by("-seq").values_list("id", flat=True).first()
+    if last is None:
+        return ()
+    calls = AgentToolCall.objects.filter(turn_id=last).order_by("created_at")
+    return tuple(calls.values_list("tool", flat=True))
 
 
 def open_conversation(request, conversation_id=None, client: str = "phone") -> AgentConversation:
@@ -455,17 +469,24 @@ def run_turn(
     # The spoken turn's route (`router.py`); any other caller names its spec and is never routed.
     decision = prepared.decision if prompting else None
     if agent == router.GENERALIST and not prompting:
+        routed_at = time.monotonic()
+        previous = previous_route(conversation, seq)
         decision = router.decide(
             transcript,
-            previous_route(conversation, seq),
+            previous,
             bool(pending),
             headunit_scope.is_headunit(request),
             state.client_facts["local"]["day"],
             mail_draft_live(conversation),
+            # One more query, only where a day follow-up could use it (wide reads on).
+            previous_reads(conversation, seq)
+            if flags.wide_reads_enabled() and previous == "day"
+            else (),
         )
         if facts.get("test_mode"):
             # A test-mode turn acts on nothing, and a read is the first thing it would do.
             decision = decision.without_reads()
+        turn_cost.note_router(turn.pk, int((time.monotonic() - routed_at) * 1000))
         agent = decision.name
         store.agent = agent
     ctx = context(
@@ -571,9 +592,24 @@ def context(
 
 def _reads_first(state: TurnState, ctx: NodeContext, decision: router.RouteDecision, rest):
     """The router's reads (`router.run_reads`), then the turn's own graph `rest`: one event
-    stream, returning the final state."""
-    yield from router.run_reads(state, ctx, decision)
-    return (yield from rest)
+    stream, returning the final state. When code said the whole answer (wide reads on), `rest`
+    never runs: the turn ends as the graph's finish ends a done turn, with no model round."""
+    if not (yield from router.run_reads(state, ctx, decision)):
+        return (yield from rest)
+    rest.close()
+    state.route = ctx.route(state)
+    name = state.route["agents"][0]
+    state.spec_versions[name] = ctx.spec(name).ref
+    # Code's words state a read and claim no outcome: the honesty check is the model's.
+    yield ev.done(
+        state.status,
+        state.final_text,
+        False,
+        honesty_flag=False,
+        pending_confirm=False,
+        tainted=state.tainted,
+    )
+    return state
 
 
 def _local_fact(request, now: datetime, device_offset: int | None) -> dict:

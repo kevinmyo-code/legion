@@ -24,10 +24,13 @@ from board.idea_views import (
     IdeaListView,
     PendingIdeasView,
 )
+from board.lab_views import LabView
 from board.views import BoardView, BoardWriterView
 
 urlpatterns = [
     path("board", BoardView.as_view(), name="board"),
+    # LAB-517 T2: the lab (per project, Claude machines, GitHub counts), dark with the board.
+    path("lab", LabView.as_view(), name="lab"),
     path("board/writer", BoardWriterView.as_view(), name="board-writer"),
     path("board/ideas", IdeaListView.as_view(), name="board-ideas"),
     # Before `<uuid:idea_id>`: "pending" is not a uuid, but the order keeps it obvious.

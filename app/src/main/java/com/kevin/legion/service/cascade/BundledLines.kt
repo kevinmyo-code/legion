@@ -29,20 +29,26 @@ internal class BundledLines(private val read: (String) -> ByteArray?) {
         const val MANIFEST = "$DIR/manifest.json"
 
         /**
-         * A cloud clip's kept-line key: model, voice, rate and the exact text, another render apart
+         * A cloud clip's kept-line key: model, voice, rate, the delivery style ([CloudSpeechWire.STYLE];
+         * none leaves the key as it was before styles) and the exact text, another render apart
          * (`#take1`, [Backchannel.TAKES]). The one format [GeminiTts] and the manifest both use.
          */
-        fun cloudKey(model: String, voice: String, rate: Int, text: String, take: Int): String =
-            "cloud|$model|$voice|$rate|$text" + if (take > 0) "#take$take" else ""
+        @Suppress("LongParameterList") // each one is a dimension a render differs by
+        fun cloudKey(model: String, voice: String, rate: Int, text: String, take: Int, style: String? = null): String {
+            val styled = style?.let { "style=$it|" }.orEmpty()
+            return "cloud|$model|$voice|$rate|$styled$text" + if (take > 0) "#take$take" else ""
+        }
 
         /** The manifest's clips by kept-line key; the line goes through [SpokenText.forSpeech] as the voice's does. */
         fun parse(json: String?): Map<String, String> = runCatching {
             val m = JSONObject(json.orEmpty())
             val clips = m.getJSONArray("clips")
+            // The style the clips were rendered in; none recorded means unstyled.
+            val style = m.optString("style").ifEmpty { null }
             (0 until clips.length()).associate { i ->
                 val c = clips.getJSONObject(i)
                 val text = SpokenText.forSpeech(c.getString("line"))
-                cloudKey(m.getString("model"), m.getString("voice"), m.getInt("rate"), text, c.getInt("take")) to
+                cloudKey(m.getString("model"), m.getString("voice"), m.getInt("rate"), text, c.getInt("take"), style) to
                     c.getString("file")
             }
         }.getOrDefault(emptyMap())

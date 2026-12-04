@@ -12,6 +12,8 @@ word here is invented."""
 from __future__ import annotations
 
 import json
+import logging
+import socket
 import struct
 
 import pytest
@@ -102,6 +104,85 @@ def test_the_stream_door_is_off_unless_its_own_switch_is_on(auth_client, stream,
     assert stream.opened == [] and not AgentTurn.objects.exists()
 
 
+def test_an_unknown_switch_value_is_off(auth_client, stream, monkeypatch):
+    monkeypatch.setenv(STREAM_STT_ENV, "yes")
+    assert _post(auth_client, utterance()).status_code == 404
+    assert stream.opened == []
+
+
+def test_in_probe_mode_a_real_turn_is_refused_as_off_before_the_allowance_or_any_session(
+    auth_client, stream, engine, monkeypatch
+):
+    monkeypatch.setenv(STREAM_STT_ENV, "probe")
+    checked = []
+    monkeypatch.setattr("llm.cap.over_cap", lambda user: checked.append(user) or False)
+    response = _post(auth_client, utterance())
+    assert response.status_code == 404 and response.data["code"] == "stream_off"
+    assert response.data["detail"].startswith("Nothing was answered")
+    assert checked == [] and stream.opened == [] and engine.models == []
+    assert not AgentTurn.objects.exists()
+
+
+def test_in_probe_mode_the_probe_answers(auth_client, stream, monkeypatch):
+    monkeypatch.setenv(STREAM_STT_ENV, "probe")
+    body = meta(probe=True) + frame(b"T", b'{"client_ms": 0}') + audio(SECOND[:3200]) + end(3200)
+    response = _post(auth_client, body)
+    assert response.status_code == 200 and len(response.json()["frames"]) == 1
+    assert stream.opened == []
+
+
+class FakeConnection:
+    """The connection's socket as gunicorn hands it over (`gunicorn.socket`)."""
+
+    def __init__(self):
+        self.shut: list = []
+        self.timeout = None
+
+    def gettimeout(self):
+        return self.timeout
+
+    def settimeout(self, value):
+        self.timeout = value
+
+    def shutdown(self, how):
+        self.shut.append(how)
+
+
+def test_a_refusal_before_the_end_frame_shuts_the_read_side_once_it_is_sent(
+    auth_client, stream, monkeypatch
+):
+    monkeypatch.setenv(STREAM_STT_ENV, "probe")
+    connection = FakeConnection()
+    response = auth_client.post(
+        URL,
+        meta() + audio(SECOND),
+        content_type="application/octet-stream",
+        **{"gunicorn.socket": connection},
+    )
+    assert response.status_code == 404
+    assert connection.shut == [socket.SHUT_RD]
+
+
+def test_a_streamed_turn_never_shuts_the_read_side(auth_client, stream):
+    connection = FakeConnection()
+    response = auth_client.post(
+        URL, utterance(), content_type="application/octet-stream", **{"gunicorn.socket": connection}
+    )
+    _events(response)
+    assert connection.shut == []
+
+
+def test_a_refusal_after_the_end_frame_does_not_shut_the_read_side(auth_client, stream):
+    connection = FakeConnection()
+    response = auth_client.post(
+        URL,
+        meta(go=True) + audio(SECOND) + end(len(SECOND) + 3200),
+        content_type="application/octet-stream",
+        **{"gunicorn.socket": connection},
+    )
+    assert response.data["code"] == "audio_gap" and connection.shut == []
+
+
 def test_the_stream_switch_alone_does_not_open_the_agents_door(auth_client, stream, monkeypatch):
     monkeypatch.delenv("LEGION_AGENTS_TURN", raising=False)
     response = _post(auth_client, utterance())
@@ -123,6 +204,28 @@ def test_the_final_transcript_comes_from_the_stream_at_the_end_frame(auth_client
     assert timing["stt_fallback"] == 0
     sent = [m for m in stream.socket.sent if "audio" in m.get("realtimeInput", {})]
     assert len(sent) == 10
+
+
+def test_the_turn_line_says_how_the_stream_usage_was_counted(auth_client, stream, caplog):
+    stream.socket = FakeSocket(
+        after_end=[
+            _final("What is on the calendar today?"),
+            {"usageMetadata": {"promptTokenCount": 25, "candidatesTokenCount": 7}},
+            DONE,
+        ]
+    )
+    with caplog.at_level(logging.WARNING, logger="agents.voice.pipeline"):
+        _events(_post(auth_client, utterance()))
+    line = next(r.getMessage() for r in caplog.records if "agents_voice_turn" in r.getMessage())
+    assert " stream=1 stt_fallback=0 stt_failure=- " in line
+    marks = dict(kv.split("=") for kv in line.split(" stream=1 ")[1].split())
+    assert marks["stt_usage"] == "last"
+    for name in ("stream_open_ms", "audio_first_ms", "end_signal_ms", "stt_done_ms"):
+        assert int(marks[name]) >= 0, name
+    assert int(marks["upload_span_ms"]) == int(marks["end_signal_ms"]) - int(
+        marks["audio_first_ms"]
+    )
+    assert marks["stt_gated_early"] == "0"
 
 
 def test_a_failed_session_falls_back_to_the_batch_path_on_the_held_audio(
@@ -198,6 +301,11 @@ def test_a_quiet_clip_is_noise_whatever_the_stream_heard(auth_client, stream, en
     events = _events(_post(auth_client, utterance()))
     assert events[-1][1]["status"] == "nothing_heard" and events[-1][1]["ignored"] == "noise"
     assert engine.models == [] and not AgentTurn.objects.exists()
+    # Gated at the end frame: no end signal, no wait for the words, nothing to the batch path.
+    assert not any("activityEnd" in m.get("realtimeInput", {}) for m in stream.socket.sent)
+    timing = events[-1][1]["timing"]
+    assert timing["stt_gated_early"] == 1 and timing["stt_fallback"] == 0
+    assert engine.speech.transcribed == []
 
 
 def test_distress_in_the_streamed_transcript_gets_the_crisis_line(auth_client, stream, engine):
@@ -294,9 +402,14 @@ def test_a_second_stream_from_the_same_member_is_refused_while_one_is_open(
     with other_session.cursor() as cur:
         cur.execute("SELECT pg_try_advisory_lock(%s, %s)", [streaming.STREAM_LOCK_NS, key])
         assert cur.fetchone()[0]
-    response = _post(auth_client, utterance())
+    connection = FakeConnection()
+    response = auth_client.post(
+        URL, utterance(), content_type="application/octet-stream", **{"gunicorn.socket": connection}
+    )
     assert response.status_code == 409 and response.data["code"] == "stream_busy"
     assert stream.opened == []
+    # Refused before a byte was read: the read side is shut once the refusal is sent.
+    assert connection.shut == [socket.SHUT_RD]
 
 
 def test_the_member_stream_lock_is_held_while_the_answer_streams(

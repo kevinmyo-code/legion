@@ -9,7 +9,7 @@ import org.junit.Test
 
 /** The bench's per-turn gap line ([TurnGap]): the longest silence before the answer's first audio. */
 class TurnGapTest {
-    /** The line up to the #521 T1 fields; the two `facts` tests below pin those. */
+    /** The line up to the #521 T1 fields (tts_first_ms included); the two `facts` tests below pin those. */
     private fun gap(line: String?): String = line!!.substringBefore(" first_sentence_at_ms=")
 
     @Test
@@ -24,7 +24,7 @@ class TurnGapTest {
         assertEquals(
             "first_sentence_at_ms=2100 answer_audio_at_ms=2900 " +
                 "tool_known_at_ms=1200 tool=list_events tool_kind=local key=list_events",
-            line.substringAfter("first_sound_ms=2900 "),
+            line.substringAfter("first_sound_ms=2900 tts_first_ms=none "),
         )
     }
 
@@ -46,7 +46,8 @@ class TurnGapTest {
         val bc = g.started(TurnGap.BACKCHANNEL, 10_600)
         g.ended(bc, 11_000)
         assertEquals(
-            "gap_max_ms=3900 gap_after=backchannel fillers=backchannel answer_ms=4900 first_sound_ms=600",
+            "gap_max_ms=3900 gap_after=backchannel fillers=backchannel answer_ms=4900 " +
+                "first_sound_ms=600 tts_first_ms=none",
             gap(g.line(14_900)),
         )
     }
@@ -59,8 +60,18 @@ class TurnGapTest {
         g.ended(g.started(TurnGap.TOOL, 3_700), 4_500)
         val line = gap(g.line(5_000))
         assertEquals(
-            "gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait+tool answer_ms=5000 first_sound_ms=600",
+            "gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait+tool answer_ms=5000 " +
+                "first_sound_ms=600 tts_first_ms=none",
             line,
+        )
+    }
+
+    @Test
+    fun `tts_first_ms is the voice's share, from the first clip asked to its first audio`() {
+        val g = TurnGap(eotAtMs = 1_000)
+        assertEquals(
+            "gap_max_ms=2500 gap_after=eot fillers=none answer_ms=2500 first_sound_ms=2500 tts_first_ms=700",
+            gap(g.line(answerAtMs = 3_500, ttsAskedAtMs = 2_800)),
         )
     }
 
@@ -68,7 +79,8 @@ class TurnGapTest {
     fun `no filler at all, the gap is the whole wait from his end of speech`() {
         val g = TurnGap(eotAtMs = 100)
         assertEquals(
-            "gap_max_ms=1900 gap_after=eot fillers=none answer_ms=1900 first_sound_ms=1900",
+            "gap_max_ms=1900 gap_after=eot fillers=none answer_ms=1900 " +
+                "first_sound_ms=1900 tts_first_ms=none",
             gap(g.line(2_000)),
         )
     }
@@ -79,7 +91,8 @@ class TurnGapTest {
         g.ended(g.started(TurnGap.BACKCHANNEL, 600), 1_000)
         g.started(TurnGap.WAIT, 2_800)
         assertEquals(
-            "gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait answer_ms=3100 first_sound_ms=600",
+            "gap_max_ms=1800 gap_after=backchannel fillers=backchannel+wait answer_ms=3100 " +
+                "first_sound_ms=600 tts_first_ms=none",
             gap(g.line(3_100)),
         )
         assertNull(g.line(3_200))
@@ -91,7 +104,8 @@ class TurnGapTest {
         g.ended(g.started(TurnGap.BACKCHANNEL, 40), 500)
         g.ended(g.started(TurnGap.WAIT, 500 + FillerTiming.FIRST_WAIT_GAP_MS), 2_800)
         assertEquals(
-            "gap_max_ms=1500 gap_after=backchannel fillers=backchannel+wait answer_ms=3000 first_sound_ms=40",
+            "gap_max_ms=1500 gap_after=backchannel fillers=backchannel+wait answer_ms=3000 " +
+                "first_sound_ms=40 tts_first_ms=none",
             gap(g.line(3_000)),
         )
     }
