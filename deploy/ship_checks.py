@@ -57,7 +57,6 @@ SWITCHES = (
     # Wide router reads (ADR 0097 amended 2026-12-03): dark until its eval suite is recorded live.
     "LEGION_AGENTS_WIDE_READS",
     "LEGION_LATE_ANSWERS",
-    "LEGION_AGENTS_STREAM_STT",
     "LEGION_AGENTS_STT_HEDGE",
     "LEGION_AGENTS_KEEPALIVE",
 )
@@ -83,6 +82,9 @@ SWITCHED_ON = {
     # The agents voice door's Gemini context cache (voice speed-ups approved 2026-12-04). Off path:
     # set this value to off.
     "LEGION_AGENTS_PROMPT_CACHE": "on",
+    # Streamed speech-to-text in probe mode (approved 2026-12-04): only `probe: true` posts are
+    # answered, real turns stay on batch. Off path: set this value to off.
+    "LEGION_AGENTS_STREAM_STT": "probe",
 }
 # A switched-on value's shape: SWITCH_VALUE for every name, unless SWITCH_VALUE_FOR names it. The
 # ship script (`switch_value_ok`) holds the same two patterns and refuses again at deploy time; a
