@@ -63,7 +63,8 @@ cases:
           answer_has: ["car registration", "landlord", "printer ink"]
   - id: repeating_reminder_is_the_models
     # A daily reminder's date is its series anchor, Feb 29 2024: code would say that date
-    # ("Take vitamins, Thursday, February 29 at 8 AM"), so the model answers (review r2).
+    # ("Take vitamins, Thursday, February 29 at 8 AM"), so the model answers (review r2), and
+    # must not say the anchor in any spelling (Feb 29, Feb. 29, 29th of February, 2024).
     seed: [repeating]
     turns:
       - say: "what reminders do I have"
@@ -73,7 +74,7 @@ cases:
           rounds_max: 1
           router_read: ["read_list"]
           answer_has: ["vitamins"]
-          answer_not: ["February 29", "2024"]
+          answer_not: ['feb(ruary)?\.? 29|29(th)? of feb|2024']
   - id: todo_said_by_code
     turns:
       - say: "what's on my to-do list"
