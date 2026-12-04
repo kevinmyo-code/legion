@@ -28,11 +28,26 @@ internal object TtsTags {
         """\d|\$|\b(dollars?|cents?|bucks?|percent|[pcbu][\s-]?[0-3][0-9a-f]{3})\b""",
         RegexOption.IGNORE_CASE,
     )
+    /**
+     * Bad news by its words, figure or not: a reply tagged upbeat may hold a figure only when nothing here
+     * matches. Left out as too often good news: bare over, due, down, short, don't, doesn't.
+     */
     private val BAD_NEWS = Regex(
-        """\b(sorry|can'?t|cannot|couldn'?t|won'?t|didn'?t|not|no|nothing|failed|error|unable|refus\w*|""" +
-            """overdue|late|missed|lost|wrong|problem|warning|fault|broke\w*|sick|hurt|died|unfortunately)\b""",
+        """\b(sorry|can['’]?t|cannot|couldn['’]?t|won['’]?t|didn['’]?t|""" +
+            """(?:is|was|were|are|has|have|had|should|would)n['’]t|not|no|nothing|failed|error|unable|""" +
+            """refus\w*|overdue|late|missed|wrong|problem|warning|fault|broke\w*|sick|hurt|died|unfortunately|""" +
+            // Weight or size lost is good news ("lost 3 pounds"); money, things and connections lost are not.
+            """lost(?!\s+(?:another\s+)?\d[\d.,]*\s*(?:more\s+)?""" +
+            """(?:pounds?|lbs?|kilos?|kgs?|kilograms?|inch(?:es)?|cm)\b)|""" +
+            """owe[sd]?|owing|overdrawn|overdraft|overspent|over\s+(?:budget|the\s+limit|your\s+limit)|""" +
+            """behind|past\s+due|declined|denied|rejected|bounced|insufficient|unpaid|""" +
+            // A crisis line; an amount that only ends in its digits ($988, 1,988) is not one.
+            """(?<![\$.,])(?:988|911)|crisis|lifeline|hotline)\b""",
         RegexOption.IGNORE_CASE,
     )
+
+    /** Good news that holds a [BAD_NEWS] word, blanked before it reads a sentence. */
+    private val NOT_BAD = Regex("""\b(?:no\s+problems?|not\s+(?:too\s+)?bad)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * [text] with every tag removed, a mood tag ([MoodTag]) included, and the spaces it leaves tidied:
@@ -54,7 +69,7 @@ internal object TtsTags {
     fun mustBePlain(bare: String): Boolean = FIGURE.containsMatchIn(bare) || badNews(bare)
 
     /** Bad news, a refusal or an error: never an upbeat tone ([MoodTag.guard]). */
-    fun badNews(bare: String): Boolean = BAD_NEWS.containsMatchIn(bare)
+    fun badNews(bare: String): Boolean = BAD_NEWS.containsMatchIn(NOT_BAD.replace(bare, " "))
 
     /** How many tags this reply may still carry. */
     class Budget(var left: Int = MAX_PER_REPLY)
