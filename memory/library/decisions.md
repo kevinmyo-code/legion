@@ -8302,5 +8302,6 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
   - "Nothing is overdue." only when the read says it looked;
   - an ask that names school goes to the model, as code's list includes reminders;
   - `get_energy_estimate` left the router reads: its GET can store a proposal.
+- **Review r2 fix (12-04):** code never says a row with a repeat rule. Its date is the series' anchor, so a daily reminder due today was said as "Take vitamins, Thursday, January 29 at 8 AM". `read_list` already marked such a row `repeats`; `read_calendar` now marks it in `due.open_items` too, the one change to a tool result. Code does not work out the next occurrence; the model answers from the read.
 - **Owed:** one paid live run of the `wide_reads` eval suite; then turning the switch on, which also means re-recording `voice21`, `money`, `homes` and `routing`, whose recorded first rounds call the reads the router would now run.
 - ADR 0097 amended 2026-12-03.

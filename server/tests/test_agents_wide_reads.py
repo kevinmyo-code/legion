@@ -21,6 +21,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
@@ -727,6 +728,57 @@ def test_review_probe_device_day_behind_the_households_says_no_false_overdue(
     said, state, model, conversation = _clock_turn(household_user, "what's due today", now, -480)
     assert twins.NOTHING_OVERDUE not in said
     _the_model_answered(said, state, model, conversation, "read_calendar")
+
+
+def _daily(household, kind, starts_at):
+    """A daily row with a repeat rule, anchored at `starts_at`: the series' first date."""
+    from legacy.models.dates import Event
+
+    now = dt.datetime.now(dt.UTC)
+    Event.objects.create(
+        id=fixture.rid(f"Take vitamins {kind}"),
+        household=household,
+        title="Take vitamins",
+        kind=kind,
+        starts_at=starts_at,
+        all_day=False,
+        source="legion",
+        done=False,
+        exact=False,
+        exact_downgraded=False,
+        provenance="DETERMINISTIC",
+        repeat_kind="DAILY",
+        repeat_every=1,
+        repeat_end_kind="NEVER",
+        created_at=now,
+        updated_at=now,
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "kind, days, text, tool",
+    [
+        # Review r2's repro: "Take vitamins, Thursday, January 29 at 8 AM" for a row due today.
+        ("reminder", -40, "what reminders do I have", "read_list"),
+        ("reminder", -1, "what reminders do I have", "read_list"),
+        ("reminder", 0, "what's due today", "read_calendar"),
+        ("task", -1, "what's due today", "read_calendar"),
+    ],
+    ids=["reminder_40_days_ago", "reminder_yesterday", "reminder_today_due", "task_yesterday_due"],
+)
+def test_a_repeating_row_goes_to_the_model_never_its_anchor_date(
+    seeded, on, household_a, kind, days, text, tool
+):
+    anchor = dt.datetime.combine(
+        TODAY + dt.timedelta(days=days), dt.time(8, 0), ZoneInfo(fixture.ZONE)
+    )
+    _daily(household_a, kind, anchor)
+    said, state, model, conversation = _clock_turn(seeded, text, NOW)
+    _the_model_answered(said, state, model, conversation, tool)
+    # The model is told the row repeats, so it can say when it is next due.
+    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
+    assert "repeats" in json.dumps(answered)
 
 
 @pytest.mark.django_db
