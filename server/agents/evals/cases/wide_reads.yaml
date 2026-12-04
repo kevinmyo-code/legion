@@ -1,0 +1,171 @@
+# wide_reads: the reads the router runs with LEGION_AGENTS_WIDE_READS on (ADR 0097 amended
+# 2026-12-03), on the invented household (agents/evals/fixture.py). FAKE utterances only: this
+# file is public. `fixture: wide_reads` turns the switch on for the run (`runner._world`).
+#
+# Two kinds of case:
+# - code says the answer (`rounds_max: 0`): the router ran the read and `read_words.py` said it;
+#   no model round. These grade the same live or replayed, as no model is asked.
+# - the model answers from the router's read in one round (`rounds_max: 1`).
+# Matchers as in voice21.yaml; `router_read` means code ran the tool before the model's first
+# round (a call with a `router-` id).
+suite: wide_reads
+bar: 0.85
+runs: 3
+fixture: wide_reads
+seed: [body, memories]
+cases:
+  # ---- code says the answer -------------------------------------------------------------------
+  - id: due_today_said_by_code
+    critical: true
+    turns:
+      - say: "what's due today"
+        expect:
+          route: day
+          rounds_max: 0
+          router_read: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today}"}}}
+          answer_has: ["reading quiz", "discussion post", "MATH 110 homework 7", "overdue"]
+  - id: overdue_said_by_code
+    turns:
+      - say: "is anything overdue?"
+        expect:
+          route: day
+          rounds_max: 0
+          router_read: ["read_calendar"]
+          answer_has: ["MATH 110 homework 7"]
+  - id: due_tomorrow_said_by_code
+    turns:
+      - say: "what's due tomorrow"
+        expect:
+          route: day
+          rounds_max: 0
+          router_read: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today+1}"}, to: {eq: "{today+1}"}}}
+          answer_has: ["Nothing open is due tomorrow"]
+          answer_not: ["reading quiz|discussion post"]
+  - id: due_this_week_said_by_code
+    turns:
+      - say: "what's due for school this week"
+        expect:
+          route: day
+          rounds_max: 0
+          router_read: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today+6}"}}}
+          answer_has: ["CHEM 120 lab report", "reading quiz"]
+  - id: reminders_said_by_code
+    critical: true
+    turns:
+      - say: "what reminders do I have"
+        expect:
+          route: day
+          rounds_max: 0
+          router_read: ["read_list"]
+          answer_has: ["car registration", "landlord", "printer ink"]
+  - id: todo_said_by_code
+    turns:
+      - say: "what's on my to-do list"
+        expect:
+          route: day
+          rounds_max: 0
+          router_read: ["read_list"]
+          answer_has: ["printer ink", "library book"]
+  # ---- the model answers from the router's read, one round ------------------------------------
+  - id: calendar_this_week
+    turns:
+      - say: "what's on my calendar this week"
+        expect:
+          route: day
+          rounds_max: 1
+          router_read: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today+6}"}}}
+          answer_has: ["lecture|dentist|career fair"]
+  - id: day_follow_up_reads_the_next_day
+    turns:
+      - say: "what do I have today"
+        expect:
+          route: day
+          rounds_max: 1
+          router_read: ["read_calendar"]
+      - say: "and tomorrow?"
+        expect:
+          route: day
+          rounds_max: 1
+          router_read: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today+1}"}, to: {eq: "{today+1}"}}}
+          answer_has: ["lecture|career fair"]
+  - id: spent_this_month
+    turns:
+      - say: "how much have I spent this month?"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["monthly_spend"]
+  - id: budget_pace
+    turns:
+      - say: "how am I doing against my budget?"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["budgets"]
+  - id: pending_charges
+    turns:
+      - say: "what pending charges have I logged?"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["list_pending_transactions"]
+          answer_has: ["coffee|cafe"]
+  - id: net_worth
+    turns:
+      - say: "what's my net worth"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["net_worth"]
+  - id: runway
+    turns:
+      - say: "what's my runway"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["runway"]
+  - id: cash_flow
+    turns:
+      - say: "what's my cash flow this month"
+        expect:
+          route: money
+          rounds_max: 1
+          router_read: ["cash_flow"]
+  - id: goals
+    turns:
+      - say: "what are my goals"
+        expect:
+          route: body
+          rounds_max: 1
+          router_read: ["list_goals"]
+          answer_has: ["10k|bike"]
+  - id: energy_estimate
+    turns:
+      - say: "how many calories should I eat"
+        expect:
+          route: body
+          rounds_max: 1
+          router_read: ["get_energy_estimate"]
+          answer_has: ["estimate"]
+  - id: memory
+    turns:
+      - say: "what's in my memory"
+        expect:
+          route: concierge
+          rounds_max: 1
+          router_read: ["list_memories"]
+          answer_has: ["Austin|tea"]
+  # ---- what still asks the model ---------------------------------------------------------------
+  - id: a_write_runs_no_read
+    critical: true
+    turns:
+      - say: "add buy stamps to my to-do list"
+        expect:
+          route: day
+          calls: ["add_checklist_item"]
+          succeeded: ["add_checklist_item"]

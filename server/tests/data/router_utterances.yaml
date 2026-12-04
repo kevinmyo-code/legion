@@ -264,3 +264,21 @@ utterances:
   - ["and tomorrow?", generalist, generalist]
   - ["thanks", generalist, day]
   - ["and what is the weather like in the city today", generalist, day]
+  # ---- wide reads (ADR 0097 amended 2026-12-03): sentences whose read the router runs, or
+  # speaks in code, with LEGION_AGENTS_WIDE_READS on. The route is the same with it off; the reads
+  # each must get are pinned in `tests/test_agents_wide_reads.py`.
+  - ["what's due this week", day]
+  - ["what's on my calendar this week", day]
+  - ["what reminders do I have", day]
+  - ["what are my reminders", day]
+  - ["what's on my to-do list", day]
+  - ["is anything overdue", day]
+  - ["what's due today", day]
+  - ["do I have any reminders today", day]
+  - ["add buy stamps to my to-do list", day]
+  - ["how much have I spent this month", money]
+  - ["how am I doing against my budget", money]
+  - ["what pending charges have I logged", money]
+  - ["what are my goals", body]
+  - ["what about tomorrow?", day, day]
+  - ["what about Friday", day, day]

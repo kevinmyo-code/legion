@@ -35,8 +35,8 @@ NOT_THIS_RUNNER = {"garage_gate": "the web cascade's live gate, not the agents d
 BARE_ANSWER = {"yes", "no", "yeah", "nope"}
 
 
-def _decide(said: str, previous: str = router.GENERALIST, mail_draft_live: bool = False):
-    return router.decide(said, previous, False, False, DAY, mail_draft_live)
+def _decide(said: str, previous: str = router.GENERALIST, mail_draft_live: bool = False, before=()):
+    return router.decide(said, previous, False, False, DAY, mail_draft_live, before)
 
 
 # =============================================================================
@@ -151,9 +151,13 @@ def _turn_route(said: str, previous: str) -> str:
 def _mail_as_the_runner_has_it(monkeypatch, name: str) -> None:
     """Mail is on for a suite that names the `fake_gmail` fixture and for no other
     (`runner._world`), so the mail suite's routes exist only then and every other suite
-    (`routing`: "broad_an_email") keeps its mail words with the generalist."""
-    if runner.load_suite(name).get("fixture") == "fake_gmail":
+    (`routing`: "broad_an_email") keeps its mail words with the generalist. The wide reads
+    (ADR 0097 amended 2026-12-03) are on the same way, for the `wide_reads` fixture only."""
+    fixture_name = runner.load_suite(name).get("fixture")
+    if fixture_name == "fake_gmail":
         monkeypatch.setenv("LEGION_MAIL", "on")
+    if fixture_name == "wide_reads":
+        monkeypatch.setenv("LEGION_AGENTS_WIDE_READS", "on")
 
 
 def _tools_of(route: str) -> set[str]:
@@ -231,7 +235,12 @@ def test_a_router_read_is_one_the_router_would_run(name, case_id, n, monkeypatch
         # words; its own suite (`test_agents_prompt_kinds`) and the eval runner check them.
         return
     said = turn["say"]
-    got = _decide(said, route if _turn_route(said, route) == route else router.GENERALIST)
+    # What the turn before ran, for a day follow-up's read (wide reads): its expected reads.
+    prior = (case["turns"][n - 1].get("expect") or {}) if n else {}
+    before = tuple(prior.get("router_read", [])) + tuple(prior.get("calls", []))
+    got = _decide(
+        said, route if _turn_route(said, route) == route else router.GENERALIST, False, before
+    )
     ran = [r["name"] for r in got.reads]
     for tool in wanted:
         assert tool in ran, f"{name}/{case_id}: the router would run {ran}, not {tool}"

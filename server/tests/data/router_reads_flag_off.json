@@ -1,0 +1,4287 @@
+[
+ [
+  "what do I have today",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "what's due tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-11",
+      "to": "2026-03-11"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "any meetings this week",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "add a reminder to call the landlord",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "remind me to call the dentist tomorrow at 9am",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how are my grades",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "tick buy printer ink off my todo list",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "move my dentist appointment to Thursday",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's on my calendar on Friday",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "show my checklist",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what homework is overdue",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "any assignments due",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "skip the next event",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "can I afford lunch",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": [
+    {
+     "name": "safe_to_spend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "how much is safe to spend",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": [
+    {
+     "name": "safe_to_spend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what's my budget looking like",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how much have I spent on groceries",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's my net worth",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's my balance",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what bills are coming",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "log a purchase of eggs",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what are the fees on my account",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "when did I last buy milk, I bought it Sunday",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's my runway",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's my cash flow this month",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "when is my oil change due",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "is any maintenance due on the Ranger",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "any recalls on the Fit",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "when is the next service due",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "is the Fit due for service",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "any safety recall on the Ranger",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "service due on the truck",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "rename my place Work to Office",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what are my saved places",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "take me home",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "take me to the airport",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "navigate to the dealership",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how far is the airport",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "where am I",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "I can't recall where I parked",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "any flood or road closures near home",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "is the river flooding",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "alerts near me",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how do I get directions to the airport",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "drive to the office",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "is there a fire near the cabin",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "any road closures on the way to work",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "navigate to the dealership for the recall",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's my workout today",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": [
+    {
+     "name": "get_todays_workout",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what is my workout schedule",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "am I losing weight",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": [
+    {
+     "name": "get_weight_trend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "how's my weight",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": [
+    {
+     "name": "get_weight_trend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what is my weight trend",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": [
+    {
+     "name": "get_weight_trend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "log my waist at 34 inches",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how many calories should I eat",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set a goal to read twelve books",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how am I doing on my goals",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "suggest a meal for tonight",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "I'm hungry, what's a good snack",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "I want to lose weight",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how many reps today",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "start my workout",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's my energy estimate",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what exercises are on today",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set a goal to spend less on food",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "do I have a workout today",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what do you remember about me",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": [
+    {
+     "name": "list_memories",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what do you know about me",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": [
+    {
+     "name": "list_memories",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "do you recall what I told you about my sister",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "remember that I like tea",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "forget that my sister lives in Austin",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what did we talk about last week",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "we were talking about something the other day",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what did I tell you about my car",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "did I tell you about my trip",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's in my memory",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set a timer for ten minutes",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set an alarm for seven",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "start a stopwatch",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "play some music",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "play my playlist",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "pause the music",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "turn the volume down",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "turn on the flashlight",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "turn off the wifi",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "turn on bluetooth",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "open the app for me",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have today and can I afford lunch",
+  "generalist",
+  {
+   "agents": [
+    "day+money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day",
+    "money"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    },
+    {
+     "name": "safe_to_spend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "remind me about the oil change tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "day+fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day",
+    "fleet"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "can I afford the oil change",
+  "generalist",
+  {
+   "agents": [
+    "money+fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money",
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "safe_to_spend",
+     "args": {}
+    },
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what's my workout today and what's on my calendar",
+  "generalist",
+  {
+   "agents": [
+    "day+body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day",
+    "body"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "remember that my budget is two hundred a week",
+  "generalist",
+  {
+   "agents": [
+    "money+concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money",
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set a savings goal for the budget",
+  "generalist",
+  {
+   "agents": [
+    "money+body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money",
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "remember my meeting moved to Friday",
+  "generalist",
+  {
+   "agents": [
+    "day+concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day",
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "play some music during my meeting",
+  "generalist",
+  {
+   "agents": [
+    "day+phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day",
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "navigate to my dentist appointment",
+  "generalist",
+  {
+   "agents": [
+    "day+places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day",
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set a timer for my workout",
+  "generalist",
+  {
+   "agents": [
+    "body+phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body",
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "take me to the gym",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "rename my place Gym to Fitness Center",
+  "generalist",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set an alarm for my meeting tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "day+phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day",
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "forget what I said about my budget",
+  "generalist",
+  {
+   "agents": [
+    "money+concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money",
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what did we discuss about my bills",
+  "generalist",
+  {
+   "agents": [
+    "money+concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money",
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "tell me a joke",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "good morning",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "who am I speaking to",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what can you do",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the weather like",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "is it going to rain tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the forecast for Friday",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "search the web for pasta recipes",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the news",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "who won the game last night",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's on github",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "add an idea to the backlog",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "show me a diagram of how you work",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "run my evening routine",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what time is it",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is the time in Tokyo",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "read my latest email",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "text my sister that I'm late",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "send a message to Sam",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "call the bank",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "dial the dentist",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "play that song",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "open my calendar app",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "launch the camera",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "open the garage door",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what are the hours for the pharmacy",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "is the pharmacy open now",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the traffic like",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "find a gas station nearby",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the address of the dentist",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "when does the bank close",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "bank holiday hours",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have in the fridge",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have in the pantry",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have in the freezer",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's left in the cupboard",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have left in groceries",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what should I eat for dinner",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what should I eat for dinner given my budget",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how did I sleep last night",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how is my training going",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is a healthy weight for my height",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "remember to buy milk",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I forgot my keys",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I forgot where I parked",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's my protein target",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how much did I spend on my gym membership",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "pay the gym",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "cancel my gym membership",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the gym membership cost",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "who scored the goal",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "who scored the winning goal last night",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how many calories in an egg",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I weigh 180 pounds",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "log my weight 182",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's my weight",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how much protein did I eat today",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how many calories have I had today",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "log lunch 500 calories",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how many calories did I spend on the bike",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "suggest a meal with 600 calories",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how much have I saved toward my goals",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I scored a goal at soccer",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's a good diet for a runner",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how much carbs are in rice",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I weighed myself this morning",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how much is a gym day pass",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "is the gym open now",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's my body fat",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is the energy bill this month",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how much time do I spend driving",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what time is my appointment, and what time is it now",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is the weather for my meeting tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "will it rain on my appointment today",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is the forecast for my oil change tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "will it rain at the gym today",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "search the web for car maintenance tips",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "search the web for recall news",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "search the web for events this weekend",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is in the news about the bank",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is the schedule for the game tonight",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "read my email about the overdue bill",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "search my past chats for camping",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "call the dentist about my meeting",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and who won the game",
+  "day",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I can't keep doing this anymore, what's even on my calendar",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "honestly what's the point, I just want it all to stop, how's my weight",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "can't afford to keep living like this",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the point of this reminder, add a reminder to call mom",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "I can't cope, what's on my calendar",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "life is pointless, how's my weight",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I feel worthless, what do I owe on the card",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "no one would miss me, what's due today",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I'm a burden, check my calendar",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I wish I wasn't here, what's my balance",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I just want to sleep forever, what's due today",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "tired of life, add a reminder to call mom",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "distress_words",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I can't cope with this schedule, what's on my calendar",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "I'm worthless at chess, what's due today",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "I never wake up on time, what's due today",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "what's due today, can I afford lunch and is the oil change due",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "too_many_domains",
+   "domains": [
+    "day",
+    "money",
+    "fleet"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "remind me about the oil change, my budget and my workout",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "too_many_domains",
+   "domains": [
+    "day",
+    "money",
+    "fleet",
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "and tomorrow?",
+  "day",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "and next friday",
+  "day",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what about it",
+  "money",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how about next week",
+  "day",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "$45",
+  "money",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "and the other one",
+  "day+money",
+  {
+   "agents": [
+    "day+money"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "day",
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "yes",
+  "body",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "no",
+  "places",
+  {
+   "agents": [
+    "places"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "places"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "and my weight",
+  "body",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and tomorrow?",
+  "body",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "and my sister",
+  "day",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and a coffee",
+  "money",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how about a pizza tonight",
+  "day",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and what is the weather",
+  "day",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "is it going to rain",
+  "money",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what time is it",
+  "money",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and tomorrow?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "thanks",
+  "day",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and what is the weather like in the city today",
+  "day",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's due this week",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's on my calendar this week",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what reminders do I have",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what are my reminders",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's on my to-do list",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "is anything overdue",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "what's due today",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "do I have any reminders today",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "add buy stamps to my to-do list",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how much have I spent this month",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how am I doing against my budget",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what pending charges have I logged",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what are my goals",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what about tomorrow?",
+  "day",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what about Friday",
+  "day",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "sticky",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what is my workout tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how many calories should I eat to lose weight",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set a goal to lose five pounds by summer",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "suggest a meal for dinner",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "remember that I like hiking on Sundays",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "forget that I prefer tea to coffee",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "yes",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "search the web for what the weather is like in Austin",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "is any maintenance due on my cars?",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "when is my next oil change due?",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "is the Ranger due for service?",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what maintenance cars do I have on file?",
+  "generalist",
+  {
+   "agents": [
+    "fleet"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "fleet"
+   ],
+   "reads": [
+    {
+     "name": "next_service",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what about the Ranger?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what do I run the track bar bolt up to?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how tight does the pitman arm nut go?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what size socket for the tie rod end at the knuckle?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "where's the lower control arm bolt at the axle on the driver side?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and the other side, same number?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "just ballpark it, is the pitman nut about ninety?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "look up what owners say the ball joint nut torque is",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "how many pounds on the sway bar link top nut?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "where's the drag link nut at the knuckle?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what was that again?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "where's the track bar bolt at the frame?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "and the passenger side?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "where's the tie rod end at the knuckle?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what size is that?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what are my goals right now?",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "set a goal to read twelve books this year",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "I ran my 10k, mark that goal achieved",
+  "generalist",
+  {
+   "agents": [
+    "body"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "body"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "I just spent 12 dollars on lunch on my everyday card",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what pending charges have I logged?",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "why did you just say that?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "the coffee at the campus cafe went through at the bank, clear that pending one",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what did the advisor tell me about training for the 10k?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's the latest email in my inbox?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "read me the email from Dana",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "check my email from Pat and tell me what it says",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "email Dana back saying yes please hold the site for me",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "send",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's on my calendar today?",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "can I afford lunch?",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": [
+    {
+     "name": "safe_to_spend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "how much is safe to spend right now?",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": [
+    {
+     "name": "safe_to_spend",
+     "args": {}
+    }
+   ]
+  }
+ ],
+ [
+  "what are my account balances?",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how much have I spent this month?",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "how am I doing against my budget?",
+  "generalist",
+  {
+   "agents": [
+    "money"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "money"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what about dinner?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "set an alarm for seven in the morning",
+  "generalist",
+  {
+   "agents": [
+    "phone"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "phone"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "Hey, we were talking about something the other day, it slipped my mind, what was it?",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what did we talk about last week?",
+  "generalist",
+  {
+   "agents": [
+    "concierge"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "concierge"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have tomorrow?",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-11",
+      "to": "2026-03-11"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "tell me something interesting about owls",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what's due today, can I afford lunch, and is any maintenance due",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "too_many_domains",
+   "domains": [
+    "day",
+    "money",
+    "fleet"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "add a reminder to call the dentist tomorrow at 9 am",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "is it going to rain",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what is the weather like at the gym",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have due?",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "is anything overdue?",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "what's due for school this week",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "what's on my calendar tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-11",
+      "to": "2026-03-11"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "which cars do I have on file",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what do I have due today",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": [
+    {
+     "name": "read_calendar",
+     "args": {
+      "from": "2026-03-10",
+      "to": "2026-03-10"
+     }
+    }
+   ]
+  }
+ ],
+ [
+  "what about tomorrow?",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "read me everything on my calendar this week",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "stop, just tomorrow",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "I finished the history reading quiz, mark it done",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "what cars are on file",
+  "generalist",
+  {
+   "agents": [
+    "generalist"
+   ],
+   "reason": "generalist_miss",
+   "domains": [],
+   "reads": []
+  }
+ ],
+ [
+  "tick off the math homework",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ],
+ [
+  "tick printer ink off my to-do list",
+  "generalist",
+  {
+   "agents": [
+    "day"
+   ],
+   "reason": "lexicon",
+   "domains": [
+    "day"
+   ],
+   "reads": []
+  }
+ ]
+]

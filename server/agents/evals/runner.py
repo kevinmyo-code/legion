@@ -175,13 +175,20 @@ def member_request(user, token=None):
 
 @contextlib.contextmanager
 def _world(name: str | None, user, household):
-    """A suite's `fixture:` beyond the household. Only `fake_gmail` (sprint 3b T4, ADR 0099): a
+    """A suite's `fixture:` beyond the household: `wide_reads` (LEGION_AGENTS_WIDE_READS on for the
+    run), or `fake_gmail` (sprint 3b T4, ADR 0099): a
     FAKE Google behind the mail transport, mail switched on for the run, the member's grant
     connected, and the REAL transport forbidden for the whole run (`transport.forbid_real`), so a
     mail suite can never reach Gmail, Google's OAuth or Secret Manager. One fresh fake per case-run:
     drafts and sends of one run are gone for the next."""
     if name is None:
         yield
+        return
+    if name == "wide_reads":
+        # The wider router reads and the code-said answers (ADR 0097 amended 2026-12-03), for the
+        # whole run: nothing else changes.
+        with mock.patch.dict("os.environ", {"LEGION_AGENTS_WIDE_READS": "on"}):
+            yield
         return
     if name != "fake_gmail":
         raise ValueError(f"unknown suite fixture {name!r}")

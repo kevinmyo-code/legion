@@ -77,3 +77,14 @@ MAIL_ENV = "LEGION_MAIL"
 
 def mail_enabled() -> bool:
     return os.environ.get(MAIL_ENV, "").strip().lower() == "on"
+
+
+# Wide router reads (ADR 0097 amended 2026-12-03, Kevin: "skip the second round more often"):
+# more reads the router runs before the model's first round, a day read for a plain follow-up,
+# and the reads whose answer code speaks with no model round at all (`router_reads.WIDE_READS`,
+# `read_words.py`). Off unless `on`: with it off the router picks exactly the reads it did before.
+WIDE_READS_ENV = "LEGION_AGENTS_WIDE_READS"
+
+
+def wide_reads_enabled() -> bool:
+    return os.environ.get(WIDE_READS_ENV, "").strip().lower() == "on"
