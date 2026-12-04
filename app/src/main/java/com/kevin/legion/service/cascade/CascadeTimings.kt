@@ -27,6 +27,12 @@ object CascadeTimings {
     const val STT_FINAL_TIMEOUT_MS = 3_000L
     const val TTS_FIRST_AUDIO_TIMEOUT_MS = 2_500L
     const val UTTERANCE_CAP_MS = 28_000L
+
+    /**
+     * A barge-in held over a paused reply ([BargeHold]) with no utterance of his this long after the
+     * fire is cut (review r1 L5). His start normally follows the fire in the same mic buffer.
+     */
+    const val BARGE_ATTACH_MS = 1_000L
     const val RECENT_UNREACHABLE_MS = 30_000L
 
     /** Settings > Test connection: a person is waiting for an answer, so a little longer. */
