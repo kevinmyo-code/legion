@@ -26,7 +26,7 @@ object VerbatimSpeech {
     val TOOLS: Set<String> = setOf(BALANCE, DIAGNOSTICS, BUDGET, CLAUDE_SESSION)
 
     /**
-     * Marks words the model must never read (the factory board's card titles, which agents write):
+     * Marks words the model must never read (the lab's card titles and session names, which agents write):
      * [forModel] strips them, and [KEY], from the copy the model is handed. The phone still speaks them.
      */
     const val PRIVATE = "verbatim_private"
@@ -60,8 +60,11 @@ object VerbatimSpeech {
         return unmark(JSONObject(response.toString())).apply { remove(PRIVATE) }
     }
 
-    /** What history keeps in place of private spoken words ([redact]). */
-    const val PRIVATE_HISTORY = "(LEGION's own voice read the factory board aloud.)"
+    /**
+     * What history keeps in place of private spoken words ([redact]). Only `where` makes them, and it
+     * reads the lab since LAB-517 T2; this said "read the factory board aloud" until T2 review 2.
+     */
+    const val PRIVATE_HISTORY = "(LEGION's own voice read the lab aloud.)"
 
     /** The private words [response] carries, or null ([markPrivate]). */
     fun privateWords(response: JSONObject?): String? =
