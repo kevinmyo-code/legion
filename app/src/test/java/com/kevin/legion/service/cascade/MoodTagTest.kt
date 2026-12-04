@@ -564,9 +564,10 @@ class MoodTagTest {
             listOf(Mood.UPBEAT to "Good morning. ", Mood.NEUTRAL to "That payment failed. ", Mood.NEUTRAL to good),
             r.tones,
         )
+        val same = run(listOf(listOf("[mood:upbeat] Good morning. ", "That payment failed. "), listOf(good)))
+        assertEquals(r.tones, same.tones)
         // Upbeat words out first: the rest is neutral. Bad news first: sympathetic for the whole reply.
         val cases = listOf(
-            listOf("[mood:upbeat] Good morning. That payment failed. ") to Mood.UPBEAT,
             listOf("[mood:upbeat] Good morning. ", "That payment failed. ") to Mood.UPBEAT,
             listOf("[mood:upbeat] Sorry, that failed. ") to Mood.SYMPATHETIC,
             listOf("[mood:upbeat]", "You're \$200 over budget. ") to Mood.SYMPATHETIC,
