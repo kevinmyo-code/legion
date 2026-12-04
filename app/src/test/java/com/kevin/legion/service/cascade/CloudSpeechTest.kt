@@ -157,7 +157,8 @@ class CloudSpeechTest {
         assertFalse(GeminiTts.mayBeStyle(StreamOutcome.HttpError(500, INVALID_ARGUMENT)))
         val styled = Collections.synchronizedList(mutableListOf<Boolean>())
         val fake = FakeGemini { _, body, _ ->
-            styled.add(body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).has("speechMetadata"))
+            val part = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
+            styled.add(part.has("speechMetadata"))
             StreamOutcome.HttpError(400, EMPTY_TEXT)
         }
         val logs = Collections.synchronizedList(mutableListOf<String>())
