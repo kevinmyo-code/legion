@@ -202,8 +202,9 @@ internal object Declarations {
                 "the figure is not fully confirmed (pending bank data, an unconfirmed AI-guessed " +
                 "category, or a month not fully covered by an imported statement). " +
                 // 2026-11-19: the budget views read what HOME shows; the phone speaks their answer itself.
-                "view=left only when he names a budget or he says spend or this month ('left to " +
-                "spend', 'what's left this month'): budget remaining, month as said; a bare " +
+                "view=left only when he asks what is left or what he can still spend, for a budget, " +
+                "spending or this month ('left to spend', 'what's left this month'): budget " +
+                "remaining, month as said; what he already spent is view=total. A bare " +
                 "\"what's left\" is net cash: get_balance. view=category with " +
                 "category: one category's spend, e.g. groceries or dining. view=top: the highest " +
                 "categories. For these three the phone has ALREADY said the answer (speak_verbatim): " +
