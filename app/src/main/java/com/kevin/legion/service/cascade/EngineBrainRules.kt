@@ -208,23 +208,27 @@ internal object EngineBrainRules {
     /**
      * A non-stream answer where the turn's stream was due, as the words he hears (null: say nothing
      * more). [writePossible]: a change could have run in this turn already ([EngineRelay] saw one),
-     * so the stopped line says it may have gone through; with none it says nothing about changes.
+     * so every line that says nothing happened becomes the one that says a change may have gone
+     * through (r1 F1: a 5xx mid-turn said "nothing was answered" after a write may have run); with
+     * none it says nothing about changes.
      */
     fun wordsFor(reply: WireReply, writePossible: Boolean = false): String? {
-        val stopped = if (writePossible) STOPPED_WRITE_LINE else STOPPED_LINE
-        return when ((reply as? WireReply.Json)?.code) {
-            "contract_unsupported" -> UPDATE_LINE
-            // The engine had this turn already (a re-post after a lost answer); held, nothing acted.
-            "duplicate" -> NO_ANSWER_LINE
-            // The go came after the engine's hold ran out: held, nothing acted.
-            TURN_OVER -> NO_ANSWER_LINE
-            else -> when (afterPost(reply)) {
-                AfterPost.RECORDED -> null
-                AfterPost.MEMBER_CAP -> (reply as? WireReply.Json)?.detail?.ifBlank { null } ?: stopped
-                AfterPost.REVOKED -> REVOKED_LINE
-                AfterPost.UNREACHABLE, AfterPost.NO_KEY -> UNREACHABLE_LINE
-                else -> stopped
-            }
+        val words = plainWordsFor(reply)
+        return if (writePossible && words in NOTHING_RAN_LINES) STOPPED_WRITE_LINE else words
+    }
+
+    private fun plainWordsFor(reply: WireReply): String? = when ((reply as? WireReply.Json)?.code) {
+        "contract_unsupported" -> UPDATE_LINE
+        // The engine had this turn already (a re-post after a lost answer); held, nothing acted.
+        "duplicate" -> NO_ANSWER_LINE
+        // The go came after the engine's hold ran out: held, nothing acted.
+        TURN_OVER -> NO_ANSWER_LINE
+        else -> when (afterPost(reply)) {
+            AfterPost.RECORDED -> null
+            AfterPost.MEMBER_CAP -> (reply as? WireReply.Json)?.detail?.ifBlank { null } ?: STOPPED_LINE
+            AfterPost.REVOKED -> REVOKED_LINE
+            AfterPost.UNREACHABLE, AfterPost.NO_KEY -> UNREACHABLE_LINE
+            else -> STOPPED_LINE
         }
     }
 
@@ -241,6 +245,9 @@ internal object EngineBrainRules {
 
     /** The same, in a turn where a change could have run: a write, a procedure or a device action. */
     const val STOPPED_WRITE_LINE = "The engine stopped answering. A change may or may not have gone through."
+
+    /** The lines that say or imply nothing ran: never said once a change may have ([wordsFor]). */
+    private val NOTHING_RAN_LINES = setOf(STOPPED_LINE, UNREACHABLE_LINE, NO_ANSWER_LINE, UPDATE_LINE)
 
     /**
      * Whether a stream-route refusal sends the held clip to the batch route in the same turn: the

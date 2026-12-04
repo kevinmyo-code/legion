@@ -133,10 +133,12 @@ internal class EngineRelay(
 
     /** The stream ended with no `done`: an `error` ends the turn; a drop is recovered once. */
     private suspend fun afterDrop(read: Read, recovered: Boolean): Hop {
+        // A dropped stream was cut mid-turn: a write may have started past the last event it carried,
+        // so the rest of the turn keeps the cautious line whatever was seen, the recovered round's
+        // refused post included (its calls come from the status route, never through mayChange).
+        writePossible = true
         val gaveUp = read.failure != null || recovered || turnId == null
         val again = if (gaveUp) null else recover()
-        // A dropped stream was cut mid-turn: a write may have started past the last event it carried,
-        // so it keeps the cautious line whatever was seen.
         val lost = if (turnId == null) EngineBrainRules.UNREACHABLE_LINE else EngineBrainRules.STOPPED_WRITE_LINE
         val words = read.failure ?: lost
         return if (again == null) Hop.End(ended(words)) else Hop.Go(again.first, again.second, recovered = true)

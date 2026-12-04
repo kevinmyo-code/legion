@@ -138,6 +138,21 @@ class EngineRelayTest {
     }
 
     @Test
+    fun `a recovered round whose result post fails keeps the cautious line`() = runBlocking {
+        // r1 F1: the recovered round's calls came from the status route, never through mayChange,
+        // so a failed post said nothing (or nothing reached the engine) after a write may have run.
+        val asked = """{"turn_id": "t1", "call_id": "k1", "name": "clock", "args": {}, "deadline_ms": 20000}"""
+        val status = """{"turn_id": "t1", "status": "awaiting_limb", "calls": [$asked], "waiting_for": ["k1"]}"""
+        for (refused in listOf(json(500, """{"detail": "boom"}"""), json(409, """{"code": "conversation_busy"}"""))) {
+            wire.statusAnswers.add(json(200, status))
+            wire.resultAnswers.add(refused)
+            val end = relay(this).follow(stream(turn, request("k1")))
+            assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
+        }
+        assertEquals(listOf("k1", "k1"), ran)
+    }
+
+    @Test
     fun `a drop the status route cannot pick up ends the turn in words`() = runBlocking {
         val end = relay(this).follow(sse(turn))
         assertEquals(EngineTurnEnd.FAILED, end.status)
