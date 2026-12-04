@@ -40,4 +40,7 @@ internal object FillerTiming {
      * wait sounded like a stutter. The acknowledgement still plays every turn.
      */
     const val MAX_PER_TURN = 4
+
+    /** Another filler of any kind may play after [fillersSaid] this turn: the task line too (review r1). */
+    fun underCap(fillersSaid: Int): Boolean = fillersSaid < MAX_PER_TURN
 }

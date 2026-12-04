@@ -62,6 +62,9 @@ class WaitFillersTest {
         assertNull(WaitFillers.nextAtMs(3_000, waitSaid = WaitFillers.LINES.size, fillersSaid = 1))
         // No backchannel (a skip): the first wait line counts from his end of speech.
         assertEquals(FillerTiming.FIRST_WAIT_GAP_MS, WaitFillers.nextAtMs(0, waitSaid = 0, fillersSaid = 0))
+        // The task line keeps the same cap (review r1): after three, one more; after four, none.
+        assertTrue(FillerTiming.underCap(FillerTiming.MAX_PER_TURN - 1))
+        assertFalse(FillerTiming.underCap(FillerTiming.MAX_PER_TURN))
     }
 
     @Test

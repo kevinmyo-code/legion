@@ -2,6 +2,7 @@ package com.kevin.legion.service.cascade
 
 import android.content.Context
 import com.kevin.legion.ai.KeyVault
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,6 +110,11 @@ object VoiceEngineSettings {
     private const val KEY_SPECULATE = "speculate"
     private const val KEY_LAST_BACKCHANNEL = "last_backchannel"
     private const val KEY_TIME_OF_DAY_LINES = "time_of_day_lines"
+    private const val KEY_WAIT_INDEX = "wait_index"
+    private const val KEY_WAIT_SINCE_TOD = "wait_since_tod"
+    private const val KEY_WAIT_RECENT = "wait_recent"
+    private const val KEY_WAIT_RECENT_FLAVOUR = "wait_recent_flavour"
+    private const val KEY_LATE_NIGHTS = "late_nights"
     private const val KEY_SPEED = "speech_speed"
     private const val KEY_CLOUD_VOICE = "cloud_voice"
 
@@ -151,13 +157,36 @@ object VoiceEngineSettings {
     fun setSpeculate(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_SPECULATE, on).apply()
 
     /**
-     * Time-of-day wait lines ("Late one again.", [WaitLinePools.TOD]; Kevin, 12-04: on by default). Off,
+     * Time-of-day wait lines ("Up late, then.", [WaitLinePools.TOD]; Kevin, 12-04: on by default). Off,
      * a wait line is a neutral, kind or long-wait one. Read once per conversation.
      */
     fun timeOfDayLines(context: Context): Boolean = prefs(context).getBoolean(KEY_TIME_OF_DAY_LINES, true)
 
     fun setTimeOfDayLines(context: Context, on: Boolean) =
         prefs(context).edit().putBoolean(KEY_TIME_OF_DAY_LINES, on).apply()
+
+    /** What the wait lines carried from the last conversation ([WaitLineState]); a fresh install's defaults. */
+    internal fun waitLines(context: Context): WaitLineMemory {
+        val p = prefs(context)
+        return WaitLineMemory(
+            index = p.getInt(KEY_WAIT_INDEX, 0),
+            sinceTod = p.getInt(KEY_WAIT_SINCE_TOD, WaitLinePools.TOD_EVERY),
+            recent = lineList(p.getString(KEY_WAIT_RECENT, null)),
+            recentFlavour = lineList(p.getString(KEY_WAIT_RECENT_FLAVOUR, null)),
+            lateNights = lineList(p.getString(KEY_LATE_NIGHTS, null))
+                .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() },
+        )
+    }
+
+    internal fun setWaitLines(context: Context, m: WaitLineMemory) = prefs(context).edit()
+        .putInt(KEY_WAIT_INDEX, m.index)
+        .putInt(KEY_WAIT_SINCE_TOD, m.sinceTod)
+        .putString(KEY_WAIT_RECENT, m.recent.joinToString("\n"))
+        .putString(KEY_WAIT_RECENT_FLAVOUR, m.recentFlavour.joinToString("\n"))
+        .putString(KEY_LATE_NIGHTS, m.lateNights.joinToString("\n"))
+        .apply()
+
+    private fun lineList(stored: String?): List<String> = stored?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
 
     /** The last backchannel word played, so the next conversation does not open on it ([Backchannel.pick]). */
     fun lastBackchannel(context: Context): String? = prefs(context).getString(KEY_LAST_BACKCHANNEL, null)

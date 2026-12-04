@@ -340,6 +340,22 @@ class VoiceSpeedWiringTest {
         assertFalse(play.contains("answerTextIn()"))
     }
 
+    // --- #521 review r1: the wait lines carry across conversations; the task line keeps the cap ----------
+
+    @Test
+    fun `the session's wait lines and switch come from what the last conversation left, and the task line keeps the cap`() {
+        val s = session()
+        // WaitLineState reads Settings' switch and the carried rotation (WaitLineStateTest).
+        assertTrue(s.contains("private val waitLines = WaitLineState(ctx)"))
+        assertFalse(s.contains("VoiceEngineSettings.timeOfDayLines("))
+        assertTrue(bodyOf(s, "chooseWaitLine").contains("waitLines.choose("))
+        assertTrue(bodyOf(s, "noteWaitLine").contains("waitLines.said("))
+        val schedule = bodyOf(s, "scheduleWaitFillers")
+        assertTrue(schedule.indexOf("waitLines.heard()") in 0 until schedule.indexOf("silencesWaitLines"))
+        val task = bodyOf(s, "sayToolFiller")
+        assertTrue(task.indexOf("FillerTiming.underCap(turnFillers.get())") in 0 until task.indexOf("reply.filler("))
+    }
+
     private companion object {
         val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         val LINE_COMMENT = Regex("(?<![:\"])//[^\n]*")

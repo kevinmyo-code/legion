@@ -474,16 +474,9 @@ internal class CascadeSession(
     @Volatile private var greetingJob: Job? = null
 
     @Volatile private var fillerSkip: Backchannel.Skip? = null
-    private val recentWaitLines = RecentLines(WaitFillers.ROTATION)
-    private val waitIndex = AtomicInteger(0)
 
-    /**
-     * The kind and time-of-day wait lines' own rotation ([WaitLinePools]), waiting turns since the last
-     * time-of-day line (the first turn may have one), and Settings' switch for them, read once.
-     */
-    private val recentFlavourLines = RecentLines(WaitLinePools.FLAVOUR_ROTATION)
-    @Volatile private var waitTurnsSinceTod = WaitLinePools.TOD_EVERY
-    private val timeOfDayLines: Boolean = VoiceEngineSettings.timeOfDayLines(ctx)
+    /** The wait lines' rotation and time-of-day count, carried from the last conversation ([WaitLineState]). */
+    private val waitLines = WaitLineState(ctx)
 
     /**
      * The open's own audio (the tap chime, the listen cue): the job that plays or waits for it, and when
@@ -1712,6 +1705,8 @@ internal class CascadeSession(
      */
     private fun scheduleWaitFillers(u: TurnUtterance, eotAtMs: Long) {
         val seq = backchannelSeq.get()
+        // A late turn goes on record first, whatever plays: the next night's "again" stands on it.
+        waitLines.heard()
         // The backchannel's own rules (Quiet, a call, over a reply, half-duplex) bind these too; a short
         // noise skips the acknowledgement only (Backchannel.silencesWaitLines).
         if (Backchannel.silencesWaitLines(fillerSkip)) return
@@ -1800,8 +1795,7 @@ internal class CascadeSession(
 
     /** A wait line is said: its rotation, the time-of-day count (first lines only) and this turn's words. */
     private fun noteWaitLine(pool: WaitLinePools.Choice, line: String, said: Int) {
-        (if (pool.flavour) recentFlavourLines else recentWaitLines).add(line)
-        if (said == 0) waitTurnsSinceTod = if (pool.pool == WaitLinePools.Pool.TOD) 0 else waitTurnsSinceTod + 1
+        waitLines.said(pool, line, said)
         saidThisTurn.add(line)
     }
 
@@ -1816,25 +1810,18 @@ internal class CascadeSession(
         u: TurnUtterance,
     ): Triple<WaitLinePools.Choice, WaitFillers.Chosen, ByteArray>? {
         val words = u.finalText() ?: heardSoFar?.takeIf { it.first == u.id }?.second
-        val tod = WaitLinePools.period(java.time.LocalTime.now().hour)
-            .takeIf { said == 0 && WaitLinePools.todDue(timeOfDayLines, words, waitTurnsSinceTod) }
-        val pools = WaitLinePools.pools(said, WaitLinePools.kindOf(words), turnGap?.facts?.toolKnown() == true, tod)
-        for (pool in pools) {
-            var pcm = ByteArray(0)
-            val chosen = WaitFillers.choose(
-                if (pool.flavour) recentFlavourLines else recentWaitLines,
-                saidThisTurn.toSet(),
-                waitIndex.getAndIncrement(),
-                inHand = { line, take -> b.tts.inHandTake(SpokenText.forSpeech(line), take) },
-                lines = pool.lines,
-            ) { line, take ->
-                val (audio, ms) = AckClips.trimmed(b.tts, line, take)
-                pcm = audio
-                ms
-            } ?: continue
-            return Triple(pool, chosen, pcm)
-        }
-        return null
+        val ask = WaitLineState.Ask(said, words, turnGap?.facts?.toolKnown() == true, saidThisTurn.toSet())
+        // The clip of the line last measured: the one chosen, since a line that fits is taken at once.
+        var pcm = ByteArray(0)
+        val (pool, chosen) = waitLines.choose(
+            ask,
+            inHand = { line, take -> b.tts.inHandTake(SpokenText.forSpeech(line), take) },
+        ) { line, take ->
+            val (audio, ms) = AckClips.trimmed(b.tts, line, take)
+            pcm = audio
+            ms
+        } ?: return null
+        return Triple(pool, chosen, pcm)
     }
 
     /**
@@ -3100,6 +3087,10 @@ internal class CascadeSession(
 
     /** [plan]'s line now, from memory only (else its audio is fetched for next time). */
     private fun sayToolFiller(plan: ToolFillers.Plan, reply: ReplySpeaker, record: TurnRecord) {
+        if (!FillerTiming.underCap(turnFillers.get())) {
+            LiveLatency.log(LiveLatency.TAG, "filler_skip reason=cap tool=${plan.key}")
+            return
+        }
         val tts = backend?.tts
         val choice = ToolFillers.choose(plan, lastToolFiller, toolFillerIndex.getAndIncrement()) { line ->
             tts?.inHand(SpokenText.forSpeech(line)) == true

@@ -1,5 +1,8 @@
 package com.kevin.legion.service.cascade
 
+import java.time.LocalDate
+import java.time.LocalDateTime
+
 /**
  * Which wait lines a wait may draw on (#521, Kevin's picks 12-04: "it must never feel scripted").
  * [WaitFillers] times the wait lines and picks one from a pool; this says which pools, in order.
@@ -15,10 +18,12 @@ package com.kevin.legion.service.cascade
  *   offered). The word lists are narrow on purpose: words that match two kinds, or fewer than
  *   [MIN_WORDS] words, get no kind line. A wrong subject is worse than a neutral line.
  * - **Time-of-day lines** (on by default, Kevin 12-04; Settings > Assistant turns them off) may
- *   remark on the hour, on him ("Late one again.") or on the assistant's own day ("Still waking up.").
+ *   remark on the hour, on him ("Up late, then.") or on the assistant's own day ("Still waking up.").
  *   Never about his absence, a streak or his use of the app (CLAUDE.md sec 7, compulsion test (c);
- *   `FixedLinesTest` lints it). At most one waiting turn in [TOD_EVERY], never two running, and
- *   never on a quick reply.
+ *   `FixedLinesTest` lints it). At most one waiting turn in [TOD_EVERY], never two running, across
+ *   conversations ([WaitLineState]), and never on a quick reply. A line that says "again" ([AGAIN])
+ *   claims history, so it plays only when the history is on record: he spoke late the night before
+ *   ([againTonight]).
  * - **Long-wait lines** admit the wait ("Slower than usual.") and promise nothing ("almost there"
  *   is not one of them). Kevin dropped the "Sorry" line (12-04).
  *
@@ -70,18 +75,31 @@ internal object WaitLinePools {
         LATE to listOf("Late one again.", "Slow at this hour.", "Up late, then."),
     )
 
+    /** Time-of-day lines that claim he did it before: said only when [againTonight]. */
+    val AGAIN: Set<String> = setOf("Late one again.")
+
     /** Every wait line, in lines.json's order: the `filler kind=wait` log names a line by its index here. */
     val ALL: List<String> = WaitFillers.LINES + LONG + KIND.values.flatten() + TOD.values.flatten()
 
-    /** His words that make a turn plainly about one kind. Narrow: precision over recall. */
+    /**
+     * His words that make a turn plainly about one kind. Narrow: precision over recall. A phrase, not
+     * a bare word: "call Bill", "spend the evening", "recall what she said" and "I'm in the car" are
+     * not money or the car (review r1).
+     */
     private val KIND_WORDS: Map<String, Regex> = linkedMapOf(
         CALENDAR to Regex("""\b(calendar|schedule|appointments?|meetings?|agenda)\b"""),
         MONEY to Regex(
-            """\b(money|spend|spent|spending|budget|balance|bank|savings|net worth|afford|paycheck|""" +
-                """bills?|cash)\b""",
+            """\b(how much (did|do|have|has|will) (i|we) (spend|spent|owe|have left)|how much (money|cash)|""" +
+                """(my|our|the) (budgets?|balances?|bank account|bank|savings|accounts|bills|spending|paycheck|""" +
+                """finances)|net worth|can (i|we) afford|(spend|spent) on|""" +
+                """(spend|spent|spending) (last|this) (week|month|year))\b""",
         ),
         WEB to Regex("""\b(search|look up|look it up|google|online|internet|the web|news|wikipedia)\b"""),
-        CAR to Regex("""\b(car|cars|truck|oil change|tires?|tyres?|mileage|odometer|recalls?)\b"""),
+        CAR to Regex(
+            """\b((my|our|the) (car|truck)'s|oil change|(tire|tyre) pressure|mileage|odometer|mpg|""" +
+                """fuel economy|check engine|(car|truck) (recalls?|service|servicing|due|battery|insurance|""" +
+                """registration)|recalls? (on|for) (my|our|the) (car|truck))\b""",
+        ),
     )
     private val SPACE = Regex("""\s+""")
 
@@ -95,7 +113,8 @@ internal object WaitLinePools {
 
     /** The kind his [words] are plainly about, or null when unsure (none, two, or a quick reply). */
     fun kindOf(words: String?): String? {
-        val w = words?.lowercase()?.trim().orEmpty()
+        // A curly apostrophe reads as a straight one ("the car's").
+        val w = words?.lowercase()?.replace('\u2019', '\'')?.trim().orEmpty()
         return if (quick(w)) null else KIND_WORDS.filterValues { it.containsMatchIn(w) }.keys.singleOrNull()
     }
 
@@ -107,6 +126,17 @@ internal object WaitLinePools {
         else -> MORNING
     }
 
+    /** The night [now] is part of, named by its evening's date (01:00 is the night before); null if not late. */
+    fun nightOf(now: LocalDateTime): LocalDate? =
+        now.minusHours(MORNING_FROM.toLong()).toLocalDate().takeIf { period(now.hour) == LATE }
+
+    /**
+     * Whether a late line may say "again" at [now]: he spoke late the night before, on record in
+     * [lateNights] (the nights he spoke late, newest last; [WaitLineState] keeps them).
+     */
+    fun againTonight(now: LocalDateTime, lateNights: List<LocalDate>): Boolean =
+        nightOf(now)?.minusDays(1)?.let { it in lateNights } == true
+
     /**
      * A time-of-day line may be this turn's first wait line: the setting [on], not a quick reply, and
      * at least [TOD_EVERY] - 1 waiting turns with another first line since the last one ([sinceLast]).
@@ -116,15 +146,16 @@ internal object WaitLinePools {
 
     /**
      * The pools for wait line number [waitSaid] (0: the first), in order. [kind] from [kindOf];
-     * [toolStarted]: a tool of this turn has started; [tod]: the time of day when [todDue], else null.
+     * [toolStarted]: a tool of this turn has started; [tod]: the time of day when [todDue], else null;
+     * [again]: [againTonight], else no [AGAIN] line.
      */
-    fun pools(waitSaid: Int, kind: String?, toolStarted: Boolean, tod: String?): List<Choice> =
+    fun pools(waitSaid: Int, kind: String?, toolStarted: Boolean, tod: String?, again: Boolean): List<Choice> =
         if (waitSaid > 0) {
             listOf(Choice(Pool.LATER, LONG + WaitFillers.LINES))
         } else {
             listOfNotNull(
                 KIND[kind]?.takeIf { !toolStarted }?.let { Choice(Pool.KIND, it) },
-                TOD[tod]?.let { Choice(Pool.TOD, it) },
+                TOD[tod]?.filter { again || it !in AGAIN }?.let { Choice(Pool.TOD, it) },
                 Choice(Pool.NEUTRAL, WaitFillers.LINES),
             )
         }

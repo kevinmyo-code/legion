@@ -281,7 +281,7 @@ fun AssistantSettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 VoiceTurnRow(
                     title = "Time-of-day remarks while waiting",
-                    explanation = "on a wait, a holding line may suit the hour (\"Late one again.\") " +
+                    explanation = "on a wait, a holding line may suit the hour (\"Up late, then.\") " +
                         "instead of a plain one. At most one turn in three. Applies from the next conversation.",
                     enabled = timeOfDayLines,
                     onToggle = { on ->

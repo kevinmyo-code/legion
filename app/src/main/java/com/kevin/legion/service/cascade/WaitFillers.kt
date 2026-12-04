@@ -95,7 +95,9 @@ internal object WaitFillers {
             val ready = lines.filter { line ->
                 line !in saidThisTurn && line !in tried && (0 until TAKES).any { t -> inHand(line, t) }
             }
-            val options = ready.filterNot { recent.contains(it) }.ifEmpty { ready.filter { it != recent.last() } }
+            // Not an echo of a line already said this turn, unless nothing else is left.
+            val apart = ready.filterNot { line -> saidThisTurn.any { nearDuplicate(it, line) } }.ifEmpty { ready }
+            val options = apart.filterNot { recent.contains(it) }.ifEmpty { apart.filter { it != recent.last() } }
             if (options.isEmpty()) return null
             val line = options[spread(index, options.size)]
             val takes = (0 until TAKES).filter { inHand(line, it) }
@@ -105,6 +107,22 @@ internal object WaitFillers {
             tried += line
         }
     }
+
+    /**
+     * Two lines that sound alike in one turn (review r1): the same first word ("Bear with me." then
+     * "Bear with me a second."), or a longer word in common, its -ing or plural dropped ("Checking
+     * your calendar." then "Still checking.", "Give me a moment." then "One moment more.").
+     */
+    fun nearDuplicate(a: String, b: String): Boolean = stems(a).any { it in stems(b) }
+
+    private fun stems(line: String): Set<String> {
+        val words = WORD.findAll(line.lowercase()).map { it.value }.toList()
+        return words.filter { it.length >= STEM_MIN }.map { it.removeSuffix("ing").removeSuffix("s") }.toSet() +
+            listOfNotNull(words.firstOrNull()?.let { "^$it" })
+    }
+
+    private val WORD = Regex("""[a-z']+""")
+    private const val STEM_MIN = 5
 
     /**
      * [index] spread over [size] places (murmur3's finaliser): the pool's fixed order no longer decides

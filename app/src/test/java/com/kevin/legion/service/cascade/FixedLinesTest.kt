@@ -113,10 +113,18 @@ class FixedLinesTest {
             "On the app again." to "absence",
             "Using the app late." to "absence",
             "Glued to your phone." to "absence",
+            // Review r1: the evasions a plain list missed.
+            "Back so soon." to "absence",
+            "Twice today." to "absence",
+            "Three times today." to "absence",
+            "Can't stay away." to "absence",
+            "Can’t stay away." to "absence",
+            "It's been ages." to "absence",
         )
         for ((line, why) in bad) assertTrue("$line should fail for $why", lint(line).any { it.startsWith(why) })
         // Word boundaries: the plain acknowledgements pass, and a word inside a word is not the word.
-        // Kevin, 12-04: a time-of-day line may remark on him ("Late one again.") or on the assistant.
+        // Kevin, 12-04: a time-of-day line may remark on him or on the assistant. "Late one again." passes
+        // the lint; its "again" is gated in code instead (WaitLinePools.AGAIN: only after a late night before).
         val fine = listOf(
             "Right.", "Alright.", "Mm.", "Settling in.", "Getting there.", "Mister.", "Sire.",
             "Late one again.", "Up late, then.", "Long day.", "Still waking up.", "Back in a moment.",
@@ -126,8 +134,16 @@ class FixedLinesTest {
         }
     }
 
-    /** Why [text] may not be a fixed line; empty when it may. */
-    private fun lint(text: String): List<String> = buildList {
+    @Test
+    fun `every task line passes the lint too`() {
+        // The tool lines play before any result, as the fixed lines do (ToolFillers).
+        assertTrue(ToolFillers.ALL.size > ToolFillers.GENERIC.size)
+        for (text in ToolFillers.ALL) assertEquals(text, emptyList<String>(), lint(text))
+    }
+
+    /** Why [raw] may not be a fixed line; empty when it may. A curly apostrophe reads as a straight one. */
+    private fun lint(raw: String): List<String> = buildList {
+        val text = raw.replace('’', '\'')
         if (NAMES.any { word(it).containsMatchIn(text) }) add("name")
         OUTCOME.find(text)?.let { add("outcome: ${it.value}") }
         if (text.any(Char::isDigit)) add("digits")
@@ -158,12 +174,14 @@ class FixedLinesTest {
         /**
          * CLAUDE.md sec 7, compulsion test (c): a line never references his absence, a streak or his
          * engagement with the app (Kevin, 12-04: a time-of-day line may remark on him, never this).
-         * A bare "again" is allowed: "Late one again." is his own example.
+         * A tripwire, not a proof: a phrasing it has not seen gets through, so a person still reads every
+         * new line. A bare "again" passes here; a line that says it is gated in code (WaitLinePools.AGAIN).
          */
         val ABSENCE = Regex(
             """\b(been a while|long time|haven't (heard|seen|talked|spoken)|back again|welcome back|you're back|""" +
                 """missed (you|me)|where have you been|been (away|gone|quiet)|streak|in a row|days running|""" +
-                """(the|this|your) (app|phone))\b""",
+                """(the|this|your) (app|phone)|back so soon|(twice|three times|again) today|can'?t stay away|""" +
+                """(been|it's been) ages|ages since)\b""",
             RegexOption.IGNORE_CASE,
         )
     }
