@@ -269,6 +269,9 @@ class CloudSpeechTest {
             assertTrue(fresh.inHand("Mm."))
             assertArrayEquals(shipped, collect(fresh.speak("Mm.")))
             assertEquals("played from the APK, not asked", asked, fake.calls.size)
+            // Nor warmed: the shipped line is not re-rendered styled until the clips are.
+            assertEquals(0, fresh.warm(listOf("Mm.")))
+            assertEquals(asked, fake.calls.size)
             GeminiTts.forgetRefusedVoiceForTest()
         }
 

@@ -577,7 +577,8 @@ internal class GeminiTts(
     override fun warmTakes(lines: Collection<String>, take: Int): Int {
         var asked = 0
         for (text in lines.distinct()) {
-            val due = text.isNotBlank() && text in keepLines && kept[keyOf(text, take)] == null
+            // The APK's stand-in counts as in hand: its line is not re-rendered styled behind his back.
+            val due = text.isNotBlank() && text in keepLines && keptAudio(text, take) == null
             if (!due || !warming.add(keyOf(text, take))) continue
             Clip(ids.addAndGet(2), text, warmUp = true, take = take).start()
             asked++
@@ -801,8 +802,9 @@ internal class GeminiTts(
 
     /**
      * A kept line's audio under the style in use; failing that, while a style is on, the APK's own
-     * clip (rendered unstyled, [BundledLines]), so a first install still has its acknowledgement
-     * before the styled render is warmed. Never an unstyled render of his own.
+     * clip (rendered unstyled, [BundledLines]): a first install keeps its acknowledgement, and the
+     * shipped line is neither warmed nor re-rendered until the clips are rendered with the style.
+     * Never an unstyled render of his own.
      */
     private fun keptAudio(text: String, take: Int): ByteArray? {
         if (text !in keepLines) return null

@@ -378,6 +378,7 @@ internal class ReplySpeaker(
      * Plays [clip] from its [first] frame to its last, moving [head] (none for a filler) as its audio
      * is heard. The bytes written, or null when it was cut off.
      */
+    @Suppress("ReturnCount") // cut off at its first frame or a later one, or played to the end
     private suspend fun playOut(clip: SpeechClip, first: ByteArray, head: SentencePlayhead?): Long? {
         var written = 0L
         if (!play(first)) return null
@@ -389,6 +390,19 @@ internal class ReplySpeaker(
             if (!interrupted) head?.let { heardNow(it.advance(heardOf(written))) }
         }
         return written
+    }
+
+    /**
+     * [clip] played to its end: its sentences not yet counted are heard, its audio measures the voice's
+     * pace for the next group, and a code line's caller learns it was said.
+     */
+    private fun played(clip: SpeechClip, head: SentencePlayhead?, written: Long) {
+        head?.let {
+            heardNow(it.finish())
+            doneBytes += written
+            doneChars += TtsTags.strip(clip.text).length
+        }
+        lines.remove(clip)?.invoke()
     }
 
     @Suppress("ReturnCount", "CyclomaticComplexMethod", "LoopWithTooManyJumpStatements") // one exit per clip outcome
@@ -446,14 +460,7 @@ internal class ReplySpeaker(
                 is TtsOutcome.Failed ->
                     return if (interrupted) Outcome.Interrupted else Outcome.Failed("tts_${o.reason}")
                 TtsOutcome.Cancelled -> return Outcome.Interrupted
-                is TtsOutcome.Done -> {
-                    head?.let {
-                        heardNow(it.finish())
-                        doneBytes += written
-                        doneChars += TtsTags.strip(clip.text).length
-                    }
-                    lines.remove(clip)?.invoke()
-                }
+                is TtsOutcome.Done -> played(clip, head, written)
             }
         }
         return if (interrupted) Outcome.Interrupted else Outcome.Played
