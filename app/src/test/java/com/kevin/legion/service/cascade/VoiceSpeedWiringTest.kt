@@ -352,8 +352,10 @@ class VoiceSpeedWiringTest {
         assertFalse(s.contains("VoiceEngineSettings.timeOfDayLines("))
         assertTrue(bodyOf(s, "chooseWaitLine").contains("waitLines.choose("))
         assertTrue(bodyOf(s, "noteWaitLine").contains("waitLines.said("))
-        val schedule = bodyOf(s, "scheduleWaitFillers")
-        assertTrue(schedule.indexOf("waitLines.heard()") in 0 until schedule.indexOf("silencesWaitLines"))
+        // Review r3: a late night goes on record from his final words, never at end of turn (a noise has none).
+        assertFalse(bodyOf(s, "scheduleWaitFillers").contains("waitLines.heard("))
+        val turn = bodyOf(s, "runTurn")
+        assertTrue(turn.indexOf("waitLines.heard(heard)") in turn.indexOf("val heard = ") until turn.indexOf("if (heard.isBlank())"))
         // Review r2: no fifth filler. The task line takes its slot before it is queued, and gives it
         // back if it is not queued or is dropped unheard...
         val task = bodyOf(s, "sayToolFiller")

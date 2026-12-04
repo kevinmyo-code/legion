@@ -38,7 +38,7 @@ class WaitLineStateTest {
         inHand: (String, Int) -> Boolean = { _, _ -> true },
     ) = runBlocking {
         val state = WaitLineState(ctx, persist) { at }
-        state.heard()
+        state.heard(words)
         val ask = WaitLineState.Ask(0, words, saidThisTurn = setOf("Mm."))
         state.choose(ask, inHand) { _, _ -> 800L }?.also { (pool, chosen) -> state.said(pool, chosen.line, 0) }
     }
@@ -114,6 +114,15 @@ class WaitLineStateTest {
         assertEquals(WaitLinePools.Pool.NEUTRAL, checkNotNull(opens(night, weather)).first.pool)
         VoiceEngineSettings.setTimeOfDayLines(ctx, true)
         assertEquals(WaitLinePools.Pool.TOD, checkNotNull(opens(night.plusMinutes(1), weather)).first.pool)
+    }
+
+    @Test
+    fun `a noise at 23:30 goes on no record, so the next night has no again`() {
+        // Review r3 F2: a turn with no words (a cough, a blank transcript) is not him up late.
+        WaitLineState(ctx) { night.plusMinutes(30) }.heard("")
+        WaitLineState(ctx) { night.plusMinutes(31) }.heard("  ")
+        assertEquals(stored().toString(), "", stored()["late_nights"] ?: "")
+        assertNull(opens(night.plusDays(1), weather, inHand = againOnly))
     }
 
     @Test

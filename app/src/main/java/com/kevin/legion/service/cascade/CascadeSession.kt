@@ -1711,8 +1711,6 @@ internal class CascadeSession(
      */
     private fun scheduleWaitFillers(u: TurnUtterance, eotAtMs: Long) {
         val seq = backchannelSeq.get()
-        // A late turn goes on record first, whatever plays: the next night's "again" stands on it.
-        waitLines.heard()
         // The backchannel's own rules (Quiet, a call, over a reply, half-duplex) bind these too; a short
         // noise skips the acknowledgement only (Backchannel.silencesWaitLines).
         if (Backchannel.silencesWaitLines(fillerSkip)) return
@@ -1808,8 +1806,8 @@ internal class CascadeSession(
 
     /**
      * This wait line's pool and clip ([WaitLinePools]): the first pool with a clip in hand that passes
-     * the length gate, with its trimmed audio. His words (the final, else the running transcript) say
-     * the kind; the phone's clock says the time of day. Null: nothing fits.
+     * the length gate, with its trimmed audio. The phone's clock says the time of day; his words (the
+     * final, else the running transcript) only whether it is a quick reply, which gets none. Null: nothing fits.
      */
     private suspend fun chooseWaitLine(
         b: SpeechBackend,
@@ -1980,6 +1978,8 @@ internal class CascadeSession(
             return
         }
         val heard = (carry + " " + words).trim()
+        // A late turn with his words goes on record, for the next night's "again"; a noise never does.
+        waitLines.heard(heard)
         if (heard.isNotBlank()) {
             missedInARow = 0
             noiseInARow = 0

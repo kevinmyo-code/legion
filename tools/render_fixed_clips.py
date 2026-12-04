@@ -57,7 +57,7 @@ RATE = 24_000  # CloudSpeechWire.OUTPUT_RATE
 # The one list of the lines' words (FixedLinesTest pins the phone's lists to it).
 LINES_FILE = OUT / "lines.json"
 # Renders kept per line, by slot (Backchannel.TAKES, WaitFillers.TAKES); every other slot one
-# (the long-wait, kind and time-of-day lines repeat rarely, so one take each keeps the APK smaller).
+# (the long-wait and time-of-day lines repeat rarely, so one take each keeps the APK smaller).
 TAKES = {"ack": 2, "wait": 2}
 # A slot of one line names its clip by the slot alone (`missed_0.wav`).
 NAMED_BY_SLOT = {"missed", "voice_lost"}

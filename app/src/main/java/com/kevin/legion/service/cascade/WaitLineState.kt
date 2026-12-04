@@ -56,12 +56,13 @@ internal class WaitLineState(
     data class Ask(val said: Int, val words: String?, val saidThisTurn: Set<String>)
 
     /**
-     * A turn of his ended: a late one goes on record, for the next night's "again". Nothing with the
-     * time-of-day lines off (no line would use it), and nothing in a test session.
+     * A turn of his ended with [words]: a late one goes on record, for the next night's "again". Nothing
+     * for a turn with no words (a noise is not him up late, review r3), nothing with the time-of-day
+     * lines off (no line would use it), and nothing in a test session.
      */
-    fun heard() {
+    fun heard(words: String) {
         val night = WaitLinePools.nightOf(clock())
-            ?.takeIf { persist && todOn && lateNights.lastOrNull() != it } ?: return
+            ?.takeIf { words.isNotBlank() && persist && todOn && lateNights.lastOrNull() != it } ?: return
         lateNights = (lateNights + night).takeLast(KEEP_NIGHTS)
         save()
     }

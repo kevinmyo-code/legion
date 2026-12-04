@@ -49,7 +49,7 @@ MAX_PER_TURN = 4
 # ---- the phone's `WaitFillers.kt` --------------------------------------------------------------
 
 # "Working on it." is also `fillers.FALLBACK`'s first line, so it is warmed already. The phone's
-# kind, time-of-day and long-wait lines (`WaitLinePools.kt`, #521) are the phone's alone: this door
+# time-of-day and long-wait lines (`WaitLinePools.kt`, #521) are the phone's alone: this door
 # says the neutral ones.
 LINES: tuple[str, ...] = (
     "Still on it.",
