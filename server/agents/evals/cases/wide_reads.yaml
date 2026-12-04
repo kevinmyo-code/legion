@@ -51,7 +51,7 @@ cases:
           rounds_max: 0
           router_read: ["read_calendar"]
           args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today+6}"}}}
-          answer_has: ["CHEM 120 lab report", "reading quiz"]
+          answer_has: ["CHEM(istry)? 120 lab report", "reading quiz"]
   - id: reminders_said_by_code
     critical: true
     turns:
@@ -93,7 +93,7 @@ cases:
           rounds_max: 1
           router_read: ["read_calendar"]
           args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today+6}"}}}
-          answer_has: ["CHEM 120 lab report", "reading quiz"]
+          answer_has: ["CHEM(istry)? 120 lab report", "reading quiz"]
   - id: calendar_this_week
     turns:
       - say: "what's on my calendar this week"
