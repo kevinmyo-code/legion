@@ -216,11 +216,11 @@ internal class EngineBrain(
             // Cancelled AFTER its go: it may already have acted, so it is never posted again (a take is).
             utt?.cancelled == true -> null
             live != null -> suspend { live.go() }
-            kind.isPrompt -> suspend { wire.turnText(kind.request(meta())) }
+            kind.isPrompt -> suspend { wire.turnTextOnceMore(kind.request(meta())) }
             words.isBlank() -> null
             else -> suspend {
                 val id = java.util.UUID.randomUUID().toString()
-                wire.turnText(meta().put("kind", "user").put("transcript", words).put("turn_id", id))
+                wire.turnTextOnceMore(meta().put("kind", "user").put("transcript", words).put("turn_id", id))
             }
         }
     }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -208,6 +209,30 @@ class EngineRelayTest {
         broken.close(java.io.IOException("connection reset"))
         val end = relay(this).follow(WireReply.Events(broken) {})
         assertEquals(EngineBrainRules.STOPPED_LINE, end.words)
+    }
+
+    @Test
+    fun `a read-only turn the engine stopped claims nothing about a change`() = runBlocking {
+        // 12-04: a merged turn refused 409 conversation_busy was told a change may have gone through.
+        val end = relay(this).follow(json(409, """{"code": "conversation_busy"}"""))
+        assertEquals(EngineBrainRules.STOPPED_LINE, end.words)
+        assertFalse(end.words.orEmpty().contains("change"))
+    }
+
+    @Test
+    fun `a turn that relayed a write and then stopped says the change may have gone through`() = runBlocking {
+        wire.resultAnswers.add(sse(turn))
+        val end = relay(this).follow(stream(turn, request("w1", writes = true), awaiting("w1")))
+        assertEquals(listOf("w1"), ran)
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
+    }
+
+    @Test
+    fun `a write starting on the engine before a refusal keeps the cautious line`() = runBlocking {
+        val writing = event("working", """{"tool": "create_checklist", "kind": "write"}""")
+        wire.resultAnswers.add(json(409, """{"code": "conversation_busy"}"""))
+        val end = relay(this).follow(stream(turn, writing, request("k1"), awaiting("k1")))
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
     }
 
     private companion object {

@@ -88,6 +88,9 @@ internal class EngineRelay(
     private val unposted = java.util.concurrent.CopyOnWriteArrayList<EngineCall>()
     @Volatile private var over = false
 
+    /** A change could have run in this turn ([mayChange]): only then does a stopped line say so. */
+    @Volatile private var writePossible = false
+
     private class Read(val requests: List<EngineCall>, val done: EngineEvent.Done?, val failure: String?)
 
     private sealed interface Hop {
@@ -104,7 +107,7 @@ internal class EngineRelay(
 
     private suspend fun next(go: Hop.Go): Hop {
         val stream = go.reply as? WireReply.Events
-            ?: return Hop.End(ended(EngineBrainRules.wordsFor(go.reply), refusalOf(go.reply)))
+            ?: return Hop.End(ended(EngineBrainRules.wordsFor(go.reply, writePossible), refusalOf(go.reply)))
         val read = read(stream, go.waitMs)
         val done = read.done
         return when {
@@ -132,7 +135,11 @@ internal class EngineRelay(
     private suspend fun afterDrop(read: Read, recovered: Boolean): Hop {
         val gaveUp = read.failure != null || recovered || turnId == null
         val again = if (gaveUp) null else recover()
-        val lost = if (turnId == null) EngineBrainRules.UNREACHABLE_LINE else EngineBrainRules.STOPPED_LINE
+        val lost = when {
+            turnId == null -> EngineBrainRules.UNREACHABLE_LINE
+            writePossible -> EngineBrainRules.STOPPED_WRITE_LINE
+            else -> EngineBrainRules.STOPPED_LINE
+        }
         val words = read.failure ?: lost
         return if (again == null) Hop.End(ended(words)) else Hop.Go(again.first, again.second, recovered = true)
     }
@@ -152,6 +159,7 @@ internal class EngineRelay(
                     is EngineEvent.Failed -> failure = event.words.ifBlank { null }
                     else -> Unit
                 }
+                if (event.mayChange()) writePossible = true
                 sink.event(event)
                 next = stream.events.receiveCatching()
             }

@@ -89,6 +89,20 @@ internal sealed interface EngineEvent {
 }
 
 /**
+ * Whether this event says a change could run in its turn, for the stopped line ([EngineRelay]): a
+ * write starting or done, `run_procedure` (its steps may write), a relayed call that writes or acts
+ * on the device, a device action for after the reply. A `working` with no kind (an older engine) is
+ * not known to be a read, so it counts.
+ */
+internal fun EngineEvent.mayChange(): Boolean = when (this) {
+    is EngineEvent.Working -> kind == "write" || kind.isBlank() || tool == "run_procedure"
+    is EngineEvent.Tool -> writeFact != null || name == "run_procedure"
+    is EngineEvent.Request -> call.writes || call.actuates
+    is EngineEvent.Done -> deviceActions.isNotEmpty()
+    else -> false
+}
+
+/**
  * Server-Sent Events, one line at a time: `event: <type>`, one `data: <json>`, a blank line ends
  * the event. Comment lines (`:`) and unknown fields are skipped. Not thread-safe: one per stream.
  */
