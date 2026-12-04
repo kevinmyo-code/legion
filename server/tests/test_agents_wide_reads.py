@@ -1233,6 +1233,68 @@ def test_earlier_open_reminders_past_the_cap_are_named(seeded, household_a, monk
     assert "1 more earlier task or reminder not listed" in out["due"]["says"]
 
 
+def _copies(row, n):
+    """`n` copies of `row` in one statement, a day apart going back: "Old 1", "Old 2", ..."""
+    from django.db import connection
+
+    from legacy.models.dates import Event
+
+    table = Event._meta.db_table
+    rest = [
+        f.column
+        for f in Event._meta.concrete_fields
+        if f.column not in ("id", "title", "starts_at")
+    ]
+    with connection.cursor() as c:
+        c.execute(
+            f"INSERT INTO {table} (id, title, starts_at, {', '.join(rest)}) "
+            f"SELECT gen_random_uuid(), 'Old ' || g, t.starts_at - (g || ' days')::interval, "
+            f"{', '.join('t.' + x for x in rest)} "
+            f"FROM {table} t, generate_series(1, %s) g WHERE t.id = %s",
+            [n, row.id],
+        )
+
+
+@pytest.mark.django_db
+def test_old_open_reminders_are_read_to_the_bound_and_the_rest_counted(
+    seeded, household_a, monkeypatch
+):
+    """Review r1 of wide-reads-cuts: every open reminder from before the look-back was read and
+    built, 10000 rows for 10000 reminders, to list 200."""
+    _no_rows()
+    _copies(_one_off(household_a, "reminder", _days_ago(31), "Newest old"), 2999)
+    built = []
+    real = twins._input
+    monkeypatch.setattr(twins, "_input", lambda *a, **k: built.append(1) or real(*a, **k))
+    cap = twins.reg.READ_LIMIT_MAX
+    out = _read(seeded, "today", "today")
+    # At most `cap + 1` per kind of row (all-day, timed); none of these is all-day.
+    assert len(built) == cap + 1
+    items = out["due"]["open_items"]
+    # Oldest first, as overdue rows are said: the newest `cap` of the 3000.
+    assert [i["title"] for i in items] == [f"Old {n}" for n in range(cap - 1, 0, -1)] + [
+        "Newest old"
+    ]
+    assert f"Up to {3000 - cap} more earlier tasks and reminders not listed" in out["due"]["says"]
+    assert twins.NOTHING_OVERDUE not in out["due"]["says"]
+
+
+@pytest.mark.django_db
+def test_a_count_of_rows_never_read_is_said_as_up_to(seeded, household_a, monkeypatch):
+    """Rows never read are counted in SQL, before `dedupe` makes one of two alike: the count can
+    run high, never low. Three same-day pairs, two listed: one is left out, said "up to 3"."""
+    _no_rows()
+    for day in (40, 41, 42):
+        _one_off(household_a, "reminder", _days_ago(day), f"Renew {day}")
+        _one_off(household_a, "reminder", _days_ago(day, 9), f"Renew {day}!")
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 10_000)
+    assert len(_read(seeded, "today", "today")["due"]["open_items"]) == 3
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 2)
+    out = _read(seeded, "today", "today")
+    assert len(out["due"]["open_items"]) == 2
+    assert "Up to 3 more earlier tasks and reminders not listed" in out["due"]["says"]
+
+
 def _no_rows():
     from legacy.models.dates import Event
 
