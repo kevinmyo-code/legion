@@ -34,8 +34,18 @@ from django.utils import timezone as dj_timezone
 from agents import turn_locks
 from agents.graph.nodes import NodeContext, turn_graph
 from agents.graph.state import TurnState
-from agents.legion import carry, flags, guards, kinds, late, prompt_turn, redact, relay_turn, router
-from agents.legion import remember_ask
+from agents.legion import (
+    carry,
+    flags,
+    guards,
+    kinds,
+    late,
+    prompt_turn,
+    redact,
+    relay_turn,
+    remember_ask,
+    router,
+)
 from agents.legion import client_facts as facts_of
 from agents.legion.gateway import LegionGateway
 from agents.legion.hold import TurnHold

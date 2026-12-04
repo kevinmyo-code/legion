@@ -300,7 +300,8 @@ def test_a_guess_with_distress_words_is_never_drafted_even_before_its_question(h
 def test_a_save_ask_beside_distress_is_not_spoken_of_and_the_phone_keeps_none(auth_client, engine):
     # No-double-save r1 F1: nothing of a gentle turn's words is kept, so the ask is not saved; the
     # line says nothing about it, and `done` tells the phone not to keep its own copy.
-    events = _typed(auth_client, "I hate myself, how's my weight. Remember that I weighed 80 today.")
+    words = "I hate myself, how's my weight. Remember that I weighed 80 today."
+    events = _typed(auth_client, words)
     assert [d["text"] for k, d in events if k == "sentence"] == [distress_phrases.LINE]
     assert events[-1][0] == "done" and events[-1][1]["save_ask_unsaved"] is True
     assert _model_calls(engine) == 0

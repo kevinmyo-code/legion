@@ -834,10 +834,9 @@ def test_the_claim_gates_line_covers_it():
 
 
 def test_a_read_through_refusal_of_remember_covers_it():
+    from agents.legion import carry
     from agents.legion.lines import READ_THROUGH_WAIT
     from assistant import read_through
-
-    from agents.legion import carry
 
     state = _state(transcript=ASK, taint=["web_search", carry.REFUSED_HERE])
     gw = _gateway([TurnCall("remember", False, read_through.REFUSAL, True)])
