@@ -28,6 +28,7 @@ _VERBS = (
     ("create_", "created %s"),
     ("remove_", "removed %s"),
     ("delete_", "removed %s"),
+    ("update_", "updated %s"),
     ("remember", "saved %s"),
 )
 
