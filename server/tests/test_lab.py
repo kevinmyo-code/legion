@@ -278,7 +278,7 @@ def test_a_members_machines_sessions_and_approvals_are_his_alone(
         ("approval", f"Claude task {task.id}"),
     ]
     assert workshop["needs"][0]["age_min"] == 12
-    assert nowhere["name"] == lab.NO_MACHINE and nowhere["state"] == "unknown"
+    assert nowhere["name"] == lab.NO_MACHINE and nowhere["state"] == lab.NO_MACHINE_STATE
     assert [(n["kind"], n["title"]) for n in nowhere["needs"]] == [
         ("approval", f"Claude task {stray.id}"),
         (lab.PICK_MACHINE, f"Claude task {unplaced.id}"),
@@ -607,3 +607,23 @@ def test_the_cards_keys_match_the_shared_fixture(
     read, not_read = card["github"]["repos"]
     _same_keys([read], example["github"]["repos"][0], "repo read")
     _same_keys([not_read], example["github"]["repos"][2], "repo not read")
+
+
+def test_a_task_waiting_for_a_machine_is_said_and_counted(
+    on, auth_client, household_a, household_user
+):
+    """Two machines online and no machine named: the task waits for him to pick one. The voice used
+    to say "0 waiting on you" over it, and the model was given the same zero."""
+    _machine(household_a, household_user, name="Alpha PC")
+    _machine(household_a, household_user, name="Beta PC")
+    _approval(household_a, household_user, None, status="needs_machine")
+    _push(auth_client, _card("orb", "working", "Bigger orb", "phone"))
+    body = auth_client.get(LAB).json()
+    line = "1 Claude task waits for you to pick a machine."
+    assert line in body["spoken"] and line in body["for_model"]
+    # Not an approval: it is counted on its own line, never folded into the yes count.
+    assert not any("wait for your yes" in x or "waits for your yes" in x for x in body["spoken"])
+    result = lab_status(_request(household_user), {})
+    assert line in result.structured[SPEAK_VERBATIM] and line in result.structured[FOR_MODEL]
+    _approval(household_a, household_user, None, status="needs_machine")
+    assert "2 Claude tasks wait for you to pick a machine." in auth_client.get(LAB).json()["spoken"]

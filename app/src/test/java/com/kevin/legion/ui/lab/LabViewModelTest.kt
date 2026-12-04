@@ -140,22 +140,19 @@ class LabViewModelTest {
             workshop.needs,
         )
         // Its tasks, as the header sheet drew them: the live step or the request, the status, the age.
-        val asked = "find the AW4 wiring PDF in my downloads"
+        // Task 41 waits on him, so it is the need above and no second row (T2 review 3).
         assertEquals(
-            listOf(
-                ClaudeTaskRowUi(41, asked, "Waiting for your yes", "30 min ago"),
-                ClaudeTaskRowUi(52, "reading Downloads", "Running", "just now"),
-            ),
+            listOf(ClaudeTaskRowUi(52, "reading Downloads", "Running", "just now")),
             workshop.tasks,
         )
         assertEquals(LabRows.NO_MACHINE, homeless.name)
         assertEquals(listOf(LabNeedUi("Claude task 7", "Waits for your yes, 3 h", LabTarget.APPROVALS)), homeless.needs)
-        assertEquals(listOf(ClaudeTaskRowUi(7, asked, "Waiting for your yes", "3 h ago")), homeless.tasks)
+        assertEquals(emptyList<ClaudeTaskRowUi>(), homeless.tasks)
         assertEquals(listOf("sample", "busy", "gone"), s.repos.map { it.name })
     }
 
     @Test
-    fun `a task sent while the machine sleeps, a finished one and one waiting for a machine are all rows`() {
+    fun `a task sent while the machine sleeps, and a finished one are rows, and one waiting for a machine is a need`() {
         // LAB-517 T2 review 2: the Lab drew running tasks only, so these three had no row and no tap.
         val overview = ClaudeOverview(
             ClaudeStatus(listOf(machine("Alienware", state = "offline")), emptyList()),
@@ -169,7 +166,9 @@ class LabViewModelTest {
         assertEquals("Off or offline. 0 sessions.", alienware.line)
         assertEquals(listOf(61 to "Queued", 60 to "Done"), alienware.tasks.map { it.taskId to it.statusText })
         assertEquals(LabRows.NO_MACHINE, nowhere.name)
-        assertEquals(listOf(62 to "Pick a machine"), nowhere.tasks.map { it.taskId to it.statusText })
+        // Drawn once, as the need below, not again as a plain row (T2 review 3).
+        assertEquals(emptyList<Int>(), nowhere.tasks.map { it.taskId })
+        assertEquals("Not on a machine yet.", nowhere.line)
         // Nothing runs until he picks: it waits on him, in words, and opens where he picks one.
         val pick = LabNeedUi("Claude task 62", "Waits for you to pick a machine, 45 min", LabTarget.CLAUDE)
         assertEquals(listOf(pick), nowhere.needs)

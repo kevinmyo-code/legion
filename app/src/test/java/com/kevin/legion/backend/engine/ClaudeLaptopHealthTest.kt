@@ -3,13 +3,11 @@ package com.kevin.legion.backend.engine
 import com.kevin.legion.backend.engine.EngineTestSupport.json
 import com.kevin.legion.claude.ClaudeMachine
 import com.kevin.legion.claude.ClaudeOutcome
-import com.kevin.legion.claude.ClaudeOverview
 import com.kevin.legion.claude.ClaudeStatus
 import com.kevin.legion.claude.ClaudeWording
 import com.kevin.legion.claude.LaptopHealth
 import com.kevin.legion.claude.LaptopHealthWording
 import com.kevin.legion.claude.LaptopLimits
-import com.kevin.legion.ui.claudesession.ClaudeQuickRows
 import com.kevin.legion.ui.claudesession.ClaudeSessionRows
 import java.time.Instant
 import java.time.ZoneOffset
@@ -91,10 +89,9 @@ class ClaudeLaptopHealthTest {
         )
         assertTrue(row.alert)
         assertEquals(3, row.spark.size)
-        val overview = ClaudeOverview(ClaudeStatus(listOf(m), emptyList()), emptyList())
         assertEquals(
-            listOf("Alienware: online, CPU 61 C, RAM 70%, C: 180 GB free. Alert: laptopctl stopped"),
-            ClaudeQuickRows.laptops(overview, wording),
+            "Alienware: online, CPU 61 C, RAM 70%, C: 180 GB free. Alert: laptopctl stopped",
+            LaptopHealthWording.summary(m, wording),
         )
     }
 

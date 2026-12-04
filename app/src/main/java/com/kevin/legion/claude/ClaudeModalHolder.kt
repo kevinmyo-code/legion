@@ -33,7 +33,7 @@ interface ClaudeModalMemory {
  * time the app is opened, but only within [FRESH_FOR] of the send and only if Kevin has not closed it.
  * After that it is dropped unseen; a stale dialog popping up an hour later is noise, and the result
  * announcement and the Home line already carry the outcome. A dialog opened by hand ([open], a
- * running task's row in the Lab; the header sheet's row until LAB-517 T2) is seen at once and never
+ * task's row in the Lab, any status; the header sheet's row until LAB-517 T2) is seen at once and never
  * expires.
  *
  * A plain process singleton ([get]), the [ClaudeLiveWatch] shape: Hilt is not wired into this build.

@@ -137,6 +137,9 @@ object LabWords {
     /** A Claude task that waits for him to pick a machine: nothing runs until he does (T2 review 2). */
     const val PICK_MACHINE = "pick_machine"
 
+    /** The engine's state for the "No machine" place (`board.lab.NO_MACHINE_STATE`). */
+    const val NO_MACHINE_STATE = "none"
+
     /** A board the laptop sent with nothing on it; never said for a board it did not send. */
     const val NOTHING_OPEN = "Nothing is open on the board."
     const val NO_MACHINE = "No laptop has connected to Claude yet."
@@ -179,6 +182,8 @@ object LabWords {
 
     /** "On, busy. 2 sessions, 1 task running." */
     fun place(state: String, sessions: Int, tasks: Int): String {
+        // "No machine" is no machine, so it has no on/off and no session count to say (LAB-517 T2 review 3).
+        if (state == NO_MACHINE_STATE) return "Not on a machine yet."
         val on = when (state) {
             "idle" -> "On, idle"
             "busy" -> "On, busy"

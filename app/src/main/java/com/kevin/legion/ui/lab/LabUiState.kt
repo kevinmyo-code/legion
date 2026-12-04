@@ -115,7 +115,10 @@ object LabRows {
             val words = need(LabWords.PICK_MACHINE, t.createdAt, now)
             t.machine to LabNeedUi("Claude task ${t.id}", words, LabTarget.CLAUDE)
         }
-        val newest = overview.tasks.take(TASKS_SHOWN)
+        // A task that waits on him is drawn once, as the need above; not again as a plain row.
+        val needIds = ControlRoomRows.taskCards(overview).map { it.id }.toSet() +
+            overview.tasks.filter { it.status == ClaudeTask.NEEDS_MACHINE }.map { it.id }
+        val newest = overview.tasks.take(TASKS_SHOWN).filterNot { it.id in needIds }
         val machines = overview.status.machines.map { m ->
             val mine = { name: String? -> name.equals(m.name, ignoreCase = true) }
             val sessions = overview.status.sessions.count { mine(it.machine) }
@@ -137,7 +140,7 @@ object LabRows {
         if (needs.isEmpty() && tasks.isEmpty()) {
             null
         } else {
-            val line = LabWords.place("unknown", 0, 0)
+            val line = LabWords.place(LabWords.NO_MACHINE_STATE, 0, 0)
             LabPlaceUi(NO_MACHINE, line, flag = needs.isNotEmpty(), needs = needs, tasks = tasks)
         }
 
