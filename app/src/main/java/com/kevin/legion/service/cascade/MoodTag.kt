@@ -41,50 +41,142 @@ enum class Mood(val word: String, val voice: String?, val use: String) {
  * The tag the model writes first in a reply, `[mood:upbeat]`. It lives only between the model and
  * [MoodHold]: it is never spoken, captioned, stored or compared ([strip] runs inside [TtsTags.strip],
  * so every place that strips expression tags strips this too). Pure.
+ *
+ * One scanner ([scan]) reads every tag, at the head, mid-reply and at the start of each round (review
+ * 12-04 r2: four regexes each left a shape that went out as words):
+ * - `[`, up to 3 spaces and `mood` as a whole word, in any case, open a tag wherever they are.
+ * - The tag ends at its first `]` or line break, or just before another `[`.
+ * - If none comes within [CAP] chars of its `[` (or the round ends first), the tag also ends at its first
+ *   `.`, `!` or `?`, and at [RUNAWAY] chars at the latest. A cap cut through the middle of the body would
+ *   say the rest of it ("...si" cut, "r." said), so the cut waits for the body's own end.
+ * - Its `[mood` is never let through. Text waits only while a tag is open or may still be opening.
  */
 internal object MoodTag {
+    /** How far from its `[` a tag's `]` or line break may come: the most text waits for a tag that closes. */
+    const val CAP = 40
+
     /**
-     * Longest a tag may be, `[` to `]`: text that may still become one is held no longer than this. Every
-     * tag [strip] and [leading] match fits in it, so a tag split across deltas is held whole.
+     * A tag not closed within [CAP] runs through its first close or sentence end, cut here at the latest
+     * if neither comes: the most text one such tag can take.
      */
-    const val CAP = 32
+    const val RUNAWAY = 160
 
     /** A sentence this long with no end is judged as it is ([MoodHold]). */
     const val JUDGE_CAP = 120
 
-    /** What a tag may hold after `mood`: anything but a bracket or a line break, so the tag fits in [CAP]. */
-    private const val BODY = CAP - 9
-
-    /**
-     * A tag is `[`, up to 3 spaces, `mood` as a whole word, any short body, `]` (review 12-04: whatever
-     * the model put inside, `[mood: very warm]` and `[mood:ex03_happy]` included). Its mood is the body
-     * after a `:` or `=` when that is a [Mood] word, else neutral.
-     */
-    private val ANY = Regex("""\[\s{0,3}mood(?!\w)[^\[\]\n]{0,$BODY}]\s*""", RegexOption.IGNORE_CASE)
-    private val LEADING = Regex("""^\s*\[\s{0,3}mood(?!\w)([^\[\]\n]{0,$BODY})]\s*""", RegexOption.IGNORE_CASE)
-
-    /** Every prefix of a tag, before its `]`: `[`, `[mo`, `[mood`, `[mood: very wa`. */
-    private val PARTIAL =
-        Regex("""\[\s{0,3}(?:m(?:o(?:o(?:d(?!\w)[^\[\]\n]{0,$BODY})?)?)?)?""", RegexOption.IGNORE_CASE)
-
-    /** A tag's head that never closed, and the one word after it. */
-    private val OPEN_HEAD = Regex("""^\s*\[\s{0,3}mood(?!\w)\s*[:=]?\s*[\w-]*\s*""", RegexOption.IGNORE_CASE)
+    private const val WORD = "mood"
+    private const val MAX_SPACES = 3
+    private const val CLOSERS = "]\n\r["
+    private const val SENTENCE_ENDS = ".!?"
     private val SENTENCE_END = Regex("""[.!?]["')]*\s""")
 
-    /** [text] with every whole tag removed. Any other bracket is left as written. */
-    fun strip(text: String): String = if ('[' !in text) text else ANY.replace(text, "")
+    /** One stretch of model text in order: words outside any tag exactly as written, and each tag's mood. */
+    sealed interface Piece {
+        data class Words(val text: String) : Piece
 
-    /** The leading tag of [text], if it has one: its mood (anything else: neutral) and where the text resumes. */
-    fun leading(text: String): Pair<Mood, Int>? = LEADING.find(text)?.let {
-        val word = it.groupValues[1].trim().removePrefix(":").removePrefix("=")
-        (Mood.of(word) ?: Mood.NEUTRAL) to it.range.last + 1
+        /** A removed tag. Its mood is the body after a `:` or `=` when that is a [Mood] word, else neutral. */
+        data class Tag(val mood: Mood) : Piece
     }
 
-    /** [text] (from a `[` on) may still become a tag: nothing closed it, and it is the start of one. */
-    fun mayBecome(text: String): Boolean = text.length <= CAP && PARTIAL.matches(text)
+    /** [pieces] are settled; [waiting] is the tail that may still be (or become) a tag. */
+    class Scan(val pieces: List<Piece>, val waiting: String)
 
-    /** [text] with an unclosed tag head at its start removed. */
-    fun dropOpenHead(text: String): String = OPEN_HEAD.find(text)?.let { text.substring(it.range.last + 1) } ?: text
+    /** What a `[` at some index starts: not a tag, one that needs more text to tell, or a tag through [end]. */
+    private sealed interface Opened {
+        data object No : Opened
+        data object Waits : Opened
+        class Tag(val end: Int, val mood: Mood) : Opened
+    }
+
+    /**
+     * [text] scanned for tags. With [final] (a round's end, or a whole text) nothing waits: an opener that
+     * never finished is words, a tag that never closed is cut as above.
+     */
+    fun scan(text: String, final: Boolean): Scan {
+        val pieces = mutableListOf<Piece>()
+        var from = 0
+        var held = text.length
+        var at = text.indexOf('[')
+        while (at >= 0) {
+            when (val opened = openAt(text, at, final)) {
+                Opened.No -> at = text.indexOf('[', at + 1)
+                Opened.Waits -> {
+                    held = at
+                    at = -1
+                }
+                is Opened.Tag -> {
+                    if (at > from) pieces += Piece.Words(text.substring(from, at))
+                    pieces += Piece.Tag(opened.mood)
+                    from = opened.end
+                    while (from < text.length && text[from].isWhitespace()) from++
+                    at = text.indexOf('[', from)
+                }
+            }
+        }
+        if (held > from) pieces += Piece.Words(text.substring(from, held))
+        return Scan(pieces, text.substring(maxOf(from, held)))
+    }
+
+    /** [text] with every tag removed, as [scan] reads it at a round's end. Any other bracket is left as written. */
+    fun strip(text: String): String =
+        if ('[' !in text) {
+            text
+        } else {
+            scan(text, final = true).pieces.joinToString("") { (it as? Piece.Words)?.text.orEmpty() }
+        }
+
+    private fun openAt(text: String, open: Int, final: Boolean): Opened {
+        val head = headEnd(text, open, final)
+        val close = head?.takeIf { it >= 0 }?.let { stopIn(text, it, open + CAP, CLOSERS) }
+        return when {
+            head == null -> Opened.Waits
+            head < 0 -> Opened.No
+            close != null -> closedAt(text, head, close)
+            text.length < open + CAP && !final -> Opened.Waits
+            else -> cut(text, head, open + RUNAWAY, final)
+        }
+    }
+
+    /** A tag not closed within [CAP]: it runs through its first close or sentence end, or to [limit]. */
+    private fun cut(text: String, head: Int, limit: Int, final: Boolean): Opened {
+        val stop = stopIn(text, head, limit, CLOSERS + SENTENCE_ENDS)
+        var end = stop ?: minOf(limit, text.length)
+        while (stop != null && end < text.length && text[end] in SENTENCE_ENDS) end++
+        return when {
+            stop == null && text.length < limit && !final -> Opened.Waits
+            stop == null || text[stop] in SENTENCE_ENDS -> Opened.Tag(end, Mood.NEUTRAL)
+            else -> closedAt(text, head, stop)
+        }
+    }
+
+    /** A tag closed at [stop]: a `]` is its own and gives its body's mood; a line break or `[` ends it neutral. */
+    private fun closedAt(text: String, head: Int, stop: Int): Opened = when (text[stop]) {
+        ']' -> Opened.Tag(stop + 1, Mood.of(text.substring(head, stop).trim().trimStart(':', '=')) ?: Mood.NEUTRAL)
+        '[' -> Opened.Tag(stop, Mood.NEUTRAL)
+        else -> Opened.Tag(stop + 1, Mood.NEUTRAL)
+    }
+
+    private fun stopIn(text: String, from: Int, limit: Int, stops: String): Int? =
+        (from until minOf(limit, text.length)).firstOrNull { text[it] in stops }
+
+    /**
+     * Where `[`, up to 3 spaces and [WORD] as a whole word end, from the `[` at [open]: -1 when they do not
+     * start there, null when the text ends before that can be told (never at [final]: the text's end is then
+     * a boundary, and an opener cut short is words).
+     */
+    private fun headEnd(text: String, open: Int, final: Boolean): Int? {
+        var i = open + 1
+        while (i < text.length && i - open <= MAX_SPACES && text[i] == ' ') i++
+        val after = i + WORD.length
+        val seen = minOf(WORD.length, text.length - i)
+        return when {
+            !text.regionMatches(i, WORD, 0, seen, ignoreCase = true) -> -1
+            after < text.length -> after.takeUnless { text[after].isLetterOrDigit() || text[after] == '_' } ?: -1
+            !final -> null
+            after == text.length -> after
+            else -> -1
+        }
+    }
 
     fun hasSentenceEnd(text: String): Boolean = SENTENCE_END.containsMatchIn(text)
 
@@ -114,16 +206,19 @@ internal object MoodTag {
 }
 
 /**
- * One turn's model text with its mood tag taken off, before anything else reads it ([GeminiTextLoop]).
- * - A tag counts only at the very start of the reply; anywhere else it is removed and ignored.
- * - Text that does not start like a tag goes on at once, neutral. While it might still be one, it is
- *   held, up to [MoodTag.CAP] chars.
- * - An unknown or malformed tag is neutral and removed.
+ * One turn's model text with its mood tags taken off, before anything else reads it ([GeminiTextLoop]).
+ * - [MoodTag.scan] removes every tag, wherever it is; only one before the reply's first words sets the mood.
+ * - Text goes on as soon as the mood is known; until then, and while a tag is open, it waits.
+ * - No tag first, or an unknown or malformed one, is neutral.
  * - Dry and upbeat are held to the first sentence and checked there ([MoodTag.guard]).
  * The mood is known before the first word is let through ([takeMood], once). Not thread-safe; one per turn.
  */
 internal class MoodHold {
-    private val held = StringBuilder()
+    /** The scanner's tail: a tag still open, or the start of one. */
+    private var waiting = ""
+
+    /** Words the scanner let through that wait for the mood. */
+    private val words = StringBuilder()
     private var judging: Mood? = null
     private var decided: Mood? = null
     private var told = false
@@ -132,56 +227,40 @@ internal class MoodHold {
     fun takeMood(): Mood? = decided?.takeUnless { told }?.also { told = true }
 
     /** Streamed text in; what may go on now out. */
-    fun feed(delta: String): String {
-        held.append(delta)
-        return release(roundEnd = false)
-    }
+    fun feed(delta: String): String = release(waiting + delta, roundEnd = false)
 
-    /** A round ended: nothing waits behind its tools, except a tag or a guarded mood with no words yet. */
-    fun endRound(): String = release(roundEnd = true)
+    /** A round ended: nothing waits behind its tools, except a guarded mood with no words yet. */
+    fun endRound(): String = release(waiting, roundEnd = true)
 
-    private fun release(roundEnd: Boolean): String {
-        if (decided == null && judging == null) opening(roundEnd)
-        if (decided == null && judging != null) judge(roundEnd)
-        if (decided == null) return ""
-        return rest(roundEnd)
-    }
-
-    @Suppress("ReturnCount") // no words yet, a tag, one still arriving, or none
-    private fun opening(roundEnd: Boolean) {
-        val s = held.toString()
-        val start = s.indexOfFirst { !it.isWhitespace() }
-        if (start < 0) return
-        val tag = MoodTag.leading(s)
-        if (tag != null) {
-            held.delete(0, tag.second)
-            if (tag.first == Mood.DRY || tag.first == Mood.UPBEAT) judging = tag.first else decided = tag.first
-            return
+    private fun release(text: String, roundEnd: Boolean): String {
+        val scan = MoodTag.scan(text, final = roundEnd)
+        waiting = scan.waiting
+        scan.pieces.forEach(::take)
+        val mood = judging
+        if (mood != null && firstSentence(roundEnd)) {
+            decided = MoodTag.guard(mood, words.toString())
+            judging = null
         }
-        if (!roundEnd && MoodTag.mayBecome(s.substring(start))) return
-        val bare = MoodTag.dropOpenHead(s)
-        held.setLength(0)
-        held.append(if (bare.length == s.length) s else bare.trimStart())
-        decided = Mood.NEUTRAL
+        return if (decided == null) "" else words.toString().also { words.setLength(0) }
     }
 
-    private fun judge(roundEnd: Boolean) {
-        val s = held.toString()
-        val sure = MoodTag.hasSentenceEnd(s) || s.length >= MoodTag.JUDGE_CAP || (roundEnd && s.isNotBlank())
-        if (!sure) return
-        decided = MoodTag.guard(checkNotNull(judging), MoodTag.strip(s))
-        judging = null
+    /** A tag before any words sets the mood; the first words with none set neutral. */
+    private fun take(piece: MoodTag.Piece) {
+        val opening = decided == null && judging == null
+        when (piece) {
+            is MoodTag.Piece.Tag -> if (opening && words.isBlank()) {
+                words.setLength(0)
+                if (piece.mood == Mood.DRY || piece.mood == Mood.UPBEAT) judging = piece.mood else decided = piece.mood
+            }
+            is MoodTag.Piece.Words -> {
+                words.append(piece.text)
+                if (opening && words.isNotBlank()) decided = Mood.NEUTRAL
+            }
+        }
     }
 
-    /** After the mood: whole tags removed, one still arriving held (dropped at a round's end). */
-    private fun rest(roundEnd: Boolean): String {
-        val s = held.toString()
-        val open = s.lastIndexOf('[')
-        val tail = if (open >= 0) s.substring(open) else ""
-        val cut = if (open >= 0 && MoodTag.mayBecome(tail)) open else s.length
-        held.setLength(0)
-        if (cut < s.length && !roundEnd) held.append(tail)
-        val out = s.substring(0, cut) + if (cut < s.length && roundEnd) MoodTag.dropOpenHead(tail) else ""
-        return MoodTag.strip(out)
+    private fun firstSentence(roundEnd: Boolean): Boolean {
+        val s = words.toString()
+        return MoodTag.hasSentenceEnd(s) || s.length >= MoodTag.JUDGE_CAP || (roundEnd && s.isNotBlank())
     }
 }
