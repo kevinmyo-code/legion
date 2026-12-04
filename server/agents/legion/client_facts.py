@@ -28,7 +28,11 @@ phone client's gap G3): `client_facts` in the turn request or the stream's metad
 - `heard_until`: `{turn_id, chars}`: how much of an EARLIER turn's reply he actually heard before
   he barged in (inventory row 23). That turn's stored history keeps only those characters of its
   last answer and says he cut in; so the next turn's model knows what he heard, not what it wrote.
-  Sent with the next turn (no extra request): its only reader is the next turn.
+  Sent with the next turn (no extra request): its only reader is the next turn. The turn that
+  carries it reads the cut history at once, but the cut is STORED only once that turn is the
+  engine's: a held turn's at its go, never on a take or a timeout (`heard_cut`). A phone that held
+  a suspected barge-in and played the reply on takes its turn back, so a reply he heard in full is
+  never marked cut (board card voice-bargein-resume, review r1 M3).
 """
 
 from __future__ import annotations
@@ -185,23 +189,24 @@ def _place_note(place: dict) -> str:
     )
 
 
-def trim_heard(conversation, facts: dict) -> bool:
-    """Cuts an earlier turn's stored answer to what he heard (module docstring). Only a turn of
-    this conversation; only its last model words. True when something was cut."""
+def heard_cut(conversation, facts: dict) -> tuple | None:
+    """An earlier turn's answer cut to what he heard (module docstring): `(turn_id, history)`, that
+    turn's stored history with its last model words cut and the note added, or None when nothing is
+    cut. Only a turn of this conversation. Writes nothing: `save_cut` stores it."""
     heard = facts.get("heard_until")
     if not heard:
-        return False
+        return None
     turn = conversation.turns.filter(pk=heard["turn_id"]).first()
     if turn is None or not turn.history:
-        return False
+        return None
     history = [dict(c) for c in turn.history]
     last = next(
         (i for i in range(len(history) - 1, -1, -1) if history[i].get("role") == "model"), None
     )
     if last is None:
-        return False
+        return None
     if any(p.get("text") == CUT_IN_NOTE for p in history[last].get("parts") or []):
-        return False  # already cut: a repeated `heard_until` changes nothing
+        return None  # already cut: a repeated `heard_until` changes nothing
     budget = int(heard["chars"])
     parts = []
     cut = False
@@ -218,8 +223,13 @@ def trim_heard(conversation, facts: dict) -> bool:
         budget -= len(part["text"])
         parts.append(part)
     if not cut:
-        return False
+        return None
     parts.append({"text": CUT_IN_NOTE})
     history[last] = {**history[last], "parts": [p for p in parts if p.get("text", "x")]}
-    AgentTurn.objects.filter(pk=turn.pk).update(history=history)
-    return True
+    return turn.pk, history
+
+
+def save_cut(cut: tuple) -> None:
+    """Stores a `heard_cut`."""
+    turn_id, history = cut
+    AgentTurn.objects.filter(pk=turn_id).update(history=history)

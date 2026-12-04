@@ -101,7 +101,7 @@ jobs:
   phone:
     needs: cap
     if: inputs.which == 'all' || inputs.which == 'phone'
-    name: phone voice eval + money specialist eval
+    name: phone voice eval + money specialist eval + first sound
     runs-on: ubuntu-latest
     environment: gates
     timeout-minutes: 45
@@ -164,6 +164,19 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
+
+      # The first sound after his last word (board card voice-first-sound-gate): FirstSoundBench runs the
+      # phone's own end-of-turn path to the acknowledgement handed to the player, and the gate fails a turn
+      # over the committed baseline plus its margin, a skipped acknowledgement, or a bench that measured
+      # nothing. What it does not see (heard vs handed, the A25's CPU): tools/first_sound_gate.py. Before
+      # the key file, so a slow build fails without spending Gemini.
+      - name: First sound after speech (bench vs committed baseline)
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/first-sound.txt"
+          LEGION_FIRST_SOUND_BENCH="$out" ./gradlew -Pnokey --no-daemon :app:testDebugUnitTest \
+            --tests com.kevin.legion.service.cascade.FirstSoundBench --rerun -q
+          python tools/first_sound_gate.py "$out" --baseline tools/voice_eval/first_sound_baseline.json
 
       - name: Key file (never printed)
         env:

@@ -17,7 +17,8 @@ delayed), but performs nothing that acts or leaves the engine until the phone's 
 - no relay request to a limb and no K1 device action;
 - no late-answer start or owed-line claim (`late.py`), when that path is on;
 - and the turn's record is not written until the decision (so a turn the phone takes leaves no
-  trace of words as said).
+  trace of words as said), nor the cut of an earlier answer it carries (`heard_until`: the held
+  turn reads it cut, and a take leaves that answer whole).
 A turn opened with `go: true` (the default; the phone did its own speech-to-text, or typed) is
 never held: no extra hop.
 

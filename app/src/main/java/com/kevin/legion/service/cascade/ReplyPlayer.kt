@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * usage. [flush] stops a reply at once (barge-in, tap) and makes every write still in flight for
  * the old reply a no-op.
  */
+@Suppress("TooManyFunctions") // one track's life: write, pause and resume, flush, rebuild, drain, release
 internal class ReplyPlayer(
     val sampleRate: Int,
     private val callAudio: () -> Boolean,
@@ -37,17 +38,24 @@ internal class ReplyPlayer(
     /** The track's buffer in frames (its default start threshold before API 31, [ShortClip]). */
     @Volatile private var bufferFrames = sampleRate / 2
 
+    /** Held by a suspected barge-in ([pause]): the track keeps its buffer and the writer waits. */
+    @Volatile private var paused = false
+
     /** The generation a writer must carry; a [flush] in between makes its writes no-ops. */
     fun generation(): Int = generation.get()
 
-    /** Writes [pcm] (blocking while the buffer is full). False once flushed or released. */
-    @Suppress("ReturnCount") // every way a write stops early is a flush or a release
+    /**
+     * Writes [pcm] (blocking while the buffer is full, or while [pause]d). False once flushed or
+     * released. A paused track may take a short count or none ([AudioTrack.write]): the rest waits
+     * for [resume], never for a track that is not draining.
+     */
+    @Suppress("ReturnCount", "CyclomaticComplexMethod") // every way a write stops early is a flush or a release
     fun write(pcm: ByteArray, gen: Int): Boolean {
         val t = synchronized(lock) {
             if (released || gen != generation.get()) return false
             val tr = track ?: build().also { track = it }
             try {
-                if (tr.playState != AudioTrack.PLAYSTATE_PLAYING) tr.play()
+                if (!paused && tr.playState != AudioTrack.PLAYSTATE_PLAYING) tr.play()
             } catch (_: IllegalStateException) {
                 return false
             }
@@ -56,22 +64,47 @@ internal class ReplyPlayer(
         var offset = 0
         while (offset < pcm.size) {
             if (gen != generation.get() || track !== t) return false
+            if (paused) {
+                Thread.sleep(POLL_MS)
+                continue
+            }
             val n = try {
                 t.write(pcm, offset, pcm.size - offset)
             } catch (_: IllegalStateException) {
                 return false
             }
-            if (n <= 0) return false
+            if (n < 0 || (n == 0 && !paused)) return false
             offset += n
         }
         framesWritten += offset / BYTES_PER_FRAME
         return true
     }
 
-    /** Drops everything queued and playing now. */
+    /**
+     * Holds playback where it is (a suspected barge-in, [BargeHold]): the track keeps what it has, a
+     * write waits, and a drain does not count the time. [resume] plays on from the same frame; [flush]
+     * or [release] drop it.
+     */
+    fun pause() {
+        synchronized(lock) {
+            paused = true
+            track?.let { runCatching { it.pause() } }
+        }
+    }
+
+    /** Plays on from the frame [pause] held. False when nothing was paused. */
+    fun resume(): Boolean = synchronized(lock) {
+        if (!paused) return@synchronized false
+        paused = false
+        track?.let { runCatching { it.play() } }
+        true
+    }
+
+    /** Drops everything queued and playing now, a [pause] included. */
     fun flush() {
         generation.incrementAndGet()
         synchronized(lock) {
+            paused = false
             track?.let {
                 runCatching {
                     it.pause()
@@ -83,8 +116,9 @@ internal class ReplyPlayer(
         }
     }
 
-    /** Rebuilds on the next write (the call-audio mode changed). */
+    /** Rebuilds on the next write (the call-audio mode changed); a [pause]d buffer goes with the track. */
     fun rebuild() = synchronized(lock) {
+        paused = false
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
         track = null
         framesWritten = 0
@@ -94,13 +128,22 @@ internal class ReplyPlayer(
      * Waits until the last written frame has played, or [timeoutMs], or the head moved and then stopped
      * for [DrainRule.STALL_MS] (2026-11-21). A head that has not moved yet is a track still starting (a
      * Bluetooth sink may take over a second): only the caller's [timeoutMs] bounds that (review H1).
+     * Time [pause]d counts toward neither the timeout nor the stall: the reply is held, not drained.
      */
     suspend fun awaitDrained(timeoutMs: Long = DRAIN_TIMEOUT_MS) {
-        val deadline = System.currentTimeMillis() + timeoutMs
+        var deadline = System.currentTimeMillis() + timeoutMs
         var lastHead = -1L
         var firstHead = -1L
         var movedAt = System.currentTimeMillis()
         while (System.currentTimeMillis() < deadline) {
+            if (paused && !released) {
+                // The time actually held, not the poll asked for: a long pause must not run the deadline out.
+                val heldFrom = System.currentTimeMillis()
+                delay(POLL_MS)
+                deadline += System.currentTimeMillis() - heldFrom
+                movedAt = System.currentTimeMillis()
+                continue
+            }
             val head = synchronized(lock) {
                 val t = track ?: return@synchronized null
                 if (t.playState != AudioTrack.PLAYSTATE_PLAYING) return@synchronized null
@@ -124,7 +167,8 @@ internal class ReplyPlayer(
 
     /** Audio written and not yet played, in ms of the source (0 with no playing track). */
     fun aheadMs(): Long = synchronized(lock) {
-        val t = track?.takeIf { it.playState == AudioTrack.PLAYSTATE_PLAYING } ?: return@synchronized 0L
+        // Paused, the buffer is still ahead of the ear ([pause]): what was written is not yet heard.
+        val t = track?.takeIf { it.playState == AudioTrack.PLAYSTATE_PLAYING || paused } ?: return@synchronized 0L
         val head = runCatching { t.playbackHeadPosition.toLong() and HEAD_MASK }.getOrElse { framesWritten }
         (framesWritten - head).coerceAtLeast(0L) * MS_PER_S / sampleRate
     }
@@ -154,6 +198,7 @@ internal class ReplyPlayer(
 
     fun release() = synchronized(lock) {
         released = true
+        paused = false
         generation.incrementAndGet()
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
         track = null

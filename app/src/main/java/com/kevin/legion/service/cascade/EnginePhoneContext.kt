@@ -66,12 +66,27 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
         if (line.isNotBlank()) priorLine = line.take(MAX_PRIOR_CHARS)
     }
 
-    /** [chars] of the engine's last reply were heard before he cut in (a barge-in, a tap). */
+    /**
+     * [chars] of the engine's last reply were heard before he cut in (a barge-in, a tap). The turn
+     * noted, or null when no engine reply was playing.
+     */
     @Synchronized
-    fun cutOff(chars: Int) {
-        val turn = lastEngineTurn ?: return
+    fun cutOff(chars: Int): String? {
+        val turn = lastEngineTurn ?: return null
         heardUntil = JSONObject().put("turn_id", turn).put("chars", chars.coerceAtLeast(0))
         lastEngineTurn = null
+        return turn
+    }
+
+    /**
+     * The cut [cutOff] noted for [turn] did not happen: a held barge-in said nothing and the reply
+     * played on ([BargeHold]). Nothing goes as heard, and the reply is the one a later cut reports.
+     */
+    @Synchronized
+    fun uncut(turn: String) {
+        if (heardUntil?.optString("turn_id") != turn) return
+        heardUntil = null
+        lastEngineTurn = turn
     }
 
     /**

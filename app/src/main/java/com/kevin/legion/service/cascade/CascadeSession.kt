@@ -91,6 +91,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -349,7 +350,14 @@ internal class CascadeSession(
 
     /** @Volatile because [readLevel] reads it from the mic thread, as it reads [player]. */
     @Volatile private var turnJob: Job? = null
-    private var speaker: ReplySpeaker? = null
+    /** @Volatile because a barge-in reads it from the mic thread ([TurnTaker.Sink.onBargeIn]). */
+    @Volatile private var speaker: ReplySpeaker? = null
+
+    /** A barge-in held over a paused reply until his words decide it ([BargeHold]). */
+    private val bargeHold = BargeHold(scope + loop, HeldBargePort())
+
+    /** The engine turn a held barge-in noted as cut ([EnginePhoneContext.cutOff]), undone on a resume. */
+    @Volatile private var heldCut: String? = null
     @Volatile private var speaking = false
     private val history = mutableListOf<ChatTurn>()
 
@@ -1290,11 +1298,16 @@ internal class CascadeSession(
             val u = TurnUtterance(inner, b, keepAudio = true)
             self = u
             currentUtt = u
+            // Started by a held barge-in: nothing of his turn starts until his words decide it ([BargeHold]).
+            val held = bargeHold.attach(u)
             resumeThroughClip(u)
             scope.launch(loop) {
-                onUserTurnStart()
-                // No drafts for a turn the engine hears (plan 1119 row 25); the phone's own turns keep them.
-                if (speculate && b.kind == SpeechBackend.Kind.CLOUD && u.engine == null) watchCloudSilence(u)
+                // A held one neither starts nor drafts: a cough is not worth a speculative answer.
+                if (!held) {
+                    onUserTurnStart()
+                    // No drafts for a turn the engine hears (plan 1119 row 25); the phone's own turns keep them.
+                    if (speculate && b.kind == SpeechBackend.Kind.CLOUD && u.engine == null) watchCloudSilence(u)
+                }
                 // A wall-clock cap under the service's 30 s: in steady noise the silence cap never
                 // fires, and a turn must still end.
                 uttCapJob?.cancel()
@@ -1343,12 +1356,26 @@ internal class CascadeSession(
         }
 
         override fun onBargeIn(fire: BargeInGate.Event.Fire) {
+            // The reply's text is all written, so nothing of its turn can start: paused, not cut, and his
+            // words decide ([BargeHold]). The open utterance, if his speech began before the reply, is
+            // the one; otherwise the start this fire makes attaches in [sendActivityStart].
+            val p = player?.takeIf { backend != null && speaker?.textDone == true }
+            if (p != null && bargeHold.hold(currentUtt)) {
+                p.pause()
+                // What he heard goes with the utterance this fire starts, as it does after a cut: a
+                // stream opened before the decision carries it. A resume takes it back ([HeldBargePort]).
+                heldCut = speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
+                LiveLatency.log(TurnTaker.BARGE_TAG, "barge_held level=${fire.level} threshold=${fire.threshold}")
+                return
+            }
             scope.launch(loop) { interrupt("barge_in") }
         }
 
         override fun onBargeInDisabled(selfInterrupts: Int) {
             host.notice("Interrupting turned off for this conversation")
             scope.launch(loop) {
+                // The player is rebuilt below: a held reply is cut first, as every barge-in was before.
+                if (bargeHold.held) interrupt("barge_in")
                 // On the earpiece call audio is the route itself, not only barge-in: it stays.
                 if (callAudio?.onEarpiece == true) return@launch
                 callAudio?.let { if (it.isActive) it.exit("self-interrupts") }
@@ -1502,6 +1529,8 @@ internal class CascadeSession(
     }
 
     private fun onTurnEnd(u: TurnUtterance, eotAtMs: Long, source: CascadeRules.EotSource, prob: Float?) {
+        // A held barge-in's utterance: its words decide first ([BargeHold]); this end runs only on a cut.
+        if (bargeHold.ended(u) { onTurnEnd(u, eotAtMs, source, prob) }) return
         // A swap that came while he was speaking: the new backend's turn plan starts now.
         if (replanPending) replan()
         val silence = lastLocalSpeechAtMs.takeIf { it > 0 }?.let { eotAtMs - it }
@@ -3383,9 +3412,44 @@ internal class CascadeSession(
         b.tts.warm(CallPickup.renamedKeep(CompanionProfile.name(ctx), ALFRED.defaultName))
     }
 
+    /** The session's side of a held barge-in ([BargeHold]); every call but [words] runs on [loop]. */
+    private inner class HeldBargePort : BargeHold.Port<TurnUtterance> {
+        override suspend fun words(u: TurnUtterance): SttResult? {
+            // A confirmed cloud draft has his words, and [u] was cancelled under it ([sendActivityEnd]).
+            val drafted = draft?.let { it.utt === u && it.audioConfirmed } == true
+            return if (drafted) null else u.result(u.backend.sttFinalTimeoutMs)
+        }
+
+        override fun stopWords(words: String): Boolean = endsConversation(words)
+
+        override fun verdict(stt: SttResult.Text): SttGuard.Verdict = verdictOf(stt)
+
+        /**
+         * Nothing said: the reply plays on from the frame it paused at, his utterance goes as if never
+         * heard (the engine's held turn is taken back, and so is the cut noted at the hold), and the
+         * gate listens again, so a real interruption over the rest of the reply still fires.
+         */
+        override fun playOn(u: TurnUtterance) {
+            u.engine?.release()
+            if (currentUtt === u) currentUtt = null
+            heldCut?.let { engineBrain?.context?.uncut(it) }
+            heldCut = null
+            turnTaker?.rearm()
+            val playing = player?.resume() == true
+            LiveLatency.log(TurnTaker.BARGE_TAG, "barge_resumed played_on=$playing")
+        }
+
+        override fun cut(reason: String) {
+            LiveLatency.log(TurnTaker.BARGE_TAG, "barge_decided cut=$reason")
+            interrupt("barge_in")
+        }
+    }
+
     /** Tap or barge-in: stop the reply now. A tool already running finishes and is reported. */
     private fun interrupt(source: String) {
         if (closing.get()) return
+        // A held barge-in is cut here (his words, a tap, the gate turning off).
+        val held = bargeHold.release()
         val wasSpeaking = speaking
         speaker?.interrupt()
         player?.flush()
@@ -3399,6 +3463,11 @@ internal class CascadeSession(
         LiveLatency.log("LIVE_TURN", "interrupted source=$source speaking=$wasSpeaking")
         host.phase(Phase.LISTENING, "Listening...")
         if (source == "tap") backToListening()
+        // His held utterance goes on as an unheld barge-in's would: its start, then its end if it came.
+        held?.let { h ->
+            LiveLatency.log(TurnTaker.BARGE_TAG, "barge_cut source=$source")
+            h.replay { onUserTurnStart() }
+        }
     }
 
     /**
@@ -3917,6 +3986,8 @@ internal class CascadeSession(
             // Call audio entered for the earpiece alone (barge-in off) leaves for Bluetooth too.
             if (tt == null && callAudio?.onEarpiece != true) return@launch
             tt?.disableBargeIn()
+            // The player is rebuilt below: a held reply is cut first, as every barge-in was before.
+            if (bargeHold.held) interrupt("barge_in")
             LiveLatency.log(TurnTaker.BARGE_TAG, "off for this session: Bluetooth connected (cascade)")
             audioRoute.stopWatching()
             callAudio?.let { if (it.isActive) it.exit("bluetooth connected") }

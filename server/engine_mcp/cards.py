@@ -583,12 +583,13 @@ def all_day_bounds(window_start: datetime, window_end: datetime, zone) -> tuple[
     )
 
 
-def _expand(row, skips: dict, window_start: datetime, window_end: datetime, zone):
+def _expand(row, skips: dict, window_start: datetime, window_end: datetime, zone, limit=None):
     """(start, end) for each occurrence of one stored event in the window, skips removed.
     `api.recurrence.series_occurrences` is the engine's one expansion (push reminders use it).
     An ALL-DAY row's `starts_at` is UTC midnight of the date it names, so it is expanded in UTC
     and its date is the UTC date, never converted to the zone (the "advanced by one day" bug
-    `frontend/src/lib/day.ts` documents). `end` carries the row's own length, or None."""
+    `frontend/src/lib/day.ts` documents). `end` carries the row's own length, or None. `limit`
+    stops after that many, the first ones."""
     from api.recurrence import series_occurrences
 
     all_day = bool(_field(row, "all_day"))
@@ -597,7 +598,12 @@ def _expand(row, skips: dict, window_start: datetime, window_end: datetime, zone
     if all_day:
         window_start, window_end = all_day_bounds(window_start, window_end, zone)
     for start in series_occurrences(
-        row, skips.get(_field(row, "id"), ()), window_start, window_end, UTC if all_day else zone
+        row,
+        skips.get(_field(row, "id"), ()),
+        window_start,
+        window_end,
+        UTC if all_day else zone,
+        limit,
     ):
         yield start, (start + length if length is not None else None)
 

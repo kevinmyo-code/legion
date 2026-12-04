@@ -27,7 +27,7 @@ model took is saved. If not, the draft is dropped (cancelled) and the turn asks 
   moved, a pause closed) and the draft is not used. So the turn's answer is never built on
   anything the turn itself would not have sent.
 - **No draft** when the late-answer path is on (its intercept may answer by code), for a barge-in
-  turn (`heard_until`: the earlier answer is cut before the history is read), for a stop phrase or
+  turn (`heard_until`: the turn reads the earlier answer cut to what he heard), for a stop phrase or
   a crisis phrase (those never reach the model), past `MAX_DRAFTS_PER_UTTERANCE`, or once the
   conversation has wasted `MAX_WASTED_PER_CONVERSATION` drafts. Never for a recruiter (the door
   refuses one) or a member over the cap (the door refuses before the upload is read).

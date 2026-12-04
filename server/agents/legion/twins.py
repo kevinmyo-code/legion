@@ -13,31 +13,45 @@ tasks, `kind = task`, and dated reminders, `kind = reminder`), overdue ones from
 window added whenever the window reaches today (tasks only within `TASK_OVERDUE_LOOKBACK_DAYS`),
 one of two same-titled rows on the same day dropped, done ones only counted, and `says`: the
 summary in the phone's own sentences. Then the window's rows, open tasks first, every time on
-the household's clock. A Canvas task is done when ticked or when its `structured_meta` says
-submitted or excused (`DueReader.handedIn`).
+the household's clock. **A repeating row is due on its occurrences, never on its first date:**
+each open series is expanded over the window by `api.recurrence` (the engine's one expander, held
+to the shared recurrence vectors), skips removed, and each occurrence in the window is an item
+like any other. A series that starts after the window, or ended before it, has none. **A read
+lists at most `READ_LIMIT_MAX` rows**, one-offs and occurrences together in day order, trimmed to
+whole days: the rest are named in `says` from the day they start, which sends the turn to the
+model, and a series is expanded no further than that. A Canvas
+task is done when ticked or when its `structured_meta` says submitted or excused
+(`DueReader.handedIn`).
 
 **`read_list`** ports `LiveToolbox.readList`: the member's reminders (`kind = reminder`), each
-with its due day in words or "no date set", open first; plus the open lines of the household's
-"Todo" checklist under `todo_list` (`ListRouting`: "what's on my to-do list" is ambiguous, both
-ride along).
+with its due day in words (a repeating one's next time) or "no date set", open first; plus the
+open lines of the household's "Todo" checklist under `todo_list` (`ListRouting`: "what's on my
+to-do list" is ambiguous, both ride along).
 
 Every read goes through `visible()`: shared rows and the member's own private ones only.
 """
 
 from __future__ import annotations
 
+import calendar
 import json
 import re
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from django.db.models import Q
+
+from api.recurrence import _well_formed, end_from_series, parse_weekdays, rule_from_series
 from engine_mcp import tools as reg
+from engine_mcp.cards import _expand
 from engine_mcp.tools import EngineTool, ok, refused
 from household.tenancy import visible
 from ingest.canvas_meta import handed_in
 
 TASK_OVERDUE_LOOKBACK_DAYS = 30
+# How far ahead `read_list` looks for a repeating reminder's next time.
+NEXT_HORIZON_DAYS = 4 * 366
 CALENDAR = "calendar"
 TODO = "todo"
 TODO_KEY = "todo_list"
@@ -60,9 +74,8 @@ class DueInput:
     when_label: str
     # The row's id, so a follow-up write (`update_event`) can name it.
     id: str = ""
-    # Any row with a repeat rule, task or reminder: its date is the series' anchor, not its next
-    # occurrence, so code never says it (`read_words`).
-    repeats: bool = False
+    # A series' rule in words ("every day") on each of its occurrences; empty for a one-off.
+    repeats: str = ""
 
 
 @dataclass(frozen=True)
@@ -121,7 +134,11 @@ def summarize(inputs, from_day, to_day, today, now, unreadable=()) -> DueSummary
         )
         if in_window or before:
             kept.append(DueEntry(item, overdue))
-    open_ = sorted((e for e in kept if not e.item.done), key=lambda e: (not e.overdue, e.item.at))
+    # Title breaks a tie: two rows due at one instant come back in no set order from the table.
+    open_ = sorted(
+        (e for e in kept if not e.item.done),
+        key=lambda e: (not e.overdue, e.item.at, normalise(e.item.title)),
+    )
     done = sum(1 for e in kept if e.item.done and from_day <= e.item.date <= to_day)
     return DueSummary(from_day, to_day, open_, done, list(unreadable), today)
 
@@ -152,10 +169,8 @@ def says(s: DueSummary) -> str:
         parts.append(open_says(overdue, True, s.today))
     if not_yet:
         parts.append(open_says(not_yet, False, s.today))
-    elif not overdue:
-        parts.append("Nothing open is due in this window.")
     else:
-        parts.append("Nothing else open is due in this window.")
+        parts.append(f"Nothing {'else ' if overdue else ''}open is due in this window.")
     looked = s.today is not None and not s.to_day < s.today and not s.unreadable
     if not overdue and looked:
         parts.append(NOTHING_OVERDUE)
@@ -180,24 +195,27 @@ def _row_date(at: datetime, all_day: bool, zone) -> date:
     return at.astimezone(UTC).date() if all_day else at.astimezone(zone).date()
 
 
-def _due_at(event, zone) -> datetime:
+def _due_at(starts_at: datetime, all_day: bool, zone) -> datetime:
     """When a row stops being due: an all-day row at the end of its own day, else its instant."""
-    if not event.all_day:
-        return event.starts_at
-    day = _row_date(event.starts_at, True, zone)
+    if not all_day:
+        return starts_at
+    day = _row_date(starts_at, True, zone)
     return datetime.combine(day + timedelta(days=1), datetime.min.time(), zone) - timedelta(
         milliseconds=1
     )
 
 
-def _input(event, zone, now) -> DueInput | None:
-    if event.starts_at is None or event.deleted_at is not None:
+def _input(event, zone, now, starts_at: datetime | None = None) -> DueInput | None:
+    """A one-off row, or one occurrence (`starts_at`) of a series: a series is never read at its
+    own first date. An occurrence is never overdue (`is_overdue`): no tick is kept per day."""
+    starts_at = starts_at or event.starts_at
+    if starts_at is None or event.deleted_at is not None:
         return None
     if event.kind not in ("task", "reminder"):
         return None
-    day = _row_date(event.starts_at, event.all_day, zone)
+    day = _row_date(starts_at, event.all_day, zone)
     source = CALENDAR if event.kind == "task" else TODO
-    at = _due_at(event, zone)
+    at = _due_at(starts_at, event.all_day, zone)
     return DueInput(
         title=event.title,
         at=at,
@@ -206,11 +224,69 @@ def _input(event, zone, now) -> DueInput | None:
         done=bool(event.done)
         or (source == CALENDAR and handed_in(event.structured_meta, past_due=now >= at)),
         source=source,
-        recurring=source == TODO and event.repeat_kind is not None,
-        when_label=_label(event.starts_at, event.all_day, zone),
+        recurring=event.repeat_kind is not None,
+        when_label=_label(starts_at, event.all_day, zone),
         id=str(event.id),
-        repeats=event.repeat_kind is not None,
+        repeats=_repeat_words(event) if event.repeat_kind is not None else "",
     )
+
+
+_UNITS = {"DAILY": "day", "WEEKLY": "week", "MONTHLY_ON_DATE": "month", "YEARLY": "year"}
+
+
+def _repeat_words(event) -> str:
+    """A series' rule in words, never its start date: "every day", "every 2 weeks on Monday"."""
+    unit = _UNITS.get(event.repeat_kind)
+    if unit is None:
+        return "repeats"
+    every = event.repeat_every or 1
+    words = f"every {unit}" if every == 1 or unit == "year" else f"every {every} {unit}s"
+    days = parse_weekdays(event.repeat_days_of_week) if unit == "week" else None
+    if days:
+        words += " on " + ", ".join(calendar.day_name[d] for d in days)
+    elif unit == "month" and event.repeat_day:
+        words += f" on day {event.repeat_day}"
+    elif unit == "year" and event.repeat_month and event.repeat_day:
+        words += f" on {calendar.month_name[event.repeat_month]} {event.repeat_day}"
+    return words
+
+
+def _unreadable_rule(series) -> bool:
+    rule = rule_from_series(series)
+    return rule is None or not _well_formed(rule)
+
+
+def _ended(series, horizon: datetime, zone) -> bool:
+    """A series with no time left after `horizon`: its end date comes first, or every one of its
+    counted times falls before it."""
+    end = end_from_series(series)
+    if end.kind == "ON_DATE":
+        return end.on_date <= horizon.date()
+    if end.kind == "AFTER_COUNT":
+        return len(list(_expand(series, {}, series.starts_at, horizon, zone))) >= end.count
+    return False
+
+
+def _whole_days(rows, cap: int, zone) -> tuple[list, date | None]:
+    """The first `cap` of `rows` (in day order), trimmed to whole days, and the first day left
+    out (None when none is). One day alone past the cap keeps its first `cap`."""
+    if len(rows) <= cap:
+        return rows, None
+    cut_day = _row_date(rows[cap][1], rows[cap][0].all_day, zone)
+    kept = [w for w in rows[:cap] if _row_date(w[1], w[0].all_day, zone) < cut_day]
+    return kept or rows[:cap], cut_day
+
+
+def _skips(ids) -> dict:
+    """Each series' skipped LOCAL dates, by event id (`push.dispatch`'s reader)."""
+    from legacy.models.dates import EventSkip
+
+    out: dict = {}
+    for event_id, day in EventSkip.objects.filter(
+        event_id__in=ids, deleted_at__isnull=True
+    ).values_list("event_id", "skip_date"):
+        out.setdefault(event_id, set()).add(day)
+    return out
 
 
 def _zone_and_now(request):
@@ -239,55 +315,119 @@ def _read_calendar(request, args) -> object:
     if to_day < from_day:
         return refused("Nothing was read. `to` must be on or after `from`.")
     today = now.astimezone(zone).date()
-    earliest = min(from_day, today - timedelta(days=TASK_OVERDUE_LOOKBACK_DAYS))
-    lo = datetime.combine(earliest - timedelta(days=1), datetime.min.time(), UTC)
-    hi = datetime.combine(to_day + timedelta(days=2), datetime.min.time(), UTC)
-    rows = list(
+    cap = reg.READ_LIMIT_MAX
+
+    def label(d: date) -> str:
+        word = {0: "today", 1: "tomorrow", -1: "yesterday"}.get((d - today).days)
+        return f"{word} ({d:%a} {d.isoformat()})" if word else f"{d:%a} {d.isoformat()}"
+
+    # The window, per kind of row: an all-day row is stored at UTC midnight of its date.
+    window_start = datetime.combine(from_day, time.min, zone)
+    window_end = datetime.combine(to_day + timedelta(days=1), time.min, zone) - timedelta(
+        microseconds=1
+    )
+    from_utc = datetime.combine(from_day, time.min, UTC)
+    to_utc = datetime.combine(to_day + timedelta(days=1), time.min, UTC)
+    one_offs = (
         visible(Event, request)
-        .filter(deleted_at__isnull=True, starts_at__gte=lo, starts_at__lt=hi)
+        .filter(deleted_at__isnull=True, repeat_kind__isnull=True)
         .exclude(kind="suggestion")
-        .order_by("starts_at")[: reg.READ_LIMIT_MAX * 2]
     )
-    # Dated reminders before the look back are still overdue (a to-do has no look back bound).
-    old_todos = list(
-        visible(Event, request).filter(
-            deleted_at__isnull=True, kind="reminder", done=False, starts_at__lt=lo
-        )[: reg.READ_LIMIT_MAX]
+    # Within each query `starts_at` order is day order, so its first `cap + 1` rows hold every
+    # one that can be among the window's first `cap`.
+    queries = (
+        one_offs.filter(all_day=True, starts_at__gte=from_utc, starts_at__lt=to_utc),
+        one_offs.filter(all_day=False, starts_at__gte=window_start, starts_at__lte=window_end),
     )
-    inputs = [i for i in (_input(e, zone, now) for e in [*rows, *old_todos]) if i is not None]
-    summary = summarize(inputs, from_day, to_day, today, now)
-    # A series anchored before the window is not in `due`, though an occurrence may fall in it
-    # (nothing here expands a series), so code says nothing while one is open (`read_words`).
-    has_repeating = (
+    fetched = [list(q.order_by("starts_at")[: cap + 1]) for q in queries]
+    total = sum(
+        len(f) if len(f) <= cap else q.count() for f, q in zip(fetched, queries, strict=True)
+    )
+    # Each open series, expanded over the window: its occurrences are its only due dates. One
+    # that starts after the window or ended (ON_DATE, inclusive) before it has none; the filter
+    # only keeps them out of the cap. A series stops at `cap + 1`: no more can be kept.
+    hi = datetime.combine(to_day + timedelta(days=2), time.min, UTC)
+    open_series = (
         visible(Event, request)
-        .filter(
-            deleted_at__isnull=True,
-            kind__in=("task", "reminder"),
-            done=False,
-            repeat_kind__isnull=False,
-            starts_at__lt=hi,
-        )
-        .exists()
+        .filter(deleted_at__isnull=True, done=False, repeat_kind__isnull=False, starts_at__lt=hi)
+        .exclude(kind="suggestion")
+        .exclude(repeat_end_kind="ON_DATE", repeat_end_date__lt=from_day)
     )
-    window = [
-        e
-        for e in rows
-        if from_day <= _row_date(e.starts_at, e.all_day, zone) <= to_day and e.kind != "reminder"
+    series = list(open_series.order_by("starts_at")[:cap])
+    skips = _skips([s.id for s in series])
+    expanded = [
+        [
+            (s, start, end or start)
+            for start, end in _expand(s, skips, window_start, window_end, zone, cap + 1)
+        ]
+        for s in series
     ]
-    window.sort(key=lambda e: (not (e.kind == "task" and not e.done), e.starts_at))
+    counted = all(len(occurs) <= cap for occurs in expanded)
+    total += sum(len(occurs) for occurs in expanded)
+    rows = sorted(
+        [(e, e.starts_at, e.ends_at or e.starts_at) for f in fetched for e in f]
+        + [occurrence for occurs in expanded for occurrence in occurs],
+        key=lambda w: (_row_date(w[1], w[0].all_day, zone), w[1], normalise(w[0].title)),
+    )
+    unreadable = [f"the repeat rule of {s.title!r}" for s in series if _unreadable_rule(s)]
+    if len(series) == cap and (more := open_series.count()) > len(series):
+        unreadable.append(f"{more - len(series)} more repeating series")
+    kept, cut_day = _whole_days(rows, cap, zone)
+    cut = None
+    if cut_day is not None:
+        cut = (
+            f"{'' if counted else 'at least '}{total - len(kept)} more items from "
+            f"{label(cut_day)} on (a read lists at most {cap})"
+        )
+        unreadable.append(cut)
+    # Open tasks and reminders from before the window are due too while the window reaches
+    # today (tasks only from `lo`): newest first, and any past the cap are named.
+    earlier = []
+    if not to_day < today:
+        lo = datetime.combine(
+            min(from_day, today - timedelta(days=TASK_OVERDUE_LOOKBACK_DAYS)) - timedelta(days=1),
+            time.min,
+            UTC,
+        )
+        today_utc = datetime.combine(today, time.min, UTC)
+        before = (
+            one_offs.filter(kind__in=("task", "reminder"))
+            .filter(
+                Q(all_day=True, starts_at__lt=min(from_utc, today_utc))
+                | Q(all_day=False, starts_at__lt=min(window_start, now))
+            )
+            .filter(Q(starts_at__gte=lo) | Q(kind="reminder", done=False))
+        )
+        earlier = list(before.order_by("-starts_at")[: cap + 1])
+        if len(earlier) > cap:
+            earlier = earlier[:cap]
+            unreadable.append(f"{before.count() - cap} more earlier tasks and reminders")
+    inputs = [
+        i
+        for i in (
+            *(_input(e, zone, now) for e in earlier),
+            *(_input(e, zone, now, start) for e, start, _ in kept),
+        )
+        if i is not None
+    ]
+    summary = summarize(inputs, from_day, to_day, today, now, unreadable)
+    window = [w for w in kept if w[0].kind != "reminder"]
+    window.sort(key=lambda w: (not (w[0].kind == "task" and not w[0].done), w[1]))
     out_rows = []
-    for e in window:
+    for e, start, end in window:
         row = {
             "id": str(e.id),
             "title": e.title,
-            "start": _label(e.starts_at, e.all_day, zone),
-            "end": _label(e.ends_at or e.starts_at, e.all_day, zone),
+            "start": _label(start, e.all_day, zone),
+            "end": _label(end, e.all_day, zone),
             "all_day": e.all_day,
             "kind": e.kind,
         }
         if e.kind == "task":
-            past_due = now >= _due_at(e, zone)
+            past_due = now >= _due_at(start, e.all_day, zone)
             row["done"] = bool(e.done) or handed_in(e.structured_meta, past_due=past_due)
+        if e.repeat_kind is not None:
+            row["repeats"] = _repeat_words(e)
         if e.location:
             row["location"] = e.location
         out_rows.append(row)
@@ -304,27 +444,25 @@ def _read_calendar(request, args) -> object:
                 "due": due_when(e.item, today),
                 "source": e.item.source,
                 "overdue": e.overdue,
-                **({"repeats": True} if e.item.repeats else {}),
+                **({"repeats": e.item.repeats} if e.item.repeats else {}),
             }
             for e in summary.open
         ],
-        **({"has_repeating": True} if has_repeating else {}),
     }
-
-    def label(d: date) -> str:
-        word = {0: "today", 1: "tomorrow", -1: "yesterday"}.get((d - today).days)
-        return f"{word} ({d:%a} {d.isoformat()})" if word else f"{d:%a} {d.isoformat()}"
 
     window_words = label(from_day) + ("" if from_day == to_day else f" to {label(to_day)}")
     result = {
         "success": True,
         "window": window_words,
         "due": due,
-        "events_count": sum(1 for e in window if e.kind == "event"),
+        "events_count": sum(1 for w in window if w[0].kind == "event"),
         "count": len(out_rows),
         "events": out_rows,
     }
-    if not out_rows:
+    if cut is not None:
+        # The counts above are of the rows listed; an empty `events` is not an empty calendar.
+        result["message"] = f"Not everything in this window is listed: {cut}. Say so."
+    elif not out_rows:
         result["message"] = (
             "No calendar rows in this window. Answer what is due from `due`."
             if summary.open
@@ -344,37 +482,54 @@ def _read_list(request, args) -> object:
         .filter(deleted_at__isnull=True, kind="reminder")
         .order_by("done", "starts_at")[: reg.READ_LIMIT_MAX]
     )
+    # A repeating reminder is said at its next time from the start of today, never its first date.
+    skips = _skips([e.id for e in reminders if e.repeat_kind is not None])
+    day_start = datetime.combine(today, time.min, zone)
+    horizon = day_start + timedelta(days=NEXT_HORIZON_DAYS)
     items = []
     for e in reminders:
         row = {"id": str(e.id), "text": e.title, "done": bool(e.done)}
+        start = e.starts_at
+        if start is not None and e.repeat_kind is not None:
+            start = next((at for at, _ in _expand(e, skips, day_start, horizon, zone, 1)), None)
         if e.starts_at is None:
             row["due"] = "no date set"
+        elif start is None:
+            if _unreadable_rule(e):
+                row["due"] = "could not read its repeat rule"
+            elif _ended(e, horizon, zone):
+                row["due"] = "ended, no more dates"
+            else:
+                row["due"] = "no date in the next four years"
         else:
-            d = _row_date(e.starts_at, e.all_day, zone)
+            d = _row_date(start, e.all_day, zone)
             row["due"] = due_when(
                 DueInput(
                     e.title,
-                    e.starts_at,
+                    start,
                     e.all_day,
                     d,
                     e.done,
                     TODO,
-                    False,
-                    _label(e.starts_at, e.all_day, zone),
+                    e.repeat_kind is not None,
+                    _label(start, e.all_day, zone),
                 ),
                 today,
             )
             if (
                 not e.done
                 and e.repeat_kind is None
-                and ((e.all_day and d < today) or (not e.all_day and e.starts_at < now))
+                and ((e.all_day and d < today) or (not e.all_day and start < now))
             ):
                 row["overdue"] = True
         if e.trigger_place_label:
             row["place"] = e.trigger_place_label
         if e.repeat_kind:
-            row["repeats"] = True
-        items.append(row)
+            row["repeats"] = _repeat_words(e)
+        items.append((start, row))
+    # Open first, then by the day each is next due; one with no next date last.
+    items.sort(key=lambda r: (r[1]["done"], r[0] is None, r[0] or now))
+    items = [row for _, row in items]
     out = {
         "success": True,
         "count": len(items),
@@ -419,8 +574,8 @@ READ_CALENDAR = EngineTool(
         "due Sunday', 'what's due for school this week', not only for 'what's on my "
         "calendar'.** A `due` block comes first: everything due in the window from calendar "
         "tasks and dated reminders, overdue ones marked, done ones only counted; answer what is "
-        "due from `due.says`. `repeats` marks a repeating item: its date is the series' start, "
-        "not its next time; `due.has_repeating`: one may fall in the window unlisted. Every row "
+        "due from `due.says`. A repeating task, reminder or event is listed once for each day "
+        "it falls in the window and on no other, with `repeats` saying its rule. Every row "
         "and open item carries its `id`: pass it to update_event to mark a task done. Undated "
         "reminders are `read_list`, checklists `list_checklists`. Read-only."
     ),
@@ -450,8 +605,9 @@ READ_LIST = EngineTool(
         "Read back the open REMINDERS - each with the day or place that triggers it, soonest "
         "first - and the open lines of the Todo checklist under `todo_list` (each "
         "with its `item_id`, and `todo_checklist_id`: what tick_checklist_item and "
-        "add_checklist_item need). Use for 'what reminders do I have', 'what's on my to-do "
-        "list'. What's due is read_calendar."
+        "add_checklist_item need). A repeating reminder's `due` is its next time and "
+        "`repeats` its rule ('every day'). Use for 'what reminders do I have', 'what's on "
+        "my to-do list'. What's due is read_calendar."
     ),
     input_schema={"type": "object", "properties": {}, "additionalProperties": False},
     handler=_read_list,

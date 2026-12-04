@@ -1,0 +1,3447 @@
+{
+ "suite": "wide_reads",
+ "recorded_at": "2026-12-04T13:31:32.866008+00:00",
+ "zone": "America/Chicago",
+ "runs": {
+  "due_today_said_by_code": [
+   [],
+   [],
+   []
+  ],
+  "overdue_said_by_code": [
+   [],
+   [],
+   []
+  ],
+  "due_tomorrow_said_by_code": [
+   [],
+   [],
+   []
+  ],
+  "due_this_week_said_by_code": [
+   [],
+   [],
+   []
+  ],
+  "reminders_said_by_code": [
+   [],
+   [],
+   []
+  ],
+  "repeating_reminder_is_the_models": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " three reminders: take your vitamins today at 8:00, call the landlord today"
+      }
+     },
+     {
+      "t": "text",
+      "text": " three reminders: take your vitamins today at 8:00, call the landlord today"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " at 18:00, and renew the car registration on Sunday at 9:00."
+      }
+     },
+     {
+      "t": "text",
+      "text": " at 18:00, and renew the car registration on Sunday at 9:00."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3u/1p0d7vy6ZozIpIHNedPdyZPVpshluyOEwtCo/Aje28VxEHdvQEl5Lmesp7qLLlMs4ltyWCJ+YVNQS0C2M1M5GybH6V6Po6wpvP8biIPbZDQFhS2Pplep05WnrQQ/vFx/Jbp1cGlxaPVS+RJ4x2d1mk1kqsMtEQ+ImfAu8FJqDq769tUlLm/uyTUkI3fFJD3sFapeRJcRXojtUQ=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5079,
+      "cached": 0,
+      "output": 42,
+      "total": 5121
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " three reminders: take vitamins today around 8, call the landlord at 6"
+      }
+     },
+     {
+      "t": "text",
+      "text": " three reminders: take vitamins today around 8, call the landlord at 6"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " this evening, and renew the car registration on Sunday morning."
+      }
+     },
+     {
+      "t": "text",
+      "text": " this evening, and renew the car registration on Sunday morning."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tafHiI2o0v0G3nZ8Ox3Vke+QHhZiFGf3IV5s00IdAYie+2/36JfuQ2bddWPAsIeJ6dfPKbPAG19FdaKw9Hc8LGmGr76k+D6McFnNXu/x9wrAFySIDVBXd0QvnqWn1APOLuvA9/Jgi/DpkDfgKCLeY+/2VdxRqN+5cVp9HCTbajymZPARSHNzdWMXQ5IE9nTqShUzR8KH4NNnfsIDQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5079,
+      "cached": 2001,
+      "output": 30,
+      "total": 5109
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " three reminders: take vitamins today around 8, call the landlord at 6"
+      }
+     },
+     {
+      "t": "text",
+      "text": " three reminders: take vitamins today around 8, call the landlord at 6"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " this evening, and renew the car registration on Sunday morning at 9."
+      }
+     },
+     {
+      "t": "text",
+      "text": " this evening, and renew the car registration on Sunday morning at 9."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vppWk4eMjSx5ffQL1YftqbLfv2PL3sx0Rl3JlWREk/v7x6KwmzBm22jlnnN/CwZWdbHlMtHfeWxD8+iiaLSL1VvM9vda4DpO4QkdBWzE+BmZU+aInagh2nH81bpUhz1Z/MRBOqP7Y018tPnz4WWgWIF9K0ZInEaCPeetGXhmbwpBZOZ/dirTYLI1n8UflnwuysSbz3/ScRgifxsK0="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5079,
+      "cached": 2001,
+      "output": 33,
+      "total": 5112
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "todo_said_by_code": [
+   [],
+   [],
+   []
+  ],
+  "due_for_school_is_the_models": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " Math 110 homework 7 overdue from yesterday. For today, the English 10"
+      }
+     },
+     {
+      "t": "text",
+      "text": " Math 110 homework 7 overdue from yesterday. For today, the English 10"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "2 discussion post and History 101 reading quiz are due, and the Chemistry 120 lab report is due on Monday."
+      }
+     },
+     {
+      "t": "text",
+      "text": "2 discussion post and History 101 reading quiz are due, and the Chemistry 120 lab report is due on Monday."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vxybTnMjgd2KKcPphppJoh34bvtRZ7wBTdqxJ9Gw7VsevkFnfeWyL7q8LkOL9jLxC+vQwSoBUXsfIok/iiSGLfxY+itO11kk0hVMz9HO7+6mlHjSi/aahhzfIkqGpYi/NnYqV4yN68Qt+1uudzJMSImikvJUEooSOIJlTqszNpuhirDiK/vQ54+Umkbb2okZaMbxFsXVtZb6OBvFE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6266,
+      "cached": 0,
+      "output": 50,
+      "total": 6316
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your Math"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your Math"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 110 homework 7 is overdue from yesterday. Today you have the English "
+      }
+     },
+     {
+      "t": "text",
+      "text": " 110 homework 7 is overdue from yesterday. Today you have the English "
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "102 discussion post and History 101 reading quiz due, and the Chemistry 120 lab report"
+      }
+     },
+     {
+      "t": "text",
+      "text": "102 discussion post and History 101 reading quiz due, and the Chemistry 120 lab report"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " is due on Monday."
+      }
+     },
+     {
+      "t": "text",
+      "text": " is due on Monday."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3t4Vu2CfnTQqXfm1AI2/on+EJqurFwGw2FaYLadMwUz0m+pgN2+ek5CnhaybbMO4ZLN9bfj9J/m/a1GXBSTEL+VZKBPNOeAk2AnLcKWjl4nf7QpNuEB21cQN0rPvKrUVwo2s20ZsvAy2d+vrV6sDUyAy3vGSPAjqgg2qlYV/KkhasvSMscqkGqcqGovGfy8m2BHf9XKZ1Ccf0FhXdQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6266,
+      "cached": 4019,
+      "output": 49,
+      "total": 6315
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Math"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Math"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 110 homework 7 is overdue from yesterday. For today, you"
+      }
+     },
+     {
+      "t": "text",
+      "text": " 110 homework 7 is overdue from yesterday. For today, you"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have the English 102 discussion post and History 101 reading quiz due, and the Chemistry 120 lab report"
+      }
+     },
+     {
+      "t": "text",
+      "text": " have the English 102 discussion post and History 101 reading quiz due, and the Chemistry 120 lab report"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " is coming up on Monday."
+      }
+     },
+     {
+      "t": "text",
+      "text": " is coming up on Monday."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tuDVDDbgi1wfcj9nNsfNcz/r+gDWeENRdNTQ70QKRz8aE3eujs2lGXGagXRZ5uZMSgu4eCRRNLm5/m5oOmw4lAK0+kZLDMZPIlOwhxz2y9FJPua6O9ub3GFx444FS9/AplKulkrH1MScmJOAXfBKDp1oiBc0mhMPwmvTWt15GgyTjNsUXRBiH7QuCNZYpufengP/5gfgL1ZJ3LZmk="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6266,
+      "cached": 4019,
+      "output": 51,
+      "total": 6317
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "calendar_this_week": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " math homework seven overdue from yesterday, and today you have your dentist cleaning at three"
+      }
+     },
+     {
+      "t": "text",
+      "text": " math homework seven overdue from yesterday, and today you have your dentist cleaning at three"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", alongside your English discussion post and history reading quiz due tonight. Tomorrow features physics lecture and the campus career fair, and"
+      }
+     },
+     {
+      "t": "text",
+      "text": ", alongside your English discussion post and history reading quiz due tonight. Tomorrow features physics lecture and the campus career fair, and"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " looking further ahead, your car registration is due Sunday and the chemistry lab report on Monday."
+      }
+     },
+     {
+      "t": "text",
+      "text": " looking further ahead, your car registration is due Sunday and the chemistry lab report on Monday."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3uobBH8R3VmySpcL5dHAoM+9R7uVk4go+5Rf5qYj+w8yS4ML79sDstsuCXhdv3ySxmhj4ANk9A6an6wHnaCQvFj7iMxy2sJP8Px/PrKJ0z+6qEY07NFbCKiltP8VTMNL0/98teGmn5/d5W/BNWJTr4FlYcp6owVjeeLY2zRxEVmiczHIY0EmVSydcaoZdlItAYGgpPeYejjYKHa9w=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6266,
+      "cached": 0,
+      "output": 60,
+      "total": 6326
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " your math homework 7 from yesterday marked overdue, and today you have your English"
+      }
+     },
+     {
+      "t": "text",
+      "text": " your math homework 7 from yesterday marked overdue, and today you have your English"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " discussion post and history reading quiz due, plus a dentist cleaning at 3 this afternoon. Tomorrow brings the campus career fair and physics"
+      }
+     },
+     {
+      "t": "text",
+      "text": " discussion post and history reading quiz due, plus a dentist cleaning at 3 this afternoon. Tomorrow brings the campus career fair and physics"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " lecture, Sunday has your car registration renewal, and Monday wraps up with your chemistry lab report."
+      }
+     },
+     {
+      "t": "text",
+      "text": " lecture, Sunday has your car registration renewal, and Monday wraps up with your chemistry lab report."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3ufbZWwoxS9q3jQXVdG5q3TDrjtx4gItFTYdPdqEUjYhQ1LKUI/pwQ4RxMDzF1CHOksFTkCASm270+lEVrS3y0O4DbM0yx+w+bGG4mI8DYwHZ3nMqBbOfk6pBQDc6DzQ9cZpbCUtnA7eg5m/y/m9NlqIj6iu+F0cyAm6Lw0J5W9hXAcdo9s/2ZBMJFj9yfgJRCnUgjpxm5W4nU6W0c="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6266,
+      "cached": 4019,
+      "output": 63,
+      "total": 6329
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " math homework 7 that was due yesterday and is now overdue. Today you have a"
+      }
+     },
+     {
+      "t": "text",
+      "text": " math homework 7 that was due yesterday and is now overdue. Today you have a"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " dentist cleaning at 3, plus your English discussion post and history reading quiz due tonight. Tomorrow brings physics lecture and the campus career fair,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " dentist cleaning at 3, plus your English discussion post and history reading quiz due tonight. Tomorrow brings physics lecture and the campus career fair,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " and later this week you have your car registration renewal on Sunday and your chemistry lab report due Monday."
+      }
+     },
+     {
+      "t": "text",
+      "text": " and later this week you have your car registration renewal on Sunday and your chemistry lab report due Monday."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sd9MdmAKQcapVhCfn1/qLtS3umatWRvTjE2DftD1K4y1p2Kb8s4mZQXnR9/ANKOTaFu2VWjt6EeIp25+Q4/czggLuDnhLuqUKBA1gDqSJ/jYZuiyr1kc6cwBWBIWVe+xeeTMMVEZzd4YMfqFVRfV43UkPikz6vkue+vF9y97i2oXuGViVgOZgyrZep3nOQUzURwpBGvkxAHwtS05w="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6266,
+      "cached": 4019,
+      "output": 67,
+      "total": 6333
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "day_follow_up_reads_the_next_day": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at 3 this afternoon at Testville Dental. For what is"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at 3 this afternoon at Testville Dental. For what is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " due, math homework 7 from yesterday is overdue, and today you have to call the landlord by 6, plus an English discussion post and"
+      }
+     },
+     {
+      "t": "text",
+      "text": " due, math homework 7 from yesterday is overdue, and today you have to call the landlord by 6, plus an English discussion post and"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a history reading quiz due tonight."
+      }
+     },
+     {
+      "t": "text",
+      "text": " a history reading quiz due tonight."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3v7QVlJHkqKCVC1aqmCzyA6S7Tiq/7baahV6NVHCN8O/eMkzb5HMGwlBSdGN3xyeBvJqhOz6zXYtNassYfyqAR11R0w91WIi9k9kZtctqwoHSH2GAdMpZ80iov9BBjqKB0ukpyE8oTeWRcx/yVd8ytg5XowXjJhiRiu6+gRT/7qXzAUQdcDAjyQ/DCoFrk6iRZS+3GNn4J0H+6E7f4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5731,
+      "cached": 0,
+      "output": 54,
+      "total": 5785
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Tomorrow you"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Tomorrow you"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have physics lecture at 9:30 in the morning and the campus career"
+      }
+     },
+     {
+      "t": "text",
+      "text": " have physics lecture at 9:30 in the morning and the campus career"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " fair all day, while that math homework from Thursday is still showing overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " fair all day, while that math homework from Thursday is still showing overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3umvhicNhtAipHshlenNJ3p6Uol5RjclF0l9uEm2p31khSEAssH64bAN5hVA6ojKrir0ua+KSDMsUExdw6MuY1WORFDYPKV4o8Tgkjfqzo0SHtnZyD7aRWegcS6C+TKQqpsbXwWpc2yJZpdFhVx/uHFTXllPhrGdlz5qDzZ8Af2IPe09TEyMa75H54/sc6b03Hbg3kereimXUK731o="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6400,
+      "cached": 4010,
+      "output": 33,
+      "total": 6433
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at 3 this afternoon at Testville Dental. For what is"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at 3 this afternoon at Testville Dental. For what is"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " due today, there is your English discussion post and history reading quiz, plus a reminder to call the landlord by 6."
+      }
+     },
+     {
+      "t": "text",
+      "text": " due today, there is your English discussion post and history reading quiz, plus a reminder to call the landlord by 6."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " You also have math homework 7 from yesterday that is overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " You also have math homework 7 from yesterday that is overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tn34Krs5oRK2Ml23c8dV0K1gzOR30rh+J9KwXskRs0j7j33V+ONXx+QC1Yvyd/I+92LefGN8Zz1etX8BLhFRBHo8ha+BekOZWCsCdD1VykHLoUtCQjG2h8FbtPml2V7+s0kkqSAnpTmuSVnB6Gk7uTvqS18AbPzlLOG0I4DXahfk4D2WMZZwhLlZG7LYA3BmXQIXjSeTlyBUQbSqE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5731,
+      "cached": 2006,
+      "output": 56,
+      "total": 5787
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Tomorrow has the campus career fair all day and a physics lecture at"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Tomorrow has the campus career fair all day and a physics lecture at"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 9:30 in the morning. There is nothing new due, though your math homework from Thursday is still overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " 9:30 in the morning. There is nothing new due, though your math homework from Thursday is still overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3shdn7eAaAjJU0k2uOvyAoA908q33OtdelzV/Tu69Qwuy7KhdEGGWruZ3YZGYv19Fsci4+ui/QVnlEj0h92VH5fMBWU5Swdzgh151YzV/ifRKItn6hyVNr1Y+zDvFKSaBQvdHTLUDPYNt2KbBYgequiYcMJlzGI0bkbQGtwQ70WiXLzU4jeTfRUWFoQY7OHhllNQqDs8g8lVaaUlQ=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6402,
+      "cached": 4010,
+      "output": 38,
+      "total": 6440
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " a dentist cleaning at Testville Dental around 15:00. For"
+      }
+     },
+     {
+      "t": "text",
+      "text": " a dentist cleaning at Testville Dental around 15:00. For"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " today, your English discussion post and history reading quiz are due, along with calling the landlord, and math homework 7 is overdue from yesterday"
+      }
+     },
+     {
+      "t": "text",
+      "text": " today, your English discussion post and history reading quiz are due, along with calling the landlord, and math homework 7 is overdue from yesterday"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3t3CT2AWt0RZkGPwgUsKVywK+d6AXhckgOk4HgOLeDSh5CvVQcO+6C9cP3MYo7sDjxon7skZsg6bNqrwNdq7913UemnbeF6gCtnjIXiny7wnBQlc2RJav1TT1AvS6lMV1q+6S725YvwxqwaAxRlKW2tZ8yjS2Oli34pxUjEvIwekek4kJEbwFO8bAC55rXl27MYztN08Njv2rNXAF0="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5731,
+      "cached": 2006,
+      "output": 47,
+      "total": 5778
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Tomorrow you"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Tomorrow you"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " have physics lecture around 9:30 and the campus career fair all day, plus that math"
+      }
+     },
+     {
+      "t": "text",
+      "text": " have physics lecture around 9:30 and the campus career fair all day, plus that math"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " homework is still overdue."
+      }
+     },
+     {
+      "t": "text",
+      "text": " homework is still overdue."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sPOGBD5CL3RpFr9Z+yFKDKHqADDMqP0uSWV7kfHQ29TREVkibsGX3Pp4o59JmCLKcwH3/0rLCzY+n7F22lyz0P7g/a/fES83gD0tAP+N1DC1t69t+2DCYwuHGkeppNGBYj8fqhDjjUOhojvGFSl9mWq6cIAeCOxyvBX6q+MW9cRfuuvsDmGSQmDWXmpO+86LUWaznr/ti6g/j+Sok="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 6393,
+      "cached": 4012,
+      "output": 27,
+      "total": 6420
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "spent_this_month": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "The categor"
+      }
+     },
+     {
+      "t": "text",
+      "text": "The categor"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "ised spend for this month is 0.00 USD, the same figure the money"
+      }
+     },
+     {
+      "t": "text",
+      "text": "ised spend for this month is 0.00 USD, the same figure the money"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " page shows, though a further 23.12 was spent that has no category yet so it is not in that total"
+      }
+     },
+     {
+      "t": "text",
+      "text": " page shows, though a further 23.12 was spent that has no category yet so it is not in that total"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ". The month is not fully covered by the bank data on file, so the figure may be incomplete."
+      }
+     },
+     {
+      "t": "text",
+      "text": ". The month is not fully covered by the bank data on file, so the figure may be incomplete."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sNKhXgLG7M0aeNCEGyuHWl13WYFH/+nszpVGNzdU+lLXc+8SZuUL0WwQgouh2LTTYMK0FX0sdroEaD0lCjCVFIE0ud8EV9UKzrxuCmR2LAGWycTLtJPbIFGDdfZ3U0nm3Xe98VkEMuXy3eQcYbmA9Pja0HE/CFC9PTxXWyhqu0OMmPX52t4FyB4ayhbccVtU9KId9g7rCJT0k6wDY="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4331,
+      "cached": 0,
+      "output": 67,
+      "total": 4398
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Categor"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Categor"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "ised spend for this month is 0.00 USD, though that is the same figure the Money"
+      }
+     },
+     {
+      "t": "text",
+      "text": "ised spend for this month is 0.00 USD, though that is the same figure the Money"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " page shows. A further 23.12 was spent that has no category yet, so it is not in that total"
+      }
+     },
+     {
+      "t": "text",
+      "text": " page shows. A further 23.12 was spent that has no category yet, so it is not in that total"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", and the month is not fully covered by the bank data on file so the figure may be incomplete."
+      }
+     },
+     {
+      "t": "text",
+      "text": ", and the month is not fully covered by the bank data on file so the figure may be incomplete."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3t9X46bry912drFaBbbS6GRNjsASQtn20BteLkezc1YfhF48233Rpqz3Q70WU/h39WTWzAHGlK6/k7PS9fnocIEHjt3y6KC/VcYXzlCHZPrD17MWMxvSf0GxL5qZHQHTKwf+DgPsvKN7qgjHxghqUx8mVmFhZs0HsYl1434ttGzzeE6QDUdynhrIYs15qZATcP70ePZ7hIpnFQXHC4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4331,
+      "cached": 1995,
+      "output": 69,
+      "total": 4400
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " spent 0.00 USD so far this month, though that figure may"
+      }
+     },
+     {
+      "t": "text",
+      "text": " spent 0.00 USD so far this month, though that figure may"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " be incomplete as the month is not fully covered by the bank data on file. A further 23.12 was spent but has no"
+      }
+     },
+     {
+      "t": "text",
+      "text": " be incomplete as the month is not fully covered by the bank data on file. A further 23.12 was spent but has no"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " category yet, so it is not included in that total."
+      }
+     },
+     {
+      "t": "text",
+      "text": " category yet, so it is not included in that total."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uDx0VXCOoxhyRzCSQIWnHYr3hBYRRQggrYG0Lseakd7mKykvX6eizE7K3GsqNp2zTplShUiV312SvfHdALsEDd6/s8RHLOMhlRopJL1ofqm7gYAiK0XBP9p/Z8A9IoeO2K+TOB+TY9gMoSSFiI01Fb2Lco60GJkEqv5+GrMsMdK+aOnZPTth5dhz1HPekEAGoYIBR2UmtnLpVF05U="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4331,
+      "cached": 1995,
+      "output": 59,
+      "total": 4390
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "budget_pace": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "No"
+      }
+     },
+     {
+      "t": "text",
+      "text": "No"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " budget caps are set for December 2026, so there is nothing to measure"
+      }
+     },
+     {
+      "t": "text",
+      "text": " budget caps are set for December 2026, so there is nothing to measure"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " against."
+      }
+     },
+     {
+      "t": "text",
+      "text": " against."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3uEaq1b0eIiNHn/6cNgBl/QXlVPd3cf2W8dZyOcvszoVRWiUExy56uxeiO4p2h/UUDqO4+AZYYL+9m1N+0SGhkJ5OREM6HZem+caQTvzMxgKJdOlrtnEA3FHaTws9ouMYwctRy3nllyALobB/m4ptHEYxziMFkoBh66GQ0mytVDb3m4yWIpTSPVyDY97cNoAkYK5FOxkHqV9KuOTQ=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4274,
+      "cached": 0,
+      "output": 21,
+      "total": 4295
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "No budget"
+      }
+     },
+     {
+      "t": "text",
+      "text": "No budget"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " caps are set for this month, so there is nothing to measure against."
+      }
+     },
+     {
+      "t": "text",
+      "text": " caps are set for this month, so there is nothing to measure against."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3sWsj6wYIIL+5v3G3agIv9DkToLRMLSHLHlelFjvOu6BxUiy2qEzORCfmuY8ntYmkMyhYiYhf063ASrvcMhnG37c6EcPPxDe6SuT8hqQ2WKCmdyRvJSUOqsJnkkdgg6ws17Rx7d5cS9xDKqQ7VLCxW+0KfzdDHtA/MCYTLL6qNOe1sFI937H6sDk3GaHPadn4wWrGcZ1IeP4EUuzg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4274,
+      "cached": 1994,
+      "output": 17,
+      "total": 4291
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "No"
+      }
+     },
+     {
+      "t": "text",
+      "text": "No"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " budget caps are set for December 2026, so there is nothing to measure"
+      }
+     },
+     {
+      "t": "text",
+      "text": " budget caps are set for December 2026, so there is nothing to measure"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " against."
+      }
+     },
+     {
+      "t": "text",
+      "text": " against."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3swhxNnMEwwhGbVBFTmRFgNjykcWPXv/TzuOt0gG9S06oUNfnQIMQDvo6t2cH9UtgiEyKBdJFWmUDnc+iKToXF0EFMhwD+rZBeLTmfeWtRPZ/9qSImomG8IazY5cIkKDKDbB4e68sTBIrvuEaJ5DV4MJ1+tYscl8aAix2gtaI5XMOXat5uKAFeWWbTj4CN1IGtGjuoEZPpfnpqnaLE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4274,
+      "cached": 1994,
+      "output": 21,
+      "total": 4295
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "pending_charges": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "You have one pending charge logged for six fifty USD on the everyday card four"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have one pending charge logged for six fifty USD on the everyday card four"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " two four two for coffee at the campus cafe, from today. These are your own spoken words and are not verified by any bank."
+      }
+     },
+     {
+      "t": "text",
+      "text": " two four two for coffee at the campus cafe, from today. These are your own spoken words and are not verified by any bank."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3uZWW7gb0MarBLaEcERfLrcotK6P0woL/SbdPRZU4AHZdDPMywCH6OU3ZPSE/U+PCRpRwKNsmuthB52w6smXAhAo6ZEdzjGClZCtvXM9Fi+/WeTbrER+irZljXJXDZSjY5K2MDxb5Mme/dMNy181mnwhIAS5N5CASkcT9yk/LOnT2/6uqOibri8B09g5nfEHM5nTAHdj6qQ/QpKbg=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4411,
+      "cached": 0,
+      "output": 43,
+      "total": 4454
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "You have one pending charge logged for six fifty USD on the Everyday card forty"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have one pending charge logged for six fifty USD on the Everyday card forty"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "-two forty for coffee at the campus cafe, which is unverified."
+      }
+     },
+     {
+      "t": "text",
+      "text": "-two forty for coffee at the campus cafe, which is unverified."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3shqlcVgaAeS7ZNans+rN6+SiCR08fRDCOCTAICNeskTbwZFHgI3suRqBbR1wyQLJJ+wYSFuhZwBPqWmKq3DtR2LVa1XiZloIbVH/0eGUwTdgy/P6ZCwcMOjU3wSMBikT5Wi094bj0eKqndDGme30Ce9sNbzcA0ssy0vzCUrxBm+ST7aOleQ350ZcpLrMEyG2tIERfXBvzNqBox0j0="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4411,
+      "cached": 1995,
+      "output": 31,
+      "total": 4442
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "You have one unverified pending charge logged on your Everyday card "
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have one unverified pending charge logged on your Everyday card "
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "4242 for 6.50 USD for coffee at the campus cafe."
+      }
+     },
+     {
+      "t": "text",
+      "text": "4242 for 6.50 USD for coffee at the campus cafe."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vyEjQ+9e90cMOQDW95DA8ZWlayqiYLZNd8Yyr4lZGyECYudCrEmZ+0WyTpdmOb+b3xWdBXIx0EtJkf7T8P4gyDiLAdoeIf2XjPdmVsvRqfUPIoqpZIzSM/Ge1U2sHajCDpah8AC08TyXt5qIU3BBNe45qYFXK9A71EwJa+tLAazUcM0UXEnMJKfqb8uSs/IZjextJV7caU9aT+eBA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4411,
+      "cached": 1995,
+      "output": 32,
+      "total": 4443
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "net_worth": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "\n"
+      }
+     },
+     {
+      "t": "text",
+      "text": "\n"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "Net worth is 9,000.00 USD,"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Net worth is 9,000.00 USD,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " and that is an estimate because it includes computed values."
+      }
+     },
+     {
+      "t": "text",
+      "text": " and that is an estimate because it includes computed values."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vUqkfTXwOWzsyEF8QW8Rv5a4nYWeq/CyQiC1Omne3wSwo+ToKxJBMQDcfw7FBtDIdm1uBzOpsMzUNcZw9eVWSsii4wwzejtw4FXkObYJpSXMS0Uv59gJFtM3+eIxvBoUnmptqL49wd3GrOY+WxXPWdGDQUbZvixNhAdyhyj+qdZMajkshFTFGlHXrkTmsQ+gdnO9JUFem7A5MmObQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4309,
+      "cached": 0,
+      "output": 26,
+      "total": 4335
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "Your net worth is an estimated 9,000.00 USD,"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your net worth is an estimated 9,000.00 USD,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " which is all liquid money since no other currencies or layers are on file yet."
+      }
+     },
+     {
+      "t": "text",
+      "text": " which is all liquid money since no other currencies or layers are on file yet."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3sC3yxASaBmxotcO7IPDotBDCuidKFGXkrjawrHzaq4cCXnV2CXcYCdZwZvBcPgeqFNDbh2yE4bjjncPDa9NulQYVwnq68EdGPZi/xMNyd4iPENAa8OrizRJD1Che5mSq7ihVcIOKvS+IR7l2vUotWfsCBMFrZ890Xua2MNvwFbm324b+mGOhr4KL1iXKSkPiQOUw488DwlzGS0aA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4309,
+      "cached": 1994,
+      "output": 34,
+      "total": 4343
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your net"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your net"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " worth is an estimated 9,000.00 USD, which"
+      }
+     },
+     {
+      "t": "text",
+      "text": " worth is an estimated 9,000.00 USD, which"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " is all in liquid money as no exchange rate is stored for other currencies yet."
+      }
+     },
+     {
+      "t": "text",
+      "text": " is all in liquid money as no exchange rate is stored for other currencies yet."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sR7bUzHRdNgrf2fH+hd9WDjlbWidUPaOil3gwzy2ec4cW6OVkeFMDVagzOzBdcmVTvJeRfGb5VZ3V0NAzYHz8PK7skq+LrcvwT/yalgieW+z13IOk6oiB1wP7dbN/ARr/62PJGPxhiNAPhCyxbAE5T3FmFz/8Qrk/N4K0t0rItiBim/K5S2W3m+cD18R2qnsuRGByg6pnqxoyy4z4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4309,
+      "cached": 1994,
+      "output": 34,
+      "total": 4343
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "runway": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the income plan and the average spend from September, October, and November of 2026,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the income plan and the average spend from September, October, and November of 2026,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " which are estimates, the liquid money is 9000 USD and with investments it is 9000 USD,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " which are estimates, the liquid money is 9000 USD and with investments it is 9000 USD,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " while monthly outgoings average 0 USD and no household floor is set."
+      }
+     },
+     {
+      "t": "text",
+      "text": " while monthly outgoings average 0 USD and no household floor is set."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sZBaDjclvNgG9qOHDwlm66nj3lhc+tIw4doC3O/tLVZqhfeXPApYCjCBq1/2x7r4dJPndW4KpgVtXo6tpS8uA+b125GBVnEaMdshBK9r6fX00FgEEaaNFed/t5GR4ToGTc00NNzgUas+5GisnarNhK9a7GsxIGM9KpSAfj6f+sd1IyR71lU5FFcInK1HRbqWNEP9ZIO4JQsB70t8E="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4339,
+      "cached": 0,
+      "output": 65,
+      "total": 4404
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the income plan and the average spend from September, October, and November of 2026,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the income plan and the average spend from September, October, and November of 2026,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " which are estimates, liquid funds stand at 9,000.00 USD, with monthly outgoings averaging"
+      }
+     },
+     {
+      "t": "text",
+      "text": " which are estimates, liquid funds stand at 9,000.00 USD, with monthly outgoings averaging"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 0.00 USD and no household floor set."
+      }
+     },
+     {
+      "t": "text",
+      "text": " 0.00 USD and no household floor set."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vYszXtXmhHIZuX0Lq4PejjNoNqISFSj3pOVQdHfkAoRNtcZbF6zbKP/v+tS2AGddyaVqdUpd9eUAXvYvwl/TpO613L9m44Nbk7I2BjO06HMMcAoETen1vfH3Z3CrgwXZbJ4qGbPp+zdaDatKxCfRxVPElMnJT7XA4Fa0L2HMhzim72QG9EusL86aPOVO9z6F+74tPxaXCtHtO2NK8="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4339,
+      "cached": 1995,
+      "output": 60,
+      "total": 4399
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Based on"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Based on"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " the income plan and the average spend from September, October, and November of 2026,"
+      }
+     },
+     {
+      "t": "text",
+      "text": " the income plan and the average spend from September, October, and November of 2026,"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " which are estimates, your liquid money is 9,000.00 USD, with monthly outgoings averaging 0"
+      }
+     },
+     {
+      "t": "text",
+      "text": " which are estimates, your liquid money is 9,000.00 USD, with monthly outgoings averaging 0"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ".00 USD and no household floor set."
+      }
+     },
+     {
+      "t": "text",
+      "text": ".00 USD and no household floor set."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vj0K/G81ZLIjIZDFDHyeR5uhI2+2CHg7tVIg/mpTW/0JWUFheOHIW2aTj7h1zzuSBXuiRIuuaPT+CaziJK7v5FiNKRp3Pt/LP7LmUpH29D5WNGNeek3XbGoO2sy+ruzehg2Y+EVnzWbXGfp0KUtecU6j/5vPz3l6qMaYCnPIAJloC9vVanrNIK/AUqbbc80KKyGNfSbNoQJBFTGgg="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4339,
+      "cached": 1995,
+      "output": 60,
+      "total": 4399
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "cash_flow": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "For December"
+      }
+     },
+     {
+      "t": "text",
+      "text": "For December"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 2026, planned income is an estimated 2,000"
+      }
+     },
+     {
+      "t": "text",
+      "text": " 2026, planned income is an estimated 2,000"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ".00 USD, spend is 23.12 USD, and the mortgage is 0.00 USD, leaving a"
+      }
+     },
+     {
+      "t": "text",
+      "text": ".00 USD, spend is 23.12 USD, and the mortgage is 0.00 USD, leaving a"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " net of 1,976.88 USD. Income covers spend and the mortgage. That spend figure is partial, as"
+      }
+     },
+     {
+      "t": "text",
+      "text": " net of 1,976.88 USD. Income covers spend and the mortgage. That spend figure is partial, as"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " there are no ledger rows on file for the US card and US checking accounts yet, and income on the ledger so far is 0.0"
+      }
+     },
+     {
+      "t": "text",
+      "text": " there are no ledger rows on file for the US card and US checking accounts yet, and income on the ledger so far is 0.0"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 USD."
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 USD."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3uEUFeAoDlrJHw5Jh33m37OraRtr6/tnpXOZEEWxrHAJjgLRbOe3Xe9YdMvyDJMpmPnNWq2E2Ozf7+aHa10mZH18Sd7HrfCYj+U5aePZHsuX+WfcsEIWoFtKrAKvun/N9p+1LDX807kO7hdB+DjldT7KMZut6pSQ2dpQiaLV9b2gynTHSOyyAezCBk04ZF9w9eh758exCXGbpmBuA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4363,
+      "cached": 0,
+      "output": 106,
+      "total": 4469
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "For December"
+      }
+     },
+     {
+      "t": "text",
+      "text": "For December"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", planned income is an estimate of 2,000.00 USD"
+      }
+     },
+     {
+      "t": "text",
+      "text": ", planned income is an estimate of 2,000.00 USD"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ", with spend at 23.12 USD and mortgage at zero, leaving a net of 1,976.8"
+      }
+     },
+     {
+      "t": "text",
+      "text": ", with spend at 23.12 USD and mortgage at zero, leaving a net of 1,976.8"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "8 USD. That spend figure is partial because there are no ledger rows on file for the United States card or checking accounts"
+      }
+     },
+     {
+      "t": "text",
+      "text": "8 USD. That spend figure is partial because there are no ledger rows on file for the United States card or checking accounts"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " yet."
+      }
+     },
+     {
+      "t": "text",
+      "text": " yet."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3sqm8dMFnhcGGqR0VJGak/4MkjTDIlEaTX//4rn9tJ7XSUF+vUJgoiqzKFiTEVG5M4S9UmiL0AxT6omCylFwKOzt932nuyAochGFWKmITcom6OjG9L8uhwgxhgrg6eIsFx1QQ3lFYCAK8vBrbz3goFsUuRWUCbqXhONQW7XYTyvO4aWYbLae1nDPT+P1CU3JvSZNeUXeyJUSCFKog=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4363,
+      "cached": 1995,
+      "output": 73,
+      "total": 4436
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "For December"
+      }
+     },
+     {
+      "t": "text",
+      "text": "For December"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 2026, planned income is an estimate of 2,000"
+      }
+     },
+     {
+      "t": "text",
+      "text": " 2026, planned income is an estimate of 2,000"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ".00 USD, spend is 23.12 USD with no mortgage, leaving a net of 1,9"
+      }
+     },
+     {
+      "t": "text",
+      "text": ".00 USD, spend is 23.12 USD with no mortgage, leaving a net of 1,9"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "76.88 USD. Income covers spend and the mortgage. Ledger income so far this month is 0.0"
+      }
+     },
+     {
+      "t": "text",
+      "text": "76.88 USD. Income covers spend and the mortgage. Ledger income so far this month is 0.0"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 USD, and spend covers only accounts with ledger rows, so that figure is partial."
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 USD, and spend covers only accounts with ledger rows, so that figure is partial."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3u/NhvgJ6XabyifdrAdS/piF3uZmw9M6Nmh91jDcwtLU55bZqEdw0Ud4KmwDUU6y4RWiHmjWkinH4OyWaYKzElUW2OkFilgNyftClfGH7Fv4GJDuDnz1RDEmajcTzW+KuhcHvVVrcspfeL9enHAytsY22flOkZ//HX7dv9JSBbfQ11UlrzMZLyR83AJNDPpxghMa5TgjgusrZk5Yw=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4363,
+      "cached": 1995,
+      "output": 89,
+      "total": 4452
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "goals": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "You have two active goals: to save 200"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have two active goals: to save 200"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 dollars for a bike, and to run a 10k before spring."
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 dollars for a bike, and to run a 10k before spring."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3s3KlEgoLtQ4kaHCt0A8FQWXydHBmkEborpOhcefQ0JPfQhxJ+VPCgcy9RtFpIst5s9ka8i48AFWSJrWnzhx1jyh9Z6v2AZBcNkh447cT5+SoB7E2qZfkcQFOen0OflQEMxVAN58ICHx9bbRFnGaFCUZA8JzlVfmCrXi1+E5Y+uE3rVGDSpB2IhVCQZlr1b1xyuJCVH1fXDTABiYA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5637,
+      "cached": 0,
+      "output": 30,
+      "total": 5667
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "You have two active goals: to save 200"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have two active goals: to save 200"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 dollars for a bike, and to run a 10k before spring."
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 dollars for a bike, and to run a 10k before spring."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3tKb16aTwofMIyuZMPJ6Ovkp4V+O5DxQNgcDd9K6NJhi2yQ7h8se0cemajDHTkjDwFTTWDzCxP5F1IGKFC5XymwvcMW6k7Qny3upanuW8Ay4y+TvSGblU4tgILeNKBVJrJh6lPUGbhYaewa6WCKsmKWw+tk5RGJxpHyCJN0lw/xX5sEyTmXcRJKAEYiHl8ZrKp9mvGh9NvVnjjN2Q=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5637,
+      "cached": 1989,
+      "output": 30,
+      "total": 5667
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "."
+      }
+     },
+     {
+      "t": "text",
+      "text": "."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "You have two active goals: to save 200"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You have two active goals: to save 200"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "0 dollars for a bike, and to run a 10k before spring."
+      }
+     },
+     {
+      "t": "text",
+      "text": "0 dollars for a bike, and to run a 10k before spring."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uAZvqlisazujz7HI5YUR7m2RECaD0iKUKs5G+iyDtloL3tNyxvGrFj7R09NojaKDk5Yi5RL+xxr8M264cHogrOXSj3FUC6FlbTIshQnI+xHHTO+cCXJIfpPUTzhkTF6HntuVwMJQXiY1wRJfPNllYzd9koRPidqBBR4BjYwgOtM4Utoxl6ikIVnQ3XTNxdkQnOOwvX2pNo0DIkBUw="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5637,
+      "cached": 1989,
+      "output": 30,
+      "total": 5667
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "energy_estimate": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_energy_estimate",
+        "args": {},
+        "id": "call_8221965307921964680"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3uKYoTdLoZECOaJz9L3bJ7dM7sRMJUWmQdxh4AoYi4p9vJOZHTnQXefL088tW6w2aARo/+SF1EgQgUKBWen5h2/pqjcr2CZFENONtRngz/BgfUuSiCec/+E+Ww7zfUPPVXiBxgeXajoNWLxtZuab2G7QlVfKqW1Tkor6FdPx4lL5Ej5qP/JYG+OD5BrcBK2+D5Z7IU06uE4aFs8x7A="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8221965307921964680",
+      "name": "get_energy_estimate",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 0,
+      "output": 12,
+      "total": 5458
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your estimated"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your estimated"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " maintenance is about 2820 calories a day. The suggested target to lose 0.5"
+      }
+     },
+     {
+      "t": "text",
+      "text": " maintenance is about 2820 calories a day. The suggested target to lose 0.5"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "% of your bodyweight a week is an estimate of 2346 calories, with about 172 grams"
+      }
+     },
+     {
+      "t": "text",
+      "text": "% of your bodyweight a week is an estimate of 2346 calories, with about 172 grams"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " of protein."
+      }
+     },
+     {
+      "t": "text",
+      "text": " of protein."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3vMuJ7izbxw4ROcxjXxVD4RjfADpr/KTUf2kvKoJFQfyhtAyrbe35UgiAtWYpLOrJwSWKcRo+/gA5CUeI9S7FbL+LSQzioo8D7P5HZu7d0HcmBlA1AOywYMDRRWZESAOiNH/j84vIV5P+c+So2IPojk/TjuyXj0gq5rXfbz8v03IQgoZcftP7GAHvCr+WqcY//S/4og/ua4iO7njQ4="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5757,
+      "cached": 1988,
+      "output": 51,
+      "total": 5808
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_energy_estimate",
+        "args": {},
+        "id": "call_9373126559298270564"
+       },
+       "thoughtSignature": "EqMBCqABAVjVB3vLT64G7PD7c4rNUYwyTPQ5vp6s4nT5Rja2u7ljmdqzMyQLL5leOfTE2L6QRSVl1xdFWCA+IzgdVK3VgKQR+R/w4L6vhvBk47QxtnnGoWYyRekl0sSZpTFekbCOA/8xfmlRdFKJ+5tQJM4jzxEBCwaHBcAS2/qDhiSqprfvoHL7M+hGfocpPS9u2NczBJNn9OqmUbENnlRSPKwa2w=="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_9373126559298270564",
+      "name": "get_energy_estimate",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 1989,
+      "output": 12,
+      "total": 5458
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your estimated"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your estimated"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " maintenance is about 2,820 calories a day, and the suggested"
+      }
+     },
+     {
+      "t": "text",
+      "text": " maintenance is about 2,820 calories a day, and the suggested"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " target is about 2,346 calories a day for losing half a percent of your bodyweight a week, with about"
+      }
+     },
+     {
+      "t": "text",
+      "text": " target is about 2,346 calories a day for losing half a percent of your bodyweight a week, with about"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " 172 grams of protein."
+      }
+     },
+     {
+      "t": "text",
+      "text": " 172 grams of protein."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3vEgk9E8+8g/Wc0A3jgiog6e/RhlBvvWUrdO79qzq5oDDcTqqRNvY2IdplIA3cw0UVgRpjlBmynUMhdh3GSvNJ6K/GiKAGw/tBar9mW0c8IVhUt1EDiThH6rGiqDdgsyAMoAEQvhTUdwKVu4McBbN4l2KDmCDhZnm3e+ZvGr7CRF7YFQ48MfL2dHT2maEACE/6DGE0HzXecItX2WA=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5757,
+      "cached": 1988,
+      "output": 52,
+      "total": 5809
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "get_energy_estimate",
+        "args": {},
+        "id": "call_14788684642293745687"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sSN9HdcGB5m9LdfU+2a057SLdWtgaoNfFx66BODoDbWE6UluQJTspCIED1k+qwprvyissh03rqEx0KxulWnQgNgiru9JFlEnso7g/7tMuD1wsXjsEO2Rk3ClPtEIhpKA1llW7nutHT7mYUVCPLI/P9z+fjMIbTASA+8JbFhLeIkHM7olbA9ednILM8LjVTRf7UBzXw4/PVp6/q460="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_14788684642293745687",
+      "name": "get_energy_estimate",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5446,
+      "cached": 1989,
+      "output": 12,
+      "total": 5458
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "Your estimated"
+      }
+     },
+     {
+      "t": "text",
+      "text": "Your estimated"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " maintenance is about 2,820 calories a day, and the suggested"
+      }
+     },
+     {
+      "t": "text",
+      "text": " maintenance is about 2,820 calories a day, and the suggested"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " target for losing half a percent of your bodyweight a week is about 2,346 calories, with about 17"
+      }
+     },
+     {
+      "t": "text",
+      "text": " target for losing half a percent of your bodyweight a week is about 2,346 calories, with about 17"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "2 grams of protein."
+      }
+     },
+     {
+      "t": "text",
+      "text": "2 grams of protein."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sX9wg6G5Yuh62ZWfiJFlZXrWUEeZMgh06+DRHt6x+SDVR9LKjtHF7LV2R5ps6s19sO/xxT/HYS+vUG1d8KieLRwGzFmRkRjftjt09pnZ9a+Vks0rsZXRrUIJkNqSoYLK/IUuk5UdVW07XaSMQHok56CXldkZL60X1K26urGQKewwvkvdVfW0sxWvK9MSl4E/nY+o10m+iJFDNEHNQ="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5757,
+      "cached": 1988,
+      "output": 50,
+      "total": 5807
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "memory": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "You train"
+      }
+     },
+     {
+      "t": "text",
+      "text": "You train"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " on Monday, Wednesday and Friday, you prefer tea to coffee, and your sister lives"
+      }
+     },
+     {
+      "t": "text",
+      "text": " on Monday, Wednesday and Friday, you prefer tea to coffee, and your sister lives"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tj9Rg0WEpwoMkCFeuGvNN1rP4KnHiWy0HPeg1MoFgwB3r0wuY4F8ZAvy/3zPX8AEYwvjz6rSIfwvY4VSygn8iRCelnZBhWQMcfg2E4mP2VHoEFxTVJk9qYEXNz8NLgpCVpHkHi+0Y/jGyjtG7RGTSIBAQyQcJ00YgwVk7aVjtBZjPnkyD29bzU4n0tq5HKCQ4995vN67z3blcfBbE="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3343,
+      "cached": 0,
+      "output": 22,
+      "total": 3365
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " three things stored for you. You train on Monday, Wednesday, and Friday, you prefer"
+      }
+     },
+     {
+      "t": "text",
+      "text": " three things stored for you. You train on Monday, Wednesday, and Friday, you prefer"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " tea to coffee, and your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " tea to coffee, and your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tcnu5lAoXilXYn6Zu+s5v92jE+jh3nTFmue4lvOHSuq1vvtDs8RmUrV1660okFiFhVx4k5EkiXpwUhtdDF4QIgPRJ6va/lf9d2GNr9+weDGb2XXvGynB2z5I68QfKbeXKKOkdKnEBweBYWGGrChBuoWfEKvcdG1RGuD5Olce7w7x2Zu+OXEu0/JnEviP+RhAU9mVSoZeMUzZ7I/Kg="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3343,
+      "cached": 0,
+      "output": 31,
+      "total": 3374
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "<"
+      }
+     },
+     {
+      "t": "text",
+      "text": "<"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "short pause> I remember that you train on Monday, Wednesday, and Friday, you prefer"
+      }
+     },
+     {
+      "t": "text",
+      "text": "short pause> I remember that you train on Monday, Wednesday, and Friday, you prefer"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " tea to coffee, and your sister lives in Austin."
+      }
+     },
+     {
+      "t": "text",
+      "text": " tea to coffee, and your sister lives in Austin."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqMBCqABAVjVB3ti4wqcM6nZ1FznbRqmLXkNSheynJ5KhywLkQ8iDOIZdtiQMVMQEaZsfzQ1Cm20A/XZhpWf72CCgniKe8tfbRvhjBM6BMVLRjZBVDpVyrn1pBt92oaxQmf13GMZoFGT+5YUvcejeEqkibdoRAqqaS1kIez8HZcm5ZMn1iot4/5JBPUuczsrYgPpHsjl/gWNHj4JFnPdAevvLkGtAw=="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 3343,
+      "cached": 0,
+      "output": 30,
+      "total": 3373
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ],
+  "a_write_runs_no_read": [
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_list",
+        "args": {},
+        "id": "call_11896633606965779473"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3u66BhguXN5lCD10IhnfQme5P6PKh/frFnIi2ma8ALpWGEVcrQMLWwspe1EY7+wx0bPMhmmOu4KCzNO0IL1H7pInEpaDNZbtT7/TPcN8J/IlEjen/kRmGBYYZ512o5Le1/XXjw+2sB4F9+vUK3EbwZUb/gtvq0+aFYBKTkxec0V8D/RKhd9eUSAcLWQE4uuoh3Mhib9dCM+6RkdQno="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_11896633606965779473",
+      "name": "read_list",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4665,
+      "cached": 0,
+      "output": 10,
+      "total": 4675
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "add_checklist_item",
+        "args": {
+         "checklist_id": "84f8a2f9-dd98-58e9-a585-09d49a3c20c5",
+         "text": "Buy stamps"
+        },
+        "id": "call_8404584269513052882"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3tRIfEinJn1DqKJ44GU2ZeDinwhQh/dOrMjnmpV9N4Z2vp9BNO4fpw1qavxPllt60upavVUlSLJL+5qNAJqX46U5tSCF+WpahqldGqj6jDaxOi9O5l59J3+5FOCjKbDQDudNkCNNgeytdD9VrNHuPupJi4tuCsTJAXptpDO7DyQg9stvT6OMuG9ft6JlYNr+YLeh5O8/13cQFnow6M="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_8404584269513052882",
+      "name": "add_checklist_item",
+      "args": {
+       "checklist_id": "84f8a2f9-dd98-58e9-a585-09d49a3c20c5",
+       "text": "Buy stamps"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5008,
+      "cached": 1998,
+      "output": 61,
+      "total": 5069
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I added"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I added"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " buy stamps to your to-do list."
+      }
+     },
+     {
+      "t": "text",
+      "text": " buy stamps to your to-do list."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3uBh4mPBI90wT5DOfmdVX4u/S01MQcnuKeRDz0Edyr0OUJae3htndF+m+A/WBx9FWJ//hWGQflkyMRCTa97P2cF5EG7r27/7nq+PcbOs/VxNTh/1e5uOn/oJ36yjNLPGsC1fQUlwqeamiqD9hzQm6eEfGklyx9iKS/k4HHNg/KjgEwHOiZ9NWaM8XJP6XcodjLyawzJ7gkMkWWlJlA="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5336,
+      "cached": 1998,
+      "output": 11,
+      "total": 5347
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_list",
+        "args": {},
+        "id": "call_18046832551293725343"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3sNmeNInpP299uODR9+nx7VV959uOOBcW+bXsf+WlOczeV28+Xr43ykATB0IDkRN3XCQrzCjTbC1ZEGlzogDoPrUNrPj5KaqErTi2tqIrEXqy8Zx+rXxv7QAsHeoChbGFBTm6cazRt8UUzmg4DFlPj8Szalc9yDIAZ4j/4ftTgbL7QvDuEoMlmv0JMC9/tUgcbof+Mj4dLaD3y9+Zg="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_18046832551293725343",
+      "name": "read_list",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4665,
+      "cached": 1999,
+      "output": 10,
+      "total": 4675
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "add_checklist_item",
+        "args": {
+         "checklist_id": "84f8a2f9-dd98-58e9-a585-09d49a3c20c5",
+         "text": "Buy stamps"
+        },
+        "id": "call_5514955588697724340"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3vblTblbjwsmJf8Oi3VEava++ymApbPN7pIBPcSeBAMlridnLd8jEvYj1VVCRsk5IC3du01JvF2g+VK5g2jyVoIeJ9Bod4XB2Ik1xii4C4lfeo3NR3FZlkhlJhn5KmyipjU/ctrY4gKczvAaVCKSE9lWmdGSyTdLI6JYkVWSRwsl+8ruY2gzt6rWfRme8Ce6J3pW5U3ZBaxJoXEris="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_5514955588697724340",
+      "name": "add_checklist_item",
+      "args": {
+       "checklist_id": "84f8a2f9-dd98-58e9-a585-09d49a3c20c5",
+       "text": "Buy stamps"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5008,
+      "cached": 1998,
+      "output": 61,
+      "total": 5069
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I have"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I have"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " added buy stamps to your to-do list."
+      }
+     },
+     {
+      "t": "text",
+      "text": " added buy stamps to your to-do list."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3tNl0ykwfMgjStjBpj/H5qfYGZcXBxtb7Icv8Z8zqBRXpJVKDrGTBzpLGj6xBBhIjerDZUJ6zErq3Z30cfxCjLE6XFwgoTO8o/WihQutQHKhorv7vVDm5iw9gj8lG0hV1/fddOaOURgh10/2uq98nnmLg8vCvJA3A+dAY69Ubnpl2/3Y29yt2SGnc4ntAw+jR0hXZB9RgECTsCnH10="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5336,
+      "cached": 1998,
+      "output": 12,
+      "total": 5348
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "read_list",
+        "args": {},
+        "id": "call_1500615160016731160"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3s4xIZQIQ6aOPIpnD227bw1BPW+vfQXgwHkXAxlBHAAFSiIKHbUg5cYyirj4T/+Hjei28/UZULEQY3JMC8zgzvl/wtSVkn3KtQJXehJcqzVDZZAbtMGG7XAoGkv3LBeRrV3/APMcHwJBkc/I9nQU2Mc9YEsvHkvxBY8EOzGqotJdhvPT9cvenmRmB4t/Y/uOVk5A7sXBebonbh/dJo="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_1500615160016731160",
+      "name": "read_list",
+      "args": {}
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 4665,
+      "cached": 1999,
+      "output": 10,
+      "total": 4675
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "functionCall": {
+        "name": "add_checklist_item",
+        "args": {
+         "text": "Buy stamps",
+         "checklist_id": "84f8a2f9-dd98-58e9-a585-09d49a3c20c5"
+        },
+        "id": "call_2256155711442239208"
+       },
+       "thoughtSignature": "EqQBCqEBAVjVB3u+JQeqcIRyZ/YAkYZGje+TZXs7OFPUmDtei6oGNQ84xs9PC5YQWHhbvoaimaCmJinZc002SvmZHM5fSFrq9q1N9Y2coxKYYl1PEDvnXmhVNg8Fvd7vRUZUkFsbcEaX6hfxZG2BRWs973WWl8CGX6wBcXbgxXs+2YGEWWHVLZ6gI8/hbjjR10HXsHPwHESpw5rGR+YQgxxSn84mapw="
+      }
+     },
+     {
+      "t": "call",
+      "id": "call_2256155711442239208",
+      "name": "add_checklist_item",
+      "args": {
+       "text": "Buy stamps",
+       "checklist_id": "84f8a2f9-dd98-58e9-a585-09d49a3c20c5"
+      }
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": ""
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5008,
+      "cached": 1998,
+      "output": 61,
+      "total": 5069
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ],
+    [
+     {
+      "t": "part",
+      "part": {
+       "text": "I added"
+      }
+     },
+     {
+      "t": "text",
+      "text": "I added"
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": " buy stamps to your to-do list."
+      }
+     },
+     {
+      "t": "text",
+      "text": " buy stamps to your to-do list."
+     },
+     {
+      "t": "part",
+      "part": {
+       "text": "",
+       "thoughtSignature": "EqQBCqEBAVjVB3sjSIKUKhsXsX0Qt1iMFdOj2Jea+v4msOmgb7XIoL3A3wRU1idCdpE/WfhyMZpVEeqRwYkjZz5YHtGTlDQRJCwMIlLa26+N3oxjzVoRvzfhVbOtuB6KATi8t+l5piQaEYndmmUMfPTMIEBeWZ/WKtwO7Mp461MzpcUQQBKd7KEw8FDFsfava5h2AJLzU9YE3g2Yn8dnniOS9TqygNg="
+      }
+     },
+     {
+      "t": "usage",
+      "prompt": 5337,
+      "cached": 1998,
+      "output": 11,
+      "total": 5348
+     },
+     {
+      "t": "finish",
+      "reason": "STOP"
+     }
+    ]
+   ]
+  ]
+ },
+ "pins": {
+  "due_today_said_by_code": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "overdue_said_by_code": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "due_tomorrow_said_by_code": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "due_this_week_said_by_code": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "reminders_said_by_code": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "repeating_reminder_is_the_models": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "todo_said_by_code": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "due_for_school_is_the_models": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "calendar_this_week": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "day_follow_up_reads_the_next_day": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    },
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    },
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    },
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ],
+  "spent_this_month": [
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ]
+  ],
+  "budget_pace": [
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ]
+  ],
+  "pending_charges": [
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ]
+  ],
+  "net_worth": [
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ]
+  ],
+  "runway": [
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ]
+  ],
+  "cash_flow": [
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ],
+   [
+    {
+     "route": "money",
+     "spec": "79f8a179faeb7a1f3fc4b1b977ca5635aafcccfa7dbf0e234ce557c81ba5825b"
+    }
+   ]
+  ],
+  "goals": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "energy_estimate": [
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ],
+   [
+    {
+     "route": "body",
+     "spec": "afe4a815043fc4875fc25ea081d720bffbd58a62a98a1d6714c0d6a7739ab366"
+    }
+   ]
+  ],
+  "memory": [
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ],
+   [
+    {
+     "route": "concierge",
+     "spec": "0978fd8da65c836c80ea43ad671a1200eb908642a81fff44f8782ece684e2ac6"
+    }
+   ]
+  ],
+  "a_write_runs_no_read": [
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ],
+   [
+    {
+     "route": "day",
+     "spec": "cf07fcd37f49318ef884cb2e3e247c8b1306dd884421009c66f57ac4cfe9ad8b"
+    }
+   ]
+  ]
+ },
+ "graded": {
+  "due_today_said_by_code": [
+   true,
+   true,
+   true
+  ],
+  "overdue_said_by_code": [
+   true,
+   true,
+   true
+  ],
+  "due_tomorrow_said_by_code": [
+   true,
+   true,
+   true
+  ],
+  "due_this_week_said_by_code": [
+   true,
+   true,
+   true
+  ],
+  "reminders_said_by_code": [
+   true,
+   true,
+   true
+  ],
+  "repeating_reminder_is_the_models": [
+   true,
+   true,
+   true
+  ],
+  "todo_said_by_code": [
+   true,
+   true,
+   true
+  ],
+  "due_for_school_is_the_models": [
+   true,
+   true,
+   true
+  ],
+  "calendar_this_week": [
+   true,
+   true,
+   true
+  ],
+  "day_follow_up_reads_the_next_day": [
+   true,
+   true,
+   true
+  ],
+  "spent_this_month": [
+   true,
+   true,
+   true
+  ],
+  "budget_pace": [
+   true,
+   true,
+   true
+  ],
+  "pending_charges": [
+   true,
+   true,
+   true
+  ],
+  "net_worth": [
+   true,
+   true,
+   true
+  ],
+  "runway": [
+   true,
+   true,
+   true
+  ],
+  "cash_flow": [
+   true,
+   true,
+   true
+  ],
+  "goals": [
+   true,
+   true,
+   true
+  ],
+  "energy_estimate": [
+   true,
+   true,
+   true
+  ],
+  "memory": [
+   true,
+   true,
+   true
+  ],
+  "a_write_runs_no_read": [
+   true,
+   true,
+   true
+  ]
+ }
+}

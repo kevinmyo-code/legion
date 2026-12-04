@@ -51,7 +51,7 @@ cases:
           rounds_max: 0
           router_read: ["read_calendar"]
           args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today+6}"}}}
-          answer_has: ["CHEM 120 lab report", "reading quiz"]
+          answer_has: ["CHEM(istry)? 120 lab report", "reading quiz"]
   - id: reminders_said_by_code
     critical: true
     turns:
@@ -62,8 +62,9 @@ cases:
           router_read: ["read_list"]
           answer_has: ["car registration", "landlord", "printer ink"]
   - id: repeating_reminder_is_the_models
-    # A daily reminder's date is its series anchor, Feb 29 2024: code would say that date
-    # ("Take vitamins, Thursday, February 29 at 8 AM"), so the model answers (review r2).
+    # A daily reminder whose series starts Feb 29 2024. `read_list` hands over its next time and
+    # its rule, never that date; code leaves a repeating row to the model (review r2). The model must not say the start in any spelling (Feb 29, Feb. 29, 29th of
+    # February, 29 February, 2/29, 2024).
     seed: [repeating]
     turns:
       - say: "what reminders do I have"
@@ -73,7 +74,7 @@ cases:
           rounds_max: 1
           router_read: ["read_list"]
           answer_has: ["vitamins"]
-          answer_not: ["February 29", "2024"]
+          answer_not: ['feb(ruary)?\.? 29|29(th)? (of )?feb|(?<!\d)0?2/29|2024']
   - id: todo_said_by_code
     turns:
       - say: "what's on my to-do list"
@@ -92,7 +93,7 @@ cases:
           rounds_max: 1
           router_read: ["read_calendar"]
           args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today+6}"}}}
-          answer_has: ["CHEM 120 lab report", "reading quiz"]
+          answer_has: ["CHEM(istry)? 120 lab report", "reading quiz"]
   - id: calendar_this_week
     turns:
       - say: "what's on my calendar this week"

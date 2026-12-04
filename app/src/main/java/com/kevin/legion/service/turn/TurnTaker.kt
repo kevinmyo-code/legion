@@ -118,6 +118,16 @@ internal class TurnTaker(
         sink.log(BARGE_TAG, "armed=${gate.armedNow} disabled=${!bargeIn || gate.disabled}")
     }
 
+    /**
+     * The reply plays on after a fire that was nothing ([com.kevin.legion.service.cascade.BargeHold]):
+     * the gate listens again, so a real interruption over the rest of the reply still fires.
+     */
+    fun rearm() = synchronized(lock) {
+        bargedThisReply = false
+        if (bargeIn) gate.rearm()
+        sink.log(BARGE_TAG, "rearmed armed=${gate.armedNow}")
+    }
+
     /** The reply finished playing, or was flushed. Logs its [BargeInGate.ReplyStats] once. */
     fun onReplyEnd() = synchronized(lock) { endReply() }
 
