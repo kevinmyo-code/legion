@@ -213,6 +213,11 @@ def test_a_quiet_clip_is_noise_whatever_the_stream_heard(auth_client, stream, en
     events = _events(_post(auth_client, utterance()))
     assert events[-1][1]["status"] == "nothing_heard" and events[-1][1]["ignored"] == "noise"
     assert engine.models == [] and not AgentTurn.objects.exists()
+    # Gated at the end frame: no end signal, no wait for the words, nothing to the batch path.
+    assert not any("activityEnd" in m.get("realtimeInput", {}) for m in stream.socket.sent)
+    timing = events[-1][1]["timing"]
+    assert timing["stt_gated_early"] == 1 and timing["stt_fallback"] == 0
+    assert engine.speech.transcribed == []
 
 
 def test_distress_in_the_streamed_transcript_gets_the_crisis_line(auth_client, stream, engine):
