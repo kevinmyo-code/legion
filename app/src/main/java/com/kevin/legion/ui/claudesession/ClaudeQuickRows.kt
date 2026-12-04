@@ -92,7 +92,10 @@ object ClaudeQuickRows {
         }
     }
 
-    /** A task's row in the Lab (the header sheet that first drew it is gone): the live step while it runs, else the request in a few words. */
+    /**
+     * A task's row in the Lab (the header sheet that first drew it is gone): the live step while it
+     * runs, else the request in a few words.
+     */
     fun taskRow(t: ClaudeTask, wording: ClaudeWording): ClaudeTaskRowUi {
         val step = if (t.status == ClaudeTask.RUNNING) currentStep(t) else null
         val doing = step ?: fewWords(t.request)
