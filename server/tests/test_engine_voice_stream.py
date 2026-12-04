@@ -12,6 +12,7 @@ word here is invented."""
 from __future__ import annotations
 
 import json
+import logging
 import struct
 
 import pytest
@@ -123,6 +124,20 @@ def test_the_final_transcript_comes_from_the_stream_at_the_end_frame(auth_client
     assert timing["stt_fallback"] == 0
     sent = [m for m in stream.socket.sent if "audio" in m.get("realtimeInput", {})]
     assert len(sent) == 10
+
+
+def test_the_turn_line_says_how_the_stream_usage_was_counted(auth_client, stream, caplog):
+    stream.socket = FakeSocket(
+        after_end=[
+            _final("What is on the calendar today?"),
+            {"usageMetadata": {"promptTokenCount": 25, "candidatesTokenCount": 7}},
+            DONE,
+        ]
+    )
+    with caplog.at_level(logging.WARNING, logger="agents.voice.pipeline"):
+        _events(_post(auth_client, utterance()))
+    line = next(r.getMessage() for r in caplog.records if "agents_voice_turn" in r.getMessage())
+    assert " stream=1 stt_fallback=0 stt_failure=- stt_usage=last" in line
 
 
 def test_a_failed_session_falls_back_to_the_batch_path_on_the_held_audio(

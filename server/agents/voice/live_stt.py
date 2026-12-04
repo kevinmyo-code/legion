@@ -103,6 +103,32 @@ class StreamResult:
     estimated: bool = False
     # Seconds from `finish()` (the end signal) to the final transcript.
     final_s: float = 0.0
+    # How the server's usage messages were added up (`usage_total`): `last`, `sum`, or `none`
+    # (no usage came, so the counts above are the estimate). `usage_msgs`: how many came.
+    usage_mode: str = "none"
+    usage_msgs: int = 0
+
+
+def _counts(usage: dict) -> tuple[int, int]:
+    prompt = int(usage.get("promptTokenCount") or 0)
+    output = int(usage.get("candidatesTokenCount") or usage.get("responseTokenCount") or 0)
+    return prompt, output
+
+
+def usage_total(usages: list[dict]) -> tuple[int, int, str]:
+    """(prompt, output, mode) from every `usageMetadata` message one session sent.
+
+    The guide says nothing of how the Live API reports usage. Counts that never go down from one
+    message to the next are read as running totals (`last`: the final message is the session's
+    total; one message is that too); counts that go down somewhere are per-message (`sum`).
+    `none`: no usage message came."""
+    counts = [_counts(u) for u in usages]
+    if not counts:
+        return 0, 0, "none"
+    running = all(a[0] <= b[0] and a[1] <= b[1] for a, b in zip(counts, counts[1:], strict=False))
+    if running:
+        return counts[-1][0], counts[-1][1], "last"
+    return sum(c[0] for c in counts), sum(c[1] for c in counts), "sum"
 
 
 @dataclass
@@ -115,8 +141,9 @@ class TranscribeSession:
     clock: Callable[[], float] = time.monotonic
     sent_bytes: int = 0
     interim: str = ""
+    # Every `usageMetadata` message the server sent, in order (`usage_total` adds them up).
+    usages: list = field(default_factory=list)
     _final: list = field(default_factory=list)
-    _usage: dict = field(default_factory=dict)
     _socket: object = None
     _pending: bytes = b""
 
@@ -220,15 +247,15 @@ class TranscribeSession:
         if not text and self.interim.strip():
             # Interim words and no final words: the session disagrees with itself.
             raise StreamFailure("no_final_after_interim")
-        prompt = int(self._usage.get("promptTokenCount") or 0)
-        output = int(
-            self._usage.get("candidatesTokenCount") or self._usage.get("responseTokenCount") or 0
-        )
+        prompt, output, mode = usage_total(self.usages)
         estimated = not (prompt or output)
         if estimated:
             prompt = self.sent_bytes * AUDIO_TOKENS_PER_S // 32_000 + 1
             output = len(text) // CHARS_PER_TOKEN + 1
-        return StreamResult(text, prompt, output, estimated, self.clock() - started)
+            mode = "none"
+        return StreamResult(
+            text, prompt, output, estimated, self.clock() - started, mode, len(self.usages)
+        )
 
     def close(self) -> None:
         socket, self._socket = self._socket, None
@@ -264,7 +291,7 @@ class TranscribeSession:
                 # a block is not in its guide, so both places are read.
                 raise StreamFailure(BLOCKED)
         if isinstance(message.get("usageMetadata"), dict):
-            self._usage = message["usageMetadata"]
+            self.usages.append(message["usageMetadata"])
         interim = (content.get("interimInputTranscription") or {}).get("text")
         if interim:
             self.interim = interim
