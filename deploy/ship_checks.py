@@ -82,9 +82,10 @@ SWITCHED_ON = {
     # The agents voice door's Gemini context cache (voice speed-ups approved 2026-12-04). Off path:
     # set this value to off.
     "LEGION_AGENTS_PROMPT_CACHE": "on",
-    # Streamed speech-to-text in probe mode (approved 2026-12-04): only `probe: true` posts are
-    # answered, real turns stay on batch. Off path: set this value to off.
-    "LEGION_AGENTS_STREAM_STT": "probe",
+    # Streamed speech-to-text (approved 2026-12-04, probe stage skipped): the phone's turns are
+    # heard while he speaks. Any stream failure sends the held clip to the batch route with the same
+    # turn_id, so a turn runs once. Off path: set this value to off.
+    "LEGION_AGENTS_STREAM_STT": "on",
 }
 # A switched-on value's shape: SWITCH_VALUE for every name, unless SWITCH_VALUE_FOR names it. The
 # ship script (`switch_value_ok`) holds the same two patterns and refuses again at deploy time; a
