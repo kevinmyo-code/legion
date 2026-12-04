@@ -40,7 +40,7 @@ from agents.legion.hold import TurnHold
 from agents.legion.mail.send_gate import TTL_S
 from agents.legion.retention import prune
 from agents.legion.spoken import spoken_turn
-from agents.legion.store import TurnStore
+from agents.legion.store import TurnStore, save_cut
 from agents.models import TURN_CANCELLED, AgentConversation, AgentToolCall, AgentTurn
 from agents.runtime import events as ev
 from agents.runtime.loop import LoopHooks
@@ -319,7 +319,7 @@ def run_turn(
         store.held = hold
         store.transcript = transcript
     if heard is not None:
-        store.on_go(lambda: facts_of.save_cut(heard))
+        store.on_go(lambda: save_cut(conversation, facts))
     history: list[dict] = []
     for earlier in conversation.turns.filter(seq__lt=seq).order_by("seq"):
         history.extend(heard[1] if heard and earlier.pk == heard[0] else earlier.history or [])

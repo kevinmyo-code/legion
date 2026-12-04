@@ -57,7 +57,7 @@ class ReplyPlayerPauseTest {
     @Test
     fun `a write while paused waits for the resume, then finishes`() {
         val p = started()
-        p.pause()
+        assertTrue(p.pause(p.generation()))
         val (writer, result) = writeAside(p, 200)
         writer.join(WAIT_MS)
         assertTrue("a paused write waits, it does not end the reply", writer.isAlive)
@@ -70,7 +70,7 @@ class ReplyPlayerPauseTest {
     @Test
     fun `a flush while a write waits on the pause ends that write`() {
         val p = started()
-        p.pause()
+        assertTrue(p.pause(p.generation()))
         val (writer, result) = writeAside(p, 200)
         writer.join(WAIT_MS)
         assertTrue(writer.isAlive)
@@ -81,9 +81,22 @@ class ReplyPlayerPauseTest {
     }
 
     @Test
+    fun `a pause that comes after a flush holds nothing, so the next reply plays`() {
+        val p = started()
+        // The fire read the generation, then a tap flushed before the pause landed (review r2 L2).
+        val gen = p.generation()
+        p.flush()
+        assertFalse("nothing is paused", p.pause(gen))
+        val (writer, result) = writeAside(p, 200)
+        writer.join(DONE_MS)
+        assertEquals("the next reply's write never waits on a pause", true, result.get())
+        assertFalse(p.resume())
+    }
+
+    @Test
     fun `a pause longer than the drain's timeout does not end the drain`() = runBlocking {
         val p = started()
-        p.pause()
+        assertTrue(p.pause(p.generation()))
         val drain = launch(Dispatchers.Default) { p.awaitDrained(timeoutMs = SHORT_DRAIN_MS) }
         delay(SHORT_DRAIN_MS * 5)
         assertTrue("held, not drained", drain.isActive)
@@ -97,7 +110,7 @@ class ReplyPlayerPauseTest {
         val p = ReplyPlayer(rate, { false })
         assertTrue(p.write(pcm(500), p.generation()))
         assertEquals(500L, p.aheadMs())
-        p.pause()
+        assertTrue(p.pause(p.generation()))
         assertEquals("not heard while paused", 500L, p.aheadMs())
         p.resume()
         assertEquals(500L, p.aheadMs())

@@ -146,9 +146,14 @@ none (Kevin, 2026-11-19, Q2).
 - **A fire while the reply is still being written cuts at once**, as before.
 - **After a resume the gate listens again** (`rearmed`), on the floor the reply has learned, so a
   real interruption over the rest of the reply still fires and is held and decided the same way.
+  That second fire gets the same self-interrupt verdict, so an echo that fires it again counts
+  toward the two that turn barge-in off. Turned off under a reply that played on, the phone leaves
+  call audio only once that reply ends, so the rest of it is still heard.
 - **A hold never waits on nothing:** no utterance of his 1 s after the fire, or no decision by the
   28 s utterance cap, cuts (`barge_decided cut=no_utterance` / `no_decision`).
 - **What he heard stays true on the engine:** the phone notes `heard_until` at the hold and takes it
-  back on a resume; the engine stores the cut only at the held turn's go, never on a take.
+  back on a resume; the engine stores the cut only at the held turn's go, never on a take. A
+  decision on a held turn carries the note too, so a stop's take or a late go still stores it, and
+  the phone sends it until a turn that carried it is answered.
 - The trigger rules, the echo floor, the warm-up and the self-interrupt verdict are unchanged. Live
   is unchanged. Code: `service/cascade/BargeHold.kt`.

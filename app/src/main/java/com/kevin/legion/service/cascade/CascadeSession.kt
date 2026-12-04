@@ -358,6 +358,9 @@ internal class CascadeSession(
 
     /** The engine turn a held barge-in noted as cut ([EnginePhoneContext.cutOff]), undone on a resume. */
     @Volatile private var heldCut: String? = null
+
+    /** What waits for the reply now playing to end: barge-in turned off under a resumed reply. */
+    private val atReplyEnd = AtReplyEnd { speaking }
     @Volatile private var speaking = false
     private val history = mutableListOf<ChatTurn>()
 
@@ -980,9 +983,14 @@ internal class CascadeSession(
         )
     }
 
-    /** His turns' preamble: the shared one plus the agenda ([CascadePrompt.withAgenda]). */
+    /**
+     * His turns' preamble: the shared one plus the agenda ([CascadePrompt.withAgenda]) and, on a voice
+     * with moods, the tone tag line ([MoodTag.promptNote]). Not in the cached instruction, so the cloud
+     * voice's cache is the same either way.
+     */
     private fun turnPreamble(): String =
-        CascadePrompt.withAgenda(preamble, agendaNow()) + SpokenLanguages.turnNote(conversationLanguage)
+        CascadePrompt.withAgenda(preamble, agendaNow()) + SpokenLanguages.turnNote(conversationLanguage) +
+            MoodTag.promptNote(backend?.tts?.moods.orEmpty())
 
     /** A write was called: the agenda read at open is withdrawn, and this turn's result says so. */
     private fun noteChange(response: JSONObject) {
@@ -1355,13 +1363,17 @@ internal class CascadeSession(
             // words decide ([BargeHold]). The open utterance, if his speech began before the reply, is
             // the one; otherwise the start this fire makes attaches in [sendActivityStart].
             val p = player?.takeIf { backend != null && speaker?.textDone == true }
-            if (p != null && bargeHold.hold(currentUtt)) {
-                p.pause()
-                // What he heard goes with the utterance this fire starts, as it does after a cut: a
-                // stream opened before the decision carries it. A resume takes it back ([HeldBargePort]).
-                heldCut = speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
-                LiveLatency.log(TurnTaker.BARGE_TAG, "barge_held level=${fire.level} threshold=${fire.threshold}")
-                return
+            if (p != null) {
+                // Read before the hold: a tap's flush between the hold and the pause makes the pause a
+                // no-op, and the fire then cuts as before, which closes the hold (review r2 L2).
+                val gen = p.generation()
+                if (bargeHold.hold(currentUtt) && p.pause(gen)) {
+                    // What he heard goes with the utterance this fire starts, as it does after a cut: a
+                    // stream opened before the decision carries it. A resume takes it back ([HeldBargePort]).
+                    heldCut = speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
+                    LiveLatency.log(TurnTaker.BARGE_TAG, "barge_held level=${fire.level} threshold=${fire.threshold}")
+                    return
+                }
             }
             scope.launch(loop) { interrupt("barge_in") }
         }
@@ -1373,8 +1385,12 @@ internal class CascadeSession(
                 if (bargeHold.held) interrupt("barge_in")
                 // On the earpiece call audio is the route itself, not only barge-in: it stays.
                 if (callAudio?.onEarpiece == true) return@launch
-                callAudio?.let { if (it.isActive) it.exit("self-interrupts") }
-                player?.rebuild()
+                // A reply that played on after a held fire plays to its end: leaving call audio rebuilds
+                // the player, which would drop the rest of it unsaid (review r2 L1).
+                atReplyEnd.run {
+                    callAudio?.let { if (it.isActive) it.exit("self-interrupts") }
+                    player?.rebuild()
+                }
             }
         }
 
@@ -2184,6 +2200,7 @@ internal class CascadeSession(
                 // The check-in line passed: said whole, as written.
                 record.holdLine -> reply.say(result.text.trim())
                 text != null && !quiet && reply.anyText -> {
+                    reply.plainFromHere()
                     reply.text(" $text")
                     reply.finishText()
                 }
@@ -3024,6 +3041,15 @@ internal class CascadeSession(
     }
 
     private fun listenerFor(record: TurnRecord, reply: ReplySpeaker) = object : GeminiTextLoop.Listener {
+        // A check-in's line is said whole and plain ([TurnRecord.holdLine]). The word only, never the text.
+        override fun onMood(mood: Mood) {
+            if (record.holdLine) return
+            val voiced = reply.mood(mood)
+            if (voiced || mood != Mood.NEUTRAL) {
+                LiveLatency.log(LiveLatency.TAG, "reply_mood=${mood.word} voiced=$voiced")
+            }
+        }
+
         override fun onText(delta: String) {
             record.reply.append(delta)
             if (!record.holdLine) reply.text(delta)
@@ -3297,6 +3323,7 @@ internal class CascadeSession(
         speaking = false
         playbackActive = false
         turnTaker?.onReplyEnd()
+        atReplyEnd.ended()
         audit.turnComplete()
         val next = CascadeRules.afterReply(
             listens = listens,
@@ -3415,12 +3442,14 @@ internal class CascadeSession(
          * gate listens again, so a real interruption over the rest of the reply still fires.
          */
         override fun playOn(u: TurnUtterance) {
-            u.engine?.release()
-            if (currentUtt === u) currentUtt = null
+            // The cut is taken back first, so the take below carries nothing as heard.
             heldCut?.let { engineBrain?.context?.uncut(it) }
             heldCut = null
-            turnTaker?.rearm()
+            u.engine?.release()
+            if (currentUtt === u) currentUtt = null
+            // Playing again before the gate listens again (review r2 L3).
             val playing = player?.resume() == true
+            turnTaker?.rearm()
             LiveLatency.log(TurnTaker.BARGE_TAG, "barge_resumed played_on=$playing")
         }
 
@@ -3441,6 +3470,7 @@ internal class CascadeSession(
         speaking = false
         playbackActive = false
         turnTaker?.onReplyEnd()
+        atReplyEnd.ended()
         turnJob?.cancel()
         // A tap or barge-in stops the wait too: no backchannel or wait line after it (review B1).
         fillerJobs.endTurn()

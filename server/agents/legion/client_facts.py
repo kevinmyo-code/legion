@@ -32,7 +32,12 @@ phone client's gap G3): `client_facts` in the turn request or the stream's metad
   carries it reads the cut history at once, but the cut is STORED only once that turn is the
   engine's: a held turn's at its go, never on a take or a timeout (`heard_cut`). A phone that held
   a suspected barge-in and played the reply on takes its turn back, so a reply he heard in full is
-  never marked cut (board card voice-bargein-resume, review r1 M3).
+  never marked cut (board card voice-bargein-resume, review r1 M3). The phone's decision on a held
+  turn carries it too (`hold.decide`), stored whatever the decision's answer, so a turn that never
+  becomes the engine's (a stop's take, a take then a repost, a go after the 5 s hold ran out) still
+  leaves the earlier answer cut; a resume's take carries none (review r2 L4). The phone sends it
+  until a turn that carried it is answered: a repeat is stored once. Stored by `store.save_cut`,
+  recomputed then, with that turn's row locked, so a late result patched into it meanwhile stays.
 """
 
 from __future__ import annotations
@@ -40,8 +45,6 @@ from __future__ import annotations
 import re
 
 from rest_framework import serializers
-
-from agents.models import AgentTurn
 
 PRIOR_LINE_CHARS = 300
 # The taint a carried turn starts with (the phone's own `read_through source=carry`).
@@ -189,14 +192,16 @@ def _place_note(place: dict) -> str:
     )
 
 
-def heard_cut(conversation, facts: dict) -> tuple | None:
+def heard_cut(conversation, facts: dict, *, lock: bool = False) -> tuple | None:
     """An earlier turn's answer cut to what he heard (module docstring): `(turn_id, history)`, that
     turn's stored history with its last model words cut and the note added, or None when nothing is
-    cut. Only a turn of this conversation. Writes nothing: `save_cut` stores it."""
+    cut. Only a turn of this conversation. Writes nothing: `store.save_cut` stores it, with `lock`
+    (the row is read for update, inside its transaction)."""
     heard = facts.get("heard_until")
     if not heard:
         return None
-    turn = conversation.turns.filter(pk=heard["turn_id"]).first()
+    turns = conversation.turns.select_for_update() if lock else conversation.turns
+    turn = turns.filter(pk=heard["turn_id"]).first()
     if turn is None or not turn.history:
         return None
     history = [dict(c) for c in turn.history]
@@ -227,9 +232,3 @@ def heard_cut(conversation, facts: dict) -> tuple | None:
     parts.append({"text": CUT_IN_NOTE})
     history[last] = {**history[last], "parts": [p for p in parts if p.get("text", "x")]}
     return turn.pk, history
-
-
-def save_cut(cut: tuple) -> None:
-    """Stores a `heard_cut`."""
-    turn_id, history = cut
-    AgentTurn.objects.filter(pk=turn_id).update(history=history)

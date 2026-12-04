@@ -38,6 +38,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from agents import views
+from agents.legion import client_facts as facts_of
 from agents.legion import hold, limbs, relay_resume, relay_turn
 from agents.legion.relay_turn import RESULT_OUTCOMES, RelayRefusal
 from agents.legion.turn import context
@@ -273,8 +274,13 @@ class _DecisionView(views._SwitchedAgentsView):
         raise views._TurnThrottled(wait)
 
     def post(self, request, turn_id):
+        # What he heard of an earlier answer, if the decision carries it: checked as in a turn.
+        raw = request.data.get("heard_until")
+        facts, problem = facts_of.parse(None if raw is None else {"heard_until": raw})
+        if problem:
+            return Response({"detail": problem, "code": "bad_request"}, status=400)
         try:
-            return Response(hold.decide(request, turn_id, self.decision))
+            return Response(hold.decide(request, turn_id, self.decision, facts.get("heard_until")))
         except hold.HoldRefusal as refusal:
             return Response({"detail": refusal.detail, "code": refusal.code}, status=refusal.http)
 

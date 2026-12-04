@@ -57,8 +57,13 @@ internal class FakeEngineWire : EngineWire {
     /** The answer to a go (a 409 `turn_over` when the hold ran out); null: 200. */
     var goAnswer: WireReply? = null
 
-    override suspend fun decide(turnId: String, go: Boolean): WireReply {
-        decisions.add("${if (go) "go" else "take"}:$turnId")
+    /** What each decision carried as heard (`heard_until`), keyed as [decisions] is; absent: none. */
+    val decisionsHeard = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
+    override suspend fun decide(turnId: String, go: Boolean, heard: JSONObject?): WireReply {
+        val key = "${if (go) "go" else "take"}:$turnId"
+        decisions.add(key)
+        heard?.let { decisionsHeard[key] = it }
         return goAnswer?.takeIf { go } ?: json(200, """{"decision": "${if (go) "go" else "take"}"}""")
     }
 

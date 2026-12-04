@@ -24,7 +24,11 @@ never held: no extra hop.
 
 **The decision** (`decide`): `POST /api/agents/turn/<id>/go` (the turn is the engine's) or
 `POST /api/agents/turn/<id>/take` (the phone keeps it: the turn is cancelled, nothing acts,
-and none of his words or the engine's are kept: `store.py` blanks them). Stored on the turn row
+and none of his words or the engine's are kept: `store.py` blanks them). Either may carry
+`heard_until` (what he heard of an earlier answer before he cut in, `client_facts.py`): it is stored
+whatever the decision's answer, a refusal included, so a turn that never becomes the engine's still
+leaves that answer cut where he cut in (a stop's take; review r2 L4). A resume's take carries none,
+so that answer stays whole. Stored on the turn row
 (`pending_relay = {"go": decision}`; no migration: the row is not paused while held, and a pause
 needs the go first) and read by polling
 (`POLL_S`); one engine instance may stream while another takes the post.
@@ -49,6 +53,7 @@ import time
 
 from django.db import transaction
 
+from agents.legion.store import save_cut
 from agents.models import TURN_AWAITING_LIMB, TURN_RUNNING, AgentTurn
 from household.tenancy import household_of
 
@@ -128,9 +133,30 @@ class HoldRefusal(Exception):
         self.http, self.code, self.detail = http, code, detail
 
 
-def decide(request, turn_id, decision: str) -> dict:
+def decide(request, turn_id, decision: str, heard: dict | None = None) -> dict:
     """Records the phone's decision on its member's own turn (module docstring). Idempotent; a
-    take after a go, or a go after a take, is refused (the first word stands)."""
+    take after a go, or a go after a take, is refused (the first word stands). `heard` (a parsed
+    `client_facts.heard_until`) is stored whatever the decision's answer (module docstring)."""
+    try:
+        return _decide(request, turn_id, decision)
+    finally:
+        if heard:
+            _keep_heard(request, turn_id, heard)
+
+
+def _keep_heard(request, turn_id, heard: dict) -> None:
+    turn = (
+        AgentTurn.objects.filter(
+            pk=turn_id, household=household_of(request), owner_user=request.user
+        )
+        .select_related("conversation")
+        .first()
+    )
+    if turn is not None:
+        save_cut(turn.conversation, {"heard_until": heard})
+
+
+def _decide(request, turn_id, decision: str) -> dict:
     with transaction.atomic():
         turn = (
             AgentTurn.objects.select_for_update()
