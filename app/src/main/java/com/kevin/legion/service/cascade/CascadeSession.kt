@@ -708,6 +708,7 @@ internal class CascadeSession(
         val probeMs = opened.second
         backend = b
         if (closing.get()) return
+        if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm("open")
         requestFocus()
 
         // The prompt and the cache build in the background; nothing he hears waits for them
@@ -1261,6 +1262,8 @@ internal class CascadeSession(
 
         override fun sendActivityStart() {
             val b = backend ?: return
+            // The cloud voice's host, warm before the reply's first clip ([GeminiPrewarm]).
+            if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm("turn")
             var self: TurnUtterance? = null
             // His answer to a check-in, or to a question a phone tool asked, goes to the engine like any
             // turn (T5): the check-in's window and closer stay on the phone, and a "yes" to a relayed
