@@ -67,8 +67,10 @@ SWITCHES = (
 # SWITCHES, which a ship had to find absent; it moved here because a value committed in the repo
 # is reviewed and survives a redeploy, where a hand `gcloud` flip drifts from the next ship. The
 # ship script appends these to the run's `.env`, refuses a CLOUDRUN_ENV secret that names one with
-# another value, and confirms them on the new revision. Turning one back off is a commit that
-# removes it from this table (or `gcloud run services update --remove-env-vars` as the stopgap).
+# another value, and confirms them on the new revision. Turning one back off is a commit that sets
+# its value to `off` (the name stays live, so the next ship neither adds nor drops it). A commit
+# that only removes the name stops the next ship ("would drop live env"): to retire a name, first
+# `--remove-env-vars` it on the service and the job, then remove it here.
 # Milestone M2 (Kevin, 2026-12-03: mail, board and GitHub ship on) added the board's routes and
 # tools, mail on the engine (its OAuth client and member tokens stay in Secret Manager, read at
 # use, never mounted) and the read-only GitHub status allowlist. A value is one plain word, except
