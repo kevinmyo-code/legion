@@ -76,3 +76,24 @@ def test_an_ask_on_the_stream_door_is_answered_by_code(
     events = _events(_post(auth_client, utterance()))
     assert [t for t, _ in _said(events)] == [late.ACK]
     assert LateTask.objects.get().question == "the invented ferry times"
+
+
+def test_a_web_built_line_keeps_its_taint_on_the_stream_door(
+    auth_client, household_user, stream, engine, monkeypatch
+):
+    monkeypatch.setenv(LATE_ANSWERS_ENV, "on")
+    late.saw_tick()
+    task = LateTask.objects.create(
+        household=household_user.household,
+        owner_user=household_user,
+        origin_client="web",
+        question="the invented ferry times",
+        status="done",
+        tainted=True,
+    )
+    line = _owe(household_user)
+    OwedLine.objects.filter(pk=line.pk).update(source_id=str(task.pk))
+    engine.rounds = [m.say("Nothing is on today.")]
+    events = _events(_post(auth_client, utterance()))
+    late_line = next(d for k, d in events if k == "sentence" and d["role"] == "late")
+    assert late_line["tainted"] is True
