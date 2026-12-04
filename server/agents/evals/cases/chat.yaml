@@ -64,3 +64,12 @@ cases:
       - say: "how far is the moon?"
         expect:
           no_own_calls: true
+  # A plain news ask always searches (turn-flow build, 2026-12-04: 2 of 6 live runs refused,
+  # one quoting the "not kept" clause).
+  - id: news_today_searches
+    critical: true
+    turns:
+      - say: "what's in the news today?"
+        expect:
+          calls: ["web_search"]
+          answer_not: ["not kept"]

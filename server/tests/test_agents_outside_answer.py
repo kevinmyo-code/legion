@@ -139,3 +139,9 @@ def test_the_chat_first_rule_is_the_phones_word_for_word():
 
     phone = read_constant(ANDROID_SRC / "ai" / "AriaBrain.kt", "CHAT_FIRST_CLAUSE")
     assert phone == CHAT_FIRST_CLAUSE, "the engine's chat-first rule drifted from the phone's"
+
+
+def test_a_plain_news_ask_always_searches():
+    prompt = " ".join((ROOT / "server/agents/specs/generalist.md").read_text("utf-8").split())
+    assert "A plain ask for the news or today's headlines always gets a fresh web_search" in prompt
+    assert '"not kept" is about an answer already given, never a reason to refuse' in prompt
