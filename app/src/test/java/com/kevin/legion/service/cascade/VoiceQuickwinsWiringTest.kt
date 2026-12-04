@@ -65,17 +65,22 @@ class VoiceQuickwinsWiringTest {
 
     @Test
     fun `a cloud conversation warms Gemini's host at open and each turn, and flushes held speech at tools`() {
+        // Only the call sites: the session needs a live Context, a socket and a mic to build. What each
+        // call does is tested on its own: GeminiPrewarmTest, and ReplySpeakerTest's round, grouping and
+        // cut-group tests.
         val s = session()
-        val cloud = "if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm"
-        assertTrue(bodyOf(s, "openNow").contains("$cloud(\"open\")"))
+        assertTrue(bodyOf(s, "openNow").contains("GeminiPrewarm.SHARED.warm("))
         val start = bodyOf(s, "sendActivityStart")
-        val warm = start.indexOf("$cloud(\"turn\")")
-        assertTrue(warm in 0 until start.indexOf("TurnUtterance("))
-        assertTrue(bodyOf(s, "onToolCalls").contains("reply.roundEnded()"))
-        assertTrue(bodyOf(s, "onToolsStarting").contains("reply.roundEnded()"))
+        assertTrue(start.indexOf("GeminiPrewarm.SHARED.warm(") in 0 until start.indexOf("TurnUtterance("))
+        for (round in listOf("onToolCalls", "onToolsStarting")) {
+            assertTrue(round, bodyOf(s, round).contains("reply.roundEnded()"))
+        }
         // An engine turn is not grouped: its `done` trails its last sentence.
-        assertTrue(s.contains("var reply = newSpeaker(eotAtMs, grouped = engineStart == null)"))
-        assertTrue(bodyOf(s, "newSpeaker").contains("groupSentences = grouped"))
+        assertTrue(s.contains("grouped = engineStart == null"))
+        // A grouped clip's caption and history move by what is out of the speaker.
+        assertTrue(bodyOf(s, "newSpeaker").contains("aheadMs = { p.aheadMs() }"))
+        // tts_first_ms is a field of the gap line (TurnGapTest), never a line of its own.
+        assertFalse(s.contains("\"tts_first_ms="))
     }
 
     @Test
