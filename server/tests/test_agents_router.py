@@ -662,6 +662,12 @@ def test_graders_check_the_route_the_rounds_and_the_router_reads():
     assert graders.grade_turn(_record(calls=both[:1]), expect, today)
 
 
+def test_rounds_min_fails_a_turn_code_answered_with_no_model_round():
+    expect = {"rounds_min": 1}
+    assert graders.grade_turn(_record(rounds=1), expect, TODAY) == []
+    assert graders.grade_turn(_record(rounds=0), expect, TODAY) == ["took 0 model rounds, under 1"]
+
+
 # =============================================================================
 # manage.py agent_routes
 # =============================================================================

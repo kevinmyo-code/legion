@@ -384,8 +384,18 @@ def test_empty_is_said_as_empty_with_its_window():
         (_due([]), {"from": DAY, "to": "2026-03-12"}),
         (_due([], today="garbled"), TODAY_ARGS),
         ({"success": True}, TODAY_ARGS),
+        ({"success": True, "due": {**_due([])["due"], "has_repeating": True}}, TODAY_ARGS),
     ],
-    ids=["failed", "unreadable", "too_long", "unknown_shape", "odd_window", "no_today", "no_due"],
+    ids=[
+        "failed",
+        "unreadable",
+        "too_long",
+        "unknown_shape",
+        "odd_window",
+        "no_today",
+        "no_due",
+        "has_repeating",
+    ],
 )
 def test_anything_code_cannot_say_whole_goes_to_the_model(result, args):
     assert read_words.due_words(result, args, TODAY) is None
@@ -779,6 +789,22 @@ def test_a_repeating_row_goes_to_the_model_never_its_anchor_date(
     # The model is told the row repeats, so it can say when it is next due.
     answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
     assert "repeats" in json.dumps(answered)
+
+
+@pytest.mark.django_db
+def test_a_series_anchored_before_the_window_keeps_code_from_saying_nothing_is_due(
+    seeded, on, household_a
+):
+    # The daily reminder is due today, but its row's date is 40 days back, so it is not in `due`:
+    # code would say "Nothing open is due today" over it (review r2's false absence).
+    anchor = dt.datetime.combine(
+        TODAY - dt.timedelta(days=40), dt.time(8, 0), ZoneInfo(fixture.ZONE)
+    )
+    _daily(household_a, "reminder", anchor)
+    said, state, model, conversation = _clock_turn(seeded, "what's due today", NOW)
+    _the_model_answered(said, state, model, conversation, "read_calendar")
+    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
+    assert "has_repeating" in json.dumps(answered)
 
 
 @pytest.mark.django_db

@@ -40,7 +40,7 @@ class Facts:
     ALL_DAY_TOMORROW = "Campus career fair"
     REMINDER_SOON = "Renew the car registration"
     REMINDER_TODAY = "Call the landlord"
-    # `seed: repeating` only: a daily reminder whose anchor is 40 days back.
+    # `seed: repeating` only: a daily reminder anchored on a fixed past day, 2024-02-29 08:00.
     REMINDER_DAILY = "Take vitamins"
     TODO_A = "Buy printer ink"
     TODO_B = "Return library book"
@@ -168,7 +168,7 @@ def seed(
         event(
             Facts.REMINDER_DAILY,
             "reminder",
-            at(today - timedelta(days=40), 8, 0),
+            at(date(2024, 2, 29), 8, 0),
             repeat_kind="DAILY",
             repeat_every=1,
             repeat_end_kind="NEVER",

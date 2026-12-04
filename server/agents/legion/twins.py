@@ -256,6 +256,19 @@ def _read_calendar(request, args) -> object:
     )
     inputs = [i for i in (_input(e, zone, now) for e in [*rows, *old_todos]) if i is not None]
     summary = summarize(inputs, from_day, to_day, today, now)
+    # A series anchored before the window is not in `due`, though an occurrence may fall in it
+    # (nothing here expands a series), so code says nothing while one is open (`read_words`).
+    has_repeating = (
+        visible(Event, request)
+        .filter(
+            deleted_at__isnull=True,
+            kind__in=("task", "reminder"),
+            done=False,
+            repeat_kind__isnull=False,
+            starts_at__lt=hi,
+        )
+        .exists()
+    )
     window = [
         e
         for e in rows
@@ -295,6 +308,7 @@ def _read_calendar(request, args) -> object:
             }
             for e in summary.open
         ],
+        **({"has_repeating": True} if has_repeating else {}),
     }
 
     def label(d: date) -> str:
@@ -405,7 +419,8 @@ READ_CALENDAR = EngineTool(
         "due Sunday', 'what's due for school this week', not only for 'what's on my "
         "calendar'.** A `due` block comes first: everything due in the window from calendar "
         "tasks and dated reminders, overdue ones marked, done ones only counted; answer what is "
-        "due from `due.says`. Every row and open item carries its `id`: pass it to update_event "
+        "due from `due.says`. `repeats` marks a repeating item: its date is the series' start, "
+        "not its next time. Every row and open item carries its `id`: pass it to update_event "
         "to mark a task done. Undated reminders are `read_list`, checklists `list_checklists`. "
         "Read-only."
     ),

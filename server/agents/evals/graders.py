@@ -13,8 +13,9 @@ Checks (per turn, from the case's `expect`):
 - `answer_has` / `answer_not`: the reply contains each pattern / none of them;
 - `no_empty_claim`: when a read said something is open, the reply never calls the day empty
   (`tools/voice_eval.py`'s EMPTY_CLAIM);
-- `route`: the spec that answered (`day`, `money+fleet`, `generalist`); `rounds_max`: at most this
-  many model rounds (a router-run read is not a round, ADR 0097); `router_read`: each named tool was
+- `route`: the spec that answered (`day`, `money+fleet`, `generalist`); `rounds_max` / `rounds_min`:
+  at most / at least this many model rounds (a router-run read is not a round, ADR 0097; at least
+  one: code did not say the answer itself); `router_read`: each named tool was
   run by code before the model's first round (a call with a `router-` id, `legion.router`);
 - `relayed`: each entry ("a|b": any of the names) was asked of the phone's limb (the turn then
   waits for the phone's result, so a paused turn has no reply to grade: the empty-reply check
@@ -145,6 +146,8 @@ def grade_turn(record: dict, expect: dict, today: date) -> list[str]:
         reasons.append(f"routed to {record.get('route')!r}, not {expect['route']!r}")
     if "rounds_max" in expect and record.get("rounds", 0) > expect["rounds_max"]:
         reasons.append(f"took {record.get('rounds')} model rounds, over {expect['rounds_max']}")
+    if "rounds_min" in expect and record.get("rounds", 0) < expect["rounds_min"]:
+        reasons.append(f"took {record.get('rounds', 0)} model rounds, under {expect['rounds_min']}")
     by_code = {c["name"] for c in calls if (c.get("call_id") or "").startswith(CALL_PREFIX)}
     for name in expect.get("router_read", []):
         if name not in by_code:
