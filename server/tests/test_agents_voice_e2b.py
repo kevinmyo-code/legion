@@ -322,6 +322,50 @@ def test_what_he_heard_before_cutting_in_is_what_the_next_turn_remembers(auth_cl
     assert "He cut in here" in sent
 
 
+def _answer_he_cut(auth_client, engine):
+    """An engine answer, and the `heard_until` for a cut after its first sentence."""
+    engine.rounds = [m.say("The first part. The second part he never heard.")]
+    first = events_of(turn(auth_client, "tell me two things"))
+    turn_id = first[0][1]["turn_id"]
+    facts = {"heard_until": {"turn_id": turn_id, "chars": len("The first part.")}}
+    return turn_id, first[0][1]["conversation_id"], facts
+
+
+@pytest.mark.parametrize("decision", [hold.TAKE, None], ids=["take", "timeout"])
+def test_a_held_turn_reads_what_he_heard_but_a_take_leaves_the_answer_whole(
+    auth_client, engine, phone, monkeypatch, decision
+):
+    """Review r1 M3: the phone held a suspected barge-in, heard nothing, played the reply on and
+    took its turn back. He heard all of that answer, so its stored history is never marked cut."""
+    turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
+    before = AgentTurn.objects.get(pk=turn_id).history
+    phone.decision = decision
+    if decision is None:
+        monkeypatch.setattr(hold, "HOLD_TIMEOUT_S", 0.0)
+    engine.rounds = [m.say("Go on.")]
+    events_of(
+        turn(auth_client, "mm", conversation_id=conversation, client_facts=facts, go=False)
+    )
+    sent = _contents(engine)
+    assert "He cut in here" in sent and "never heard" not in sent, "the held turn read it cut"
+    assert AgentTurn.objects.get(pk=turn_id).history == before
+
+
+def test_a_held_turn_stores_the_cut_at_its_go(auth_client, engine, phone):
+    turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
+    phone.decision = hold.GO
+    engine.rounds = [m.say("Go on.")]
+    events_of(
+        turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False)
+    )
+    history = json.dumps(AgentTurn.objects.get(pk=turn_id).history)
+    assert "He cut in here" in history and "never heard" not in history
+    # The next turn reads the stored cut.
+    engine.rounds = [m.say("Sure.")]
+    events_of(turn(auth_client, "and then", conversation_id=conversation))
+    assert "never heard" not in _contents(engine)
+
+
 def test_client_facts_that_do_not_fit_are_refused(auth_client, engine):
     response = turn(auth_client, client_facts={"utc_offset_minutes": 9999})
     assert response.status_code == 400 and response.data["code"] == "bad_request"
