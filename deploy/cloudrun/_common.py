@@ -156,6 +156,10 @@ OPTIONAL_PLAIN_ENV_VARS = (
     # door's model in `CachingModel`. A cloud ship carries `on` from `deploy/ship_checks.py`
     # SWITCHED_ON.
     "LEGION_AGENTS_PROMPT_CACHE",
+    # Streamed speech-to-text on the agents door (`server/agents/legion/flags.py`): `probe` answers
+    # only the diagnostic, `on` takes spoken turns. A cloud ship carries its value from
+    # `deploy/ship_checks.py` SWITCHED_ON.
+    "LEGION_AGENTS_STREAM_STT",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because
