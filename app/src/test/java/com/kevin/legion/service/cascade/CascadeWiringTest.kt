@@ -835,7 +835,9 @@ class CascadeWiringTest {
         val fire = bodyOf(session(), "onBargeIn")
         assertTrue(fire.indexOf("speaker?.textDone == true") in 0 until fire.indexOf("bargeHold.hold(currentUtt)"))
         val held = fire.indexOf("bargeHold.hold(currentUtt)")
-        val pause = fire.indexOf("p.pause()")
+        // The generation is read before the hold, so a tap's flush in between voids the pause (r2 L2).
+        assertTrue(fire.indexOf("val gen = p?.generation()") in 0 until held)
+        val pause = fire.indexOf("p.pause(gen)")
         // The engine hears what he heard with the held utterance, exactly as after a cut.
         val heard = fire.indexOf("engineBrain?.context?.cutOff(s.spoken().length)")
         val cut = fire.indexOf("interrupt(\"barge_in\")")
@@ -863,13 +865,14 @@ class CascadeWiringTest {
     @Test
     fun `playing on drops his utterance, takes the cut back and arms the gate, and starts no turn`() {
         val resume = bodyOf(session(), "playOn")
-        val steps = listOf(
-            "u.engine?.release()",
-            "engineBrain?.context?.uncut(it)",
-            "turnTaker?.rearm()",
-            "player?.resume()",
-        )
-        for (step in steps) assertTrue(step, resume.contains(step))
+        val uncut = resume.indexOf("engineBrain?.context?.uncut(it)")
+        val take = resume.indexOf("u.engine?.release()")
+        val play = resume.indexOf("player?.resume()")
+        val rearm = resume.indexOf("turnTaker?.rearm()")
+        // The cut is taken back before the take, so the take carries nothing as heard (r2 L4); the
+        // reply plays before the gate listens again (r2 L3).
+        assertTrue("$uncut $take", uncut in 0 until take)
+        assertTrue("$play $rearm", play in 0 until rearm)
         assertFalse("a resumed reply is not his turn", resume.contains("onUserTurnStart()"))
         assertFalse(resume.contains("onTurnEnd("))
     }
@@ -891,6 +894,19 @@ class CascadeWiringTest {
             val body = bodyOf(session(), name)
             val cut = body.indexOf("if (bargeHold.held) interrupt(\"barge_in\")")
             assertTrue(name, cut in 0 until body.indexOf("player?.rebuild()"))
+        }
+    }
+
+    @Test
+    fun `barge-in turned off under a playing reply leaves call audio only at the reply's end`() {
+        val off = bodyOf(session(), "onBargeInDisabled")
+        val owed = off.indexOf("atReplyEnd.run {")
+        assertTrue(owed >= 0)
+        assertTrue(owed < off.indexOf("it.exit(\"self-interrupts\")") && owed < off.indexOf("player?.rebuild()"))
+        // Both ways a reply ends pay what it owed: drained, or cut.
+        for (name in listOf("afterReply", "interrupt")) {
+            val body = bodyOf(session(), name)
+            assertTrue(name, body.indexOf("turnTaker?.onReplyEnd()") in 0 until body.indexOf("atReplyEnd.ended()"))
         }
     }
 

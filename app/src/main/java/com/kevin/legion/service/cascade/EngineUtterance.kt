@@ -31,6 +31,11 @@ internal data class UtteranceSetup(
      * every close and every stop cancels them all ([EngineBrain.earlyTurns]).
      */
     val early: MutableSet<EngineUtterance> = java.util.concurrent.ConcurrentHashMap.newKeySet(),
+    /**
+     * What he heard of an earlier cut-off reply (`heard_until`), read when a decision goes: a go or
+     * a take carries it, so the engine stores it even when this turn is never its own (review r2 L4).
+     */
+    val heard: () -> JSONObject? = { null },
 )
 
 /**
@@ -264,7 +269,7 @@ internal class EngineUtterance(
         val s = stream
         if (s == null || !claimed.compareAndSet(false, true)) return refusal ?: WireReply.Unreachable("no_stream")
         setup.early.remove(this)
-        val decided = earlyGo ?: wire.decide(turnId, go = true)
+        val decided = earlyGo ?: wire.decide(turnId, go = true, setup.heard())
         val over = (decided as? WireReply.Json)?.takeIf { it.code == EngineBrainRules.TURN_OVER }
         if (over != null) s.close()
         val out = Channel<EngineEvent>(Channel.UNLIMITED)
@@ -292,7 +297,7 @@ internal class EngineUtterance(
         if (claimed.get() || stream == null || !goSent.compareAndSet(false, true)) return
         // Registered first: a close that lands while the go is on its way still cancels it.
         setup.early.add(this)
-        earlyGo = wire.decide(turnId, go = true)
+        earlyGo = wire.decide(turnId, go = true, setup.heard())
     }
 
     /**
@@ -306,6 +311,8 @@ internal class EngineUtterance(
         val sent = postedAtMs > 0
         val gone = goSent.get()
         cancelled = gone
+        // Read now: a resume takes its cut back just before this ([CascadeSession] `playOn`).
+        val heard = setup.heard()
         val job = setup.tail.launch {
             withTimeoutOrNull(EngineBrainRules.TAIL_MS) {
                 stream?.close()
@@ -317,11 +324,11 @@ internal class EngineUtterance(
                 }
                 // Held: a take means nothing acts. Before its row exists the engine answers 404; then
                 // once more when the answer comes (and the engine's own 5 s silence covers the rest).
-                val taken = if (sent && !finished) wire.decide(turnId, go = false) else null
+                val taken = if (sent && !finished) wire.decide(turnId, go = false, heard) else null
                 val early = (taken as? WireReply.Json)?.status == NOT_FOUND
                 val came = if (early) withTimeoutOrNull(EngineBrainRules.FIRST_EVENT_MS) { answer.await() } else null
                 (came as? WireReply.Events)?.close()
-                if (came is WireReply.Events) wire.decide(turnId, go = false)
+                if (came is WireReply.Events) wire.decide(turnId, go = false, heard)
             }
         }
         onCancelling(job)

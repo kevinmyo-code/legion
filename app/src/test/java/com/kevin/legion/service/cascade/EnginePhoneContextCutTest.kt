@@ -29,6 +29,20 @@ class EnginePhoneContextCutTest {
     }
 
     @Test
+    fun `what he heard is sent until a later cut replaces it, so a turn that was never the engine's loses nothing`() {
+        // Review r2 L4: a take then a repost, a go after the engine's hold ran out.
+        val c = EnginePhoneContext { 0L }
+        c.lastEngineTurn = "t1"
+        c.cutOff(12)
+        c.engineAnswering()
+        assertEquals("t1", c.facts().getJSONObject("heard_until").getString("turn_id"))
+        assertEquals("t1", c.heard()?.getString("turn_id"))
+        c.lastEngineTurn = "t2"
+        c.cutOff(7)
+        assertEquals("t2", c.heard()?.getString("turn_id"))
+    }
+
+    @Test
     fun `taking back a cut leaves another turn's cut alone`() {
         val c = EnginePhoneContext { 0L }
         c.lastEngineTurn = "t1"
