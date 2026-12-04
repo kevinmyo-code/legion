@@ -155,6 +155,7 @@ internal object ToolFillers {
             "Working through the steps.", "Going through the steps.", "Running through the steps.",
         ),
         "board_status" to listOf("Checking the board.", "Looking at what's in flight.", "Going through the board."),
+        "lab_status" to listOf("Checking the lab.", "Looking at the projects.", "Going through the lab."),
         "add_backlog_idea" to listOf("Scoring the idea.", "Weighing that one up.", "Thinking that one over."),
         "list_watches" to listOf("Checking your watches.", "Looking at your watches.", "Going through your watches."),
         "claude_check" to listOf("Checking with Claude.", "Asking Claude.", "Looking at Claude's work."),
