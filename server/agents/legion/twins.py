@@ -21,6 +21,8 @@ lists at most `READ_LIMIT_MAX` rows**, one-offs and occurrences together in day 
 whole days: the rest are named in `says` as not listed from the day they start, which sends the
 turn to the model, and a series is expanded no further than that. `open_items` holds at most
 `READ_LIMIT_MAX` in all: the window's, then the newest of those from before it, the rest named.
+Open reminders older than the look-back are read only to that bound, the rest counted in SQL and
+said as "up to" (two alike count twice there).
 **Nothing is said to be empty past what was read and listed:** on a cut read "nothing open is due"
 names the days before the cut, and with a source unread it is not said at all. A Canvas
 task is done when ticked or when its `structured_meta` says submitted or excused
@@ -110,9 +112,11 @@ class DueSummary:
     unreadable: list
     today: date | None
     cut: Cut | None = None
-    # Open items from before the window that were read but left out by the bound.
+    # Open items from before the window that were left out by the bound; an upper bound unless
+    # `earlier_exact` (rows never read are counted in SQL, before `dedupe`).
     earlier_more: int = 0
     cap: int | None = None
+    earlier_exact: bool = True
 
 
 def normalise(title: str) -> str:
@@ -141,9 +145,10 @@ def dedupe(inputs: list[DueInput]) -> list[DueInput]:
     return list(out.values())
 
 
-def summarize(inputs, from_day, to_day, today, now, unreadable=(), *, cut=None, cap=None):
+def summarize(inputs, from_day, to_day, today, now, unreadable=(), *, cut=None, cap=None, unread=0):
     """What is due. With `cap`, `open` holds at most that many: the window's own (already within
-    it), then the newest from before the window; the rest are counted in `earlier_more`."""
+    it), then the newest from before the window; the rest are counted in `earlier_more`, with
+    `unread`: open rows from before the window, older than every one in `inputs`, never read."""
     task_floor = today - timedelta(days=TASK_OVERDUE_LOOKBACK_DAYS)
     kept: list[DueEntry] = []
     for item in dedupe(inputs):
@@ -171,7 +176,16 @@ def summarize(inputs, from_day, to_day, today, now, unreadable=(), *, cut=None, 
         listed = {id(e) for e in newest[:room]}
         open_ = [e for e in open_ if e.item.date >= from_day or id(e) in listed]
     return DueSummary(
-        from_day, to_day, open_, done, list(unreadable), today, cut, max(more, 0), cap
+        from_day,
+        to_day,
+        open_,
+        done,
+        list(unreadable),
+        today,
+        cut,
+        max(more, 0) + unread,
+        cap,
+        earlier_exact=unread == 0,
     )
 
 
@@ -249,9 +263,8 @@ def says(s: DueSummary) -> str:
         parts.append(f"{s.done_count} already done.")
     left_out = [cut_words(s.cut, s.today)] if s.cut is not None else []
     if s.earlier_more:
-        left_out.append(
-            _more(s.earlier_more, "earlier task or reminder", "earlier tasks and reminders")
-        )
+        more = _more(s.earlier_more, "earlier task or reminder", "earlier tasks and reminders")
+        left_out.append(more if s.earlier_exact else f"up to {more}")
     if left_out:
         words = " and ".join(left_out)
         parts.append(
@@ -458,25 +471,39 @@ def _read_calendar(request, args) -> object:
         else None
     )
     # Open tasks and reminders from before the window are due too while the window reaches
-    # today (tasks only from the look-back floor, as `summarize` keeps them). Every one is read:
-    # done and handed-in rows count only for `dedupe`, and the bound applies to what is open.
+    # today (tasks only from the look-back floor, as `summarize` keeps them). From the floor on,
+    # every task and reminder is read: done and handed-in rows count only for `dedupe`. Open
+    # reminders older than the floor are read newest first, at most `cap + 1` per kind of row
+    # (`starts_at` is `at` order only within one): `summarize` lists at most `cap` of them, the
+    # newest, and the rows left unread are counted in SQL.
     earlier = []
+    unread = 0
     if not to_day < today:
         floor = today - timedelta(days=TASK_OVERDUE_LOOKBACK_DAYS)
+        floor_utc = datetime.combine(floor, time.min, UTC)
+        floor_local = datetime.combine(floor, time.min, zone)
         today_utc = datetime.combine(today, time.min, UTC)
-        before = (
-            one_offs.filter(kind__in=("task", "reminder"))
-            .filter(
-                Q(all_day=True, starts_at__lt=min(from_utc, today_utc))
-                | Q(all_day=False, starts_at__lt=min(window_start, now))
-            )
-            .filter(
-                Q(kind="reminder", done=False)
-                | Q(all_day=True, starts_at__gte=datetime.combine(floor, time.min, UTC))
-                | Q(all_day=False, starts_at__gte=datetime.combine(floor, time.min, zone))
+        before = one_offs.filter(kind__in=("task", "reminder")).filter(
+            Q(all_day=True, starts_at__lt=min(from_utc, today_utc))
+            | Q(all_day=False, starts_at__lt=min(window_start, now))
+        )
+        earlier = list(
+            before.filter(
+                Q(all_day=True, starts_at__gte=floor_utc)
+                | Q(all_day=False, starts_at__gte=floor_local)
             )
         )
-        earlier = list(before.order_by("-starts_at"))
+        old = before.filter(kind="reminder", done=False)
+        for q in (
+            old.filter(all_day=True, starts_at__lt=floor_utc),
+            old.filter(all_day=False, starts_at__lt=floor_local),
+        ):
+            rows = list(q.order_by("-starts_at")[: cap + 1])
+            earlier += rows
+            if len(rows) > cap:
+                unread += q.count() - len(rows)
+        # Newest first, as one query gave them: `dedupe` keeps the first of two alike.
+        earlier.sort(key=lambda e: e.starts_at, reverse=True)
     inputs = [
         i
         for i in (
@@ -485,7 +512,9 @@ def _read_calendar(request, args) -> object:
         )
         if i is not None
     ]
-    summary = summarize(inputs, from_day, to_day, today, now, unreadable, cut=cut, cap=cap)
+    summary = summarize(
+        inputs, from_day, to_day, today, now, unreadable, cut=cut, cap=cap, unread=unread
+    )
     window = [w for w in kept if w[0].kind != "reminder"]
     window.sort(key=lambda w: (not (w[0].kind == "task" and not w[0].done), w[1]))
     out_rows = []
