@@ -188,6 +188,15 @@ class MoodTagTest {
     }
 
     @Test
+    fun `any spaces, tabs or a line break before mood still open a tag`() {
+        for (tag in listOf("[\tmood:warm]", "[    mood:warm]", "[\n mood: warm]")) {
+            for ((mood, words) in everySplit(emptyList(), "$tag Hi.")) {
+                assertEquals(tag, Mood.WARM to "Hi.", mood to heard(words))
+            }
+        }
+    }
+
+    @Test
     fun `the word mood outside a bracket is just a word`() {
         assertEquals(Mood.NEUTRAL to "I'm in a good mood today.", hold("I'm in a good mood today."))
         assertEquals("Mood: fine.", MoodTag.strip("Mood: fine."))
@@ -210,7 +219,7 @@ class MoodTagTest {
             // No separator only where the body cannot run into `mood` as one word ([moodwarm] is text).
             val separator = listOf("", ":", "=", " : ", ": ", " ").random(rnd)
                 .ifEmpty { if (body.firstOrNull()?.isLetterOrDigit() == true) " " else "" }
-            return "[" + " ".repeat(rnd.nextInt(0, 4)) +
+            return "[" + List(rnd.nextInt(0, 7)) { listOf(" ", "\t").random(rnd) }.joinToString("") +
                 "mood".map { if (rnd.nextBoolean()) it.uppercaseChar() else it }.joinToString("") +
                 separator + body + listOf("]", "\n", "").random(rnd)
         }

@@ -44,7 +44,7 @@ enum class Mood(val word: String, val voice: String?, val use: String) {
  *
  * One scanner ([scan]) reads every tag, at the head, mid-reply and at the start of each round (review
  * 12-04 r2: four regexes each left a shape that went out as words):
- * - `[`, up to 3 spaces and `mood` as a whole word, in any case, open a tag wherever they are.
+ * - `[`, any spaces and `mood` as a whole word, in any case, open a tag wherever they are.
  * - The tag ends at its first `]` or line break, or just before another `[`.
  * - If none comes within [CAP] chars of its `[` (or the round ends first), the tag also ends at its first
  *   `.`, `!` or `?`, and at [RUNAWAY] chars at the latest. A cap cut through the middle of the body would
@@ -65,7 +65,6 @@ internal object MoodTag {
     const val JUDGE_CAP = 120
 
     private const val WORD = "mood"
-    private const val MAX_SPACES = 3
     private const val CLOSERS = "]\n\r["
     private const val SENTENCE_ENDS = ".!?"
     private val SENTENCE_END = Regex("""[.!?]["')]*\s""")
@@ -160,13 +159,13 @@ internal object MoodTag {
         (from until minOf(limit, text.length)).firstOrNull { text[it] in stops }
 
     /**
-     * Where `[`, up to 3 spaces and [WORD] as a whole word end, from the `[` at [open]: -1 when they do not
+     * Where `[`, any spaces (within [CAP]) and [WORD] as a whole word end, from the `[` at [open]: -1 when they do not
      * start there, null when the text ends before that can be told (never at [final]: the text's end is then
      * a boundary, and an opener cut short is words).
      */
     private fun headEnd(text: String, open: Int, final: Boolean): Int? {
         var i = open + 1
-        while (i < text.length && i - open <= MAX_SPACES && text[i] == ' ') i++
+        while (i < text.length && i - open < CAP && text[i].isWhitespace()) i++
         val after = i + WORD.length
         val seen = minOf(WORD.length, text.length - i)
         return when {
