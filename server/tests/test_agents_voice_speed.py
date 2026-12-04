@@ -17,8 +17,10 @@ import ssl
 import threading
 import time
 import urllib.request
+from types import SimpleNamespace
 
 import pytest
+from django.db import DatabaseError
 
 from agents import views
 from agents.legion import flags
@@ -220,6 +222,22 @@ def test_a_failed_create_leaves_every_round_inline():
     spawned[0]()
     list(model.stream(req()))
     assert all("cachedContent" not in b for b in wire.bodies)
+
+
+def test_a_create_whose_reply_is_not_a_cache_clears_the_key_and_backs_off():
+    class NotACache(WireTransport):
+        def request(self, *a, **k):
+            return 200, b"[]"  # parses, but `["name"]` on a list is a TypeError
+
+    now = [1000.0]
+    spawned = []
+    store = CacheStore(clock=lambda: now[0], spawn=spawned.append)
+    client = GeminiClient(key=lambda: "k", transport=NotACache())
+    assert store.peek(client, "m", "SYS", DECLS) is None
+    spawned[0]()  # the fault stays inside the create
+    assert store.peek(client, "m", "SYS", DECLS) is None and len(spawned) == 1  # backing off
+    now[0] += prompt_cache.BASE_BACKOFF_S
+    assert store.peek(client, "m", "SYS", DECLS) is None and len(spawned) == 2  # tried again
 
 
 # ---- the keep-alive transport, on fake connections ------------------------------------------
@@ -699,3 +717,42 @@ def test_the_draft_and_the_turn_get_the_same_model(
         assert isinstance(model, CachingModel)
         assert model.allow_create is earlier
     assert transports and all(t is shared_keepalive() for t in transports)
+
+
+def test_a_database_fault_on_the_doors_earlier_turn_check_reads_as_a_first_turn(monkeypatch):
+    monkeypatch.setenv(flags.PROMPT_CACHE_ENV, "on")
+
+    def lost(*a, **k):
+        raise DatabaseError("connection lost")
+
+    monkeypatch.setattr(views, "existing_conversation", lost)
+    model = views._voice_model_for(None, {"conversation_id": "c1", "client": "phone"})()
+    assert isinstance(model, CachingModel) and model.allow_create is False
+
+
+def test_a_database_fault_on_a_relayed_turns_earlier_turn_check_reads_as_a_first_turn(
+    monkeypatch,
+):
+    from agents import relay_views
+
+    monkeypatch.setenv(flags.PROMPT_CACHE_ENV, "on")
+
+    class LostTurns:
+        def filter(self, **kw):
+            raise DatabaseError("connection lost")
+
+    class Resumed(Exception):
+        pass
+
+    models = []
+
+    def resume(request, turn, paused, model, **kw):
+        models.append(model)
+        raise Resumed
+
+    monkeypatch.setattr(relay_views.relay_resume, "resume", resume)
+    turn = SimpleNamespace(seq=2, conversation=SimpleNamespace(turns=LostTurns()))
+    recorded = SimpleNamespace(resume={"state": {}}, fresh=None)
+    with pytest.raises(Resumed):
+        next(relay_views._rest_of_turn(None, turn, recorded, 0.0))
+    assert isinstance(models[0], CachingModel) and models[0].allow_create is False

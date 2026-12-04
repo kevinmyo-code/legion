@@ -97,7 +97,7 @@ class CacheStore:
             started = self._clock()
             try:
                 name = client.create_cache(model, system, declarations, ttl_s=TTL_S)
-            except (ModelFailure, OSError, ValueError, KeyError) as exc:
+            except Exception as exc:  # noqa: BLE001 - any fault must clear the key and back off
                 with self._lock:
                     count, _ = self._failures.get(key, (0, 0.0))
                     self._failures[key] = (count + 1, self._clock())
