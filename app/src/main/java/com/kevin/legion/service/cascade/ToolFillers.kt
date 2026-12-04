@@ -27,51 +27,171 @@ internal object ToolFillers {
     val GENERIC = listOf("Working on it.", "On it.")
 
     /**
-     * Key (`tool` or `tool:action`) to its lines, two each so the same words are not heard on every
-     * call ([pick] never says one twice running). Each is under about 1.2 s spoken.
+     * The engine's `working` event class (contract v2): `slow` is said as the call starts, `local`
+     * and `write` only if still running after [FAST_DELAY_MS], `relay` arrives as the phone's own call.
+     * Blank (an engine before v2): it sent `working` for its slow tools only.
+     */
+    const val KIND_SLOW = "slow"
+    const val KIND_WRITE = "write"
+    const val KIND_RELAY = "relay"
+
+    // Shared by several tools: each line says what is being looked at, never what came back.
+    private val CALENDAR = listOf(
+        "Checking your calendar.", "Looking at the week.", "Going through your schedule.", "Looking at your calendar.",
+    )
+    private val DAY = listOf("Checking your day.", "Looking at your day.", "Going through your schedule.")
+    private val ACCOUNTS = listOf("Checking the accounts.", "Looking at the accounts.", "Going through the numbers.")
+    private val CAR_RECORDS = listOf(
+        "Looking at the car's records.", "Checking the car's records.", "Going through the car's history.",
+    )
+    private val LISTS = listOf("Checking your lists.", "Looking at your lists.", "Going through your lists.")
+    private val PURCHASES = listOf(
+        "Checking what's been bought.", "Looking through the purchases.", "Going through your purchases.",
+    )
+    private val RECORDS = listOf("Checking your records.", "Looking at your records.", "Going through your records.")
+    private val HEALTH = listOf(
+        "Checking your health log.", "Looking at your health log.", "Going through your health log.",
+    )
+    private val GRADES = listOf("Checking the grades.", "Looking at the grades.", "Going through your grades.")
+    private val MEMORY = listOf(
+        "Checking what I remember.", "Looking through my notes.", "Going through what I remember.",
+    )
+    private val MAIL = listOf("Checking your mail.", "Looking through your mail.", "Going through your mail.")
+    private val LOOK_BACK = listOf("Looking back at that.", "Going back over that.", "Checking what I said.")
+
+    /**
+     * Key (`tool` or `tool:action`) to its lines, three or four each so the same words are not heard
+     * on every call ([pick] never says one twice running). Each is under about 1.2 s spoken. The
+     * phone's own tools first, then the engine's by the name its `working` event carries (#521:
+     * those fell to [GENERIC]); `ToolFillersTest` reads the engine's specs, so a new engine tool
+     * is a decision here.
      */
     val LINES: Map<String, List<String>> = mapOf(
-        "ask:ask_fleet" to listOf("Asking the car specialist.", "Checking with the car specialist."),
-        "ask:ask_body" to listOf("Asking the health specialist.", "Checking your health log."),
-        "ask:ask_goals" to listOf("Checking your goals.", "Looking at your goals."),
-        "ask:ask_pantry" to listOf("Checking the pantry.", "Looking in the pantry."),
-        "ask" to listOf("Asking the specialist.", "Checking with the specialist."),
-        "look_up:ask_mail" to listOf("Checking your mail.", "Looking through your mail."),
-        "look_up:ask_money" to listOf("Checking the bank feed.", "Looking at your accounts."),
-        "look_up:ask_area" to listOf("Checking reports around you.", "Looking at local reports."),
-        "look_up" to listOf("Looking that up.", "Checking on that."),
-        "ask_mail" to listOf("Checking your mail.", "Looking through your mail."),
-        "search_mail" to listOf("Checking your mail.", "Looking through your mail."),
-        "day:read_calendar" to listOf("Checking your calendar.", "Looking at your calendar."),
-        "day:get_sitrep" to listOf("Pulling your brief together.", "Getting your brief."),
-        "day" to listOf("Checking your day.", "Looking at your day."),
-        "ask_engine" to listOf("Checking with the engine.", "Asking the engine."),
-        "claude_session" to listOf("Handing that to Claude.", "Passing that to Claude."),
-        "browser" to listOf("Opening that page.", "Pulling up that page."),
-        "car" to listOf("Talking to the car.", "Reading the car."),
-        "records" to listOf("Checking your records.", "Looking at your records."),
-        "manage_item" to listOf("Checking your reminders.", "Looking at your reminders."),
-        "manage_checklist" to listOf("Checking your lists.", "Looking at your lists."),
+        "ask:ask_fleet" to listOf(
+            "Asking the car specialist.", "Checking with the car specialist.", "Looking at the car's records.",
+        ),
+        "ask:ask_body" to listOf(
+            "Asking the health specialist.", "Checking your health log.", "Looking at your health log.",
+        ),
+        "ask:ask_goals" to listOf("Checking your goals.", "Looking at your goals.", "Going through your goals."),
+        "ask:ask_pantry" to listOf("Checking the pantry.", "Looking in the pantry.", "Going through the pantry."),
+        "ask" to listOf("Asking the specialist.", "Checking with the specialist.", "Passing that to the specialist."),
+        "look_up:ask_mail" to MAIL,
+        "look_up:ask_money" to listOf(
+            "Checking the bank feed.", "Looking at your accounts.", "Going through the numbers.",
+        ),
+        "look_up:ask_area" to listOf(
+            "Checking reports around you.", "Looking at local reports.", "Going through local reports.",
+        ),
+        "look_up" to listOf("Looking that up.", "Checking on that.", "Searching for that."),
+        "ask_mail" to MAIL,
+        "search_mail" to MAIL,
+        "day:read_calendar" to CALENDAR,
+        "day:get_sitrep" to listOf(
+            "Pulling your brief together.", "Getting your brief.", "Putting your brief together.",
+        ),
+        "day" to DAY,
+        "ask_engine" to listOf("Checking with the engine.", "Asking the engine.", "Passing that to the engine."),
+        "claude_session" to listOf("Handing that to Claude.", "Passing that to Claude.", "Sending that to Claude."),
+        "browser" to listOf("Opening that page.", "Pulling up that page.", "Loading that page."),
+        "car" to listOf("Talking to the car.", "Reading the car.", "Asking the car."),
+        "records" to RECORDS,
+        "manage_item" to listOf(
+            "Checking your reminders.", "Looking at your reminders.", "Going through your reminders.",
+        ),
+        "manage_checklist" to LISTS,
+        // The engine's reads.
+        "list_events" to CALENDAR,
+        "read_calendar" to CALENDAR,
+        "greeting_facts" to DAY,
+        "monthly_spend" to ACCOUNTS,
+        "safe_to_spend" to ACCOUNTS,
+        "net_worth" to ACCOUNTS,
+        "cash_flow" to ACCOUNTS,
+        "runway" to ACCOUNTS,
+        "budgets" to ACCOUNTS,
+        "account_balances" to ACCOUNTS,
+        "grocery_spend" to ACCOUNTS,
+        "list_pending_transactions" to ACCOUNTS,
+        "web_search" to listOf("Searching for that.", "Looking that up.", "Searching the web."),
+        "check_conditions" to listOf("Checking the conditions.", "Looking at the weather feeds.", "Looking that up."),
+        "github_status" to listOf("Checking GitHub.", "Looking at the builds.", "Looking that up."),
+        "vehicle_recalls" to listOf(
+            "Checking the recall list.", "Looking up recalls for the car.", "Searching for recalls.",
+        ),
+        "next_service" to CAR_RECORDS,
+        "get_code_history" to CAR_RECORDS,
+        "get_trend" to CAR_RECORDS,
+        "get_mpg" to CAR_RECORDS,
+        "check_cold_start" to CAR_RECORDS,
+        "list_checklists" to LISTS,
+        "read_list" to LISTS,
+        "last_ticked" to LISTS,
+        "last_bought" to PURCHASES,
+        "list_purchases" to PURCHASES,
+        "read_records" to RECORDS,
+        "list_tables" to RECORDS,
+        "get_energy_estimate" to HEALTH,
+        "get_weight_trend" to HEALTH,
+        "list_saved_meals" to HEALTH,
+        "get_todays_workout" to HEALTH,
+        "get_exercise_alternatives" to HEALTH,
+        "get_body_plan" to HEALTH,
+        "suggest_meal" to listOf("Thinking about meals.", "Looking at meal options.", "Going through meal options."),
+        "canvas_grades" to GRADES,
+        "what_i_need" to GRADES,
+        "list_goals" to listOf("Checking your goals.", "Looking at your goals.", "Going through your goals."),
+        "recall_memory" to MEMORY,
+        "list_memories" to MEMORY,
+        "search_past_chats" to listOf(
+            "Looking through past chats.", "Going through our past chats.", "Checking past conversations.",
+        ),
+        "recent_advice" to LOOK_BACK,
+        "why_did_you_say_that" to LOOK_BACK,
+        "brief_latest" to listOf("Pulling up the brief.", "Checking the brief.", "Getting your brief."),
+        "legion_docs" to listOf("Looking through the design docs.", "Checking the docs.", "Going through the docs."),
+        "show_diagram" to listOf("Bringing up the diagram.", "Pulling up the diagram.", "Getting the diagram."),
+        "run_procedure" to listOf(
+            "Working through the steps.", "Going through the steps.", "Running through the steps.",
+        ),
+        "board_status" to listOf("Checking the board.", "Looking at what's in flight.", "Going through the board."),
+        "add_backlog_idea" to listOf("Scoring the idea.", "Weighing that one up.", "Thinking that one over."),
+        "list_watches" to listOf("Checking your watches.", "Looking at your watches.", "Going through your watches."),
+        "claude_check" to listOf("Checking with Claude.", "Asking Claude.", "Looking at Claude's work."),
+        "read_mail" to MAIL,
     )
 
     /** Tools that never get a line: ending the conversation is itself the last thing said. */
     val SILENT: Set<String> = setOf("end_conversation")
 
     /**
-     * Tools that use [GENERIC] on purpose (local and quick; a line only if one is still running after
-     * [FAST_DELAY_MS]). Every tool the model can call is in [LINES], here, or in [SILENT]
-     * (`ToolFillersTest`), so a new tool is a decision, not a silent default.
+     * Tools that use [GENERIC] on purpose, always late: a line only if one is still running after
+     * [FAST_DELAY_MS]. The phone's local tools, and every engine write: a line naming a write before
+     * its result would read as a claim, and the guard may refuse it at once. Every tool the model can
+     * call is in [LINES], here, or in [SILENT] (`ToolFillersTest`), so a new tool is a decision, not
+     * a silent default.
      */
     val GENERIC_TOOLS: Set<String> = setOf(
         "body_log", "clock", "control_music", "email", "goal", "memory", "money", "navigate", "phone", "place",
         "play_music", "trip", "voice_note",
+        // The engine's writes.
+        "write_record", "delete_record", "add_event", "update_event", "delete_event", "skip_event_occurrence",
+        "add_checklist_item", "tick_checklist_item", "untick_checklist_item", "remove_checklist_item",
+        "create_checklist", "archive_checklist", "rename_place", "log_purchase", "delete_purchase",
+        "remember", "forget_memory", "set_body_profile", "log_waist", "save_meal", "delete_saved_meal",
+        "log_saved_meal", "log_meal_option", "accept_energy_proposal", "dismiss_energy_proposal",
+        "start_workout", "tick_workout_set", "swap_exercise", "finish_workout", "propose_programme_change",
+        "accept_programme_change", "dismiss_programme_change", "draft_body_plan", "lock_body_plan",
+        "discard_body_plan", "set_goal", "close_goal", "log_pending_transaction", "clear_pending_transaction",
+        "set_watch", "pause_watch", "remove_watch", "claude_send", "claude_answer", "claude_assign",
+        "draft_mail", "send_mail",
     )
 
     /** Every line any tool may say, for warming and keeping ([ScriptedLines.KEEP]). */
     val ALL: List<String> = (LINES.values.flatten() + GENERIC).distinct()
 
-    /** One started call as the filler needs it. */
-    data class Call(val name: String, val args: JSONObject, val write: Boolean)
+    /** One started call as the filler needs it; [kind] is the engine's class for its own tools, else null. */
+    data class Call(val name: String, val args: JSONObject, val write: Boolean, val kind: String? = null)
 
     /** What to say for a round's calls, and when; null: nothing. */
     data class Plan(val key: String, val lines: List<String>, val slow: Boolean)
@@ -94,10 +214,14 @@ internal object ToolFillers {
     fun plan(calls: List<Call>): Plan? {
         val keyed = calls.mapNotNull { c -> keyOf(c.name, c.args)?.let { it to c } }
         if (keyed.isEmpty()) return null
-        val slow = keyed.firstOrNull { (_, c) -> !c.write && c.name in ScriptedLines.SLOW_TOOLS }
+        val slow = keyed.firstOrNull { (_, c) -> !c.write && isSlow(c) }
         val (key, _) = slow ?: keyed.first()
         return Plan(key, LINES[key] ?: GENERIC, slow = slow != null)
     }
+
+    /** Said as it starts: the engine called it slow, or the phone's own slow read. */
+    private fun isSlow(c: Call): Boolean =
+        if (c.kind != null) c.kind == KIND_SLOW else c.name in ScriptedLines.SLOW_TOOLS
 
     /**
      * What to say now and what to fetch for next time: the tool's own line when its audio is in

@@ -39,6 +39,74 @@ class ToolFillersTest {
         println("TOOL_FILLER_NAMES ${names.sorted().joinToString(",")}")
     }
 
+    /**
+     * Every tool the engine may run on its own side, by the name its `working` event carries: the
+     * `tools: engine:` list of every agent spec (`server/agents/specs/*.yaml`, the generalist and each
+     * specialist). Read from the engine's files, so a tool added there fails here until it is mapped.
+     */
+    private fun engineToolNames(): Set<String> {
+        var dir: java.io.File? = java.io.File("").absoluteFile
+        var specs: java.io.File? = null
+        while (dir != null && specs == null) {
+            specs = java.io.File(dir, "server/agents/specs").takeIf { it.isDirectory }
+            dir = dir.parentFile
+        }
+        val files = checkNotNull(specs) { "server/agents/specs not found" }
+            .listFiles { f -> f.name.endsWith(".yaml") }!!
+        assertTrue(files.any { it.name == "generalist.yaml" })
+        return files.flatMap { f ->
+            val lines = f.readLines()
+            val start = lines.indexOfFirst { it == "tools:" }
+            val engine = lines.drop(start + 1).dropWhile { it.trim() != "engine:" }.drop(1)
+            engine.takeWhile { it.isBlank() || it.trimStart().startsWith("-") || it.trimStart().startsWith("#") }
+                .filter { it.trimStart().startsWith("- ") }
+                .map { it.trim().removePrefix("- ").trim() }
+        }.toSet()
+    }
+
+    @Test
+    fun `every tool the engine can run has its own lines, or is listed generic or silent`() {
+        val names = engineToolNames()
+        // The generalist alone carries over ninety: a parse that found a handful is a broken parse.
+        assertTrue(names.size.toString(), names.size > 80)
+        val ticket = listOf("list_events", "read_records", "web_search", "safe_to_spend", "next_service")
+        assertTrue(names.containsAll(ticket))
+        for (n in names) {
+            val decided = n in ToolFillers.LINES || n in ToolFillers.GENERIC_TOOLS || n in ToolFillers.SILENT
+            assertTrue("$n has no line and is not listed generic or silent", decided)
+        }
+        // The ticket's five (#521): each has its own words now, not "Working on it."
+        for (n in ticket) {
+            val plan = ToolFillers.plan(listOf(ToolFillers.Call(n, JSONObject(), false, "local")))!!
+            assertEquals(n, ToolFillers.LINES[n], plan.lines)
+        }
+        val generic = names.count { it in ToolFillers.GENERIC_TOOLS }
+        println("ENGINE_TOOL_FILLERS mapped=${names.count { it in ToolFillers.LINES }} generic=$generic")
+    }
+
+    @Test
+    fun `each tool has three or four lines`() {
+        for ((key, lines) in ToolFillers.LINES) {
+            assertTrue("$key: ${lines.size}", lines.size in 3..4)
+            assertEquals(key, lines.size, lines.distinct().size)
+        }
+    }
+
+    @Test
+    fun `an engine tool is said at its start only when the engine calls it slow`() {
+        fun plan(name: String, kind: String) =
+            ToolFillers.plan(listOf(ToolFillers.Call(name, JSONObject(), kind == ToolFillers.KIND_WRITE, kind)))!!
+        assertTrue(plan("web_search", ToolFillers.KIND_SLOW).slow)
+        // Local reads and writes: late, and only while still running (the phone's 700 ms rule).
+        assertFalse(plan("list_events", "local").slow)
+        assertFalse(plan("add_event", ToolFillers.KIND_WRITE).slow)
+        assertEquals(ToolFillers.GENERIC, plan("add_event", ToolFillers.KIND_WRITE).lines)
+        // The engine's word wins over the phone's own list: a phone-slow name the engine calls local is late.
+        assertFalse(plan("day", "local").slow)
+        // A phone call (no kind) keeps the phone's list.
+        assertTrue(ToolFillers.plan(listOf(call("day", "action" to "read_calendar")))!!.slow)
+    }
+
     @Test
     fun `the line names the domain or action that started`() {
         assertEquals("ask:ask_fleet", ToolFillers.plan(listOf(call("ask", "domain" to "ask_fleet")))!!.key)

@@ -565,6 +565,9 @@ internal class CascadeSession(
         @Volatile var readThrough = false
         @Volatile var fillerPlayed = false
 
+        /** Engine-run tools started and not yet ended (`working` to `tool`): its late line's "still running". */
+        val engineToolsOpen = AtomicInteger(0)
+
         /** Words the phone spoke that the model must never read back ([VerbatimSpeech.PRIVATE]). */
         @Volatile var privateSpoken: String? = null
 
@@ -2979,9 +2982,19 @@ internal class CascadeSession(
             record.dateCalls += calls.count { (n, a) ->
                 LiveSurface.resolve(n, a).let { RelativeDay.isDateCall(it.name, it.args) }
             }
+            toolFiller(calls.map { (n, a) -> ToolFillers.Call(n, a, CascadeRules.isWrite(n, a)) })
+        }
+
+        /** An engine-run tool starts: its line by the engine's own class for it ([ToolFillers.Call.kind]). */
+        override fun onEngineToolStarting(name: String, kind: String) {
+            record.engineToolsOpen.incrementAndGet()
+            val write = kind == ToolFillers.KIND_WRITE
+            toolFiller(listOf(ToolFillers.Call(name, JSONObject(), write = write, kind = kind)))
+        }
+
+        private fun toolFiller(calls: List<ToolFillers.Call>) {
             if (!record.fromUser || record.fillerPlayed || reply.anyText) return
-            val plan = ToolFillers.plan(calls.map { (n, a) -> ToolFillers.Call(n, a, CascadeRules.isWrite(n, a)) })
-                ?: return
+            val plan = ToolFillers.plan(calls) ?: return
             // fillerPlayed is set when a line actually plays ([sayToolFiller]): a fast tool in round 1
             // that never got its line leaves the slow one in round 2 free to say its own.
             scope.launch(loop) {
@@ -2990,7 +3003,7 @@ internal class CascadeSession(
                 val due = ToolFillers.stillDue(
                     slow = plan.slow,
                     sameTurn = turn === record,
-                    toolsRunning = toolsInFlight.get() > 0,
+                    toolsRunning = toolsInFlight.get() > 0 || record.engineToolsOpen.get() > 0,
                     answerStarted = reply.anyText,
                     played = record.fillerPlayed,
                 )
@@ -3011,6 +3024,7 @@ internal class CascadeSession(
         // audit read them). No arguments cross the wire, so `args` is empty; the result body is the
         // engine's own outcome token, redacted by name like any read-through tool's.
         override fun onEngineTool(name: String, ok: Boolean, outcome: String) {
+            record.engineToolsOpen.updateAndGet { (it - 1).coerceAtLeast(0) }
             val id = "e${toolSeq.incrementAndGet()}"
             audit.toolCall(id, name, false, "{}")
             val body = JSONObject().put("success", ok).put("outcome", outcome.take(MAX_OUTCOME_CHARS))
