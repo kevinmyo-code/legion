@@ -133,6 +133,12 @@ internal class ReplySpeaker(
     private val tagHold = TagHold()
     private var stream: StreamingSpeechClip? = null
     private var streamChars = 0
+
+    /** This reply's tone ([mood]): the model's clips only, never a filler, a scripted line or a code line. */
+    @Volatile private var tone = Mood.NEUTRAL
+
+    /** The phone's own words came ([plainFromHere]): the rest of the reply is neutral, and no mood is taken. */
+    @Volatile private var plain = false
     private var streaming = tts.streamsText
     @Volatile private var current: SpeechClip? = null
     @Volatile private var interrupted = false
@@ -187,6 +193,20 @@ internal class ReplySpeaker(
     private val player: Job = scope.launch { result = drain() }
 
     /**
+     * The tone of the words from here ([GeminiTextLoop.Listener.onMood]), only when the voice has it;
+     * true when taken. A crisis turn never gets here: the session stops before the model runs.
+     * - The model's mood ([MoodHold]) is taken only before its first words: one tone for the reply.
+     * - Neutral is taken at any time, and is final ([plainFromHere]): the phone's own words follow (a
+     *   figure it says itself, [com.kevin.legion.ai.VerbatimSpeech]), or model words the tone may not
+     *   carry ([MoodHold]: a figure or bad news after a dry or upbeat start).
+     */
+    fun mood(mood: Mood): Boolean {
+        val taken = mood in tts.moods && !interrupted && (mood == Mood.NEUTRAL || (!anyText && !plain))
+        if (mood == Mood.NEUTRAL) plainFromHere() else if (taken) tone = mood
+        return taken
+    }
+
+    /**
      * Model text as it streams. A leading filler sentence ([LeadingFiller]) is held, then dropped,
      * so it is never spoken, never an `assistant text` line and never in [spoken]. Held text is not
      * yet [anyText]: the scripted filler may still play for it.
@@ -219,7 +239,7 @@ internal class ReplySpeaker(
     fun roundEnded() {
         if (interrupted || streaming || queue.isClosedForSend) return
         splitter.endRound()?.let { sentence(it) }
-        groups?.endRound()?.let { send(it) }
+        groups?.endRound()?.let { send(it, tone) }
     }
 
     /** The model is done writing. A reply that is only a filler line is spoken as it is. */
@@ -236,6 +256,23 @@ internal class ReplySpeaker(
         }
         textDone = true
         queue.close()
+    }
+
+    /** One clip in [mood]'s voice; neutral asks exactly as before moods existed. */
+    private fun ask(text: String, mood: Mood): SpeechClip =
+        if (mood == Mood.NEUTRAL) tts.speak(text) else tts.speak(text, mood)
+
+    /**
+     * The phone's own words follow the model's (a failure line, a figure it says itself): the model's
+     * words so far go out in the reply's tone, and everything after in the voice's own, the model's later
+     * words included. A failure or a figure is never said in a mood, and the tone never comes back: one
+     * mood per reply, never a wobble mid-answer (design, slice 2).
+     */
+    fun plainFromHere() {
+        plain = true
+        if (interrupted || tone == Mood.NEUTRAL || queue.isClosedForSend) return
+        closeModelText()
+        tone = Mood.NEUTRAL
     }
 
     /**
@@ -282,6 +319,18 @@ internal class ReplySpeaker(
      */
     fun line(text: String, onPlayed: () -> Unit) {
         if (interrupted || text.isBlank() || queue.isClosedForSend) return
+        closeModelText()
+        val clip = tts.speak(normalise(TtsTags.strip(text)))
+        asked()
+        lines[clip] = onPlayed
+        if (queue.trySend(clip).isFailure) {
+            lines.remove(clip)
+            clip.cancel()
+        }
+    }
+
+    /** The model's words so far go out now; its next words start a new clip. */
+    private fun closeModelText() {
         val wasDropped = lead.dropped
         val held = lead.settle()
         if (lead.dropped && !wasDropped) onFillerDropped()
@@ -294,13 +343,6 @@ internal class ReplySpeaker(
         } else {
             splitter.flush()?.let { sentence(it) }
             flushGroup()
-        }
-        val clip = tts.speak(normalise(TtsTags.strip(text)))
-        asked()
-        lines[clip] = onPlayed
-        if (queue.trySend(clip).isFailure) {
-            lines.remove(clip)
-            clip.cancel()
         }
     }
 
@@ -335,7 +377,7 @@ internal class ReplySpeaker(
             current.finish()
             stream = null
         }
-        val s = stream ?: tts.openStream().also {
+        val s = stream ?: (if (tone == Mood.NEUTRAL) tts.openStream() else tts.openStream(tone)).also {
             stream = it
             streamChars = 0
             asked()
@@ -356,11 +398,12 @@ internal class ReplySpeaker(
     /** One sentence of the model's: to the voice now, or into the group the voice gets later. */
     private fun sentence(s: String) {
         val line = forVoice(s, plain = false) ?: return
-        if (groups == null) send(listOf(line)) else groups.add(line)?.let { send(it) }
+        if (groups == null) send(listOf(line), tone) else groups.add(line)?.let { send(it, tone) }
     }
 
+    /** What [BreathGroups] holds: the model's sentences, so in the reply's tone. */
     private fun flushGroup() {
-        groups?.flush()?.let { send(it) }
+        groups?.flush()?.let { send(it, tone) }
     }
 
     /**
@@ -374,10 +417,10 @@ internal class ReplySpeaker(
         return line.takeUnless { TtsTags.strip(it).isBlank() }
     }
 
-    /** One clip of [pieces], spoken together; a group's sentences are kept for its playhead. */
-    private fun send(pieces: List<String>) {
+    /** One clip of [pieces], spoken together in [mood]; a group's sentences are kept for its playhead. */
+    private fun send(pieces: List<String>, mood: Mood = Mood.NEUTRAL) {
         asked()
-        val clip = tts.speak(pieces.joinToString(" "))
+        val clip = ask(pieces.joinToString(" "), mood)
         if (pieces.size > 1) sentencesOf[clip] = pieces
         queue.trySend(clip)
     }

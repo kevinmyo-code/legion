@@ -26,7 +26,7 @@ import re
 from collections.abc import Callable
 from datetime import date, timedelta
 
-from agents.legion.twins import NOTHING_OVERDUE
+from agents.legion.twins import NOT_LISTED, NOTHING_OVERDUE
 
 # A longer list is the model's to summarise.
 MAX_ITEMS = 8
@@ -51,7 +51,8 @@ _MONTHS = (
 _NUMBERS = "zero one two three four five six seven eight nine ten".split()
 # The day a row's own word names, counted from the read's today (`twins.due_when`).
 _WORD_DAYS = {"today": 0, "tomorrow": 1, "yesterday": -1}
-# `twins._read_calendar` says this in `due.says` when a source could not be read.
+# `twins._read_calendar` says this in `due.says` when a source could not be read, and
+# `NOT_LISTED` when rows were read but left out.
 _UNREADABLE = "Could not read"
 
 
@@ -122,7 +123,8 @@ def due_words(result: dict, args: dict, day: date) -> tuple[str, ...] | None:
     """`read_calendar`'s answer to a "what's due" ask: what is overdue, what is due in the window,
     or that nothing is, and how many are already done. None unless the read's today is `day`."""
     due = result.get("due") if result.get("success") is True else None
-    if not isinstance(due, dict) or _UNREADABLE in str(due.get("says", "")):
+    says = str(due.get("says", "")) if isinstance(due, dict) else ""
+    if not isinstance(due, dict) or _UNREADABLE in says or NOT_LISTED in says:
         return None
     items = due.get("open_items")
     if not isinstance(items, list) or len(items) > MAX_ITEMS or _repeats(items):
@@ -154,8 +156,8 @@ def due_words(result: dict, args: dict, day: date) -> tuple[str, ...] | None:
         lines.append(f"{head} due {words}: {'; '.join(said['open'])}.")
     else:
         lines.append(f"Nothing open is due {words}.")
-    if not said["overdue"] and NOTHING_OVERDUE in str(due.get("says", "")):
-        # Only the read knows it looked for overdue rows; with none it says so in `says`.
+    if not said["overdue"] and due.get("nothing_overdue") is True:
+        # Only the read knows it looked for overdue rows; with none it sets `nothing_overdue`.
         lines.append(NOTHING_OVERDUE)
     done = due.get("done")
     if isinstance(done, int) and not isinstance(done, bool) and done > 0:
@@ -167,7 +169,7 @@ def list_words(result: dict, args: dict, day: date) -> tuple[str, ...] | None:
     """`read_list`'s answer: the open reminders, each with its day, place or "no date set", then
     the open lines of the to-do list; each said empty when it is. None when a reminder's "today"
     is not `day`'s (module docstring)."""
-    if result.get("success") is not True:
+    if result.get("success") is not True or NOT_LISTED in str(result.get("message", "")):
         return None
     reminders, todo = result.get("items"), result.get("todo_list") or []
     if not isinstance(reminders, list) or not isinstance(todo, list):

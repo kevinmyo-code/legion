@@ -263,6 +263,8 @@ internal class SpeculativeAnswer(
             direct?.let(event)
         }
 
+        override fun onMood(mood: Mood) = deliver { it.onMood(mood) }
+
         override fun onText(delta: String) {
             draftChars += delta.length
             deliver { it.onText(delta) }

@@ -75,6 +75,15 @@ interface TextToSpeech {
     /** One utterance fed as it is written ([StreamingSpeechClip.append]); only when [streamsText]. */
     fun openStream(): StreamingSpeechClip
 
+    /** The tones this voice can speak in ([Mood]); none but neutral means the model is never asked for one. */
+    val moods: Set<Mood> get() = emptySet()
+
+    /** [speak] in [mood]'s voice; a voice without that mood speaks it as [speak] does. */
+    fun speak(text: String, mood: Mood): SpeechClip = speak(text)
+
+    /** [openStream] in [mood]'s voice; a voice without that mood opens it as [openStream] does. */
+    fun openStream(mood: Mood): StreamingSpeechClip = openStream()
+
     /**
      * True when [speak] would play [text] at once from audio already in hand (a kept scripted line).
      * A voice that cannot tell says true; the cloud voice answers from its kept lines.
