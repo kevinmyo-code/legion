@@ -7,8 +7,9 @@ first, the words from the second:
     filler kind=task at_ms=<n> <tool fields> line_key=<key|generic> at=<start|late>
         duplex=.. fallback=<0|1>
     filler kind=wait at_ms=<n> idx=<i> answer_asked=<0|1> <tool fields>
-    gap_max_ms=<n> gap_after=<..> fillers=<..> answer_ms=<n> first_sound_ms=<n> tts_first_ms=<n|none>
-        first_sentence_at_ms=<n|none> answer_audio_at_ms=<n> <tool fields>    one per answered turn
+    gap_max_ms=<n> gap_after=<..> fillers=<..> answer_ms=<n> first_sound_ms=<n>
+        tts_first_ms=<n|none> first_sentence_at_ms=<n|none> answer_audio_at_ms=<n>
+        <tool fields>                                                    one per answered turn
     filler kind=<backchannel|task|wait> text="<the line>"                (LIVE_AUDIT)
 
 <tool fields> is `tool_known_at_ms=<n|none> tool=<name|none> tool_kind=<..> key=<..>`: the turn's
