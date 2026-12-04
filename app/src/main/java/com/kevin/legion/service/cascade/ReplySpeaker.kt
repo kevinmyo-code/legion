@@ -417,6 +417,22 @@ internal class ReplySpeaker(
      * [clip] played to its end: a group's sentences not yet counted are heard, an answer clip's audio
      * measures the voice's pace for the next group, and a code line's caller learns it was said.
      */
+    /** A clip's first audio is in hand: what it starts showing, and the reply's first audio of its kind. */
+    private fun started(clip: SpeechClip, isFiller: Boolean, head: SentencePlayhead?) {
+        when {
+            isFiller -> onFillerStarted(TtsTags.strip(clip.text))
+            head != null -> heardNow(head.advance(0))
+            else -> heardWhole(clip)
+        }
+        if (isFiller && !anyFillerAudio && !anyAudio) {
+            anyFillerAudio = true
+            onFirstAudio(clip.text, true)
+        } else if (!isFiller && !anyAudio) {
+            anyAudio = true
+            onFirstAudio(clip.text, false)
+        }
+    }
+
     private fun played(clip: SpeechClip, isFiller: Boolean, head: SentencePlayhead?, written: Long) {
         head?.let { heardNow(it.finish()) }
         if (!isFiller) {
@@ -469,18 +485,7 @@ internal class ReplySpeaker(
                 continue
             }
             val head = if (isFiller) null else sentencesOf.remove(clip)?.let { SentencePlayhead(it, bytesPerChar()) }
-            when {
-                isFiller -> onFillerStarted(TtsTags.strip(clip.text))
-                head != null -> heardNow(head.advance(0))
-                else -> heardWhole(clip)
-            }
-            if (isFiller && !anyFillerAudio && !anyAudio) {
-                anyFillerAudio = true
-                onFirstAudio(clip.text, true)
-            } else if (!isFiller && !anyAudio) {
-                anyAudio = true
-                onFirstAudio(clip.text, false)
-            }
+            started(clip, isFiller, head)
             val written = playOut(clip, firstPcm, head) ?: return Outcome.Interrupted
             if (isFiller && !anyAudio && !interrupted) onFillerPlayed()
             when (val o = clip.outcome()) {

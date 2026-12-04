@@ -117,7 +117,7 @@ class WaitLineStateTest {
     }
 
     @Test
-    fun `a noise at 23:30 goes on no record, so the next night has no again`() {
+    fun `a noise at half past eleven goes on no record, so the next night has no again`() {
         // Review r3 F2: a turn with no words (a cough, a blank transcript) is not him up late.
         WaitLineState(ctx) { night.plusMinutes(30) }.heard("")
         WaitLineState(ctx) { night.plusMinutes(31) }.heard("  ")
