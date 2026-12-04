@@ -77,3 +77,24 @@ MAIL_ENV = "LEGION_MAIL"
 
 def mail_enabled() -> bool:
     return os.environ.get(MAIL_ENV, "").strip().lower() == "on"
+
+
+# The explicit Gemini context cache on the agents voice door (`assistant/prompt_cache.py`,
+# `agents/views.py` `_voice_model`): the system prompt and tool declarations are sent once to a
+# cache and each round names it, instead of re-sending about twelve thousand tokens per round. Off
+# unless `on`: with it off the door builds the bare `GeminiClient` as before, request for request.
+PROMPT_CACHE_ENV = "LEGION_AGENTS_PROMPT_CACHE"
+
+
+def prompt_cache_enabled() -> bool:
+    return os.environ.get(PROMPT_CACHE_ENV, "").strip().lower() == "on"
+
+
+# A keep-alive transport to Gemini on the agents voice door (`agents/runtime/model.py`,
+# `KeepAliveTransport`): one HTTPS connection per thread, reused across rounds, instead of a new
+# TCP and TLS handshake per round. Off unless `on`: with it off the door uses `urlopen` as before.
+KEEPALIVE_ENV = "LEGION_AGENTS_KEEPALIVE"
+
+
+def keepalive_enabled() -> bool:
+    return os.environ.get(KEEPALIVE_ENV, "").strip().lower() == "on"

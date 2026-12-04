@@ -55,7 +55,7 @@ from agents import prompt_door, turn_locks, turn_options
 from agents.legion import flags, kinds, limbs, preempt
 from agents.legion.turn import cancel, open_conversation
 from agents.runtime import events as ev
-from agents.runtime.model import GeminiClient
+from agents.runtime.model import GeminiClient, shared_keepalive
 from agents.voice import allowance, pipeline, stage, streaming
 from agents.voice.hedge import HedgedSpeech
 from agents.voice.speech import INPUT_RATE, MAX_AUDIO_BYTES, MAX_UTTERANCE_SECONDS, GeminiSpeech
@@ -313,6 +313,23 @@ def _bad_audio() -> Response:
     )
 
 
+def _voice_model():
+    """The model client of one voice turn (or draft). Both flags off, it is the bare
+    `GeminiClient(key=gemini_key)` of before. `LEGION_AGENTS_KEEPALIVE` gives it the reused
+    connection; `LEGION_AGENTS_PROMPT_CACHE` wraps it in the web assistant's `CachingModel`, whose
+    cache is keyed by model, system and tool declarations, so it falls back inline on its own."""
+    client = (
+        GeminiClient(key=gemini_key, transport=shared_keepalive())
+        if flags.keepalive_enabled()
+        else GeminiClient(key=gemini_key)
+    )
+    if not flags.prompt_cache_enabled():
+        return client
+    from assistant.prompt_cache import CachingModel
+
+    return CachingModel(client)
+
+
 def _speech_client():
     speech = GeminiSpeech(gemini_key, stt_model=voice_engine.text_model())
     return HedgedSpeech(speech) if flags.stt_hedge_enabled() else speech
@@ -326,7 +343,7 @@ def _stream(request, data, utterance, arrived_at=None):
     turn = pipeline.voice_turn(
         request,
         utterance,
-        lambda: GeminiClient(key=gemini_key),
+        _voice_model,
         speech,
         conversation_for=lambda: open_conversation(
             request, data.get("conversation_id"), data["client"]
@@ -645,7 +662,7 @@ class AgentTurnStreamView(_SwitchedAgentsView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         # Draft-start (dark, `preempt.py`): the model's first round on the running guess.
-        drafter = preempt.drafter_for(request, data, options, lambda: GeminiClient(key=gemini_key))
+        drafter = preempt.drafter_for(request, data, options, _voice_model)
         try:
             streamed = streaming.take_utterance(
                 reader,
