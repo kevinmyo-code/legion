@@ -91,7 +91,9 @@ def clips() -> list[dict]:
 def body(text: str) -> dict:
     """CloudSpeechWire.speak(text, VOICE), field for field, its STYLE included."""
     return {
-        "contents": [{"role": "user", "parts": [{"text": text, "speechMetadata": {"style": STYLE}}]}],
+        "contents": [
+            {"role": "user", "parts": [{"text": text, "speechMetadata": {"style": STYLE}}]},
+        ],
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": VOICE}}},
     }
 
