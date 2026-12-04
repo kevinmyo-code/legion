@@ -828,6 +828,66 @@ class CascadeWiringTest {
         assertTrue(player.contains("setStartThresholdInFrames("))
     }
 
+    // --- a barge-in that may not be one (BargeHold, board card voice-bargein-resume) -------------------
+
+    @Test
+    fun `a barge-in pauses a reply whose text is all written, and otherwise cuts it as before`() {
+        val fire = bodyOf(session(), "onBargeIn")
+        val held = fire.indexOf("speaker?.textDone == true && bargeHold.hold(currentUtt)")
+        val pause = fire.indexOf("p.pause()")
+        val cut = fire.indexOf("interrupt(\"barge_in\")")
+        assertTrue("$held $pause $cut", held in 0 until pause && pause < cut)
+        // The utterance the fire starts is held: none of his turn begins until his words decide it.
+        val start = bodyOf(session(), "sendActivityStart")
+        assertTrue(start.indexOf("bargeHold.attach(u)") in 0 until start.indexOf("if (!held) onUserTurnStart()"))
+    }
+
+    @Test
+    fun `a held utterance's end waits for its words before any of the turn's state moves`() {
+        val end = bodyOf(session(), "onTurnEnd")
+        val routed = end.indexOf("bargeHold.ended(u) { onTurnEnd(u, eotAtMs, source, prob) }")
+        assertTrue(routed in 0 until end.indexOf("decideHeld(u)"))
+        for (state in listOf("replan()", "audit.activityEnd()", "scheduleBackchannel(", "turnJob = ")) {
+            assertTrue("$state moves only after a held end is routed", routed < end.indexOf(state))
+        }
+        val decide = bodyOf(session(), "decideHeld")
+        assertTrue(decide.contains("u.result(u.backend.sttFinalTimeoutMs)"))
+        assertTrue(decide.contains("if (!bargeHold.holds(u)) return@launch"))
+        val decided = "if (BargeHold.nothingSaid(stt, stop, drop)) resumeHeld(u) else interrupt(\"barge_in\")"
+        assertTrue(decide.contains(decided))
+    }
+
+    @Test
+    fun `nothing said plays the reply on and drops his utterance, the engine's held turn taken back`() {
+        val resume = bodyOf(session(), "resumeHeld")
+        val released = resume.indexOf("bargeHold.release() ?: return")
+        assertTrue(released in 0 until resume.indexOf("u.engine?.release()"))
+        assertTrue(released < resume.indexOf("player?.resume()"))
+        assertFalse("a resumed reply is not his turn", resume.contains("onUserTurnStart()"))
+        assertFalse(resume.contains("onTurnEnd("))
+    }
+
+    @Test
+    fun `a cut is today's interrupt, then his held turn's start and end in that order`() {
+        val cut = bodyOf(session(), "interrupt")
+        val release = cut.indexOf("val held = bargeHold.release()")
+        val stop = cut.indexOf("speaker?.interrupt()")
+        val cancel = cut.indexOf("turnJob?.cancel()")
+        val start = cut.indexOf("if (h.startHeld) onUserTurnStart()")
+        val end = cut.indexOf("h.end?.invoke()")
+        val order = listOf(release, stop, cancel, start, end)
+        assertTrue("$order", release >= 0 && order.zipWithNext().all { (a, b) -> a < b })
+    }
+
+    @Test
+    fun `the player is never rebuilt under a held reply`() {
+        for (name in listOf("onBargeInDisabled", "onBluetoothConnected")) {
+            val body = bodyOf(session(), name)
+            val cut = body.indexOf("if (bargeHold.held) interrupt(\"barge_in\")")
+            assertTrue(name, cut in 0 until body.indexOf("player?.rebuild()"))
+        }
+    }
+
     private fun session() = stripComments(MainSource.read(MainSource.CASCADE_SESSION))
 
     private fun bodyOf(source: String, name: String): String {
