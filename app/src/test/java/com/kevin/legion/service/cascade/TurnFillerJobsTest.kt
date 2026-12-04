@@ -42,8 +42,8 @@ class TurnFillerJobsTest {
         jobs.startWaitLines(played) { testScheduler.currentTime }
         advanceTimeBy(20_000)
         // Not ended: every wait line of a long wait, 1.5 s then every 2.5 s after each ended (FillerTiming,
-        // 2026-11-21), until each line was said once.
-        assertEquals(listOf(1_500L, 4_800L, 8_100L, 11_400L, 14_700L), played)
+        // 2026-11-21), until the cap: 4 fillers a turn with the acknowledgement (Kevin, 12-04, #521).
+        assertEquals(listOf(1_500L, 4_800L, 8_100L), played)
         jobs.endTurn()
     }
 
