@@ -162,6 +162,13 @@ internal class ReplySpeaker(
     @Volatile var anyText = false
         private set
 
+    /**
+     * The reply's text is all here ([finishText], a whole [say]): its turn has nothing left to run, only
+     * audio to play. A barge-in may then pause it rather than cut it ([BargeHold]).
+     */
+    @Volatile var textDone = false
+        private set
+
     /** When this reply's first answer clip was asked of the voice (its `tts_first_ms` counts from here). */
     @Volatile var firstAskedAtMs: Long? = null
         private set
@@ -227,6 +234,7 @@ internal class ReplySpeaker(
             splitter.flush()?.let { sentence(it) }
             flushGroup()
         }
+        textDone = true
         queue.close()
     }
 
@@ -255,6 +263,7 @@ internal class ReplySpeaker(
         if (!interrupted && line.isNotBlank() && line.length <= SAY_WHOLE_CHARS) {
             anyText = true
             forVoice(line, plain = !tagsAllowed)?.let { send(listOf(it)) }
+            textDone = true
             queue.close()
             return
         }

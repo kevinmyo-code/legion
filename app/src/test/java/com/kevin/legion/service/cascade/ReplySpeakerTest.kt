@@ -543,6 +543,24 @@ class ReplySpeakerTest {
         assertEquals("One two three four five six.", s.spoken())
     }
 
+    /** [BargeHold]: a barge-in may pause a reply only once its turn has nothing left to write. */
+    @Test
+    fun `the text is done only once the reply has all of it, never after an interruption alone`() = runBlocking<Unit> {
+        val s = speaker(FakeVoice(frameDelayMs = 60), Ear())
+        s.text("Still writing. ")
+        assertFalse(s.textDone)
+        s.finishText()
+        assertTrue(s.textDone)
+        val line = speaker(FakeVoice(), Ear())
+        line.say("I'm here.")
+        assertTrue(line.textDone)
+        val cut = speaker(FakeVoice(), Ear())
+        cut.text("Half a ")
+        cut.interrupt()
+        cut.finishText()
+        assertFalse(cut.textDone)
+    }
+
     @Test
     fun `a short scripted line is one whole clip even on a voice that streams`() = runBlocking<Unit> {
         val voice = FakeVoice(streamsText = true)
