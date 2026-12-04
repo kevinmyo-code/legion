@@ -835,8 +835,10 @@ class CascadeWiringTest {
         val fire = bodyOf(session(), "onBargeIn")
         val held = fire.indexOf("speaker?.textDone == true && bargeHold.hold(currentUtt)")
         val pause = fire.indexOf("p.pause()")
+        // The engine hears what he heard with the held utterance, exactly as after a cut.
+        val heard = fire.indexOf("engineBrain?.context?.cutOff(s.spoken().length)")
         val cut = fire.indexOf("interrupt(\"barge_in\")")
-        assertTrue("$held $pause $cut", held in 0 until pause && pause < cut)
+        assertTrue("$held $pause $heard $cut", held in 0 until pause && pause < heard && heard < cut)
         // The utterance the fire starts is held: none of his turn begins until his words decide it.
         val start = bodyOf(session(), "sendActivityStart")
         assertTrue(start.indexOf("bargeHold.attach(u)") in 0 until start.indexOf("if (!held) onUserTurnStart()"))
@@ -853,8 +855,11 @@ class CascadeWiringTest {
         val decide = bodyOf(session(), "decideHeld")
         assertTrue(decide.contains("u.result(u.backend.sttFinalTimeoutMs)"))
         assertTrue(decide.contains("if (!bargeHold.holds(u)) return@launch"))
-        val decided = "if (BargeHold.nothingSaid(stt, stop, drop)) resumeHeld(u) else interrupt(\"barge_in\")"
+        val decided = "if (stt != null && BargeHold.nothingSaid(stt, stop, drop)) resumeHeld(u) " +
+            "else interrupt(\"barge_in\")"
         assertTrue(decide.contains(decided))
+        // A draft that took his words is his: never read as a cancelled, empty utterance.
+        assertTrue(decide.contains("val stt = if (drafted) null else u.result(u.backend.sttFinalTimeoutMs)"))
     }
 
     @Test
