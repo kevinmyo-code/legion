@@ -8,7 +8,7 @@ The phone writes these lines from GeminiLiveSession / LiveToolbox (see LiveLaten
                                            toolCall received to toolResponse sent; any other
                                            trailing key=value field is ignored
     ask_engine_ms=<n> model=<id> result=<type>
-    eot_ms=<n> eot_reason=<base|extended|cap|fallback|finished|early> eot_longest_silence_ms=<n> st_checks=<n>
+    eot_ms=<n> eot_reason=<base|extended|cap|fallback|finished|early|short> eot_longest_silence_ms=<n> st_checks=<n>
         st_scores=<score@asked>arrived,...>  silence before the phone's activityEnd (local end of turn);
                                            extended = a Smart Turn hold carried some silence of the
                                            turn past 700 ms; st_scores holds the last 4 checks only;

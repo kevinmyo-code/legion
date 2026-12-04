@@ -38,6 +38,11 @@ package com.kevin.legion.service.turn
  *   end), so the score alone guards a mid-sentence pause: a silence that already
  *   heard "not done" keeps the [finishedMs] rule however high a later check scores, and a verdict
  *   that lands at or after [finishedMs] (a slow phone) ends exactly as before.
+ * - **A short start waits (12-04, Kevin's split requests):** with [finishedMs] on, a turn with under
+ *   [SHORT_SPEECH_MS] of speech whose "done" is not clear (under [EARLY_THRESHOLD]) ends at
+ *   [SHORT_END_MS] of silence, [Reason.SHORT], not at [finishedMs]. Both of that day's fragments were
+ *   0.2-0.4 s of speech scored 0.94 and ended at 512 ms; he went on 1.3-1.45 s into the silence, and
+ *   each half was sent alone. The short replies that were whole (0.98) still end early.
  */
 @Suppress("TooManyFunctions") // the fold, plus one small step per rule (the finished end added three)
 internal class EndOfTurnPolicy(
@@ -57,7 +62,7 @@ internal class EndOfTurnPolicy(
 
     enum class Reason(val wire: String) {
         BASE("base"), EXTENDED("extended"), CAP("cap"), FALLBACK("fallback"), FINISHED("finished"),
-        EARLY("early"),
+        EARLY("early"), SHORT("short"),
     }
 
     sealed interface Action {
@@ -87,6 +92,9 @@ internal class EndOfTurnPolicy(
     private var phase = Phase.IDLE
     private var candidateWindows = 0
     private var silenceMs = 0
+
+    /** Speech heard in this turn so far: its onset, then every window at or above [END_PROB]. */
+    private var speechMs = 0
     private var hold = false
     private var anyResult = false
 
@@ -130,12 +138,14 @@ internal class EndOfTurnPolicy(
                 silenceMs = 0
                 advanceSilence()
             } else {
+                speechMs += WINDOW_MS
                 emptyList()
             }
         }
         Phase.SILENCE -> {
             if (prob >= START_PROB) {
                 val was = silenceMs
+                speechMs += WINDOW_MS
                 resetSilence()
                 phase = Phase.SPEAKING
                 listOf(Action.SpeechResumed(was))
@@ -150,6 +160,7 @@ internal class EndOfTurnPolicy(
         if (inActivity) return null
         phase = Phase.SPEAKING
         candidateWindows = 0
+        speechMs = 0
         resetSilence()
         scores.clear()
         extendedThisTurn = false
@@ -198,6 +209,7 @@ internal class EndOfTurnPolicy(
     fun reset() {
         phase = Phase.IDLE
         candidateWindows = 0
+        speechMs = 0
         resetSilence()
         scores.clear()
         extendedThisTurn = false
@@ -209,6 +221,7 @@ internal class EndOfTurnPolicy(
         phase = Phase.SPEAKING
         val onset = candidateWindows
         candidateWindows = 0
+        speechMs = onset * WINDOW_MS
         resetSilence()
         scores.clear()
         extendedThisTurn = false
@@ -231,15 +244,26 @@ internal class EndOfTurnPolicy(
     private fun finishedApplies(first: Boolean): Boolean =
         finishedMs < baseMs && silenceMs < baseMs && (first || hold)
 
-    /** [clear]: the silence's first verdict, scoring high. It ends early only if it beat [finishedMs]. */
+    /**
+     * [clear]: the silence's first verdict, scoring high. It ends early only if it beat [finishedMs];
+     * a verdict that is not clear on a short start waits [SHORT_END_MS].
+     */
     private fun finish(clear: Boolean): List<Action> {
         hold = false
-        val at = if (earlyEnd && clear && silenceMs < finishedMs) EARLY_MS else finishedMs
+        val at = when {
+            earlyEnd && clear && silenceMs < finishedMs -> EARLY_MS
+            !clear && speechMs < SHORT_SPEECH_MS -> SHORT_END_MS
+            else -> finishedMs
+        }
         finishAtMs = at
         return if (silenceMs >= at) end(finishReason(at)) else emptyList()
     }
 
-    private fun finishReason(at: Int) = if (at < finishedMs) Reason.EARLY else Reason.FINISHED
+    private fun finishReason(at: Int) = when {
+        at > finishedMs -> Reason.SHORT
+        at < finishedMs -> Reason.EARLY
+        else -> Reason.FINISHED
+    }
 
     /** The silence end that applies now, or null while the turn goes on. */
     private fun silenceEnd(): Reason? {
@@ -247,7 +271,7 @@ internal class EndOfTurnPolicy(
         return when {
             silenceMs >= CAP_MS -> Reason.CAP
             hold -> null
-            at != null && silenceMs >= at -> finishReason(at)
+            at != null -> if (silenceMs >= at) finishReason(at) else null
             silenceMs < baseMs -> null
             extendedThisTurn -> Reason.EXTENDED
             smartAvailable -> Reason.BASE
@@ -303,5 +327,11 @@ internal class EndOfTurnPolicy(
 
         /** The least silence an early end takes; a verdict landing sooner waits for it. */
         const val EARLY_MS = 300
+
+        /** Under this much speech a turn is a short start: an unclear "done" waits [SHORT_END_MS]. */
+        const val SHORT_SPEECH_MS = 600
+
+        /** A short start's end on an unclear "done": past the 1.3-1.45 s pauses he went on after. */
+        const val SHORT_END_MS = 1_800
     }
 }

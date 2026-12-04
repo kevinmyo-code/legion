@@ -345,6 +345,61 @@ class EndOfTurnPolicyTest {
         assertEquals(512, end.silenceMs)
     }
 
+    // --- a short start waits (12-04): 0.2-0.4 s of speech scored 0.94, then he went on ----------------
+
+    /** The cascade, speech confirmed with [windows] windows of it in all (the onset is 7). */
+    private fun cascadeSaid(windows: Int): EndOfTurnPolicy {
+        val p = EndOfTurnPolicy(true, finishedMs = EndOfTurnPolicy.FINISHED_MS, earlyEnd = true)
+        repeat(windows) { p.onWindow(speech) }
+        assertTrue(p.inActivity)
+        return p
+    }
+
+    @Test
+    fun `a short start with an unclear done waits past the pause he went on after`() {
+        val p = cascadeSaid(7)
+        assertTrue(firstVerdict(p, 288, 0.94f).isEmpty())
+        assertTrue(actions(p, 1_400).none { it is Action.EndActivity })
+        val end = actions(p, 600).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.SHORT, end.reason)
+        // The first 32 ms window at or past the mark.
+        assertEquals(1_824, end.silenceMs)
+    }
+
+    @Test
+    fun `a short start that goes on after 1_4 s of silence stays one turn`() {
+        val p = cascadeSaid(7)
+        assertTrue(firstVerdict(p, 288, 0.94f).isEmpty())
+        assertTrue(actions(p, 1_150).none { it is Action.EndActivity })
+        assertTrue(p.onWindow(speech).single() is Action.SpeechResumed)
+        assertTrue(p.inActivity)
+    }
+
+    @Test
+    fun `a barge-in of a few words with an unclear done waits too`() {
+        val p = EndOfTurnPolicy(true, finishedMs = EndOfTurnPolicy.FINISHED_MS, earlyEnd = true)
+        assertEquals(Action.StartActivity(0), p.forceStart())
+        repeat(12) { p.onWindow(speech) }
+        assertTrue(firstVerdict(p, 320, 0.94f).isEmpty())
+        assertTrue(actions(p, 1_000).none { it is Action.EndActivity })
+    }
+
+    @Test
+    fun `a short reply scored clear still ends early`() {
+        val p = cascadeSaid(7)
+        val end = firstVerdict(p, 352, 0.98f).single() as Action.EndActivity
+        assertEquals(Reason.EARLY, end.reason)
+    }
+
+    @Test
+    fun `past the short start an unclear done keeps the 500 ms rule`() {
+        val p = cascadeSaid(7 + EndOfTurnPolicy.SHORT_SPEECH_MS / windowMs)
+        assertTrue(firstVerdict(p, 288, 0.94f).isEmpty())
+        val end = actions(p, 400).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.FINISHED, end.reason)
+        assertEquals(512, end.silenceMs)
+    }
+
     @Test
     fun `smart turn failing leaves silence only, never an early end`() {
         val p = cascadeSpeaking()
