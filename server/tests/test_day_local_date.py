@@ -97,7 +97,7 @@ def test_the_twin_counts_this_evenings_discussion_open_today():
 def test_an_all_day_discussion_is_due_until_the_end_of_its_own_day():
     # An all-day row is stored at UTC midnight of its date.
     row = _row(FIRST_POST_IN, dt.datetime(2027, 3, 9, tzinfo=dt.UTC), all_day=True)
-    assert twins._due_at(row, CHICAGO) == dt.datetime(
+    assert twins._due_at(row.starts_at, row.all_day, CHICAGO) == dt.datetime(
         2027, 3, 9, 23, 59, 59, 999000, tzinfo=CHICAGO
     )
     assert twins._input(row, CHICAGO, EVENING).done is False
