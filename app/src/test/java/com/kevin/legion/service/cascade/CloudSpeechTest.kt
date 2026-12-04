@@ -790,10 +790,15 @@ class CloudSpeechTest {
 
     @Test
     fun `a reply speaks through the cloud voice in order, first sentence alone, rest together`() = runBlocking<Unit> {
+        val restAsked = CompletableDeferred<Unit>()
         val fake = FakeGemini { _, body, on ->
             val text = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
-            // The first sentence is the slowest: order must still hold.
-            if (text.startsWith("One")) delay(80)
+            // The first sentence answers only after the rest is asked and answered: play order must still hold.
+            if (text.startsWith("Two")) restAsked.complete(Unit)
+            if (text.startsWith("One")) {
+                withTimeout(1_000) { restAsked.await() }
+                delay(80)
+            }
             on(audioEv(text.toByteArray()))
             StreamOutcome.Ok
         }
@@ -814,7 +819,9 @@ class CloudSpeechTest {
         val asked = fake.calls.map { (_, b) ->
             b.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text")
         }
-        assertEquals(listOf("One sentence here.", "Two sentences now. Three."), asked)
+        // Two clips are fetched at once (two permits), so the order they reach the transport is not
+        // fixed; only what each one asked for is. CI caught the two the other way round (2026-12-04).
+        assertEquals(listOf("One sentence here.", "Two sentences now. Three."), asked.sorted())
         // The fake echoes the text as audio; an odd trailing byte waits for a next chunk that never comes.
         assertEquals(listOf("One sentence here.", "Two sentences now. Three"), played.map { it.trim() })
     }
