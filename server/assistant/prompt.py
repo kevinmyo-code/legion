@@ -61,11 +61,20 @@ _NEVER_SAVE = (
     "or bank number. "
 )
 
-# Every engine-brain specialist reads this (`agents/specs/locked.py`). Chat is the default (Kevin,
-# 2026-11-25, #449): the phone's own `CHAT_FIRST_CLAUSE`, word for word (its Kotlin twin is pinned
-# by `tests/test_assistant_prompt.py`), missed when the brain moved to the engine. Then the engine's
-# half of the same rule (Kevin, 2026-12-04): what else is chat, and what a tool is for.
-DIRECT_ANSWER_CLAUSE = shared_clauses.CHAT_FIRST_CLAUSE + (
+# Chat is the default (Kevin, 2026-11-25, #449): the phone's own `CHAT_FIRST_CLAUSE`
+# (`ai/AriaBrain.kt`), word for word, missed when the brain moved to the engine. Its Kotlin twin is
+# pinned by `tests/test_agents_outside_answer.py`. Kept out of `shared_clauses.txt` on purpose:
+# every clause there rides the phone's OTA pack (`gen_pack.py`), and this one is already in the
+# phone's code.
+CHAT_FIRST_CLAUSE = (
+    "Always call the matching tool before claiming you've done something. Chat and general "
+    "questions need no tool. Use his calendar, memory or records only when asked about them; "
+    'confirm a memory save only when asked. "I love hiking" gets a reply, not a save; "how far '
+    'is the moon?" an answer, not a calendar check. '
+)
+# Every engine-brain specialist reads this (`agents/specs/locked.py`): the chat-first rule, then the
+# engine's half of it (Kevin, 2026-12-04): what else is chat, and what a tool is for.
+DIRECT_ANSWER_CLAUSE = CHAT_FIRST_CLAUSE + (
     "Opinions, suggestions and plans you are asked to make are chat too: answer them directly, "
     "with no tool and no search. A tool runs only for this household's own data (the calendar, "
     "money, lists, records and the like), a fact that changes (opening hours, prices, news, "

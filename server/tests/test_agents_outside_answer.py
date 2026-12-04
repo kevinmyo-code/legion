@@ -118,7 +118,7 @@ def test_the_engine_prompt_keeps_the_chat_first_rule():
     from agents.legion.specs import load_specs
     from agents.legion.turn import system_for
     from agents.specs.locked import LOCKED
-    from assistant.shared_clauses import CHAT_FIRST_CLAUSE
+    from assistant.prompt import CHAT_FIRST_CLAUSE
 
     for words in (
         "Always call the matching tool before claiming you've done something.",
@@ -131,3 +131,11 @@ def test_the_engine_prompt_keeps_the_chat_first_rule():
         assert words in CHAT_FIRST_CLAUSE and words in LOCKED, words
     for name, spec in load_specs().items():
         assert CHAT_FIRST_CLAUSE in system_for(spec, None), name
+
+
+def test_the_chat_first_rule_is_the_phones_word_for_word():
+    from assistant.prompt import CHAT_FIRST_CLAUSE
+    from tests.kotlin_strings import ANDROID_SRC, read_constant
+
+    phone = read_constant(ANDROID_SRC / "ai" / "AriaBrain.kt", "CHAT_FIRST_CLAUSE")
+    assert phone == CHAT_FIRST_CLAUSE, "the engine's chat-first rule drifted from the phone's"
