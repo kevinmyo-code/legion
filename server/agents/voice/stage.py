@@ -47,6 +47,14 @@ TIMING_KEYS = (
     "ack",
     "filler_ms",
     "first_sound_ms",
+    # Where the brain's time went (names and numbers only; `turn_cost.py` fills the detail from the
+    # turn's own trace rows): the router's decision, the speech-to-text path (`batch` or `live`),
+    # each model round as `round:ft<first token ms>/t<total ms>/in<prompt tokens>/c<cached>`
+    # joined by `|`, each tool call as `name:ms` joined by `|`.
+    "router_ms",
+    "stt_mode",
+    "round_detail",
+    "tool_detail",
 )
 
 

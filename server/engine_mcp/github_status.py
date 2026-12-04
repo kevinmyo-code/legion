@@ -33,9 +33,11 @@ API: GitHub REST v3, `https://api.github.com`, `X-GitHub-Api-Version: 2022-11-28
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
@@ -132,7 +134,9 @@ def _get(cfg: Config, path: str):
             raw = response.read()
     except urllib.error.HTTPError as exc:
         raise GitHubFailed(_http_sentence(exc.code), exc.code) from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    # http.client's errors (a body cut short, a garbled status line) are not OSError: one bad repo
+    # must read as "could not be reached" for that repo, not escape as a 500 for the whole read.
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
         raise GitHubFailed(
             f"GitHub could not be reached ({type(exc).__name__}), so nothing is known."
         ) from exc
@@ -295,6 +299,66 @@ def summarize_pages(repo: str, body: dict | None) -> tuple[str, dict]:
     if error:
         text += f", error: {error}"
     return text + ".", row
+
+
+# --------------------------------------------------------------------------- counts (the lab)
+
+BUILD_STATES = ("passing", "failing", "running", "none", "unknown")
+PAGE = 100
+_FAILING = frozenset({"failure", "timed_out", "startup_failure"})
+_PASSING = frozenset({"success", "skipped", "neutral"})
+
+
+def _builds(runs: list) -> str:
+    """The latest push run per workflow (by `workflow_id`, never by name, which anyone with a
+    workflow file can repeat), then the first rule that matches."""
+    latest: dict = {}
+    for run in runs:
+        if isinstance(run, dict) and run.get("workflow_id") not in latest:
+            latest[run.get("workflow_id")] = run
+    if not latest:
+        return "none"
+    shown = list(latest.values())
+    if any(r.get("status") != "completed" for r in shown):
+        return "running"
+    conclusions = {r.get("conclusion") for r in shown}
+    if conclusions & _FAILING:
+        return "failing"
+    if conclusions <= _PASSING:
+        return "passing"
+    return "unknown"
+
+
+def counts(repo: str, cfg: Config) -> dict:
+    """{"builds", "pull_requests": int, "issues": int|None, "capped": bool}; no GitHub text.
+    Raises GitHubFailed.
+
+    For the lab (`board/lab.py`): counts and a build state only, so nothing a stranger can write
+    on a public repo (a title, a branch, a workflow name) ever leaves this function. The default
+    branch is read only to ask for its runs."""
+    meta = _get(cfg, f"/repos/{repo}")
+    if not isinstance(meta, dict):
+        raise GitHubFailed("GitHub's repo answer was not an object.")
+    branch = urllib.parse.quote(str(meta.get("default_branch") or ""))
+    runs = _get(cfg, f"/repos/{repo}/actions/runs?event=push&branch={branch}&per_page=20")
+    listed = runs.get("workflow_runs") if isinstance(runs, dict) else None
+    if not isinstance(listed, list):
+        raise GitHubFailed("GitHub's Actions answer had no list of runs.")
+    pulls = _get(cfg, f"/repos/{repo}/pulls?state=open&per_page={PAGE}")
+    if not isinstance(pulls, list):
+        raise GitHubFailed("GitHub's pull requests answer was not a list.")
+    open_count = meta.get("open_issues_count")
+    if not isinstance(open_count, int) or isinstance(open_count, bool):
+        raise GitHubFailed("GitHub's repo answer had no open issue count.")
+    pull_requests = len(pulls)
+    capped = pull_requests >= PAGE
+    return {
+        "builds": _builds(listed),
+        "pull_requests": pull_requests,
+        # GitHub's open_issues_count counts open pull requests too.
+        "issues": None if capped else max(0, open_count - pull_requests),
+        "capped": capped,
+    }
 
 
 def status(aspect: str, repo: str, cfg: Config) -> tuple[str, dict]:

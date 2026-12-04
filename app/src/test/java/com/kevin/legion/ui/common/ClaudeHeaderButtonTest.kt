@@ -55,7 +55,7 @@ class ClaudeHeaderButtonTest {
         val apps = rule.onNodeWithContentDescription("Apps").getBoundsInRoot()
         assertTrue("Claude button left of the gear", claude.right <= gear.left)
         assertTrue("and right of Apps, so nothing sits between it and the gear", apps.right <= claude.left)
-        rule.onNodeWithContentDescription("Claude sessions").assertExists()
+        rule.onNodeWithContentDescription("Lab").assertExists()
         rule.onNodeWithText("2").assertExists()
         rule.onNodeWithTag(CLAUDE_BUTTON_TAG)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2 running"))

@@ -1735,6 +1735,11 @@ def test_every_mcp_tool_is_scoped_by_household(
     covered.add("board_status")
     is_error, text, _ = call(mcp_b, "board_status", {})
     assert is_error and text.startswith("Nothing was read."), text
+    # lab_status (LAB-517 T2) is never run over /mcp either: its result carries card titles and
+    # session names only LEGION's own voice speaks (test_lab.py covers member privacy).
+    covered.add("lab_status")
+    is_error, text, _ = call(mcp_b, "lab_status", {})
+    assert is_error and text.startswith("Nothing was read."), text
     # add_backlog_idea (backlog intake) is never run over /mcp: it saves only on a yes in a later
     # turn, which /mcp cannot tell apart (test_board_ideas.py covers member privacy).
     covered.add("add_backlog_idea")

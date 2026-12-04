@@ -18,6 +18,7 @@ Nothing here may break a turn: every failure is logged and the line goes out wit
 from __future__ import annotations
 
 import logging
+import threading
 
 from django.db import DatabaseError, transaction
 from django.db.models import Count, Sum
@@ -26,6 +27,26 @@ from agents.models import AgentModelCall, AgentToolCall, AgentTurn
 from agents.voice import stage
 
 log = logging.getLogger(__name__)
+
+# The router's decision time, handed from the turn (`legion/turn.py`) to the log line's settle by
+# turn id. In process and bounded: a turn whose line never settles (a crash) leaves one small entry,
+# and the oldest go first.
+_ROUTER_MS: dict = {}
+_ROUTER_LOCK = threading.Lock()
+_ROUTER_KEEP = 256
+
+
+def note_router(turn_id, ms: int) -> None:
+    with _ROUTER_LOCK:
+        _ROUTER_MS[str(turn_id)] = ms
+        while len(_ROUTER_MS) > _ROUTER_KEEP:
+            _ROUTER_MS.pop(next(iter(_ROUTER_MS)))
+
+
+def _take_router(turn_id) -> int | None:
+    with _ROUTER_LOCK:
+        return _ROUTER_MS.pop(str(turn_id), None)
+
 
 STT_NODE = "stt"
 AGENT_NODE = "agent"
@@ -47,6 +68,9 @@ def settle(turn_id, timings: dict, *, write_stt: bool) -> str:
             if write_stt:
                 _write_stt(turn, timings)
             _fill_rounds(turn, timings)
+            router_ms = _take_router(turn.pk)
+            if router_ms is not None:
+                timings["router_ms"] = router_ms
             total = AgentModelCall.objects.filter(turn=turn).aggregate(s=Sum("cost_micro_usd"))
             return f" turn={turn.pk} cost_micro_usd={total['s'] or 0}"
     except DatabaseError:
@@ -92,3 +116,15 @@ def _fill_rounds(turn: AgentTurn, timings: dict) -> None:
         cached_tokens=rounds["cached"] or 0,
         output_tokens=rounds["out"] or 0,
     )
+    per_round = AgentModelCall.objects.filter(turn=turn, node=AGENT_NODE).order_by("round", "pk")
+    timings["round_detail"] = "|".join(
+        f"{r.round}:ft{_n(r.first_token_ms)}/t{_n(r.total_ms)}"
+        f"/in{_n(r.prompt_tokens)}/c{_n(r.cached_tokens)}"
+        for r in per_round
+    )
+    per_tool = AgentToolCall.objects.filter(turn=turn).order_by("pk")
+    timings["tool_detail"] = "|".join(f"{t.tool}:{_n(t.ms)}" for t in per_tool)
+
+
+def _n(value) -> int:
+    return -1 if value is None else value

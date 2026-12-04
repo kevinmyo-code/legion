@@ -184,6 +184,8 @@ RECRUITER_DENIED: dict[str, str] = {
     "board.action_views.ActionAllowView": "a demo visit has no laptop board",
     "board.action_views.ActionDeclineView": "a demo visit has no laptop board",
     "board.action_views.PulledActionView": "a demo visit has no laptop board",
+    # LAB-517 T2: the lab is that board, a member's Claude machines and the owner's GitHub.
+    "board.lab_views.LabView": "a demo visit has no lab",
     "household.households.InviteListCreateView": _SETTINGS,
     "household.households.InviteDetailView": _SETTINGS,
     "household.households.MemberDetailView": _SETTINGS,

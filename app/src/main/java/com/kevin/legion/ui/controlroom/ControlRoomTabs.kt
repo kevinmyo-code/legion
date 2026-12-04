@@ -1,6 +1,7 @@
 package com.kevin.legion.ui.controlroom
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,21 +12,50 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kevin.legion.R
+import com.kevin.legion.ui.theme.soft.MsIcon
 import com.kevin.legion.ui.theme.soft.SoftColors
 import com.kevin.legion.ui.theme.soft.TypesetType
 
-/** One ruled row: a strong line, then each detail line under it. */
+/**
+ * One ruled row: a strong line, then each detail line under it. With [onClick] the whole row is one
+ * button named by its title, with the Controls link row's arrow at its end (shared with the Lab,
+ * LAB-517 T2); without it the row draws exactly as it always has.
+ */
 @Composable
-private fun Ruled(title: String, vararg lines: String, flag: Boolean = false, extra: @Composable () -> Unit = {}) {
-    Column(gutter.padding(vertical = 10.dp)) {
-        Text(title, style = TypesetType.bodyStrong, color = SoftColors.text)
-        lines.filter { it.isNotBlank() }.forEach {
-            Text(it, style = TypesetType.small, color = if (flag) SoftColors.caution else SoftColors.text2)
+internal fun Ruled(
+    title: String,
+    vararg lines: String,
+    flag: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    extra: @Composable () -> Unit = {},
+) {
+    val body: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier) {
+            Text(title, style = TypesetType.bodyStrong, color = SoftColors.text)
+            lines.filter { it.isNotBlank() }.forEach {
+                Text(it, style = TypesetType.small, color = if (flag) SoftColors.caution else SoftColors.text2)
+            }
+            extra()
         }
-        extra()
+    }
+    if (onClick == null) {
+        body(gutter.padding(vertical = 10.dp))
+    } else {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = title, onClick = onClick)
+                .padding(end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            body(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp))
+            MsIcon(R.drawable.ms_arrow_forward, contentDescription = null, tint = SoftColors.text2, size = 20.dp)
+        }
     }
     HorizontalDivider(thickness = 1.dp, color = SoftColors.barRule, modifier = Modifier.padding(horizontal = 16.dp))
 }

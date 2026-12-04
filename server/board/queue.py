@@ -60,7 +60,10 @@ def _epoch(when) -> int:
     return int(when.timestamp()) if when is not None else 0
 
 
-def _approvals(request, now) -> list[str]:
+def approval_tasks(request, now):
+    """His Claude tasks that stopped for his yes (`needs_confirmation`, the last week) with no yes
+    sent yet, as a QuerySet of `ClaudeTask`. The control room count and the lab (`board.lab`) both
+    read this one rule."""
     from claude_session.models import NEEDS_CONFIRMATION, ClaudeTask
     from household.tenancy import scoped
 
@@ -74,10 +77,13 @@ def _approvals(request, now) -> list[str]:
         status=NEEDS_CONFIRMATION,
         created_at__gte=now - APPROVALS_WITHIN,
     )
-    yes_sent = set(
-        tasks.filter(confirms=True, parent__in=asked).values_list("parent_id", flat=True)
-    )
-    keys = [f"task:{t}" for t in asked.values_list("id", flat=True) if t not in yes_sent]
+    # `parent__in=asked` keeps every parent_id here non-null, so the NOT IN below never meets one.
+    yes_sent = tasks.filter(confirms=True, parent__in=asked).values("parent_id")
+    return asked.exclude(id__in=yes_sent)
+
+
+def _approvals(request, now) -> list[str]:
+    keys = [f"task:{t}" for t in approval_tasks(request, now).values_list("id", flat=True)]
     if flags.actions_enabled():
         keys += [
             f"action:{a.id}"

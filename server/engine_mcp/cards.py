@@ -25,6 +25,10 @@ transcript. The format is shared with the phone, so its field names are fixed:
 - resume: `image` (the page as a PNG, `/api/demo/asset/resume_image`, or null), `pdf`
   (`/api/demo/asset/resume`), `alt`. Links, never bytes; built by `demo.tools.resume_card` for
   `show_resume`, recruiters only. The phone draws none, like `diagram`.
+- lab (LAB-517 T2): `at`, `board` ("ok" or "never_sent"), `note` (the board's freshness line),
+  `projects`, `places` and `github`, built by `board.lab` for `lab_status` and `GET /api/lab`
+  (`lab_card` below; `shared/cards/lab.json` holds one made-up example). Not a recruiter kind,
+  and the web draws none until it learns the kind (its `asCard` drops one it does not know).
 
 Three general kinds (2026-11-15), drawn by the web and the phone alike. Their field names are
 single words, so the engine's snake_case and the phone's camelCase spell them the same, and
@@ -1278,3 +1282,18 @@ def drives_card(rows: list[dict], zone, more: bool = False) -> dict | None:
     )
     card["more"] = max(len(ordered) - len(shown), 0)
     return card
+
+
+# =============================================================================
+# The lab: lab_status and GET /api/lab (LAB-517 T2)
+# =============================================================================
+
+
+def lab_card(parts: dict) -> dict:
+    """`board.lab.build`'s parts as the Lab card: the board's freshness line is its `note`, every
+    other part rides as it is. No `check()`: `lab` is not a general kind. Always called through
+    `safe()`, so a bad part is no card, never a failed read."""
+    return {
+        **_common("lab", "Lab", None, None, parts["freshness"], key="lab"),
+        **{k: v for k, v in parts.items() if k != "freshness"},
+    }

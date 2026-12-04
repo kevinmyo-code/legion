@@ -28,6 +28,18 @@ class ServerCardsTest {
     }
 
     @Test
+    fun `a lab card parses with its key, and a bad key drops the key, not the card`() {
+        val lab = ServerCards.parse(com.kevin.legion.board.LabFixture.card) as ConversationCard.Lab
+        assertEquals("lab", lab.key)
+        assertEquals("Lab", lab.title)
+        assertEquals("The laptop's board, sent 3 minutes ago.", lab.note)
+        assertEquals(listOf("LEGION phone", "Jeep"), lab.view.projects.map { it.name })
+        val bad = ServerCards.parse(com.kevin.legion.board.LabFixture.card.put("key", "Not A Key"))
+        assertNull((bad as ConversationCard.Lab).key)
+        assertEquals(2, bad.view.projects.size)
+    }
+
+    @Test
     fun `a car card from next_service reads only the service part`() {
         val card = ServerCards.parse(
             json(
