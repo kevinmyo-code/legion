@@ -18,15 +18,18 @@ each open series is expanded over the window by `api.recurrence` (the engine's o
 to the shared recurrence vectors), skips removed, and each occurrence in the window is an item
 like any other. A series that starts after the window, or ended before it, has none. **A read
 lists at most `READ_LIMIT_MAX` rows**, one-offs and occurrences together in day order, trimmed to
-whole days: the rest are named in `says` from the day they start, which sends the turn to the
-model, and a series is expanded no further than that. A Canvas
+whole days: the rest are named in `says` as not listed from the day they start, which sends the
+turn to the model, and a series is expanded no further than that. `open_items` holds at most
+`READ_LIMIT_MAX` in all: the window's, then the newest of those from before it, the rest named.
+**Nothing is said to be empty past what was read and listed:** on a cut read "nothing open is due"
+names the days before the cut, and with a source unread it is not said at all. A Canvas
 task is done when ticked or when its `structured_meta` says submitted or excused
 (`DueReader.handedIn`).
 
 **`read_list`** ports `LiveToolbox.readList`: the member's reminders (`kind = reminder`), each
 with its due day in words (a repeating one's next time) or "no date set", open first; plus the
 open lines of the household's "Todo" checklist under `todo_list` (`ListRouting`: "what's on my
-to-do list" is ambiguous, both ride along).
+to-do list" is ambiguous, both ride along). Reminders past `READ_LIMIT_MAX` are counted and named.
 
 Every read goes through `visible()`: shared rows and the member's own private ones only.
 """
@@ -58,6 +61,9 @@ TODO_KEY = "todo_list"
 # `says` adds this only when the read looked for overdue rows (the window reaches today, every
 # source read) and found none; code repeats it only from there (`read_words.due_words`).
 NOTHING_OVERDUE = "Nothing is overdue."
+# `says` (and `read_list`'s message) name rows that were read but left out with this; code never
+# speaks a read that carries it (`read_words`).
+NOT_LISTED = "not listed"
 
 _NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
 
@@ -85,13 +91,28 @@ class DueEntry:
 
 
 @dataclass(frozen=True)
+class Cut:
+    """The window is listed whole only before `day`: `more` rows from it on were read but not
+    listed, a lower bound unless `exact`."""
+
+    day: date
+    more: int
+    exact: bool
+
+
+@dataclass(frozen=True)
 class DueSummary:
     from_day: date
     to_day: date
     open: list
     done_count: int
+    # What was not read at all (a repeat rule, series past the cap): anything may be missing.
     unreadable: list
     today: date | None
+    cut: Cut | None = None
+    # Open items from before the window that were read but left out by the bound.
+    earlier_more: int = 0
+    cap: int | None = None
 
 
 def normalise(title: str) -> str:
@@ -120,7 +141,9 @@ def dedupe(inputs: list[DueInput]) -> list[DueInput]:
     return list(out.values())
 
 
-def summarize(inputs, from_day, to_day, today, now, unreadable=()) -> DueSummary:
+def summarize(inputs, from_day, to_day, today, now, unreadable=(), *, cut=None, cap=None):
+    """What is due. With `cap`, `open` holds at most that many: the window's own (already within
+    it), then the newest from before the window; the rest are counted in `earlier_more`."""
     task_floor = today - timedelta(days=TASK_OVERDUE_LOOKBACK_DAYS)
     kept: list[DueEntry] = []
     for item in dedupe(inputs):
@@ -140,7 +163,56 @@ def summarize(inputs, from_day, to_day, today, now, unreadable=()) -> DueSummary
         key=lambda e: (not e.overdue, e.item.at, normalise(e.item.title)),
     )
     done = sum(1 for e in kept if e.item.done and from_day <= e.item.date <= to_day)
-    return DueSummary(from_day, to_day, open_, done, list(unreadable), today)
+    earlier = [e for e in open_ if e.item.date < from_day]
+    room = max(0, cap - (len(open_) - len(earlier))) if cap is not None else len(earlier)
+    more = len(earlier) - room
+    if more > 0:
+        newest = sorted(earlier, key=lambda e: (e.item.at, normalise(e.item.title)), reverse=True)
+        listed = {id(e) for e in newest[:room]}
+        open_ = [e for e in open_ if e.item.date >= from_day or id(e) in listed]
+    return DueSummary(
+        from_day, to_day, open_, done, list(unreadable), today, cut, max(more, 0), cap
+    )
+
+
+def day_words(d: date, today: date | None) -> str:
+    """ "today (Tue 2026-03-10)", or "Fri 2026-05-15" for a day with no word."""
+    word = {0: "today", 1: "tomorrow", -1: "yesterday"}.get((d - today).days) if today else None
+    return f"{word} ({d:%a} {d.isoformat()})" if word else f"{d:%a} {d.isoformat()}"
+
+
+def _more(n: int, one: str, many: str) -> str:
+    return f"{n} more {one if n == 1 else many}"
+
+
+def cut_words(cut: Cut, today: date | None) -> str:
+    """ "at least 405 more items from Fri 2026-05-15 on"."""
+    more = _more(cut.more, "item", "items")
+    return f"{'' if cut.exact else 'at least '}{more} from {day_words(cut.day, today)} on"
+
+
+def _nothing_due_scope(s: DueSummary) -> str | None:
+    """The stretch a "nothing open is due" sentence may name: only what was read and listed
+    whole. None with a source unread (anything may be missing anywhere) or a cut on day one."""
+    if s.unreadable:
+        return None
+    if s.cut is None:
+        return "in this window"
+    if s.cut.day <= s.from_day:
+        return None
+    return f"before {day_words(s.cut.day, s.today)}"
+
+
+def _looked_for_overdue(s: DueSummary) -> bool:
+    """The read saw every overdue row: the window reaches today, every source was read, none
+    from before the window was left out, and no cut fell on or before today."""
+    return (
+        s.today is not None
+        and not s.to_day < s.today
+        and not s.unreadable
+        and s.earlier_more == 0
+        and (s.cut is None or s.cut.day > s.today)
+    )
 
 
 def due_when(item: DueInput, today: date | None) -> str:
@@ -169,13 +241,22 @@ def says(s: DueSummary) -> str:
         parts.append(open_says(overdue, True, s.today))
     if not_yet:
         parts.append(open_says(not_yet, False, s.today))
-    else:
-        parts.append(f"Nothing {'else ' if overdue else ''}open is due in this window.")
-    looked = s.today is not None and not s.to_day < s.today and not s.unreadable
-    if not overdue and looked:
+    elif (scope := _nothing_due_scope(s)) is not None:
+        parts.append(f"Nothing {'else ' if overdue else ''}open is due {scope}.")
+    if not overdue and _looked_for_overdue(s):
         parts.append(NOTHING_OVERDUE)
     if s.done_count > 0:
         parts.append(f"{s.done_count} already done.")
+    left_out = [cut_words(s.cut, s.today)] if s.cut is not None else []
+    if s.earlier_more:
+        left_out.append(
+            _more(s.earlier_more, "earlier task or reminder", "earlier tasks and reminders")
+        )
+    if left_out:
+        words = " and ".join(left_out)
+        parts.append(
+            f"{words[0].upper()}{words[1:]} {NOT_LISTED} (a read lists at most {s.cap}): say so."
+        )
     if s.unreadable:
         parts.append(
             f"Could not read {' or '.join(s.unreadable)}, so this may be missing items: say so."
@@ -317,10 +398,6 @@ def _read_calendar(request, args) -> object:
     today = now.astimezone(zone).date()
     cap = reg.READ_LIMIT_MAX
 
-    def label(d: date) -> str:
-        word = {0: "today", 1: "tomorrow", -1: "yesterday"}.get((d - today).days)
-        return f"{word} ({d:%a} {d.isoformat()})" if word else f"{d:%a} {d.isoformat()}"
-
     # The window, per kind of row: an all-day row is stored at UTC midnight of its date.
     window_start = datetime.combine(from_day, time.min, zone)
     window_end = datetime.combine(to_day + timedelta(days=1), time.min, zone) - timedelta(
@@ -373,22 +450,19 @@ def _read_calendar(request, args) -> object:
     if len(series) == cap and (more := open_series.count()) > len(series):
         unreadable.append(f"{more - len(series)} more repeating series")
     kept, cut_day = _whole_days(rows, cap, zone)
-    cut = None
-    if cut_day is not None:
-        cut = (
-            f"{'' if counted else 'at least '}{total - len(kept)} more items from "
-            f"{label(cut_day)} on (a read lists at most {cap})"
-        )
-        unreadable.append(cut)
+    # The count is a lower bound when any series was not expanded whole: one stopped at the cap,
+    # one past the series cap, or one whose rule could not be read.
+    cut = (
+        Cut(cut_day, total - len(kept), exact=counted and not unreadable)
+        if cut_day is not None
+        else None
+    )
     # Open tasks and reminders from before the window are due too while the window reaches
-    # today (tasks only from `lo`): newest first, and any past the cap are named.
+    # today (tasks only from the look-back floor, as `summarize` keeps them). Every one is read:
+    # done and handed-in rows count only for `dedupe`, and the bound applies to what is open.
     earlier = []
     if not to_day < today:
-        lo = datetime.combine(
-            min(from_day, today - timedelta(days=TASK_OVERDUE_LOOKBACK_DAYS)) - timedelta(days=1),
-            time.min,
-            UTC,
-        )
+        floor = today - timedelta(days=TASK_OVERDUE_LOOKBACK_DAYS)
         today_utc = datetime.combine(today, time.min, UTC)
         before = (
             one_offs.filter(kind__in=("task", "reminder"))
@@ -396,12 +470,13 @@ def _read_calendar(request, args) -> object:
                 Q(all_day=True, starts_at__lt=min(from_utc, today_utc))
                 | Q(all_day=False, starts_at__lt=min(window_start, now))
             )
-            .filter(Q(starts_at__gte=lo) | Q(kind="reminder", done=False))
+            .filter(
+                Q(kind="reminder", done=False)
+                | Q(all_day=True, starts_at__gte=datetime.combine(floor, time.min, UTC))
+                | Q(all_day=False, starts_at__gte=datetime.combine(floor, time.min, zone))
+            )
         )
-        earlier = list(before.order_by("-starts_at")[: cap + 1])
-        if len(earlier) > cap:
-            earlier = earlier[:cap]
-            unreadable.append(f"{before.count() - cap} more earlier tasks and reminders")
+        earlier = list(before.order_by("-starts_at"))
     inputs = [
         i
         for i in (
@@ -410,7 +485,7 @@ def _read_calendar(request, args) -> object:
         )
         if i is not None
     ]
-    summary = summarize(inputs, from_day, to_day, today, now, unreadable)
+    summary = summarize(inputs, from_day, to_day, today, now, unreadable, cut=cut, cap=cap)
     window = [w for w in kept if w[0].kind != "reminder"]
     window.sort(key=lambda w: (not (w[0].kind == "task" and not w[0].done), w[1]))
     out_rows = []
@@ -450,7 +525,9 @@ def _read_calendar(request, args) -> object:
         ],
     }
 
-    window_words = label(from_day) + ("" if from_day == to_day else f" to {label(to_day)}")
+    window_words = day_words(from_day, today) + (
+        "" if from_day == to_day else f" to {day_words(to_day, today)}"
+    )
     result = {
         "success": True,
         "window": window_words,
@@ -461,7 +538,12 @@ def _read_calendar(request, args) -> object:
     }
     if cut is not None:
         # The counts above are of the rows listed; an empty `events` is not an empty calendar.
-        result["message"] = f"Not everything in this window is listed: {cut}. Say so."
+        result["message"] = (
+            f"Not everything in this window is listed: {cut_words(cut, today)} "
+            f"(a read lists at most {cap}). Say so."
+        )
+    elif unreadable and not out_rows:
+        result["message"] = "Not everything in this window could be read: answer from `due.says`."
     elif not out_rows:
         result["message"] = (
             "No calendar rows in this window. Answer what is due from `due`."
@@ -477,11 +559,18 @@ def _read_list(request, args) -> object:
 
     zone, now = _zone_and_now(request)
     today = now.astimezone(zone).date()
-    reminders = list(
-        visible(Event, request)
-        .filter(deleted_at__isnull=True, kind="reminder")
-        .order_by("done", "starts_at")[: reg.READ_LIMIT_MAX]
-    )
+    cap = reg.READ_LIMIT_MAX
+    every = visible(Event, request).filter(deleted_at__isnull=True, kind="reminder")
+    reminders = list(every.order_by("done", "starts_at")[: cap + 1])
+    left_out = ""
+    if len(reminders) > cap:
+        reminders = reminders[:cap]
+        more = every.count() - cap
+        open_more = every.filter(done=False).count() - sum(1 for e in reminders if not e.done)
+        left_out = (
+            f"{_more(more, 'reminder', 'reminders')} {NOT_LISTED}, {open_more} of them open "
+            f"(a read lists at most {cap}). Say so."
+        )
     # A repeating reminder is said at its next time from the start of today, never its first date.
     skips = _skips([e.id for e in reminders if e.repeat_kind is not None])
     day_start = datetime.combine(today, time.min, zone)
@@ -557,7 +646,9 @@ def _read_list(request, args) -> object:
         if lines:
             out[TODO_KEY] = lines
             out["todo_checklist_id"] = str(todo.id)
-    if not items and TODO_KEY not in out:
+    if left_out:
+        out["message"] = left_out
+    elif not items and TODO_KEY not in out:
         out["message"] = "No reminders and no open to-dos. That is a real empty result."
     return ok(json.dumps(out, ensure_ascii=False), structured=out)
 
