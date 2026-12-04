@@ -204,7 +204,7 @@ object LegionRoute {
 
     /**
      * The Lab (LAB-517 T2): per board project what is moving and what waits on Kevin, GitHub's
-     * counts, and where work runs. Behind the header's terminal button ("Claude sessions") and a Lab
+     * counts, and where work runs. Behind the header's terminal button ("Lab") and a Lab
      * card's "Open Lab"; the hands path for `claude_session` `where` (ADR 0035). Read only: each
      * row opens a [CONTROL_ROOM] tab or [CLAUDE_SESSION].
      */

@@ -39,7 +39,8 @@ data class ClaudeTaskRowUi(val taskId: Int, val doing: String, val statusText: S
 /**
  * Pure: the engine's rows to the task dialog and to a task's row ([taskRow]). Every status word
  * from [ClaudeSessionRows]. The header's Claude sheet was here until LAB-517 T2, which put the Lab
- * behind the header button instead. Its task rows moved to the Lab: his newest tasks of any status,
+ * behind the header button instead. Its task rows moved to the Lab: his newest tasks of any status but
+ * approval and pick-machine ones (those show as needs),
  * each under the machine it belongs to or "No machine", each opening the task dialog
  * (`ui.lab.LabRows.places`). This comment said "its task row moved to the Lab" while the Lab drew
  * running tasks only (T2 review 2: a queued, waiting or finished task had no row and no tap).
