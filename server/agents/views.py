@@ -40,7 +40,9 @@ import logging
 import time
 import uuid
 import wave
+from collections.abc import Callable
 
+from django.db import DatabaseError
 from django.http import StreamingHttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_field
@@ -338,11 +340,27 @@ def _voice_model_for(request, data):
     """`_voice_model` as the door's zero-argument factory. Whether the conversation already has a
     turn is read here, on the request's thread (a draft calls the factory from its own), and only
     when the cache is on: flag off, the door makes no extra query."""
-    earlier = False
-    if flags.prompt_cache_enabled():
+
+    def exists() -> bool:
         found = existing_conversation(request, data.get("conversation_id"), data["client"])
-        earlier = found is not None and found.turns.exists()
+        return found is not None and found.turns.exists()
+
+    earlier = _earlier_turn(exists)
     return lambda: _voice_model(earlier)
+
+
+def _earlier_turn(exists: Callable[[], bool]) -> bool:
+    """`exists()` when the cache is on, else False with no query. The cache is a speed-up, so a
+    database fault here reads as a first turn (no create) and never costs the turn."""
+    if not flags.prompt_cache_enabled():
+        return False
+    try:
+        return exists()
+    except DatabaseError as exc:
+        log.warning(
+            "agents: earlier-turn check failed (%s), read as a first turn", type(exc).__name__
+        )
+        return False
 
 
 def _speech_client():
