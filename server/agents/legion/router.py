@@ -32,7 +32,8 @@ word the household says about everything ("weight", "place", "play"): those stay
 families. A specialist's phrase is taken out of the words before the guard looks (`guarded`), so
 its own phrase is not vetoed by the broad word inside it.
 
-A wrong route is never a dead end: a specialist's tools are a subset of the generalist's and a call
+A wrong route is never a dead end: a specialist's tools are a subset of the generalist's (but for
+`remember`, the concierge's alone: a save never adds a round to a chat turn) and a call
 outside them is refused in words (`guards.check_call`), so the model says what it cannot do. The
 refusal is the misroute signal `manage.py agent_routes` counts.
 

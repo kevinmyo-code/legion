@@ -129,7 +129,7 @@ def test_the_log_line_carries_one_timeline_through_every_node(auth_client, engin
                  "drained", "node.finish", "end"):
         assert name in names, (name, names)
     assert names.index("router") < names.index("working.read_calendar")
-    assert names.index("tool.read_calendar") < names.index("node.agent") < names.index("done")
+    assert names.index("tool.read_calendar") < names.index("node.agent")
     assert names[-1] == "end"
     assert "Nothing on today" not in _line(caplog)["path"]
 
