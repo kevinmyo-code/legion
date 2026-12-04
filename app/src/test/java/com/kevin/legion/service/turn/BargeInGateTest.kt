@@ -166,6 +166,37 @@ class BargeInGateTest {
         assertNull(g.onWindow(0.99f, loud, true))
     }
 
+    /** A cough the cascade held and then played on from ([com.kevin.legion.service.cascade.BargeHold]). */
+    @Test
+    fun `rearmed after a fire that was nothing, a real interruption over the rest of the reply fires`() {
+        val g = gate()
+        assertTrue(feed(g, windows, 0.95f, loud).single() is Event.Fire)
+        // The fire's verdict watch runs out first, as it does while his cough is transcribed.
+        val verdict = feed(g, BargeInGate.VERDICT_MS / BargeInGate.WINDOW_MS, 0.1f, 500)
+        assertTrue(verdict.single() is Event.Verdict)
+        assertTrue("one fire per reply until it plays on", feed(g, windows, 0.95f, loud).isEmpty())
+        g.rearm()
+        assertTrue(g.armedNow)
+        assertTrue(feed(g, windows, 0.95f, loud).single() is Event.Fire)
+    }
+
+    @Test
+    fun `rearm does nothing with no reply open or barge-in off`() {
+        val ended = gate().apply { onReplyEnd() }
+        ended.rearm()
+        assertFalse(ended.armedNow)
+        assertTrue(feed(ended, windows, 0.95f, loud).isEmpty())
+        val off = BargeInGate()
+        repeat(BargeInGate.MAX_SELF_INTERRUPTS) {
+            off.onReplyStart()
+            feed(off, windows, 0.95f, loud)
+            feed(off, 60, 0.05f, 300)
+        }
+        assertTrue(off.disabled)
+        off.rearm()
+        assertFalse(off.armedNow)
+    }
+
     /**
      * A25, 2026-10-27, Kevin's second real barge-in: `fire prob=1.00 level=22914 echo_floor=0
      * threshold=3000`, then `speech_after_ms=128`. A short "stop" leaves little speech after the

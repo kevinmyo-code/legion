@@ -153,6 +153,38 @@ class TurnTakerTest {
         assertTrue(line, line.contains("pre_roll_bytes=$bytes barge=true"))
     }
 
+    /**
+     * Review r1 H1 (board card voice-bargein-resume): a cough fired, its utterance ended, the cascade
+     * played the reply on. His real interruption over the rest of the reply must fire again.
+     */
+    @Test
+    fun `after a cough's fire and a rearm, his speech over the rest of the reply fires again`() {
+        val vad = ScriptedVad(0.05f)
+        val sink = RecordingSink()
+        val t = TurnTaker(TurnConfig(true, true, false, "test"), vad, null, sink)
+        t.onReplyStart()
+        repeat(10) { t.feed(quiet, quiet.size, playing = true) }
+        vad.next = 0.95f
+        repeat(MAX_FEEDS) { if (sink.barged == 0) t.feed(loud(), 3_200, playing = true) }
+        assertEquals(1, sink.barged)
+        // The cough is over: its turn ends while the paused reply still counts as playing.
+        vad.next = 0.05f
+        repeat(MAX_FEEDS) { if (sink.wire.last() != "end") t.feed(quiet, quiet.size, playing = true) }
+        assertEquals("end", sink.wire.last())
+        // The gate's verdict watch runs out, as it does while the cough is transcribed.
+        repeat(VERDICT_FEEDS) { t.feed(quiet, quiet.size, playing = true) }
+        vad.next = 0.95f
+        repeat(MAX_FEEDS) { t.feed(loud(), 3_200, playing = true) }
+        assertEquals("one fire per reply until it plays on", 1, sink.barged)
+        vad.next = 0.05f
+        repeat(VERDICT_FEEDS) { t.feed(quiet, quiet.size, playing = true) }
+        t.rearm()
+        vad.next = 0.95f
+        repeat(MAX_FEEDS) { if (sink.barged == 1) t.feed(loud(), 3_200, playing = true) }
+        assertEquals(2, sink.barged)
+        assertEquals("his second interruption opens a turn", 2, sink.wire.count { it == "start" })
+    }
+
     @Test
     fun `server VAD with barge-in forwards nothing during the reply until a barge`() {
         val vad = ScriptedVad(0.95f)
@@ -282,5 +314,13 @@ class TurnTakerTest {
         vad.next = 0.95f
         repeat(4) { t.feed(loud(), 3_200, playing = true) }
         assertEquals(1, sink.barged)
+    }
+
+    private companion object {
+        /** Enough 100 ms buffers for one step (a fire, an end of turn); each step is asserted. */
+        const val MAX_FEEDS = 40
+
+        /** 100 ms buffers that outlast the gate's verdict watch after a fire. */
+        const val VERDICT_FEEDS = BargeInGate.VERDICT_MS / 100 + 1
     }
 }
