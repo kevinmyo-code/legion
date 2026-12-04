@@ -627,3 +627,27 @@ def test_a_task_waiting_for_a_machine_is_said_and_counted(
     assert line in result.structured[SPEAK_VERBATIM] and line in result.structured[FOR_MODEL]
     _approval(household_a, household_user, None, status="needs_machine")
     assert "2 Claude tasks wait for you to pick a machine." in auth_client.get(LAB).json()["spoken"]
+
+
+def test_a_full_brief_still_speaks_all_three_trailing_sentences(
+    on, auth_client, household_a, household_user, monkeypatch
+):
+    """The brief at its longest (5 lines), then asked, pick-a-machine and GitHub: 8 in all. A cap
+    of 7 cut the GitHub sentence, so a failing build went unsaid (LAB-517 T2 review 4)."""
+    machine = _machine(household_a, household_user)
+    # The brief's five: freshness, counts, who waits, what is in flight, and the waiting session.
+    _session(machine, "s1", "Greenhouse")
+    _approval(household_a, household_user, machine)
+    _approval(household_a, household_user, None, status="needs_machine")
+    _github(monkeypatch, _repo_table(runs=[_run(1, "failure")]))
+    _push(
+        auth_client,
+        _card("teapot", "needs_kevin", "Pick a teapot", "phone", ask="Blue or green?"),
+        _card("orb", "working", "Bigger orb", "phone"),
+    )
+    spoken = auth_client.get(LAB).json()["spoken"]
+    assert len(spoken) == 8, spoken
+    assert "waits for your yes" in spoken[5] or "wait for your yes" in spoken[5]
+    assert spoken[6] == "1 Claude task waits for you to pick a machine."
+    assert "a build is failing" in spoken[7]
+    assert len(lab_status(_request(household_user), {}).structured[SPEAK_VERBATIM]) == 8

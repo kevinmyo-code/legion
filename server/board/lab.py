@@ -40,9 +40,10 @@ GITHUB_BUDGET_S = 3.0
 NEEDS_SHOWN = 5
 REPOS_SHOWN = 5
 SESSIONS_WITHIN = timedelta(hours=24)
-# The brief's five sentences at most, the approvals sentence and the GitHub sentence: neither of
-# the last two is cut for room (it was 6 before the approvals sentence, LAB-517 T2 review 3).
-SPOKEN_MAX = 7
+# The brief's five sentences at most, then the approvals sentence, the pick-a-machine sentence and
+# the GitHub sentence: none of the last three is cut for room (it was 6 before the approvals
+# sentence, 7 before the pick-a-machine one; LAB-517 T2 reviews 3 and 4).
+SPOKEN_MAX = 8
 SPOKEN_REPOS = 2
 NO_MACHINE = "No machine"
 # Its place state: not "unknown", which the card words as "Unknown. 0 sessions." for a place that

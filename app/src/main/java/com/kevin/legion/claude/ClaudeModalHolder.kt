@@ -33,7 +33,8 @@ interface ClaudeModalMemory {
  * time the app is opened, but only within [FRESH_FOR] of the send and only if Kevin has not closed it.
  * After that it is dropped unseen; a stale dialog popping up an hour later is noise, and the result
  * announcement and the Home line already carry the outcome. A dialog opened by hand ([open], a
- * task's row in the Lab, any status; the header sheet's row until LAB-517 T2) is seen at once and never
+ * task's row in the Lab, any status but one waiting for his yes or a machine, which shows as a need;
+ * the header sheet's row until LAB-517 T2) is seen at once and never
  * expires.
  *
  * A plain process singleton ([get]), the [ClaudeLiveWatch] shape: Hilt is not wired into this build.
@@ -54,7 +55,8 @@ class ClaudeModalHolder(
 
     /**
      * The tap door: Kevin tapped a task, so it is on screen already. The header sheet's rows called
-     * this until LAB-517 T2; the Lab's task rows do now, any status (`ui.lab.LabViewModel.openTask`).
+     * this until LAB-517 T2; the Lab's task rows do now, any status except approval and pick-machine
+     * tasks, which show as needs and open their own door (`ui.lab.LabViewModel.openTask`).
      * For a while after T2 nothing called it, and this comment said so; then only running tasks did.
      */
     @Synchronized

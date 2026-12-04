@@ -28,12 +28,14 @@ data class LabProject(
     val waiting: Int, val answered: Int, val needs: List<LabNeed>, val more: Int,
 )
 
-/** [kind] is [LabWords.QUESTION], [LabWords.SESSION] or [LabWords.APPROVAL]. */
+/**
+ * [kind] is [LabWords.QUESTION], [LabWords.SESSION], [LabWords.APPROVAL] or [LabWords.PICK_MACHINE].
+ */
 data class LabNeed(val kind: String, val title: String, val ageMin: Long)
 
 /**
- * One of his Claude machines, or "No machine" for approvals with none of his. [state] is `idle`,
- * `busy`, `offline` or `unknown`.
+ * One of his Claude machines, or "No machine" for approvals and pick-machine tasks with none of
+ * his. [state] is `idle`, `busy`, `offline` or `unknown`; "No machine" is `none`.
  */
 data class LabPlace(
     val name: String, val state: String, val sessions: Int, val tasks: Int, val needs: List<LabNeed>, val more: Int,

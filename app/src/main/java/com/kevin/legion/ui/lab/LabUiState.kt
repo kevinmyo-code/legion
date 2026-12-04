@@ -24,7 +24,8 @@ data class LabProjectUi(val name: String, val counts: String, val flag: Boolean,
 
 /**
  * One of his Claude machines (or "No machine"), its line in words, what waits on him there, and
- * its tasks ([tasks], each opening the task dialog): his newest of any status, as the header sheet
+ * its tasks ([tasks], each opening the task dialog): his newest of any status but approval and
+ * pick-machine ones (those are needs), as the header sheet
  * listed them, and every task it runs (LAB-517 T2 review 2).
  */
 data class LabPlaceUi(
@@ -145,7 +146,8 @@ object LabRows {
         }
 
     /**
-     * A machine's task rows: its tasks among his newest [TASKS_SHOWN] of any status, newest first, as
+     * A machine's task rows: its tasks among his newest [TASKS_SHOWN] of any status but approval and
+     * pick-machine ones (needs), newest first, as
      * the header sheet drew them ([ClaudeQuickRows.taskRow]); then each task it runs that is not among
      * those ([com.kevin.legion.claude.ClaudeMachine.running]), so "1 task running" never sits over no row.
      */
@@ -172,7 +174,10 @@ object LabRows {
     /** The engine's own name for approvals with no machine of his (`server/board/lab.py`). */
     const val NO_MACHINE = "No machine"
 
-    /** The header sheet's count: his newest tasks of any status, each a row (LAB-517 T2 review 2). */
+    /**
+     * The header sheet's count: his newest tasks, each a row except approval and pick-machine ones
+     * (needs) (LAB-517 T2 review 2).
+     */
     const val TASKS_SHOWN = 10
 
     /** A running task not among the tasks read: the machine's own word for it ([LabWords.place]). */
