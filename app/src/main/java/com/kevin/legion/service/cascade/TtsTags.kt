@@ -50,7 +50,7 @@ internal object TtsTags {
     /** True when [text] has any tag. */
     fun hasTag(text: String): Boolean = TAG.containsMatchIn(text)
 
-    /** A figure or bad news: never a tag, and never a dry tone ([MoodTag.guard]). */
+    /** A figure or bad news: never a tag, and never a dry or upbeat tone ([MoodTag.guard]). */
     fun mustBePlain(bare: String): Boolean = FIGURE.containsMatchIn(bare) || badNews(bare)
 
     /** Bad news, a refusal or an error: never an upbeat tone ([MoodTag.guard]). */

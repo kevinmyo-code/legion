@@ -702,6 +702,33 @@ class GeminiTextLoopTest {
         }
 
     @Test
+    fun `a figure after a dry start, a round later, turns the reply neutral before it reaches the listener`() =
+        runBlocking<Unit> {
+            val t = Scripted(
+                ok(textEv("[mood:dry] Mr. "), textEv("Moneybags, bold. "), callEv("get_weather")),
+                ok(textEv("You spent "), textEv("\$40 on coffee.")),
+            )
+            val events = mutableListOf<String>()
+            val l = object : GeminiTextLoop.Listener {
+                override fun onMood(mood: Mood) {
+                    events.add("mood=${mood.word}")
+                }
+                override fun onText(delta: String) {
+                    events.add(delta)
+                }
+            }
+            val r = loop(t).answer(prefix, contents, okTool, l)
+            assertNull(r.failure)
+            assertEquals(events.toString(), "mood=dry", events.first())
+            val plain = events.indexOf("mood=neutral")
+            val figure = events.indexOfFirst { it.contains("\$40") }
+            assertTrue(events.toString(), plain in 1 until figure)
+            assertFalse(events.toString(), events.subList(1, plain).any { TtsTags.mustBePlain(it) })
+            assertTrue(r.text, r.text.startsWith("Mr. Moneybags, bold."))
+            assertTrue(r.text, r.text.endsWith("You spent \$40 on coffee."))
+        }
+
+    @Test
     fun `the factory board's words are spoken but never handed to the model`() = runBlocking<Unit> {
         val board = "Fresh. 1 in flight. Working on Pick a teapot."
         val tool = TextToolExecutor { _, _, _ ->

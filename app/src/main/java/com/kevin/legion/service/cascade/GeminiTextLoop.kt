@@ -83,8 +83,9 @@ class GeminiTextLoop(
         /**
          * The tone of the words that follow ([Mood]). The tag the model wrote first ([MoodHold]): once a
          * turn that has words, before its first [onText]; neutral when it wrote none. The tag never
-         * reaches [onText]. And neutral again before the phone's own words ([speakVerbatim]): a figure
-         * is said plain, and so is the rest of the reply.
+         * reaches [onText]. Neutral again before model words a dry or upbeat tone may not carry (a
+         * figure or bad news, [MoodTag.guard]) and before the phone's own words ([speakVerbatim]): a
+         * figure is said plain, and so is the rest of the reply.
          */
         fun onMood(mood: Mood) {}
 

@@ -10,22 +10,43 @@ import kotlin.random.Random
 /** [MoodTag] and [MoodHold]: the tag comes off, the words never change, the mood is checked. Pure. */
 class MoodTagTest {
 
-    /** [deltas] through one round of a [MoodHold]: the mood it reported (null: none) and the text it let through. */
-    private fun hold(vararg deltas: String): Pair<Mood?, String> {
+    /** [deltas] through one round of a [MoodHold]: the first mood it reported (null: none) and the words. */
+    private fun hold(vararg deltas: String): Pair<Mood?, String> =
+        run(listOf(deltas.toList())).let { it.first to it.words }
+
+    /**
+     * What one [MoodHold] did with [rounds]: each stretch of words with the mood in force when it went on.
+     * The first mood comes before any words, and a later one is only neutral ([ReplySpeaker.mood]).
+     */
+    private class Run(val first: Mood?, val tones: List<Pair<Mood?, String>>) {
+        val words = tones.joinToString("") { it.second }
+
+        /** The words said in [mood]. */
+        fun said(mood: Mood) = tones.filter { it.first == mood }.joinToString("") { it.second }
+    }
+
+    private fun run(rounds: List<List<String>>): Run {
         val h = MoodHold()
-        val out = StringBuilder()
+        val tones = mutableListOf<Pair<Mood?, String>>()
+        var first: Mood? = null
         var mood: Mood? = null
         fun take(t: String) {
             h.takeMood()?.let {
-                assertNull("the mood is reported once", mood)
-                assertEquals("the mood comes before any words", "", out.toString())
+                if (mood == null) {
+                    first = it
+                    assertEquals("the mood comes before any words", "", tones.joinToString("") { p -> p.second })
+                } else {
+                    assertEquals("only neutral follows the first mood", Mood.NEUTRAL, it)
+                }
                 mood = it
             }
-            out.append(t)
+            if (t.isNotEmpty()) tones += mood to t
         }
-        deltas.forEach { take(h.feed(it)) }
-        take(h.endRound())
-        return mood to out.toString()
+        for (deltas in rounds) {
+            deltas.forEach { take(h.feed(it)) }
+            take(h.endRound())
+        }
+        return Run(first, tones)
     }
 
     @Test
@@ -121,29 +142,28 @@ class MoodTagTest {
         }
     }
 
-    /** [rounds] through one [MoodHold], each round's text fed as the given deltas then ended. */
-    private fun rounds(vararg rounds: List<String>): Pair<Mood?, String> {
-        val h = MoodHold()
-        val out = StringBuilder()
-        var mood: Mood? = null
-        fun take(t: String) {
-            h.takeMood()?.let { mood = it }
-            out.append(t)
-        }
-        for (deltas in rounds) {
-            deltas.forEach { take(h.feed(it)) }
-            take(h.endRound())
-        }
-        return mood to out.toString()
-    }
+    /** [rounds] through one [MoodHold], each round's text fed as the given deltas then ended: first mood, words. */
+    private fun rounds(vararg rounds: List<String>): Pair<Mood?, String> =
+        run(rounds.toList()).let { it.first to it.words }
 
     /** Every way [text] may stream as the last round after [before]: whole, split at each index, char by char. */
+    private fun everyRun(before: List<String>, text: String): List<Run> {
+        val earlier = before.map(::listOf)
+        return listOf(run(earlier + listOf(listOf(text)))) +
+            (1 until text.length).map { run(earlier + listOf(listOf(text.substring(0, it), text.substring(it)))) } +
+            listOf(run(earlier + listOf(text.map(Char::toString))))
+    }
+
     private fun everySplit(before: List<String>, text: String): List<Pair<Mood?, String>> =
-        listOf(rounds(*before.map(::listOf).toTypedArray(), listOf(text))) +
-            (1 until text.length).map {
-                rounds(*before.map(::listOf).toTypedArray(), listOf(text.substring(0, it), text.substring(it)))
-            } +
-            listOf(rounds(*before.map(::listOf).toTypedArray(), text.map(Char::toString)))
+        everyRun(before, text).map { it.first to it.words }
+
+    /** Nothing said dry or upbeat holds a figure or bad news ([TtsTags.mustBePlain]). */
+    private fun assertNoPlainWordsInTone(case: String, run: Run) {
+        for (mood in MoodTag.GUARDED) {
+            val said = run.said(mood)
+            assertFalse("$case: said $mood: \"$said\"", TtsTags.mustBePlain(said))
+        }
+    }
 
     /** Not "mood" in any case, and no bracket: nothing of a tag is said. */
     private fun assertNoTag(case: String, words: String) {
@@ -233,6 +253,31 @@ class MoodTagTest {
     }
 
     @Test
+    fun `a no-break space, a line separator or a non-ASCII digit after an unclosed tag's head reads as ASCII would`() {
+        for (sp in listOf("\u00A0", "\u2028", "\u2009")) {
+            val text = "[mood:${sp}warm Your quiz is due tonight, sir."
+            for (got in everySplit(emptyList(), text)) {
+                assertEquals(text, Mood.WARM to "Your quiz is due tonight, sir.", got)
+            }
+        }
+        // A `-` before a figure is its sign, in any script's digits.
+        val minus = "[mood: -\u0665 degrees out there."
+        for (got in everySplit(emptyList(), minus)) assertEquals(Mood.NEUTRAL to "-\u0665 degrees out there.", got)
+        // A no-break space after a sentence end is a sentence end.
+        assertEquals(6, MoodTag.lastSentenceEnd("Done.\u00A0And"))
+    }
+
+    @Test
+    fun `a line break inside a short tag still closes it at its bracket, however it streams`() {
+        for (tag in listOf("[mood:\nwarm]", "[mood: warm\n]", "[mood:\r\nwarm]", "[\nmood:\r\nwarm\r\n]")) {
+            for (got in everySplit(emptyList(), "$tag Hi.")) {
+                assertEquals(tag, Mood.WARM to "Hi.", got.first to heard(got.second))
+            }
+            for ((_, words) in everySplit(listOf("Done. "), "$tag Hi.")) assertEquals(tag, "Done. Hi.", heard(words))
+        }
+    }
+
+    @Test
     fun `any spaces, tabs or a line break before mood still open a tag`() {
         for (tag in listOf("[\tmood:warm]", "[    mood:warm]", "[\n mood: warm]")) {
             for ((mood, words) in everySplit(emptyList(), "$tag Hi.")) {
@@ -248,14 +293,12 @@ class MoodTagTest {
     }
 
     /**
-     * [mood] with each pair [MoodTag.guard] may swap folded into one. The guard judges what is held when
-     * the first sentence ends, so a figure further on is in view or not by how the text streamed.
+     * The first mood as streams agree on it. Where [said] holds a figure or bad news, [MoodTag.guard] may
+     * turn dry or upbeat at the first batch of words or at a later one, by how the text streamed, so those
+     * fold to neutral; [assertNoPlainWordsInTone] holds every stream to never saying them in that tone.
      */
-    private fun guarded(mood: Mood?) = when (mood) {
-        Mood.DRY -> Mood.NEUTRAL
-        Mood.SYMPATHETIC -> Mood.UPBEAT
-        else -> mood
-    }
+    private fun guarded(mood: Mood?, said: String) =
+        if (TtsTags.mustBePlain(said) && mood in MoodTag.GUARDED + Mood.SYMPATHETIC) Mood.NEUTRAL else mood
 
     /**
      * Property, through [MoodHold] (guard and judging included): tags of each kind at the head, after words
@@ -268,17 +311,19 @@ class MoodTagTest {
     fun `no tag of any shape is said and no word after it is lost, at any position, however it streams`() {
         val cases = TagCases(Random(1204))
         repeat(300) { n ->
-            val (before, lead, tag, said) = cases.make(n)
-            val text = lead + tag + said
-            val case = "#$n ${before + text}"
-            val outside = before.joinToString("") + lead
-            val streams = everySplit(before, text)
-            for ((mood, words) in streams) {
+            val c = cases.make(n)
+            val text = c.lead + c.tag + c.said
+            val case = "#$n ${c.before + text}"
+            val outside = c.before.joinToString("") + c.lead
+            val streams = everyRun(c.before, text)
+            for (run in streams) {
+                val words = run.words
                 assertFalse("$case -> $words", words.contains("mood", ignoreCase = true))
-                assertEquals(case, heard(streams.first().second), heard(words))
-                assertEquals(case, guarded(streams.first().first), guarded(mood))
-                assertTrue("$case -> $words", words.startsWith(outside) && words.endsWith(said.trimStart()))
-                assertEquals(case, heard(outside + said), heard(words))
+                assertEquals(case, heard(streams.first().words), heard(words))
+                assertEquals(case, guarded(streams.first().first, c.said), guarded(run.first, c.said))
+                assertNoPlainWordsInTone(case, run)
+                assertTrue("$case -> $words", words.startsWith(outside) && words.endsWith(c.said.trimStart()))
+                assertEquals(case, heard(outside + c.said), heard(words))
             }
         }
     }
@@ -293,6 +338,7 @@ class MoodTagTest {
             "Done.", "The car is fine.", "Your quiz is due tonight, sir.", "Sure,", "it", "passed",
             "You spent \$42.17 on groceries.", "Your balance is \$1,234.56.", "Dr. Lee moved it to 3 p.m. Friday.",
             "I can't send that, sir.\nAnything else?", "Pick [1] or [2].", "call 988 now",
+            "Mr. Moneybags spent forty dollars.", "Sorry, the payment failed.", "Bold choice.",
         )
 
         /** No line break, `[`, `]` or sentence end: a tag of these closes only at its own `]`. */
@@ -367,14 +413,59 @@ class MoodTagTest {
     }
 
     @Test
-    fun `a guarded mood waits for the first sentence only, then lets the words through`() {
+    fun `a guarded mood lets words through a whole sentence at a time, each checked first`() {
         val h = MoodHold()
         assertEquals("", h.feed("[mood:upbeat] It "))
         assertEquals("", h.feed("passed"))
         assertNull(h.takeMood())
-        assertEquals("It passed. Nice", h.feed(". Nice"))
+        assertEquals("It passed. ", h.feed(". Nice"))
         assertEquals(Mood.UPBEAT, h.takeMood())
-        assertEquals(" work.", h.feed(" work."))
+        assertEquals("", h.feed(" work."))
+        assertEquals("Nice work. ", h.feed(" The fee"))
+        assertNull(h.takeMood())
+        assertEquals("", h.feed(" fai"))
+        assertEquals("The fee failed. ", h.feed("led. "))
+        assertEquals(Mood.NEUTRAL, h.takeMood())
+        assertEquals("Sorry.", h.feed("Sorry."))
+        assertNull(h.takeMood())
+    }
+
+    /**
+     * Review 12-04 r4: the guard judged only the first batch of words, so a figure or bad news after it went
+     * out dry or upbeat by how the text was chunked. Each case at every split, after a tool round too:
+     * nothing dry or upbeat holds one, and the words are exactly as written.
+     */
+    @Test
+    fun `no figure or bad news is said dry or upbeat, however the stream is chunked`() {
+        val cases = listOf(
+            emptyList<String>() to "[mood:dry] Mr. Moneybags spent \$40.",
+            emptyList<String>() to "[mood:dry] Bold choice. That cost \$40.",
+            emptyList<String>() to "[mood:dry] Bold choice. That cost forty dollars. Noted. ",
+            listOf("[mood:dry] Let me look.") to "You spent \$40 on coffee.",
+            listOf("[mood:dry] Let me look. ") to "Bold choice. You spent \$40 on coffee.",
+            emptyList<String>() to "[mood:upbeat] Done! Sorry, the payment failed.",
+            emptyList<String>() to "[mood:upbeat] Done! The payment failed.",
+            emptyList<String>() to "[mood:upbeat] Great news, it passed. It cost \$12.",
+            listOf("[mood:upbeat] On it.") to "Your card was declined, an error.",
+        )
+        for ((before, text) in cases) {
+            val said = (before + text).joinToString("") { TtsTags.strip(it) }
+            val case = (before + text).toString()
+            val streams = everyRun(before, text)
+            for (run in streams) {
+                assertNoPlainWordsInTone(case, run)
+                assertEquals(case, heard(said), heard(run.words))
+                assertTrue(case, run.first in MoodTag.GUARDED + Mood.NEUTRAL + Mood.SYMPATHETIC)
+            }
+            assertTrue("$case: some stream keeps the tone", streams.any { it.first in MoodTag.GUARDED })
+        }
+    }
+
+    @Test
+    fun `upbeat on a figure is neutral, and a later figure turns a dry reply neutral before it is said`() {
+        assertEquals(Mood.NEUTRAL to "You saved 40 dollars.", hold("[mood:upbeat] You saved 40 dollars."))
+        val r = run(listOf(listOf("[mood:dry] Mr. ", "Moneybags spent \$40.")))
+        assertEquals(listOf(Mood.DRY to "Mr. ", Mood.NEUTRAL to "Moneybags spent \$40."), r.tones)
     }
 
     @Test

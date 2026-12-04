@@ -46,11 +46,14 @@ enum class Mood(val word: String, val voice: String?, val use: String) {
  * 12-04 r2: four regexes each left a shape that went out as words). A lost word is worse than a stray one
  * (review 12-04 r3: a cut at the first `.` turned "$42.17" into "17"), so only a closed tag goes whole:
  * - `[`, any spaces and `mood` as a whole word, in any case, open a tag wherever they are.
- * - Closed: its `]` comes within [CAP] chars of its `[`, or within [RUNAWAY] before any line break, `[` or
- *   sentence end. The whole tag goes; its mood is the body after any `:`, `=`, `_` or `-`.
+ * - Closed: its `]` comes before any other `[`, and within [CAP] chars of its `[`, or within [RUNAWAY] when
+ *   no line break or sentence end comes first. The whole tag goes; its mood is the body after any `:`,
+ *   `=`, `_` or `-`.
  * - Otherwise it is unclosed, and only its head goes: `[`, `mood`, the separators after it, and the next
  *   word if that is a [Mood] word (its mood). Every other char is words, exactly as written.
- * - Its `[mood` is never let through. Text waits only while a tag is open and it cannot yet tell which.
+ * - Its `[mood` is never let through. Text waits only while a tag is open and it cannot yet tell which:
+ *   at most [RUNAWAY] chars from its `[`, and at most [CAP] chars from its `[` once a line break or
+ *   sentence end comes (from the `[`, not from that sentence end).
  */
 internal object MoodTag {
     /** Within this many chars of its `[`, a `]` closes a tag even after a sentence end ("[mood: warm.]"). */
@@ -65,9 +68,12 @@ internal object MoodTag {
     private const val WORD = "mood"
     private const val SEPARATORS = ":=_-"
     private const val SENTENCE_ENDS = ".!?"
-    /** After an unclosed tag's `mood`: its separators (a `-` before a figure is the figure's sign), then a word. */
-    private val AFTER_HEAD = Regex("""(?:\s|[:=_]|-(?![\d$]))*(\p{L}*)""")
-    private val SENTENCE_END = Regex("""[.!?]["')]*\s""")
+    /**
+     * After an unclosed tag's `mood`: its separators (a `-` before a figure is the figure's sign), then a word.
+     * Any Unicode space (a no-break space, a line separator) and digit count, as [Char.isWhitespace] reads them.
+     */
+    private val AFTER_HEAD = Regex("""(?:[\s\p{Z}]|[:=_]|-(?![\p{Nd}$]))*(\p{L}*)""")
+    private val SENTENCE_END = Regex("""[.!?]["')]*[\s\p{Z}]""")
 
     /** One stretch of model text in order: words outside any tag exactly as written, and each tag's mood. */
     sealed interface Piece {
@@ -142,14 +148,15 @@ internal object MoodTag {
      * The `]` that closes the tag whose `[` is at [open] and whose head ends at [head] (see [MoodTag]): -1
      * when none does, null when the text ends before that can be told.
      */
-    @Suppress("ReturnCount") // a close, a line break or `[`, or text too short to tell
+    @Suppress("ReturnCount") // a close, a `[`, or text too short to tell
     private fun closeAt(text: String, open: Int, head: Int, final: Boolean): Int? {
         var limit = open + RUNAWAY
         var i = head
         while (i < minOf(limit, text.length)) {
             when (text[i]) {
                 ']' -> return i
-                '\n', '\r', '[' -> return -1
+                '[' -> return -1
+                '\n', '\r' -> limit = minOf(limit, open + CAP)
                 in SENTENCE_ENDS -> when (endsSentence(text, i, final)) {
                     null -> return null
                     true -> limit = minOf(limit, open + CAP)
@@ -204,15 +211,21 @@ internal object MoodTag {
         }
     }
 
-    fun hasSentenceEnd(text: String): Boolean = SENTENCE_END.containsMatchIn(text)
+    /** Where the last sentence end in [text] (its `.`, `!` or `?`, any closing quote and a space) ends; 0 with none. */
+    fun lastSentenceEnd(text: String): Int = SENTENCE_END.findAll(text).lastOrNull()?.range?.last?.plus(1) ?: 0
+
+    /** The moods [guard] checks: no figure or bad news is ever said in them. */
+    val GUARDED = setOf(Mood.DRY, Mood.UPBEAT)
 
     /**
-     * The model's [mood] checked against the reply's first sentence [bare]: dry on a figure or bad news
-     * is neutral, upbeat on bad news is sympathetic (the same words [TtsTags] keeps tags off).
+     * The model's [mood] checked against words about to be said in it, [bare]: upbeat on bad news is
+     * sympathetic, and dry or upbeat on any other figure or bad news is neutral (the same words [TtsTags]
+     * keeps tags off).
      */
     fun guard(mood: Mood, bare: String): Mood = when {
-        mood == Mood.DRY && TtsTags.mustBePlain(bare) -> Mood.NEUTRAL
+        mood !in GUARDED -> mood
         mood == Mood.UPBEAT && TtsTags.badNews(bare) -> Mood.SYMPATHETIC
+        TtsTags.mustBePlain(bare) -> Mood.NEUTRAL
         else -> mood
     }
 
@@ -236,21 +249,24 @@ internal object MoodTag {
  * - [MoodTag.scan] removes every tag, wherever it is; only one before the reply's first words sets the mood.
  * - Text goes on as soon as the mood is known; until then, and while a tag is open, it waits.
  * - No tag first, or an unknown or malformed one, is neutral; an unclosed one that names a mood sets it.
- * - Dry and upbeat are held to the first sentence and checked there ([MoodTag.guard]).
- * The mood is known before the first word is let through ([takeMood], once). Not thread-safe; one per turn.
+ * - While the tone is dry or upbeat ([MoodTag.GUARDED]), words go on a whole sentence at a time, each
+ *   batch checked first ([MoodTag.guard]), every round included. The first batch sets the mood; a figure
+ *   or bad news in a later one turns the rest of the reply neutral (a reply's tone may change only to
+ *   neutral once words are out), reported before that batch goes on.
+ * The mood is known before the first word is let through ([takeMood]). Not thread-safe; one per turn.
  */
 internal class MoodHold {
     /** The scanner's tail: a tag still open, or the start of one. */
     private var waiting = ""
 
-    /** Words the scanner let through that wait for the mood. */
+    /** Words the scanner let through that wait for the mood, or for a whole sentence to check. */
     private val words = StringBuilder()
     private var judging: Mood? = null
     private var decided: Mood? = null
-    private var told = false
+    private var told: Mood? = null
 
-    /** The reply's mood the first time it is asked for after it is known; null otherwise. */
-    fun takeMood(): Mood? = decided?.takeUnless { told }?.also { told = true }
+    /** The reply's mood when it is known and differs from the last one taken; null otherwise. */
+    fun takeMood(): Mood? = decided?.takeUnless { it == told }?.also { told = it }
 
     /** Streamed text in; what may go on now out. */
     fun feed(delta: String): String = release(waiting + delta, roundEnd = false)
@@ -262,12 +278,32 @@ internal class MoodHold {
         val scan = MoodTag.scan(text, final = roundEnd)
         waiting = scan.waiting
         scan.pieces.forEach(::take)
-        val mood = judging
-        if (mood != null && firstSentence(roundEnd)) {
-            decided = MoodTag.guard(mood, words.toString())
+        val tone = judging ?: decided?.takeIf { it in MoodTag.GUARDED }
+        val upTo = if (tone == null) words.length else checkable(roundEnd)
+        if (decided == null && (judging == null || words.substring(0, upTo).isBlank())) return ""
+        if (tone != null) {
+            val checked = MoodTag.guard(tone, words.substring(0, upTo))
+            // Once words are out, only neutral can follow ([ReplySpeaker.mood]).
+            decided = if (judging == null && checked != tone) Mood.NEUTRAL else checked
             judging = null
         }
-        return if (decided == null) "" else words.toString().also { words.setLength(0) }
+        return words.substring(0, upTo).also { words.delete(0, upTo) }
+    }
+
+    /**
+     * How much of [words] a guarded tone may check and let go now: through the last sentence end; with
+     * none past [MoodTag.JUDGE_CAP], through the last space (all with none); all at a round's end. Never a
+     * part word, so a figure or bad news word ("fai" + "led") is always checked whole.
+     */
+    private fun checkable(roundEnd: Boolean): Int {
+        val s = words.toString()
+        val sentences = MoodTag.lastSentenceEnd(s)
+        return when {
+            roundEnd -> s.length
+            sentences > 0 -> sentences
+            s.length < MoodTag.JUDGE_CAP -> 0
+            else -> (s.indexOfLast { it.isWhitespace() } + 1).takeIf { it > 0 } ?: s.length
+        }
     }
 
     /** A tag before any words sets the mood; the first words with none set neutral. */
@@ -276,17 +312,12 @@ internal class MoodHold {
         when (piece) {
             is MoodTag.Piece.Tag -> if (opening && words.isBlank()) {
                 words.setLength(0)
-                if (piece.mood == Mood.DRY || piece.mood == Mood.UPBEAT) judging = piece.mood else decided = piece.mood
+                if (piece.mood in MoodTag.GUARDED) judging = piece.mood else decided = piece.mood
             }
             is MoodTag.Piece.Words -> {
                 words.append(piece.text)
                 if (opening && words.isNotBlank()) decided = Mood.NEUTRAL
             }
         }
-    }
-
-    private fun firstSentence(roundEnd: Boolean): Boolean {
-        val s = words.toString()
-        return MoodTag.hasSentenceEnd(s) || s.length >= MoodTag.JUDGE_CAP || (roundEnd && s.isNotBlank())
     }
 }

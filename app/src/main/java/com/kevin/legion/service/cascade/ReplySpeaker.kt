@@ -197,7 +197,8 @@ internal class ReplySpeaker(
      * true when taken. A crisis turn never gets here: the session stops before the model runs.
      * - The model's mood ([MoodHold]) is taken only before its first words: one tone for the reply.
      * - Neutral is taken at any time, and is final ([plainFromHere]): the phone's own words follow (a
-     *   figure it says itself, [com.kevin.legion.ai.VerbatimSpeech]).
+     *   figure it says itself, [com.kevin.legion.ai.VerbatimSpeech]), or model words the tone may not
+     *   carry ([MoodHold]: a figure or bad news after a dry or upbeat start).
      */
     fun mood(mood: Mood): Boolean {
         val taken = mood in tts.moods && !interrupted && (mood == Mood.NEUTRAL || (!anyText && !plain))
