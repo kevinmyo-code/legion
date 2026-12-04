@@ -429,6 +429,8 @@ def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
     # Exactly {"LEGION_AGENTS_TURN": "on"} until milestone M2 added three names (pinned below).
     assert sc.SWITCHED_ON["LEGION_AGENTS_TURN"] == "on"
     still_dark_names = (
+        # The wide router reads, until their eval suite is recorded live (ADR 0097 amended).
+        "LEGION_AGENTS_WIDE_READS",
         "LEGION_AGENTS_STREAM_STT",
         "LEGION_AGENTS_STT_HEDGE",
         "LEGION_LATE_ANSWERS",
