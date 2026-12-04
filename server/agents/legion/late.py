@@ -496,14 +496,21 @@ def read_third_party(line: OwedLine) -> bool:
     return line.source == SOURCE and LateTask.objects.filter(pk=task_id, tainted=True).exists()
 
 
-def late_event(line: OwedLine, more: str = ""):
-    """The owed line as the stream's first `sentence`: `role: "late"` (additive to wire v1; the
-    contract's `owed` role stays write facts only)."""
+def late_event(line: OwedLine, more: str = "", words: str | None = None):
+    """The owed line as a `sentence` (`words` when code already joined them): `role: "late"`
+    (additive to wire v1; the contract's `owed` role stays write facts only), and `tainted: true`
+    when it was built on web pages, so a client marks the turn read-through as the words arrive,
+    not at `done`: a reply cut off before `done` is otherwise kept as clean."""
     from agents.runtime import events as ev
 
-    return ev.Event(
-        "sentence", {"text": f"{line.text} {more}".strip(), "role": "late", "owed_id": str(line.pk)}
-    )
+    data = {
+        "text": words if words is not None else f"{line.text} {more}".strip(),
+        "role": "late",
+        "owed_id": str(line.pk),
+    }
+    if read_third_party(line):
+        data["tainted"] = True
+    return ev.Event("sentence", data)
 
 
 # -- the runner --------------------------------------------------------------------------------

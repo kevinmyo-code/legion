@@ -138,7 +138,7 @@ behaviour (no line ids, no ledger) until the web alignment step.
 - `fact_id`: `"f<n>"`, unique within the conversation. One per write the turn made (engine-run or relayed), whatever its outcome.
 - A `sentence` with `role: "write"` or `role: "owed"` carries `facts`: the fact ids its words cover. One line may cover several facts.
 
-**Roles on `sentence`:** `answer` (the model's words), `write` (code's line for the turn's writes, from their results, never the model's words), `owed` (the line for facts owed from earlier turns). Fillers and the acknowledgement are `filler` events only, never a `sentence`. There is no separate `owed` event.
+**Roles on `sentence`:** `answer` (the model's words), `write` (code's line for the turn's writes, from their results, never the model's words), `owed` (the line for facts owed from earlier turns). BUILT dark (late answers, `agents/legion/late.py`, behind `LEGION_LATE_ANSWERS`): `late` (an answer owed from background work, said once, first, and never put into the model's context), with `owed_id` and, when the answer was built on web pages, `tainted: true`, so a client marks the turn read-through as the line arrives rather than at `done`. Fillers and the acknowledgement are `filler` events only, never a `sentence`. There is no separate `owed` event.
 
 **The ledger is the engine's**, per conversation. The client holds none of it. The rule is the one in `server/contracts/voice/v1/owed.json`, whose `played` lists are fact ids (the engine derives them from line ids):
 - A fact is **heard** when a line whose `facts` include it is listed in `played`. A line that did not play to the end pays none of its facts, even if part of it played.

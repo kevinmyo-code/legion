@@ -668,11 +668,15 @@ def _code_answer(
     state.final_text = words
     if history:
         state.messages = [*state.messages, {"role": "model", "parts": [{"text": words}]}]
-    yield ev.sentence(words)
+    yield ev.sentence(words) if owed is None else late.late_event(owed, words=words)
     if owed is not None:
         # The sentence is out: only now is the line delivered and its text dropped.
         late.deliver(owed, client)
-    yield ev.done("done", words, False, honesty_flag=False, pending_confirm=False)
+    # The taint goes out as on every other turn's `done`: a read-back of a line built on web pages
+    # is outside text, and the client keeps it as such.
+    yield ev.done(
+        "done", words, False, honesty_flag=False, pending_confirm=False, tainted=state.tainted
+    )
     store.finish(state, latency_ms=int((time.monotonic() - started) * 1000), first_sentence_ms=0)
 
 

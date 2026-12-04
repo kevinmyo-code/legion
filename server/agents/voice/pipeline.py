@@ -617,8 +617,10 @@ def _answer(
                 yield ev.Event("speech_stopped", {"reason": "limit"})
             sentence = _sentence(text, line_id)
             if event.data.get("role") == "late":
-                # A late-answer line keeps its role and owed id (`agents/legion/late.py`).
+                # A late-answer line keeps its role, owed id and taint (`agents/legion/late.py`).
                 sentence.data.update(role="late", owed_id=event.data.get("owed_id"))
+                if event.data.get("tainted"):
+                    sentence.data["tainted"] = True
             yield sentence
             continue
         # A round ended (a tool is next, or the turn): what it said goes to speech now.
