@@ -14,8 +14,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import com.kevin.legion.claude.ClaudeOverview
+import com.kevin.legion.claude.ClaudeStatus
+import com.kevin.legion.claude.ClaudeTask
+import com.kevin.legion.claude.ClaudeWording
+import com.kevin.legion.claude.FakeClaudeBackend.Companion.NOW
+import com.kevin.legion.claude.FakeClaudeBackend.Companion.machine
+import com.kevin.legion.claude.FakeClaudeBackend.Companion.task
 import com.kevin.legion.ui.claudesession.ClaudeTaskRowUi
 import com.kevin.legion.ui.theme.soft.SoftTheme
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -25,8 +33,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Lab screen (LAB-517 T2), stateless over a made-up state: each row opens where its thing is
- * done (a project the board, a question the decisions, a machine the Claude screen, a running task
- * its dialog, a waiting session or an approval its control room tab), a repo row opens nothing,
+ * done (a project the board, a question the decisions, a machine the Claude screen, a task of any
+ * status its dialog, a waiting session or an approval its control room tab), a repo row opens nothing,
  * "Open Claude sessions" is there with no machine and after a failed read, and every note is drawn
  * in words. Made-up data only.
  */
@@ -89,6 +97,26 @@ class LabContentTest {
         rule.onNodeWithText("Running, just now").assertExists()
         tap("reading Downloads")
         assertEquals(listOf(52), tasksOpened)
+        assertEquals(emptyList<LabTarget>(), opened)
+    }
+
+    @Test
+    fun `his newest tasks of any status are rows under their machine, and a Done row opens its dialog`() {
+        // The header sheet's rows, kept in the Lab (the sheet's test before LAB-517 T2; T2 review 2).
+        val overview = ClaudeOverview(
+            ClaudeStatus(listOf(machine("Alienware", state = "busy", running = listOf(41))), emptyList()),
+            listOf(
+                task(41, ClaudeTask.RUNNING, progress = "reading Gmail"),
+                task(40, ClaudeTask.DONE, request = "find the AW4 wiring PDF"),
+            ),
+        )
+        val places = LabRows.places(overview, NOW, ClaudeWording(now = { NOW }, zone = { ZoneOffset.UTC }))
+        val opened = show(LabUiState(loading = false, places = places))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("reading Gmail"))
+        rule.onNodeWithText("Running, just now").assertExists()
+        rule.onNodeWithText("find the AW4 wiring PDF").assertExists()
+        tap("Done, just now")
+        assertEquals(listOf(40), tasksOpened)
         assertEquals(emptyList<LabTarget>(), opened)
     }
 

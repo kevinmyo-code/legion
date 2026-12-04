@@ -109,7 +109,7 @@ def _session(machine, session_id, name, state="waiting"):
     )
 
 
-def _approval(household, user, machine):
+def _approval(household, user, machine, status="needs_confirmation"):
     from claude_session.models import ClaudeTask
 
     return ClaudeTask.objects.create(
@@ -118,7 +118,7 @@ def _approval(household, user, machine):
         machine=machine,
         origin="named",
         request="Brew the green one",
-        status="needs_confirmation",
+        status=status,
         question="Brew the green one?",
     )
 
@@ -265,6 +265,9 @@ def test_a_members_machines_sessions_and_approvals_are_his_alone(
     _session(machine, "s-2", "quiet one", state="busy")
     task = _approval(household_a, household_user, machine)
     stray = _approval(household_a, household_user, None)
+    # Waits for him to pick a machine (LAB-517 T2 review 2); a queued one waits on nobody.
+    unplaced = _approval(household_a, household_user, None, status="needs_machine")
+    _approval(household_a, household_user, None, status="queued")
     _push(auth_client, _card("teapot", "needs_kevin", "Pick a teapot", "phone", ask="Blue?"))
 
     card = _client_get_card(auth_client)
@@ -276,7 +279,10 @@ def test_a_members_machines_sessions_and_approvals_are_his_alone(
     ]
     assert workshop["needs"][0]["age_min"] == 12
     assert nowhere["name"] == lab.NO_MACHINE and nowhere["state"] == "unknown"
-    assert [n["title"] for n in nowhere["needs"]] == [f"Claude task {stray.id}"]
+    assert [(n["kind"], n["title"]) for n in nowhere["needs"]] == [
+        ("approval", f"Claude task {stray.id}"),
+        (lab.PICK_MACHINE, f"Claude task {unplaced.id}"),
+    ]
     # Said and handed to the model as a count, the one on no machine included.
     body = auth_client.get(LAB).json()
     assert "2 Claude tasks wait for your yes." in body["spoken"]
@@ -293,6 +299,7 @@ def test_a_members_machines_sessions_and_approvals_are_his_alone(
         "quiet one",
         f"Claude task {task.id}",
         f"Claude task {stray.id}",
+        f"Claude task {unplaced.id}",
         "Pick a teapot",
         "teapot",
         "for your yes",

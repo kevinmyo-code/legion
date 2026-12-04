@@ -2,6 +2,7 @@ package com.kevin.legion.ui.lab
 
 import com.kevin.legion.board.LabView
 import com.kevin.legion.board.LabWords
+import com.kevin.legion.claude.ClaudeMachine
 import com.kevin.legion.claude.ClaudeOverview
 import com.kevin.legion.claude.ClaudeTask
 import com.kevin.legion.claude.ClaudeWording
@@ -23,7 +24,8 @@ data class LabProjectUi(val name: String, val counts: String, val flag: Boolean,
 
 /**
  * One of his Claude machines (or "No machine"), its line in words, what waits on him there, and
- * the tasks running on it ([tasks], each opening the task dialog).
+ * its tasks ([tasks], each opening the task dialog): his newest of any status, as the header sheet
+ * listed them, and every task it runs (LAB-517 T2 review 2).
  */
 data class LabPlaceUi(
     val name: String,
@@ -38,7 +40,7 @@ data class LabRepoUi(val name: String, val line: String)
 
 /**
  * What a Lab tap does, as the control room's [com.kevin.legion.ui.controlroom.ControlRoomActions]:
- * [onOpen] a control room tab or the Claude session screen, [onOpenTask] a running task's dialog.
+ * [onOpen] a control room tab or the Claude session screen, [onOpenTask] a task's dialog.
  */
 data class LabActions(
     val onBack: () -> Unit = {},
@@ -88,11 +90,10 @@ object LabRows {
 
     /**
      * His machines in the engine's order, each with its waiting sessions ([ControlRoomRows.sessions],
-     * the control room's own rows) and its Claude tasks waiting for his yes ([ControlRoomRows.taskCards]),
-     * matched by machine name ignoring case. An approval on no machine of his goes under "No machine".
-     * Each machine's running tasks are its own list ([com.kevin.legion.claude.ClaudeMachine.running]),
-     * drawn as the header sheet drew them ([ClaudeQuickRows.taskRow]); one older than the tasks read
-     * is still a row, by its number, so "1 task running" never sits over no row.
+     * the control room's own rows), its Claude tasks waiting for his yes ([ControlRoomRows.taskCards])
+     * and its tasks waiting for him to pick a machine, matched by machine name ignoring case, then its
+     * task rows ([taskRows]). Any of those on no machine of his (a queued or unaddressed task has none)
+     * goes under "No machine" ([noMachine]). The header sheet's job, kept here (LAB-517 T2 review 2).
      */
     fun places(overview: ClaudeOverview, now: Instant, wording: ClaudeWording): List<LabPlaceUi> {
         // ControlRoomRows.sessions maps the overview's sessions one to one, in order: the raw row
@@ -109,23 +110,51 @@ object LabRows {
             val words = need(LabWords.APPROVAL, byId[card.id]?.createdAt, now)
             card.machine to LabNeedUi("Claude task ${card.id}", words, LabTarget.APPROVALS)
         }
+        // Nothing runs until he picks one, so it waits on him; picked on the Claude session screen.
+        val unplaced = overview.tasks.filter { it.status == ClaudeTask.NEEDS_MACHINE }.map { t ->
+            val words = need(LabWords.PICK_MACHINE, t.createdAt, now)
+            t.machine to LabNeedUi("Claude task ${t.id}", words, LabTarget.CLAUDE)
+        }
+        val newest = overview.tasks.take(TASKS_SHOWN)
         val machines = overview.status.machines.map { m ->
             val mine = { name: String? -> name.equals(m.name, ignoreCase = true) }
             val sessions = overview.status.sessions.count { mine(it.machine) }
             val health = LaptopHealthWording.summary(m, wording)?.removePrefix("${m.name}: ")
                 ?.replaceFirstChar(Char::uppercase)
             val line = listOfNotNull(LabWords.place(m.state, sessions, m.running.size), health?.let { "$it." })
-            val needs = (waiting + asks).filter { mine(it.first) }.map { it.second }
-            val tasks = m.running.map { id -> taskRow(id, byId[id], m.progress[id], wording) }
+            val needs = (waiting + asks + unplaced).filter { mine(it.first) }.map { it.second }
+            val tasks = taskRows(newest.filter { mine(it.machine) }, m, byId, wording)
             LabPlaceUi(m.name, line.joinToString(" "), flag = needs.isNotEmpty(), needs = needs, tasks = tasks)
         }
         val known = overview.status.machines.map { it.name.lowercase() }.toSet()
-        val homeless = asks.filter { it.first?.lowercase() !in known }.map { it.second }
-        return if (homeless.isEmpty()) {
-            machines
+        val homeless = (asks + unplaced).filter { it.first?.lowercase() !in known }.map { it.second }
+        val loose = newest.filter { it.machine?.lowercase() !in known }.map { ClaudeQuickRows.taskRow(it, wording) }
+        return machines + listOfNotNull(noMachine(homeless, loose))
+    }
+
+    /** "No machine": what waits on him and the tasks with no machine of his; null when there is neither. */
+    private fun noMachine(needs: List<LabNeedUi>, tasks: List<ClaudeTaskRowUi>): LabPlaceUi? =
+        if (needs.isEmpty() && tasks.isEmpty()) {
+            null
         } else {
-            machines + LabPlaceUi(NO_MACHINE, LabWords.place("unknown", 0, 0), flag = true, needs = homeless)
+            val line = LabWords.place("unknown", 0, 0)
+            LabPlaceUi(NO_MACHINE, line, flag = needs.isNotEmpty(), needs = needs, tasks = tasks)
         }
+
+    /**
+     * A machine's task rows: its tasks among his newest [TASKS_SHOWN] of any status, newest first, as
+     * the header sheet drew them ([ClaudeQuickRows.taskRow]); then each task it runs that is not among
+     * those ([com.kevin.legion.claude.ClaudeMachine.running]), so "1 task running" never sits over no row.
+     */
+    private fun taskRows(
+        newest: List<ClaudeTask>,
+        m: ClaudeMachine,
+        byId: Map<Int, ClaudeTask>,
+        wording: ClaudeWording,
+    ): List<ClaudeTaskRowUi> {
+        val shown = newest.map { it.id }.toSet()
+        val older = m.running.filterNot { it in shown }.map { id -> taskRow(id, byId[id], m.progress[id], wording) }
+        return newest.map { ClaudeQuickRows.taskRow(it, wording) } + older
     }
 
     /** The task's own row, or for one not among the tasks read, its number and the machine's live step. */
@@ -139,6 +168,9 @@ object LabRows {
 
     /** The engine's own name for approvals with no machine of his (`server/board/lab.py`). */
     const val NO_MACHINE = "No machine"
+
+    /** The header sheet's count: his newest tasks of any status, each a row (LAB-517 T2 review 2). */
+    const val TASKS_SHOWN = 10
 
     /** A running task not among the tasks read: the machine's own word for it ([LabWords.place]). */
     private const val RUNNING = "Running"

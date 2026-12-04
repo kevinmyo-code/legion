@@ -15,8 +15,8 @@ import com.kevin.legion.ui.theme.soft.SoftTheme
  * The Lab route (`LegionRoute.LAB`, LAB-517 T2), behind the header's terminal icon: per project
  * what is moving and what waits on him, GitHub's counts, and where work runs. The hands path for
  * the voice `where` (ADR 0035). Read only: every tap opens the screen where the thing is done, a
- * control room tab ([onOpenControlRoom]), the Claude session screen ([onOpenClaude]), or a running
- * task's dialog over the Lab ([LabViewModel.openTask]). It reads again every [LabViewModel.POLL]
+ * control room tab ([onOpenControlRoom]), the Claude session screen ([onOpenClaude]), or a task's
+ * dialog over the Lab ([LabViewModel.openTask]). It reads again every [LabViewModel.POLL]
  * while it is started, and stops when it is not.
  */
 @Composable

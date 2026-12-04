@@ -25,8 +25,9 @@ import com.kevin.legion.ui.theme.soft.TypesetType
 /**
  * The Lab (LAB-517 T2), Typeset with the control room's parts: the masthead and when the board was
  * read; Projects, each with its questions indented under it; GitHub, rows that open nothing; Where
- * work runs, each machine with its running tasks (each opens the task dialog, as the header sheet's
- * rows did) and its waiting sessions and approvals under it, then "Open Claude sessions", drawn
+ * work runs, each machine (and "No machine") with its tasks, his newest of any status and every one
+ * running (each opens the task dialog, as the header sheet's rows did), and what waits on him there
+ * under it (sessions, approvals, a task waiting for a machine), then "Open Claude sessions", drawn
  * whatever the read said so the Claude session screen is one tap away even with no machine or a
  * failed read. Nothing else: no start, no merge or deploy. Stateless; [LabScreen] wires the
  * ViewModel and where each tap goes.
@@ -62,7 +63,7 @@ fun LabContent(state: LabUiState, actions: LabActions, modifier: Modifier = Modi
     }
 }
 
-/** His running tasks, indented under their machine; each opens its task dialog. */
+/** His tasks, indented under their machine; each opens its task dialog. */
 private fun LazyListScope.tasks(tasks: List<ClaudeTaskRowUi>, onOpenTask: (Int) -> Unit) {
     tasks.forEach { t ->
         val detail = "${t.statusText}, ${t.age}"

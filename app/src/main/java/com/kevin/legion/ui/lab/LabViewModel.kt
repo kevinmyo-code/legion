@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  *   sheet's did, so the badge and the "Claude: N running" notification agree with what is drawn.
  *
  * No `init` read: [LabScreen] runs [poll] while the screen is started, and Refresh calls [refresh].
- * A running task's row opens its dialog through [holder] ([openTask]).
+ * A task's row opens its dialog through [holder] ([openTask]).
  */
 class LabViewModel(
     application: Application,
@@ -62,7 +62,7 @@ class LabViewModel(
         viewModelScope.launch { load() }
     }
 
-    /** A running task's row: its dialog opens over the Lab, already seen (the header sheet's door). */
+    /** A task's row: its dialog opens over the Lab, already seen (the header sheet's door). */
     fun openTask(id: Int) = holder.open(id)
 
     /** Reads both sources, then again every [every], for as long as the caller keeps it running. */

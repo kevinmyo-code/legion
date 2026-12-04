@@ -134,6 +134,9 @@ object LabWords {
     const val SESSION = "session"
     const val APPROVAL = "approval"
 
+    /** A Claude task that waits for him to pick a machine: nothing runs until he does (T2 review 2). */
+    const val PICK_MACHINE = "pick_machine"
+
     /** A board the laptop sent with nothing on it; never said for a board it did not send. */
     const val NOTHING_OPEN = "Nothing is open on the board."
     const val NO_MACHINE = "No laptop has connected to Claude yet."
@@ -160,6 +163,7 @@ object LabWords {
         return when (kind) {
             SESSION -> "Waiting on you" + (age?.let { ", $it" } ?: "")
             APPROVAL -> "Waits for your yes" + (age?.let { ", $it" } ?: "")
+            PICK_MACHINE -> "Waits for you to pick a machine" + (age?.let { ", $it" } ?: "")
             else -> "Question, waiting" + (age?.let { " $it" } ?: "")
         }
     }

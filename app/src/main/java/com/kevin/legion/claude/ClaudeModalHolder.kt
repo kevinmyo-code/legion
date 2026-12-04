@@ -54,8 +54,8 @@ class ClaudeModalHolder(
 
     /**
      * The tap door: Kevin tapped a task, so it is on screen already. The header sheet's rows called
-     * this until LAB-517 T2; the Lab's running task rows do now (`ui.lab.LabViewModel.openTask`).
-     * For a while after T2 nothing called it, and this comment said so.
+     * this until LAB-517 T2; the Lab's task rows do now, any status (`ui.lab.LabViewModel.openTask`).
+     * For a while after T2 nothing called it, and this comment said so; then only running tasks did.
      */
     @Synchronized
     fun open(taskId: Int) = set(ClaudeModalPending(taskId, now(), seen = true))

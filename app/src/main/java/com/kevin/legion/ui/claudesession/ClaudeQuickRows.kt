@@ -32,17 +32,19 @@ data class ClaudeTaskModalUi(
 )
 
 /**
- * One running task as a row: what it is doing, its status in words and its age. The header's
- * Claude sheet drew these until LAB-517 T2; the Lab draws them under the machine they run on, and
- * a tap opens the task dialog.
+ * One task as a row: what it is doing, its status in words and its age. The header's Claude sheet
+ * drew these until LAB-517 T2; the Lab draws them under the machine they belong to, and a tap
+ * opens the task dialog.
  */
 data class ClaudeTaskRowUi(val taskId: Int, val doing: String, val statusText: String, val age: String)
 
 /**
  * Pure: the engine's rows to the task dialog and to a task's row ([taskRow]). Every status word
  * from [ClaudeSessionRows]. The header's Claude sheet was here until LAB-517 T2, which put the Lab
- * behind the header button instead; its task row moved to the Lab (the T2 review: it had been
- * dropped, and nothing opened the task dialog by hand).
+ * behind the header button instead. Its task rows moved to the Lab: his newest tasks of any status,
+ * each under the machine it belongs to or "No machine", each opening the task dialog
+ * (`ui.lab.LabRows.places`). This comment said "its task row moved to the Lab" while the Lab drew
+ * running tasks only (T2 review 2: a queued, waiting or finished task had no row and no tap).
  */
 object ClaudeQuickRows {
     const val REQUEST_WORDS = 10

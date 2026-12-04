@@ -45,6 +45,8 @@ SESSIONS_WITHIN = timedelta(hours=24)
 SPOKEN_MAX = 7
 SPOKEN_REPOS = 2
 NO_MACHINE = "No machine"
+# A need's kind for a task waiting for him to pick a machine (the phone's `LabWords.PICK_MACHINE`).
+PICK_MACHINE = "pick_machine"
 
 NOT_SET = "GitHub is not set up on this engine, so builds and pull requests are not known."
 ALL_FAILED = "GitHub could not be read just now, so builds and pull requests are not known."
@@ -123,12 +125,24 @@ def _place(name: str, state: str, sessions: int, tasks: int, needs: list[dict]) 
     }
 
 
-def _approval(task, now) -> dict:
+def _approval(task, now, kind: str = "approval") -> dict:
     return {
-        "kind": "approval",
+        "kind": kind,
         "title": f"Claude task {task.id}",
         "age_min": _minutes(now, task.created_at),
     }
+
+
+def _unplaced(request) -> list:
+    """His Claude tasks waiting for him to pick a machine (`needs_machine`: nothing runs until he
+    does), oldest first, among his newest `queue.SHOWN_TASKS`: the tasks the phone's Lab screen
+    reads, so the card and the screen name the same ones (LAB-517 T2 review 2)."""
+    from claude_session.fences import own_tasks
+    from claude_session.models import NEEDS_MACHINE
+
+    tasks = own_tasks(request)
+    newest = tasks.order_by("-created_at", "-id").values_list("id", flat=True)[: queue.SHOWN_TASKS]
+    return list(tasks.filter(id__in=list(newest), status=NEEDS_MACHINE).order_by("created_at", "id"))
 
 
 def _places(request, now, approvals: list) -> list[dict]:
@@ -136,7 +150,8 @@ def _places(request, now, approvals: list) -> list[dict]:
     Sessions and running tasks follow the status screen's rules (`claude_session.views`): a
     session seen within the day and not ended, a running task the read-time state machine has
     not already failed (`state.failure_reason`). `approvals`: `queue.approval_tasks`, oldest
-    first."""
+    first. A task waiting for him to pick a machine (`_unplaced`) has none, so it waits under
+    "No machine" beside the approvals there."""
     from claude_session.fences import own_machines, own_sessions, own_tasks
     from claude_session.models import IN_FLIGHT, SCOPE_FULL, SESSION_WAITING
     from claude_session.state import failure_reason, machine_state
@@ -173,6 +188,7 @@ def _places(request, now, approvals: list) -> list[dict]:
     mine = {m.id for m in machines}
     # An approval with no machine of his (unaddressed, or the machine is not his) never names one.
     stray = [_approval(t, now) for t in approvals if t.machine_id not in mine]
+    stray += [_approval(t, now, PICK_MACHINE) for t in _unplaced(request)]
     if stray:
         out.append(_place(NO_MACHINE, "unknown", 0, 0, stray))
     return out
