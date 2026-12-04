@@ -56,10 +56,10 @@ class MoodTagTest {
     fun `unknown, malformed and empty tags are neutral and removed`() {
         assertEquals(Mood.NEUTRAL to "Hi.", hold("[mood:angry] Hi."))
         assertEquals(Mood.NEUTRAL to "Hi.", hold("[mood:] Hi."))
-        // An unclosed tag runs through its first sentence end (review 12-04 r2): no stray body word is said.
-        assertEquals(Mood.NEUTRAL to "", hold("[mood:upbeat Sure thing, done."))
-        assertEquals(Mood.NEUTRAL to "All set.", hold("[mood:upbeat Sure thing, done. All set."))
-        assertEquals(Mood.NEUTRAL to "", hold("[mood:warm"))
+        // An unclosed tag loses only its head and a mood word after it (review 12-04 r3): every other word stays.
+        assertEquals(Mood.UPBEAT to "Sure thing, done.", hold("[mood:upbeat Sure thing, done."))
+        assertEquals(Mood.UPBEAT to "Sure thing, done. All set.", hold("[mood:upbeat Sure thing, done. All set."))
+        assertEquals(Mood.WARM to "", hold("[mood:warm"))
     }
 
     /** [text] fed whole, split in two at every index, and one char at a time: every way it may stream. */
@@ -100,6 +100,11 @@ class MoodTagTest {
             for ((mood, words) in everyStream("$tag Hello.")) {
                 assertEquals(tag, Mood.WARM, mood)
                 assertEquals(tag, "Hello.", heard(words))
+            }
+        }
+        for (tag in listOf("[mood_upbeat]", "[mood-upbeat]", "[mood_upbeat")) {
+            for ((mood, words) in everyStream("$tag Hello.")) {
+                assertEquals(tag, Mood.UPBEAT to "Hello.", mood to heard(words))
             }
         }
         assertEquals(Mood.NEUTRAL to "[moody] Hello.", hold("[moody] Hello."))
@@ -164,10 +169,11 @@ class MoodTagTest {
         for ((before, text) in cases) {
             for ((_, words) in everySplit(before, text)) assertNoTag(text, words)
         }
-        assertEquals("The car is fine.", heard(rounds(listOf("The car is fine. $unclosed")).second))
+        val after = rounds(listOf("The car is fine. $unclosed")).second
+        assertEquals("The car is fine. Your quiz is due tonight, sir.", after)
         val round2 = rounds(listOf("[mood:warm] The car is fine. "), listOf(long))
         assertEquals("The car is fine. Hello.", heard(round2.second))
-        assertEquals("", TtsTags.strip(unclosed))
+        assertEquals("Your quiz is due tonight, sir.", TtsTags.strip(unclosed))
         assertEquals("Done. Hello.", TtsTags.strip("Done. $long"))
     }
 
@@ -179,12 +185,51 @@ class MoodTagTest {
     }
 
     @Test
-    fun `a tag past every bound is cut there, and its head is still never said`() {
-        val endless = "[mood: " + "on and ".repeat(40) + "on] Hello."
-        for ((_, words) in everySplit(emptyList(), "Done. $endless")) {
-            assertFalse(words, words.contains("mood", ignoreCase = true) || '[' in words)
-            assertTrue(words, heard(words).startsWith("Done."))
+    fun `a tag past every bound loses only its head, and every word after it is said`() {
+        val rest = "on and ".repeat(40) + "on] Hello."
+        for ((_, words) in everySplit(emptyList(), "Done. [mood: $rest")) assertEquals("Done. $rest", words)
+    }
+
+    /**
+     * Review 12-04 r3: an unclosed tag was cut at its first `.`, `!` or `?`, so "$42.17" was said "17" and a
+     * refusal went unsaid. Each is said whole, at the head, after words and at round 2's head.
+     */
+    @Test
+    fun `an unclosed tag keeps every word, figure and line break, however it streams`() {
+        val cases = listOf(
+            "[mood:neutral You spent \$42.17 on groceries this week." to Mood.NEUTRAL,
+            "[mood:warm Your checking balance is \$1,234.56 as of today." to Mood.WARM,
+            "[mood:warm Dr. Lee moved your appointment to 3 p.m. Friday." to Mood.WARM,
+            "[mood:sympathetic I can't send that, sir.\nAnything else?" to Mood.SYMPATHETIC,
+            // Past [MoodTag.CAP], no `]` after a sentence end closes the tag.
+            "[mood:sympathetic I can't send that, sir. Reply a] or b]." to Mood.SYMPATHETIC,
+            "[mood:sympathetic Please call or text 988 right now, or 911 if you are in danger" to Mood.SYMPATHETIC,
+            "[mood: Dr. Lee called." to Mood.NEUTRAL,
+            "[mood: -5 degrees out there." to Mood.NEUTRAL,
+            // Figures stay neutral: a dry tag with no `]` is still checked on its first sentence.
+            "[mood:dry You spent \$42.17 on coffee." to Mood.NEUTRAL,
+        )
+        for ((text, mood) in cases) {
+            val said = text.substringAfter(' ')
+            for (got in everySplit(emptyList(), text)) assertEquals(text, mood to said, got)
+            for (got in everySplit(listOf("Done. "), text)) assertEquals(text, Mood.NEUTRAL to "Done. $said", got)
+            for ((_, words) in everySplit(emptyList(), "Done. $text")) assertEquals(text, "Done. $said", words)
+            assertEquals(text, said, TtsTags.strip(text))
         }
+    }
+
+    @Test
+    fun `an unclosed tag goes on at its first sentence end, or at the runaway bound with none`() {
+        val h = MoodHold()
+        val spent = "You spent \$42.17 on groceries this week. "
+        assertEquals(spent, h.feed("[mood:neutral $spent"))
+        assertEquals(Mood.NEUTRAL, h.takeMood())
+        val plea = "please call or text nine eight eight right now ".repeat(4).trim()
+        assertTrue(plea.length > MoodTag.RUNAWAY)
+        val long = MoodHold()
+        assertEquals(plea, long.feed("[mood:sympathetic $plea"))
+        assertEquals(Mood.SYMPATHETIC, long.takeMood())
+        assertEquals("", long.endRound())
     }
 
     @Test
@@ -203,50 +248,66 @@ class MoodTagTest {
     }
 
     /**
-     * Property: tags of random shape and length (closed, unclosed, over the reach, with commas, hyphens and
-     * digits) at the head, after words and at round 2's head, however they stream. Never "mood" nor a
-     * bracket out; a closed tag within [MoodTag.RUNAWAY] leaves the other words exactly; any other leaves the words
-     * before it and a tail of the text after its `[`. Fixed seed, so a failure names its input.
+     * [mood] with each pair [MoodTag.guard] may swap folded into one. The guard judges what is held when
+     * the first sentence ends, so a figure further on is in view or not by how the text streamed.
+     */
+    private fun guarded(mood: Mood?) = when (mood) {
+        Mood.DRY -> Mood.NEUTRAL
+        Mood.SYMPATHETIC -> Mood.UPBEAT
+        else -> mood
+    }
+
+    /**
+     * Property, through [MoodHold] (guard and judging included): tags of each kind at the head, after words
+     * and at round 2's head, split at every index. A closed tag (its `]` within [MoodTag.CAP], or within
+     * [MoodTag.RUNAWAY] with no line break, `[` or sentence end before it) goes whole; an unclosed one loses
+     * its head only. Never "mood" out, every stream agrees, and the words after the tag survive byte for
+     * byte, figures, line breaks and brackets included. Fixed seed, so a failure names its input.
      */
     @Test
-    fun `no tag of any shape is said, at any position, however it streams`() {
+    fun `no tag of any shape is said and no word after it is lost, at any position, however it streams`() {
         val rnd = Random(1204)
-        val vocab = listOf("Done.", "The car is fine.", "Your quiz is due tonight, sir.", "Sure,", "it", "passed")
-        val bodyBits = Mood.entries.map { it.word } + listOf("very", "warm,", "up-beat", "ex03_happy", "42", "-", ",")
+        val vocab = listOf(
+            "Done.", "The car is fine.", "Your quiz is due tonight, sir.", "Sure,", "it", "passed",
+            "You spent \$42.17 on groceries.", "Your balance is \$1,234.56.", "Dr. Lee moved it to 3 p.m. Friday.",
+            "I can't send that, sir.\nAnything else?", "Pick [1] or [2].", "call 988 now",
+        )
+        val bits = listOf("very", "warm,", "up-beat", "ex03_happy", "42", "\$42.17", "-", ",", "Dr", "p.m", "1,234.56")
+        val shortBodies = Mood.entries.map { it.word } +
+            listOf("", "very warm", "so warm. yes", "upbeat!", "up-beat", "ex03_happy", "warm, dry", "\$42.17")
         fun sentence() = List(rnd.nextInt(1, 4)) { vocab.random(rnd) }.joinToString(" ")
-        fun body() = List(rnd.nextInt(0, 11)) { bodyBits.random(rnd) }.joinToString(listOf(" ", "", ",").random(rnd))
-        fun tag(body: String): String {
-            // No separator only where the body cannot run into `mood` as one word ([moodwarm] is text).
-            val separator = listOf("", ":", "=", " : ", ": ", " ").random(rnd)
-                .ifEmpty { if (body.firstOrNull()?.isLetterOrDigit() == true) " " else "" }
-            return "[" + List(rnd.nextInt(0, 7)) { listOf(" ", "\t").random(rnd) }.joinToString("") +
-                "mood".map { if (rnd.nextBoolean()) it.uppercaseChar() else it }.joinToString("") +
-                separator + body + listOf("]", "\n", "").random(rnd)
-        }
-        repeat(250) { n ->
-            val tag = tag(body())
-            val after = sentence()
+        // No line break, `[`, `]` or sentence end: a tag of these closes only at its own `]`.
+        fun words(atLeast: Int) = buildString { while (length < atLeast) append(bits.random(rnd)).append(' ') }.trim()
+        fun head() = "[" + List(rnd.nextInt(0, 7)) { listOf(" ", "\t").random(rnd) }.joinToString("") +
+            "mood".map { if (rnd.nextBoolean()) it.uppercaseChar() else it }.joinToString("") +
+            listOf(":", "=", " : ", ": ", " ", "_", " - ").random(rnd)
+        repeat(300) { n ->
             val (before, lead) = when (n % 3) {
                 0 -> emptyList<String>() to ""
                 1 -> emptyList<String>() to sentence() + " "
                 else -> listOf(sentence() + " ") to ""
             }
-            val text = lead + tag + " " + after
-            val case = "#$n ${before + text}"
-            val streams = everySplit(before, text)
-            val first = heard(streams.first().second)
-            for ((mood, words) in streams) {
-                assertNoTag(case, words)
-                assertEquals(case, first, heard(words))
-                assertEquals(case, streams.first().first, mood)
+            val (tag, said) = when (n / 3 % 3) {
+                0 -> head() + shortBodies.random(rnd) + "]" to " " + sentence()
+                1 -> head().let { it + words(rnd.nextInt(MoodTag.CAP, MoodTag.RUNAWAY) - it.length) }
+                    .take(MoodTag.RUNAWAY - 1) + "]" to " " + sentence()
+                else -> {
+                    val mood = listOf("", "warm ", "dry ", "neutral ").random(rnd)
+                    val tail = sentence() + if (rnd.nextBoolean()) " " + words(rnd.nextInt(20, 220)) else ""
+                    head() + mood to tail
+                }
             }
-            val outside = heard(before.joinToString("") + lead)
-            // The bodies hold no sentence end, so a tag closed within the runaway bound is removed whole.
-            if (tag.last() in "]\n" && tag.length <= MoodTag.RUNAWAY) {
-                assertEquals(case, heard(before.joinToString("") + lead + after), first)
-            } else {
-                assertTrue(case, first.startsWith(outside))
-                assertTrue(case, heard(tag.substring(1) + " " + after).endsWith(first.removePrefix(outside).trim()))
+            val text = lead + tag + said
+            val case = "#$n ${before + text}"
+            val outside = before.joinToString("") + lead
+            val streams = everySplit(before, text)
+            for ((mood, words) in streams) {
+                assertFalse("$case -> $words", words.contains("mood", ignoreCase = true))
+                assertEquals(case, heard(streams.first().second), heard(words))
+                assertEquals(case, guarded(streams.first().first), guarded(mood))
+                assertTrue("$case -> $words", words.startsWith(outside))
+                assertTrue("$case -> $words", words.endsWith(said.trimStart()))
+                assertEquals(case, heard(outside + said), heard(words))
             }
         }
     }

@@ -43,29 +43,27 @@ enum class Mood(val word: String, val voice: String?, val use: String) {
  * so every place that strips expression tags strips this too). Pure.
  *
  * One scanner ([scan]) reads every tag, at the head, mid-reply and at the start of each round (review
- * 12-04 r2: four regexes each left a shape that went out as words):
+ * 12-04 r2: four regexes each left a shape that went out as words). A lost word is worse than a stray one
+ * (review 12-04 r3: a cut at the first `.` turned "$42.17" into "17"), so only a closed tag goes whole:
  * - `[`, any spaces and `mood` as a whole word, in any case, open a tag wherever they are.
- * - The tag ends at its first `]` or line break, or just before another `[`.
- * - If none comes within [CAP] chars of its `[` (or the round ends first), the tag also ends at its first
- *   `.`, `!` or `?`, and at [RUNAWAY] chars at the latest. A cap cut through the middle of the body would
- *   say the rest of it ("...si" cut, "r." said), so the cut waits for the body's own end.
- * - Its `[mood` is never let through. Text waits only while a tag is open or may still be opening.
+ * - Closed: its `]` comes within [CAP] chars of its `[`, or within [RUNAWAY] before any line break, `[` or
+ *   sentence end. The whole tag goes; its mood is the body after any `:`, `=`, `_` or `-`.
+ * - Otherwise it is unclosed, and only its head goes: `[`, `mood`, the separators after it, and the next
+ *   word if that is a [Mood] word (its mood). Every other char is words, exactly as written.
+ * - Its `[mood` is never let through. Text waits only while a tag is open and it cannot yet tell which.
  */
 internal object MoodTag {
-    /** How far from its `[` a tag's `]` or line break may come: the most text waits for a tag that closes. */
+    /** Within this many chars of its `[`, a `]` closes a tag even after a sentence end ("[mood: warm.]"). */
     const val CAP = 40
 
-    /**
-     * A tag not closed within [CAP] runs through its first close or sentence end, cut here at the latest
-     * if neither comes: the most text one such tag can take.
-     */
+    /** Past [CAP], a `]` closes a tag only this near its `[`: the most text that waits on an open tag. */
     const val RUNAWAY = 160
 
     /** A sentence this long with no end is judged as it is ([MoodHold]). */
     const val JUDGE_CAP = 120
 
     private const val WORD = "mood"
-    private const val CLOSERS = "]\n\r["
+    private const val SEPARATORS = ":=_-"
     private const val SENTENCE_ENDS = ".!?"
     private val SENTENCE_END = Regex("""[.!?]["')]*\s""")
 
@@ -73,7 +71,7 @@ internal object MoodTag {
     sealed interface Piece {
         data class Words(val text: String) : Piece
 
-        /** A removed tag. Its mood is the body after a `:` or `=` when that is a [Mood] word, else neutral. */
+        /** A removed tag, or an unclosed tag's head. Its mood is the [Mood] word it names, else neutral. */
         data class Tag(val mood: Mood) : Piece
     }
 
@@ -89,7 +87,7 @@ internal object MoodTag {
 
     /**
      * [text] scanned for tags. With [final] (a round's end, or a whole text) nothing waits: an opener that
-     * never finished is words, a tag that never closed is cut as above.
+     * never finished is words, a tag that never closed loses its head only.
      */
     fun scan(text: String, final: Boolean): Scan {
         val pieces = mutableListOf<Piece>()
@@ -126,37 +124,68 @@ internal object MoodTag {
 
     private fun openAt(text: String, open: Int, final: Boolean): Opened {
         val head = headEnd(text, open, final)
-        val close = head?.takeIf { it >= 0 }?.let { stopIn(text, it, open + CAP, CLOSERS) }
+        val close = head?.takeIf { it >= 0 }?.let { closeAt(text, open, it, final) }
         return when {
-            head == null -> Opened.Waits
-            head < 0 -> Opened.No
-            close != null -> closedAt(text, head, close)
-            text.length < open + CAP && !final -> Opened.Waits
-            else -> cut(text, head, open + RUNAWAY, final)
+            head != null && head < 0 -> Opened.No
+            head == null || close == null -> Opened.Waits
+            close < 0 -> unclosed(text, head, final)
+            else -> {
+                val body = text.substring(head, close).trimStart { it.isWhitespace() || it in SEPARATORS }
+                Opened.Tag(close + 1, Mood.of(body) ?: Mood.NEUTRAL)
+            }
         }
     }
 
-    /** A tag not closed within [CAP]: it runs through its first close or sentence end, or to [limit]. */
-    private fun cut(text: String, head: Int, limit: Int, final: Boolean): Opened {
-        val stop = stopIn(text, head, limit, CLOSERS + SENTENCE_ENDS)
-        var end = stop ?: minOf(limit, text.length)
-        while (stop != null && end < text.length && text[end] in SENTENCE_ENDS) end++
-        return when {
-            stop == null && text.length < limit && !final -> Opened.Waits
-            stop == null || text[stop] in SENTENCE_ENDS -> Opened.Tag(end, Mood.NEUTRAL)
-            else -> closedAt(text, head, stop)
+    /**
+     * The `]` that closes the tag whose `[` is at [open] and whose head ends at [head] (see [MoodTag]): -1
+     * when none does, null when the text ends before that can be told.
+     */
+    @Suppress("ReturnCount") // a close, a line break or `[`, or text too short to tell
+    private fun closeAt(text: String, open: Int, head: Int, final: Boolean): Int? {
+        var limit = open + RUNAWAY
+        var i = head
+        while (i < minOf(limit, text.length)) {
+            when (text[i]) {
+                ']' -> return i
+                '\n', '\r', '[' -> return -1
+                in SENTENCE_ENDS -> when (endsSentence(text, i, final)) {
+                    null -> return null
+                    true -> limit = minOf(limit, open + CAP)
+                    false -> Unit
+                }
+            }
+            i++
         }
+        return if (i < limit && !final) null else -1
     }
 
-    /** A tag closed at [stop]: a `]` is its own and gives its body's mood; a line break or `[` ends it neutral. */
-    private fun closedAt(text: String, head: Int, stop: Int): Opened = when (text[stop]) {
-        ']' -> Opened.Tag(stop + 1, Mood.of(text.substring(head, stop).trim().trimStart(':', '=')) ?: Mood.NEUTRAL)
-        '[' -> Opened.Tag(stop, Mood.NEUTRAL)
-        else -> Opened.Tag(stop + 1, Mood.NEUTRAL)
+    /**
+     * Whether the `.`, `!` or `?` at [at] ends a sentence: whitespace after it and any closing quote. Null
+     * when the text ends before that can be told.
+     */
+    private fun endsSentence(text: String, at: Int, final: Boolean): Boolean? {
+        var j = at + 1
+        while (j < text.length && text[j] in "\"')") j++
+        return if (j < text.length) text[j].isWhitespace() else false.takeIf { final }
     }
 
-    private fun stopIn(text: String, from: Int, limit: Int, stops: String): Int? =
-        (from until minOf(limit, text.length)).firstOrNull { text[it] in stops }
+    /**
+     * An unclosed tag: its head through [head], the separators after it, and the next word if it is a [Mood]
+     * word. A `-` before a figure is its sign and stays. At a round's end, a last word that is only the start
+     * of a mood word ("[mood:dr") goes too. Everything else is words.
+     */
+    private fun unclosed(text: String, head: Int, final: Boolean): Opened.Tag {
+        val start = (head until text.length).firstOrNull { i ->
+            val sign = text[i] == '-' && text.getOrNull(i + 1)?.let { it.isDigit() || it == '$' } == true
+            sign || !(text[i].isWhitespace() || text[i] in SEPARATORS)
+        } ?: text.length
+        val end = (start until text.length).firstOrNull { !text[it].isLetter() } ?: text.length
+        val word = text.substring(start, end)
+        val mood = Mood.of(word)?.takeIf { end == text.length || !text[end].isDigit() }
+        val partial = final && end == text.length && word.isNotEmpty() &&
+            Mood.entries.any { it.word.startsWith(word, ignoreCase = true) }
+        return Opened.Tag(if (mood != null || partial) end else start, mood ?: Mood.NEUTRAL)
+    }
 
     /**
      * Where `[`, any spaces (within [CAP]) and [WORD] as a whole word end, from the `[` at [open]: -1 when they do not
@@ -170,7 +199,7 @@ internal object MoodTag {
         val seen = minOf(WORD.length, text.length - i)
         return when {
             !text.regionMatches(i, WORD, 0, seen, ignoreCase = true) -> -1
-            after < text.length -> after.takeUnless { text[after].isLetterOrDigit() || text[after] == '_' } ?: -1
+            after < text.length -> after.takeUnless { text[after].isLetterOrDigit() } ?: -1
             !final -> null
             after == text.length -> after
             else -> -1
