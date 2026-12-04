@@ -59,7 +59,6 @@ SWITCHES = (
     "LEGION_LATE_ANSWERS",
     "LEGION_AGENTS_STREAM_STT",
     "LEGION_AGENTS_STT_HEDGE",
-    "LEGION_AGENTS_PROMPT_CACHE",
     "LEGION_AGENTS_KEEPALIVE",
 )
 # The switches this repo turns ON for every ship, by name and value (sprint 3b T0, 2026-12-02):
@@ -79,6 +78,10 @@ SWITCHED_ON = {
     "LEGION_BOARD": "on",
     "LEGION_MAIL": "on",
     "LEGION_GITHUB_REPOS": "kevinmyo-code/legion",
+    # The agents voice door's Gemini context cache (Kevin, 2026-12-04: the voice speed-ups, "yes to
+    # all"). Kept only if live timing shows first_sentence_ms improve with no new errors; otherwise
+    # it goes back to SWITCHES by the rollback order the ship script prints.
+    "LEGION_AGENTS_PROMPT_CACHE": "on",
 }
 # A switched-on value's shape: SWITCH_VALUE for every name, unless SWITCH_VALUE_FOR names it. The
 # ship script (`switch_value_ok`) holds the same two patterns and refuses again at deploy time; a
