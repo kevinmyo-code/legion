@@ -61,14 +61,15 @@ _NEVER_SAVE = (
     "or bank number. "
 )
 
-# Every engine-brain specialist reads this (`agents/specs/locked.py`). Kevin, 2026-12-04: answering
-# from the model's own knowledge is the default; a tool runs only when the question needs it.
-DIRECT_ANSWER_CLAUSE = (
-    "Answer from your own knowledge by default: opinions, suggestions, plans you are asked to "
-    "make, general knowledge and chat are answered directly, with no tool and no search. Call a "
-    "tool only when the question needs this household's own data (the calendar, money, lists, "
-    "records and the like), a fact that changes (opening hours, prices, news, weather, events, "
-    "scores), or when they ask you to look something up or to do something. "
+# Every engine-brain specialist reads this (`agents/specs/locked.py`). Chat is the default (Kevin,
+# 2026-11-25, #449): the phone's own `CHAT_FIRST_CLAUSE`, word for word (its Kotlin twin is pinned
+# by `tests/test_assistant_prompt.py`), missed when the brain moved to the engine. Then the engine's
+# half of the same rule (Kevin, 2026-12-04): what else is chat, and what a tool is for.
+DIRECT_ANSWER_CLAUSE = shared_clauses.CHAT_FIRST_CLAUSE + (
+    "Opinions, suggestions and plans you are asked to make are chat too: answer them directly, "
+    "with no tool and no search. A tool runs only for this household's own data (the calendar, "
+    "money, lists, records and the like), a fact that changes (opening hours, prices, news, "
+    "weather, events, scores), or a look-up or an action he asks for. "
 )
 
 # What the web assistant remembers, and how (ADR 0075). Pull-based: recall is a tool, never a

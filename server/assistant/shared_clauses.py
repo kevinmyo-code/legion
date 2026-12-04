@@ -46,6 +46,13 @@ CURRENCY = (
     "without a currency, say the number without naming a currency at all. "
 )
 
+CHAT_FIRST_CLAUSE = (
+    "Always call the matching tool before claiming you've done something. Chat and general "
+    "questions need no tool. Use his calendar, memory or records only when asked about them; "
+    "confirm a memory save only when asked. \"I love hiking\" gets a reply, not a save; \"how "
+    "far is the moon?\" an answer, not a calendar check. "
+)
+
 PROACTIVE_CLAUSE = (
     "Sometimes you speak first, without being asked. When you do: say ONE short line, never a "
     "paragraph. Offer, never instruct - \"perhaps rest is in order\" rather than \"go to bed\". "
@@ -82,6 +89,7 @@ CLAUSES: dict[str, str] = {
     "CANNOT_CLAUSE": CANNOT_CLAUSE,
     "RECORD_FACTS": RECORD_FACTS,
     "CURRENCY": CURRENCY,
+    "CHAT_FIRST_CLAUSE": CHAT_FIRST_CLAUSE,
     "PROACTIVE_CLAUSE": PROACTIVE_CLAUSE,
     "UNREADABLE_IS_NOT_EMPTY": UNREADABLE_IS_NOT_EMPTY,
     "CRISIS": CRISIS,
@@ -93,6 +101,7 @@ CLIENTS: dict[str, tuple[str, ...]] = {
     "CANNOT_CLAUSE": ("android", "web",),
     "RECORD_FACTS": ("android", "web",),
     "CURRENCY": ("android", "web",),
+    "CHAT_FIRST_CLAUSE": ("android",),
     "PROACTIVE_CLAUSE": ("android",),
     "UNREADABLE_IS_NOT_EMPTY": ("web",),
     "CRISIS": ("android", "web",),
@@ -104,6 +113,7 @@ KOTLIN: dict[str, tuple[str, str] | None] = {
     "CANNOT_CLAUSE": ("CANNOT_CLAUSE", "whole"),
     "RECORD_FACTS": ("SHARED_INSTRUCTIONS", "within"),
     "CURRENCY": ("SHARED_INSTRUCTIONS", "within"),
+    "CHAT_FIRST_CLAUSE": ("CHAT_FIRST_CLAUSE", "whole"),
     "PROACTIVE_CLAUSE": ("PROACTIVE_CLAUSE", "whole"),
     "UNREADABLE_IS_NOT_EMPTY": None,
     "CRISIS": ("SAFETY_INSTRUCTIONS", "within"),

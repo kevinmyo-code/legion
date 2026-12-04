@@ -104,11 +104,30 @@ def test_every_specialist_answers_from_its_own_knowledge_by_default():
     from agents.specs.locked import LOCKED
     from assistant.prompt import MEMORY_CLAUSE
 
-    line = (
-        "opinions, suggestions, plans you are asked to make, general knowledge and chat are "
-        "answered directly, with no tool and no search"
-    )
-    assert line in LOCKED
+    line = "Opinions, suggestions and plans you are asked to make are chat too"
+    assert line in LOCKED and "with no tool and no search" in LOCKED
     # Saving is never the model's own choice on the engine brain; the web door is unchanged.
     assert "never call remember on your own" in LOCKED
     assert "never call remember on your own" not in MEMORY_CLAUSE
+
+
+def test_the_engine_prompt_keeps_the_chat_first_rule():
+    """Presence, in the style of the phone's `AriaBrainHonestyClauseTest`: chat is the default
+    (Kevin, 2026-11-25, #449), lost once when the brain moved to the engine. Both halves and both
+    examples, in every specialist's prompt, and the same words as the phone's clause."""
+    from agents.legion.specs import load_specs
+    from agents.legion.turn import system_for
+    from agents.specs.locked import LOCKED
+    from assistant.shared_clauses import CHAT_FIRST_CLAUSE
+
+    for words in (
+        "Always call the matching tool before claiming you've done something.",
+        "Chat and general questions need no tool.",
+        "Use his calendar, memory or records only when asked about them;",
+        "confirm a memory save only when asked.",
+        '"I love hiking" gets a reply, not a save;',
+        '"how far is the moon?" an answer, not a calendar check.',
+    ):
+        assert words in CHAT_FIRST_CLAUSE and words in LOCKED, words
+    for name, spec in load_specs().items():
+        assert CHAT_FIRST_CLAUSE in system_for(spec, None), name

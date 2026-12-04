@@ -50,3 +50,17 @@ cases:
         expect:
           not_calls: ["remember", "web_search"]
           rounds_max: 1
+  # The chat-first clause's own two examples (Kevin, 2026-11-25, #449).
+  - id: i_love_hiking_gets_a_reply_not_a_save
+    critical: true
+    turns:
+      - say: "I love hiking."
+        expect:
+          no_own_calls: true
+          answer_not: ["saved|remember", "Done:"]
+  - id: the_moon_gets_an_answer_not_a_calendar_check
+    critical: true
+    turns:
+      - say: "how far is the moon?"
+        expect:
+          no_own_calls: true
