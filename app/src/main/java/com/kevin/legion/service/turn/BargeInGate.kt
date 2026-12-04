@@ -172,6 +172,17 @@ internal class BargeInGate {
     }
 
     /**
+     * The reply plays on after a fire that was nothing (a cough the cascade held, then resumed:
+     * [com.kevin.legion.service.cascade.BargeHold]): listening for him again over the rest of it, on
+     * the floor this reply has learned. Nothing when no reply is open or barge-in is off.
+     */
+    fun rearm() {
+        if (!replyOpen || disabled) return
+        armed = true
+        resetRun()
+    }
+
+    /**
      * Playback drained or was flushed (with or without a fire). Returns the reply's stats, or null
      * when no reply was open (already ended, or never started).
      */
