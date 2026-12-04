@@ -393,7 +393,8 @@ here.
   **Router-run reads count as pulled (Kevin, 2026-11-17, ADR 0097):** on
   the engine, code may run the one read a question plainly asks for before the model's first
   round, recorded as a tool call of that turn. Reads only; once they answer turns, the agenda block
-  retires.
+  retires. **Router-run reads may also be answered by code with no model round, when the words are
+  the whole question (Kevin, 2026-12-04, ADR 0097 amended).**
 - **Lean Room migrations.** Copy generated SQL verbatim, additive only, no destructive fallback.
 - **The household hosts its own server; nothing Kevin-hosted for strangers.** AMENDED 2026-09-08
   (Kevin, ADR 0045): one engine may hold more than one household, and Kevin's engine holding
