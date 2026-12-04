@@ -64,7 +64,7 @@ class BargeHoldTest {
     private fun text(s: String, voicedMs: Long = 400) = SttResult.Text(s, "en", 1_200, 300, voicedMs)
 
     @Test
-    fun `a cough says nothing: the reply plays on and none of his turn runs`() = runTest {
+    fun `a cough says nothing, so the reply plays on and none of his turn runs`() = runTest {
         val s = session()
         val cough = Utt("cough")
         s.fire(cough)
@@ -104,7 +104,7 @@ class BargeHoldTest {
     }
 
     @Test
-    fun `a tap while held cuts it and starts his turn; his end later runs as it always did`() = runTest {
+    fun `a tap while held cuts it and starts his turn, and his end later runs as it always did`() = runTest {
         val s = session()
         val u = Utt("his")
         s.fire(u)
