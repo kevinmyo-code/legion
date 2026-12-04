@@ -169,7 +169,7 @@ internal object CloudSpeechWire {
      * in it: the 3.8 voice reads `text` verbatim. Documented for generateContent's `Part`
      * (https://aistudio.google.com/api-reference/generate-content, read 2026-12-03: "Optional style
      * instruction for the speech synthesis"); not yet confirmed by a live call from this code, so a
-     * 400 that names it turns it off ([GeminiTts.isStyleRefused]).
+     * 400 the clip answers without it turns it off ([GeminiTts.mayBeStyle]).
      */
     const val STYLE = "calm, dry, unhurried British butler, natural pauses"
 
@@ -626,14 +626,15 @@ internal class GeminiTts(
                         }
                         o = request(asked)
                     }
-                    // A style Google will not take: this clip again without it, and no clip after it
-                    // sends one, so the voice is never silent for a delivery hint.
-                    if (sentStyled && isStyleRefused(o) && bytes == 0L) {
-                        if (!styleRefused) {
+                    // A 400 on a styled clip may be the style (a generic "invalid argument" names
+                    // nothing): this clip again without it. If that speaks, no clip after it sends a
+                    // style, so the voice is never silent for a delivery hint.
+                    if (sentStyled && mayBeStyle(o) && bytes == 0L) {
+                        o = request(asked, style = null)
+                        if (o == StreamOutcome.Ok && bytes > 0L && !styleRefused) {
                             styleRefused = true
                             log("tts_style_off")
                         }
-                        o = request(asked)
                     }
                     // One retry for a dropped, hung or server-failed request, only before any audio
                     // played (a retry after that would say the start of the sentence twice).
@@ -670,9 +671,9 @@ internal class GeminiTts(
          * One request, abandoned if no audio arrives within [firstAudioDeadlineMs] of its start (counted
          * once the permit is held): a hung call ends as `network_first_audio_timeout`, retried once.
          */
-        private suspend fun request(asked: Long): StreamOutcome = coroutineScope {
+        private suspend fun request(asked: Long, style: String? = styleNow): StreamOutcome = coroutineScope {
             val stalled = AtomicBoolean(false)
-            val call = async { requestOnce(asked) }
+            val call = async { requestOnce(asked, style) }
             val watch = launch {
                 delay(firstAudioDeadlineMs)
                 if (bytes == 0L) {
@@ -691,7 +692,7 @@ internal class GeminiTts(
             }
         }
 
-        private suspend fun requestOnce(asked: Long): StreamOutcome {
+        private suspend fun requestOnce(asked: Long, style: String?): StreamOutcome {
             var usage: JSONObject? = null
             val bytesBefore = bytes
             fun counts(u: JSONObject?, discarded: Boolean) = CallUsage.of(
@@ -704,7 +705,7 @@ internal class GeminiTts(
                 defaultOut = "AUDIO",
             )
             val o = try {
-                transport.stream(CloudSpeechWire.TTS_MODEL, CloudSpeechWire.speak(text, voiceNow, styleNow)) { ev ->
+                transport.stream(CloudSpeechWire.TTS_MODEL, CloudSpeechWire.speak(text, voiceNow, style)) { ev ->
                     ev.optJSONObject("usageMetadata")?.let { usage = it }
                     for (data in CloudSpeechWire.audioParts(ev)) {
                         val pcm = CloudSpeechWire.unbase64(data) ?: continue
@@ -799,15 +800,13 @@ internal class GeminiTts(
         @Volatile private var styleRefused = false
 
         /**
-         * A 400 about the style field ([CloudSpeechWire.STYLE]): the clip goes again without it. Any
-         * other 400 (empty text, a bad tag, a refused voice) is not about style and never turns it off.
+         * A 400 that may be about the style field ([CloudSpeechWire.STYLE]): any but a refused voice,
+         * since Google's generic "invalid argument" names no field. The clip goes again without it.
          */
-        fun isStyleRefused(o: StreamOutcome): Boolean =
-            o is StreamOutcome.HttpError && o.code == HTTP_BAD_REQUEST && !CloudSpeechWire.isVoiceRefused(o) &&
-                STYLE_REFUSALS.any { o.body.contains(it, ignoreCase = true) }
+        fun mayBeStyle(o: StreamOutcome): Boolean =
+            o is StreamOutcome.HttpError && o.code == HTTP_BAD_REQUEST && !CloudSpeechWire.isVoiceRefused(o)
 
         private const val HTTP_BAD_REQUEST = 400
-        private val STYLE_REFUSALS = listOf("speechMetadata", "speech_metadata", "style")
 
         /** Test seam. */
         internal fun forgetRefusedVoiceForTest() {

@@ -231,6 +231,19 @@ class ReplySpeakerTest {
     }
 
     @Test
+    fun `a speaker told not to group sends each sentence alone, even to a grouping voice`() = runBlocking<Unit> {
+        val voice = FakeVoice(groups = true)
+        val s = ReplySpeaker(
+            tts = voice, scope = scope, play = { true }, firstFrameTimeoutMs = 500,
+            onFirstAudio = { _, _ -> }, onClipStarted = {}, normalise = { it }, groupSentences = false,
+        )
+        s.text("One. Two. Three.")
+        s.finishText()
+        withTimeout(2_000) { s.await() }
+        assertEquals(listOf("One.", "Two.", "Three."), voice.asked)
+    }
+
+    @Test
     fun `what is held goes when a round of tools starts, not after it`() = runBlocking<Unit> {
         val voice = FakeVoice(groups = true)
         val s = speaker(voice, Ear())
