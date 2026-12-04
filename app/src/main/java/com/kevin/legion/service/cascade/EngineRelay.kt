@@ -88,7 +88,7 @@ internal class EngineRelay(
     private val unposted = java.util.concurrent.CopyOnWriteArrayList<EngineCall>()
     @Volatile private var over = false
 
-    /** A change could have run in this turn ([mayChange]): only then does a stopped line say so. */
+    /** A change could have run in this turn ([mayChange]): only then does a refused post's stopped line say so. */
     @Volatile private var writePossible = false
 
     private class Read(val requests: List<EngineCall>, val done: EngineEvent.Done?, val failure: String?)
@@ -135,11 +135,9 @@ internal class EngineRelay(
     private suspend fun afterDrop(read: Read, recovered: Boolean): Hop {
         val gaveUp = read.failure != null || recovered || turnId == null
         val again = if (gaveUp) null else recover()
-        val lost = when {
-            turnId == null -> EngineBrainRules.UNREACHABLE_LINE
-            writePossible -> EngineBrainRules.STOPPED_WRITE_LINE
-            else -> EngineBrainRules.STOPPED_LINE
-        }
+        // A dropped stream was cut mid-turn: a write may have started past the last event it carried,
+        // so it keeps the cautious line whatever was seen.
+        val lost = if (turnId == null) EngineBrainRules.UNREACHABLE_LINE else EngineBrainRules.STOPPED_WRITE_LINE
         val words = read.failure ?: lost
         return if (again == null) Hop.End(ended(words)) else Hop.Go(again.first, again.second, recovered = true)
     }

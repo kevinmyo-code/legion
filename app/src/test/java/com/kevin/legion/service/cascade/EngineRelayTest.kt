@@ -141,7 +141,7 @@ class EngineRelayTest {
     fun `a drop the status route cannot pick up ends the turn in words`() = runBlocking {
         val end = relay(this).follow(sse(turn))
         assertEquals(EngineTurnEnd.FAILED, end.status)
-        assertEquals(EngineBrainRules.STOPPED_LINE, end.words)
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
     }
 
     @Test
@@ -208,7 +208,7 @@ class EngineRelayTest {
         broken.trySend(EngineEvent.Turn("t1", "c1", 1, 1))
         broken.close(java.io.IOException("connection reset"))
         val end = relay(this).follow(WireReply.Events(broken) {})
-        assertEquals(EngineBrainRules.STOPPED_LINE, end.words)
+        assertEquals(EngineBrainRules.STOPPED_WRITE_LINE, end.words)
     }
 
     @Test
