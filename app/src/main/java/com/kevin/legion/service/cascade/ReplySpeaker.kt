@@ -92,7 +92,7 @@ internal class ReplySpeaker(
     private val fillers: MutableSet<SpeechClip> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<SpeechClip, Boolean>())
 
-    /** Fillers queued and not yet heard, with what to run if one never is ([filler]'s onUnheard). */
+    /** Fillers queued, with what to run if one is never heard ([filler]'s onUnheard; a clip drains once). */
     private val unheard = java.util.concurrent.ConcurrentHashMap<SpeechClip, () -> Unit>()
     @Volatile var anyText = false
         private set
@@ -322,7 +322,6 @@ internal class ReplySpeaker(
                 unheard.remove(clip)?.invoke()
                 continue
             }
-            unheard.remove(clip)
             synchronized(started) { started.add(clip) }
             // Captions, the audit and history see the words only, never a tag.
             if (isFiller) onFillerStarted(TtsTags.strip(clip.text)) else onClipStarted(TtsTags.strip(clip.text))
