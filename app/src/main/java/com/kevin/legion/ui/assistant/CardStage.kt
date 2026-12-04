@@ -68,6 +68,7 @@ fun cardRoute(where: CardDestination): String = when (where) {
     CardDestination.MEMORY -> com.kevin.legion.ui.LegionRoute.SETTINGS_MEMORY
     CardDestination.LAPTOP -> com.kevin.legion.ui.LegionRoute.CLAUDE_SESSION
     CardDestination.NAVIGATION -> com.kevin.legion.ui.LegionRoute.NAVIGATE
+    CardDestination.LAB -> com.kevin.legion.ui.LegionRoute.LAB
 }
 
 /**
@@ -85,6 +86,7 @@ fun cardDestination(card: ConversationCard): CardDestination? = when (card) {
     is ConversationCard.Readings -> card.open
     is ConversationCard.StatusList -> card.open
     is ConversationCard.Trend -> card.open
+    is ConversationCard.Lab -> CardDestination.LAB
 }
 
 /**
@@ -257,7 +259,7 @@ private fun CardBody(card: ConversationCard) {
         is ConversationCard.Bars -> BarsBody(card)
         is ConversationCard.Timeline -> {
             card.items.groupBy { it.date }.forEach { (date, items) ->
-                if (date != null) DayHeading(dayHeading(date))
+                DayHeading(date)
                 items.forEach { TimeRow(timelineTime(it), timelineTitle(it)) }
             }
             MoreLine(card.more)
@@ -271,14 +273,20 @@ private fun CardBody(card: ConversationCard) {
             card.items.forEach { RuledLine(CardWords.check(it), done = it.done) }
             MoreLine(card.more)
         }
+        is ConversationCard.Lab -> LabBody(card)
         else -> GeneralBody(card)
     }
 }
 
+/**
+ * A day's heading over its timeline rows; none for items with no [date] (a one-day timeline). The
+ * null check sits here rather than in [CardBody] to keep that one under detekt's complexity ceiling.
+ */
 @Composable
-private fun DayHeading(text: String) {
+private fun DayHeading(date: String?) {
+    if (date == null) return
     Text(
-        text.uppercase(),
+        dayHeading(date).uppercase(),
         style = TypesetType.caps,
         color = SoftColors.text2,
         modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),

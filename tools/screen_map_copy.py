@@ -137,6 +137,11 @@ ROUTES = {
                          "with the whole backlog and votes, and the board's questions.",
                          parent="home", reach=[("text", "More"), ("text", "Claude session")],
                          voice=["claude_session"]),
+    "lab": dict(name="Lab", what="Per board project what is moving and what waits on Kevin, "
+                "GitHub's counts, and where work runs; each row opens its control room tab "
+                "or the Claude session screen, and each of his newest tasks, any status, its "
+                "task dialog.",
+                parent="home", reach=[("desc", "Claude sessions")], voice=["claude_session"]),
     "games/tetris": dict(name="Tetris", what="Built-in Tetris, solo.", parent="home", reach=[("text", "Games")]),
     "games/tetris/invite/{userId}": dict(name="Tetris invite", what="Tetris against a household member. "
                                          "Needs a member id, so there is no plain deep link.",

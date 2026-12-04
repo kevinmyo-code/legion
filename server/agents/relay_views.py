@@ -38,7 +38,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from agents import views
-from agents.legion import hold, limbs, relay_resume, relay_turn
+from agents.legion import flags, hold, limbs, relay_resume, relay_turn
 from agents.legion.relay_turn import RESULT_OUTCOMES, RelayRefusal
 from agents.legion.turn import context
 from agents.models import AgentTurn
@@ -231,7 +231,11 @@ def _rest_of_turn(request, turn, recorded, arrived: float):
     paused = recorded.resume
     said = (paused["state"].get("client_facts") or {}).get("voice") or {}
     spoken = bool(said.get("spoken"))
-    model = views.GeminiClient(key=gemini_key)
+    # The door's own client and flags (`views._voice_model`); the cache is made only when an
+    # earlier turn of the conversation exists, as on the door.
+    model = views._voice_model(
+        flags.prompt_cache_enabled() and turn.conversation.turns.filter(seq__lt=turn.seq).exists()
+    )
     events = relay_resume.resume(
         request,
         turn,

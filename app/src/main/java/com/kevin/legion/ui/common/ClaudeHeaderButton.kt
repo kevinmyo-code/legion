@@ -39,7 +39,7 @@ fun ClaudeHeaderButton(running: Int, onClick: () -> Unit, modifier: Modifier = M
                 }
             },
         ) {
-            MsIcon(res = R.drawable.ms_terminal, contentDescription = "Claude sessions", tint = SoftColors.text2)
+            MsIcon(res = R.drawable.ms_terminal, contentDescription = "Lab", tint = SoftColors.text2)
         }
     }
 }

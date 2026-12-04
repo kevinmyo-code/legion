@@ -203,6 +203,14 @@ object LegionRoute {
     const val CONTROL_ROOM = "control-room"
 
     /**
+     * The Lab (LAB-517 T2): per board project what is moving and what waits on Kevin, GitHub's
+     * counts, and where work runs. Behind the header's terminal button ("Lab") and a Lab
+     * card's "Open Lab"; the hands path for `claude_session` `where` (ADR 0035). Read only: each
+     * row opens a [CONTROL_ROOM] tab or [CLAUDE_SESSION].
+     */
+    const val LAB = "lab"
+
+    /**
      * The `show_generated_view` hands path (ADR 0035), given its own route (one-home ticket 01/02,
      * 2026-09-10, `.scratch/one-home/issues/02-rehome-the-orphans.md`) - see
      * [com.kevin.legion.ui.ask.AskScreen]. Previously a `DeckPane` welded inside `ui/MetersScreen.kt`

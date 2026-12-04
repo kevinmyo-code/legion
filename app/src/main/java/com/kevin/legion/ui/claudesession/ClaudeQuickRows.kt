@@ -1,11 +1,9 @@
 package com.kevin.legion.ui.claudesession
 
 import com.kevin.legion.claude.ClaudeOutcome
-import com.kevin.legion.claude.ClaudeOverview
 import com.kevin.legion.claude.ClaudeSessionController
 import com.kevin.legion.claude.ClaudeTask
 import com.kevin.legion.claude.ClaudeWording
-import com.kevin.legion.claude.LaptopHealthWording
 import java.time.Duration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -31,29 +29,24 @@ data class ClaudeTaskModalUi(
     val unavailable: String? = null,
 )
 
-/** One row of the header's Claude sheet: a task or an interactive session, one or two lines. */
-data class ClaudeSheetRowUi(
-    /** Set for a task (tap opens its dialog); null for an interactive session. */
-    val taskId: Int?,
-    val machine: String,
-    val doing: String,
-    val statusText: String,
-    val age: String,
-)
+/**
+ * One task as a row: what it is doing, its status in words and its age. The header's Claude sheet
+ * drew these until LAB-517 T2; the Lab draws them under the machine they belong to, and a tap
+ * opens the task dialog.
+ */
+data class ClaudeTaskRowUi(val taskId: Int, val doing: String, val statusText: String, val age: String)
 
-/** What the header sheet draws: the rows, or the read's failure in words. */
-data class ClaudeSheetUi(
-    val loading: Boolean = true,
-    val unavailable: String? = null,
-    val rows: List<ClaudeSheetRowUi> = emptyList(),
-    /** One line per machine that sends health (laptop-health 2026-11-10), above the rows. */
-    val laptops: List<String> = emptyList(),
-)
-
-/** Pure: the engine's rows to the dialog and the sheet. Every status word from [ClaudeSessionRows]. */
+/**
+ * Pure: the engine's rows to the task dialog and to a task's row ([taskRow]). Every status word
+ * from [ClaudeSessionRows]. The header's Claude sheet was here until LAB-517 T2, which put the Lab
+ * behind the header button instead. Its task rows moved to the Lab: his newest tasks of any status but
+ * approval and pick-machine ones (those show as needs),
+ * each under the machine it belongs to or "No machine", each opening the task dialog
+ * (`ui.lab.LabRows.places`). This comment said "its task row moved to the Lab" while the Lab drew
+ * running tasks only (T2 review 2: a queued, waiting or finished task had no row and no tap).
+ */
 object ClaudeQuickRows {
     const val REQUEST_WORDS = 10
-    const val SHEET_TASKS = 10
     private val WHITESPACE = Regex("""\s+""")
     private const val NEXT_ANSWER =
         "Nothing on its ask list has run. Answer by voice or on the Claude sessions screen."
@@ -100,33 +93,14 @@ object ClaudeQuickRows {
         }
     }
 
-    /** Newest tasks first (the engine's order), then the interactive sessions, waiting on Kevin first. */
-    /** "Alienware: online, CPU 61 C, ..." for each machine that sends health. */
-    fun laptops(o: ClaudeOverview, wording: ClaudeWording): List<String> =
-        o.status.machines.mapNotNull { LaptopHealthWording.summary(it, wording) }
-
-    fun sheet(o: ClaudeOverview, wording: ClaudeWording): List<ClaudeSheetRowUi> {
-        val tasks = o.tasks.take(SHEET_TASKS).map { t ->
-            val step = if (t.status == ClaudeTask.RUNNING) currentStep(t) else null
-            ClaudeSheetRowUi(
-                taskId = t.id,
-                machine = t.machine ?: "No machine yet",
-                doing = step ?: fewWords(t.request),
-                statusText = ClaudeSessionRows.statusText(t),
-                age = wording.age(t.createdAt),
-            )
-        }
-        val sessions = o.status.sessions.sortedBy { !it.waitingOnYou }.map { s ->
-            val project = s.project.ifBlank { "no project" }
-            ClaudeSheetRowUi(
-                taskId = null,
-                machine = s.machine,
-                doing = s.lastPromptSummary?.let { "$project: $it" } ?: project,
-                statusText = if (s.waitingOnYou) "Waiting on you" else "Session " + s.state,
-                age = wording.age(s.lastSeenAt),
-            )
-        }
-        return tasks + sessions
+    /**
+     * A task's row in the Lab (the header sheet that first drew it is gone): the live step while it
+     * runs, else the request in a few words.
+     */
+    fun taskRow(t: ClaudeTask, wording: ClaudeWording): ClaudeTaskRowUi {
+        val step = if (t.status == ClaudeTask.RUNNING) currentStep(t) else null
+        val doing = step ?: fewWords(t.request)
+        return ClaudeTaskRowUi(t.id, doing, ClaudeSessionRows.statusText(t), wording.age(t.createdAt))
     }
 
     /**

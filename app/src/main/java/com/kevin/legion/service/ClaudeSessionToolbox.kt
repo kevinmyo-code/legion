@@ -52,7 +52,8 @@ object ClaudeSessionToolbox {
             "reads results already in; \"ask Claude to...\" is always a new send or workflow; answer follows up a " +
             "task (yes=true only for his yes to its question); assign picks the machine it asked for; " +
             "send_file only on his yes to a found file; open_page opens a task's page on his yes; " +
-            "quiet/unquiet stop/restart result announcements; where reads the board; needs, what waits on him; " +
+            "quiet/unquiet stop/restart result announcements; where reads the Lab (board, machines, GitHub); " +
+            "needs, what waits on him; " +
             "idea adds a backlog idea; report files the problem he just said. " +
             "A sent task is not done."
 
