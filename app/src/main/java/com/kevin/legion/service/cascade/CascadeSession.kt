@@ -1351,6 +1351,9 @@ internal class CascadeSession(
             val p = player
             if (p != null && backend != null && speaker?.textDone == true && bargeHold.hold(currentUtt)) {
                 p.pause()
+                // What he heard goes with the utterance this fire starts, as it does after a cut: a
+                // stream opened before the decision carries it, and a resumed reply leaves it as it is.
+                speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
                 LiveLatency.log(TurnTaker.BARGE_TAG, "barge_held level=${fire.level} threshold=${fire.threshold}")
                 return
             }
@@ -3397,12 +3400,14 @@ internal class CascadeSession(
      */
     private fun decideHeld(u: TurnUtterance) {
         scope.launch(loop) {
-            val stt = u.result(u.backend.sttFinalTimeoutMs)
+            // A confirmed cloud draft has his words, and [u] was cancelled under it ([sendActivityEnd]).
+            val drafted = draft?.let { it.utt === u && it.audioConfirmed } == true
+            val stt = if (drafted) null else u.result(u.backend.sttFinalTimeoutMs)
             if (!bargeHold.holds(u)) return@launch
             val text = stt as? SttResult.Text
             val stop = text != null && endsConversation(text.text) && SttGuard.stopVoiced(text.text, text.voicedMs)
             val drop = text?.let { (verdictOf(it) as? SttGuard.Verdict.Drop)?.reason }
-            if (BargeHold.nothingSaid(stt, stop, drop)) resumeHeld(u) else interrupt("barge_in")
+            if (stt != null && BargeHold.nothingSaid(stt, stop, drop)) resumeHeld(u) else interrupt("barge_in")
         }
     }
 

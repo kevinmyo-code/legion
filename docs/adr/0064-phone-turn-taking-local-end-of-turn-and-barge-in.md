@@ -128,3 +128,20 @@ ignores interruptions for its first 3 s.
   yet; that signal arrives with the audio-player change.
 - The trigger rules, the echo floor and the self-interrupt verdict above are unchanged. Live is
   unchanged.
+
+## Amendment, 2026-12-04: on the cascade, a fire pauses a finished reply and his words decide
+
+A cough, the TV or a door that fired the gate used to end the reply. Board card voice-bargein-resume
+(Kevin's backlog) changes what a fire does, never when it fires: the phone's barge-in grace stays
+none (Kevin, 2026-11-19, Q2).
+
+- **A fire over a reply whose text is all written pauses it at once** (logged `barge_held`), and the
+  utterance the fire started runs as usual. Nothing of that turn can still start a tool by then.
+- **A blank transcript, or one the noise guard drops, plays the reply on** from the frame it paused
+  at (`barge_resumed`); the utterance is dropped, and an engine turn is taken back.
+- **Anything else is the cut this ADR always made** (`barge_cut`): words, a stop, a transcriber
+  failure, a tap. His turn's start and end run after it, in that order.
+- **A fire while the reply is still being written cuts at once**, as before.
+- The gate is not armed again after a resume (one fire per reply). The trigger rules, the echo
+  floor, the warm-up and the self-interrupt verdict are unchanged. Live is unchanged.
+  Code: `service/cascade/BargeHold.kt`.
