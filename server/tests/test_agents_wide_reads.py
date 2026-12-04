@@ -1130,6 +1130,19 @@ def test_three_daily_series_over_a_year_list_the_cap_and_name_the_rest(seeded, h
 
 
 @pytest.mark.django_db
+def test_a_cut_never_reads_as_an_empty_calendar(seeded, household_a):
+    # Only reminders make the listed rows; the July event is past the cut, so `events` is empty.
+    _only_series()
+    for title in THREE_DAILY:
+        _daily(household_a, "reminder", _days_ago(40), title=title)
+    _one_off(household_a, "event", _days_ago(-120), "Dentist")
+    out = _read(seeded, "2026-03-10", "2027-03-09")
+    assert out["events"] == []
+    assert out["message"].startswith("Not everything in this window is listed: at least 406 more")
+    assert "No calendar rows" not in json.dumps(out)
+
+
+@pytest.mark.django_db
 def test_a_ten_year_window_is_read_fast_and_bounded(seeded, household_a, monkeypatch):
     _only_series()
     for title in THREE_DAILY:
