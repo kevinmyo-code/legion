@@ -196,7 +196,7 @@ class TurnStore:
         from, BEFORE any `tool_request` leaves. Like `mark_taint` it fails closed: False and the
         request never goes out. The state is stored as the checkpointer stores it; it holds no
         outside text (the gateway refuses a limb call once any was read)."""
-        # A pause needs the go first (`hold.py`): what waited for it is written now, as at the finish.
+        # A pause needs the go first (`hold.py`): what waited for it is written now, as at finish.
         self._waiting()
         try:
             raw = json.loads(json.dumps(state.to_json(), default=str))
