@@ -33,6 +33,7 @@ from agents.legion.flags import WIDE_READS_ENV
 from agents.legion.turn import open_conversation, previous_reads, run_turn
 from agents.models import AgentModelCall, AgentToolCall, AgentTurn
 from agents.runtime import model as m
+from engine_mcp.tools import run_engine_tool
 
 DATA = Path(__file__).resolve().parent / "data"
 GOLDEN = json.loads((DATA / "router_reads_flag_off.json").read_text(encoding="utf-8"))
@@ -740,11 +741,12 @@ def test_review_probe_device_day_behind_the_households_says_no_false_overdue(
     _the_model_answered(said, state, model, conversation, "read_calendar")
 
 
-def _daily(household, kind, starts_at):
+def _daily(household, kind, starts_at, **extra):
     """A daily row with a repeat rule, anchored at `starts_at`: the series' first date."""
     from legacy.models.dates import Event
 
     now = dt.datetime.now(dt.UTC)
+    fields = {"repeat_end_kind": "NEVER", **extra}
     Event.objects.create(
         id=fixture.rid(f"Take vitamins {kind}"),
         household=household,
@@ -759,9 +761,9 @@ def _daily(household, kind, starts_at):
         provenance="DETERMINISTIC",
         repeat_kind="DAILY",
         repeat_every=1,
-        repeat_end_kind="NEVER",
         created_at=now,
         updated_at=now,
+        **fields,
     )
 
 
@@ -805,6 +807,104 @@ def test_a_series_anchored_before_the_window_keeps_code_from_saying_nothing_is_d
     _the_model_answered(said, state, model, conversation, "read_calendar")
     answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
     assert "has_repeating" in json.dumps(answered)
+
+
+def _other_member(household):
+    from household.models import HouseholdMember, User
+
+    other = User.objects.create_user(email="other-series@example.com", password=None)
+    HouseholdMember.objects.create(user=other, household=household, role=HouseholdMember.MEMBER)
+    return other
+
+
+def _days_ago(days):
+    return dt.datetime.combine(
+        TODAY - dt.timedelta(days=days), dt.time(8, 0), ZoneInfo(fixture.ZONE)
+    )
+
+
+# Each series below cannot fall in today's window, so it must not set `has_repeating` and code
+# still says "what's due today" with no model round. Each one is the mutant of one clause of the
+# `has_repeating` query (review of cb316db01): drop the clause and its case goes to the model.
+SERIES_THAT_CANNOT_FALL_TODAY = [
+    # `visible()`: another member's private series is not this member's to hear about.
+    ("reminder", 40, lambda h: {"owner_user": _other_member(h)}),
+    # `starts_at__lt=hi`: a series that starts after the window has no occurrence in it yet.
+    ("reminder", -5, lambda h: {}),
+    # `kind__in`: a repeating event happens and passes; it is never due.
+    ("event", 40, lambda h: {}),
+    # `ON_DATE`: a series that ended yesterday (inclusive) has no occurrence today.
+    (
+        "reminder",
+        40,
+        lambda h: {
+            "repeat_end_kind": "ON_DATE",
+            "repeat_end_date": TODAY - dt.timedelta(days=1),
+        },
+    ),
+]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "kind, days, extra",
+    SERIES_THAT_CANNOT_FALL_TODAY,
+    ids=["private_to_another", "starts_after_window", "repeating_event", "ended_yesterday"],
+)
+def test_a_series_that_cannot_fall_in_the_window_leaves_code_to_say_what_is_due(
+    seeded, on, household_a, kind, days, extra
+):
+    _daily(household_a, kind, _days_ago(days), **extra(household_a))
+    model = m.FakeModel([])
+    events, state, _ = _turn(seeded, "what's due today", model)
+    said = " ".join(e.data["text"] for e in events if e.type == "sentence")
+    assert model.requests == [] and state.budget.rounds == 0, said
+    assert "Three things are due today" in said and "vitamins" not in said
+
+
+@pytest.mark.django_db
+def test_a_series_that_ends_today_still_goes_to_the_model(seeded, on, household_a):
+    # ON_DATE is inclusive: a series ending today still has today's occurrence.
+    _daily(
+        household_a,
+        "reminder",
+        _days_ago(40),
+        repeat_end_kind="ON_DATE",
+        repeat_end_date=TODAY,
+    )
+    said, state, model, conversation = _clock_turn(seeded, "what's due today", NOW)
+    _the_model_answered(said, state, model, conversation, "read_calendar")
+
+
+@pytest.mark.django_db
+def test_the_model_is_given_the_series_by_rule_and_never_told_the_window_is_empty(
+    seeded, household_a
+):
+    from legacy.models.dates import Event
+
+    _daily(household_a, "reminder", _days_ago(40))
+    # A window with nothing else open in it: a past one, so nothing is overdue either.
+    Event.objects.filter(repeat_kind__isnull=True).delete()
+    result = run_engine_tool(
+        member_request(seeded), twins.READ_CALENDAR, {"from": "today", "to": "today"}
+    )
+    out = json.loads(result.text)
+    due = out["due"]
+    assert due["has_repeating"] is True
+    assert due["repeating"] == [
+        {
+            "id": str(fixture.rid("Take vitamins reminder")),
+            "title": "Take vitamins",
+            "source": "todo",
+            "repeats": "every day",
+            "time": "08:00",
+        }
+    ]
+    # The series' anchor (40 days back) is never handed over as when it is due.
+    anchor = _days_ago(40)
+    assert f"{anchor:%b} {anchor.day}" not in result.text
+    assert "Nothing open is due" not in due["says"] and "Take vitamins" in due["says"]
+    assert "nothing open is due" not in out.get("message", "").lower()
 
 
 @pytest.mark.django_db
