@@ -142,7 +142,8 @@ def _unplaced(request) -> list:
 
     tasks = own_tasks(request)
     newest = tasks.order_by("-created_at", "-id").values_list("id", flat=True)[: queue.SHOWN_TASKS]
-    return list(tasks.filter(id__in=list(newest), status=NEEDS_MACHINE).order_by("created_at", "id"))
+    waiting = tasks.filter(id__in=list(newest), status=NEEDS_MACHINE)
+    return list(waiting.order_by("created_at", "id"))
 
 
 def _places(request, now, approvals: list) -> list[dict]:
