@@ -26,12 +26,14 @@ Every read goes through `visible()`: shared rows and the member's own private on
 
 from __future__ import annotations
 
+import calendar
 import json
 import re
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from api.recurrence import parse_weekdays
 from engine_mcp import tools as reg
 from engine_mcp.tools import EngineTool, ok, refused
 from household.tenancy import visible
@@ -144,7 +146,9 @@ def open_says(entries, overdue: bool, today) -> str:
     return f"{len(entries)} {head}: " + "; ".join(_line(e, today) for e in entries) + "."
 
 
-def says(s: DueSummary) -> str:
+def says(s: DueSummary, series: tuple[str, ...] = ()) -> str:
+    """`series`: each open repeating series in words (`_series_words`). Any of them may fall due
+    in the window, so with one open the window is never said to be empty."""
     parts: list[str] = []
     overdue = [e for e in s.open if e.overdue]
     not_yet = [e for e in s.open if not e.overdue]
@@ -152,10 +156,15 @@ def says(s: DueSummary) -> str:
         parts.append(open_says(overdue, True, s.today))
     if not_yet:
         parts.append(open_says(not_yet, False, s.today))
-    elif not overdue:
-        parts.append("Nothing open is due in this window.")
-    else:
-        parts.append("Nothing else open is due in this window.")
+    elif not series:
+        parts.append(f"Nothing {'else ' if overdue else ''}open is due in this window.")
+    if series:
+        parts.append(
+            f"{len(series)} open repeating series, each due in this window only when its rule "
+            f"falls in it (work that out from today; never say the day a series started): "
+            + "; ".join(series)
+            + "."
+        )
     looked = s.today is not None and not s.to_day < s.today and not s.unreadable
     if not overdue and looked:
         parts.append(NOTHING_OVERDUE)
@@ -213,6 +222,48 @@ def _input(event, zone, now) -> DueInput | None:
     )
 
 
+_UNITS = {"DAILY": "day", "WEEKLY": "week", "MONTHLY_ON_DATE": "month", "YEARLY": "year"}
+
+
+def _repeat_words(event) -> str:
+    """A series' rule in words, never its start date: "every day", "every 2 weeks on Monday"."""
+    unit = _UNITS.get(event.repeat_kind)
+    if unit is None:
+        return "repeats"
+    every = event.repeat_every or 1
+    words = f"every {unit}" if every == 1 or unit == "year" else f"every {every} {unit}s"
+    days = parse_weekdays(event.repeat_days_of_week) if unit == "week" else None
+    if days:
+        words += " on " + ", ".join(calendar.day_name[d] for d in days)
+    elif unit == "month" and event.repeat_day:
+        words += f" on day {event.repeat_day}"
+    elif unit == "year" and event.repeat_month and event.repeat_day:
+        words += f" on {calendar.month_name[event.repeat_month]} {event.repeat_day}"
+    return words
+
+
+def _series(event, zone) -> dict:
+    """An open repeating task or reminder for `due.repeating`: its rule and time of day, never
+    its first date (the row's date), which is not when it is next due."""
+    out = {
+        "id": str(event.id),
+        "title": event.title,
+        "source": CALENDAR if event.kind == "task" else TODO,
+        "repeats": _repeat_words(event),
+        "time": "all day" if event.all_day else f"{event.starts_at.astimezone(zone):%H:%M}",
+    }
+    end = event.repeat_end_date
+    if event.repeat_end_kind == "ON_DATE" and end is not None:
+        out["until"] = f"{end:%a %b} {end.day}, {end.year}"
+    return out
+
+
+def _series_words(row: dict) -> str:
+    when = "all day" if row["time"] == "all day" else f"at {row['time']}"
+    until = f", until {row['until']}" if "until" in row else ""
+    return f"{row['title']} ({row['repeats']} {when}{until}, {row['source']})"
+
+
 def _zone_and_now(request):
     zone = reg._household_zone(request) or ZoneInfo("UTC")
     return zone, reg._now()
@@ -257,9 +308,12 @@ def _read_calendar(request, args) -> object:
     inputs = [i for i in (_input(e, zone, now) for e in [*rows, *old_todos]) if i is not None]
     summary = summarize(inputs, from_day, to_day, today, now)
     # A series anchored before the window is not in `due`, though an occurrence may fall in it
-    # (nothing here expands a series), so code says nothing while one is open (`read_words`).
-    has_repeating = (
-        visible(Event, request)
+    # (nothing here expands a series), so each open one is listed by its rule and code says
+    # nothing while one is open (`read_words`). One that ended (ON_DATE, inclusive) before the
+    # window starts has no occurrence in it.
+    series = [
+        _series(e, zone)
+        for e in visible(Event, request)
         .filter(
             deleted_at__isnull=True,
             kind__in=("task", "reminder"),
@@ -267,8 +321,9 @@ def _read_calendar(request, args) -> object:
             repeat_kind__isnull=False,
             starts_at__lt=hi,
         )
-        .exists()
-    )
+        .exclude(repeat_end_kind="ON_DATE", repeat_end_date__lt=from_day)
+        .order_by("starts_at")[: reg.READ_LIMIT_MAX]
+    ]
     window = [
         e
         for e in rows
@@ -296,7 +351,7 @@ def _read_calendar(request, args) -> object:
         "overdue": sum(1 for e in summary.open if e.overdue),
         "done": summary.done_count,
         "today": f"{today:%A} {today.isoformat()}",
-        "says": says(summary),
+        "says": says(summary, tuple(_series_words(r) for r in series)),
         "open_items": [
             {
                 "id": e.item.id,
@@ -308,7 +363,7 @@ def _read_calendar(request, args) -> object:
             }
             for e in summary.open
         ],
-        **({"has_repeating": True} if has_repeating else {}),
+        **({"has_repeating": True, "repeating": series} if series else {}),
     }
 
     def label(d: date) -> str:
@@ -327,7 +382,7 @@ def _read_calendar(request, args) -> object:
     if not out_rows:
         result["message"] = (
             "No calendar rows in this window. Answer what is due from `due`."
-            if summary.open
+            if summary.open or series
             else "Nothing on the calendar in this window and nothing open is due."
         )
     return ok(json.dumps(result, ensure_ascii=False), structured=result)
@@ -373,7 +428,7 @@ def _read_list(request, args) -> object:
         if e.trigger_place_label:
             row["place"] = e.trigger_place_label
         if e.repeat_kind:
-            row["repeats"] = True
+            row["repeats"] = _repeat_words(e)
         items.append(row)
     out = {
         "success": True,
@@ -420,7 +475,8 @@ READ_CALENDAR = EngineTool(
         "calendar'.** A `due` block comes first: everything due in the window from calendar "
         "tasks and dated reminders, overdue ones marked, done ones only counted; answer what is "
         "due from `due.says`. `repeats` marks a repeating item: its date is the series' start, "
-        "not its next time; `due.has_repeating`: one may fall in the window unlisted. Every row "
+        "not its next time; `due.repeating` lists each open series by its rule, to work out "
+        "whether it falls in the window. Every row "
         "and open item carries its `id`: pass it to update_event to mark a task done. Undated "
         "reminders are `read_list`, checklists `list_checklists`. Read-only."
     ),
@@ -450,8 +506,10 @@ READ_LIST = EngineTool(
         "Read back the open REMINDERS - each with the day or place that triggers it, soonest "
         "first - and the open lines of the Todo checklist under `todo_list` (each "
         "with its `item_id`, and `todo_checklist_id`: what tick_checklist_item and "
-        "add_checklist_item need). Use for 'what reminders do I have', 'what's on my to-do "
-        "list'. What's due is read_calendar."
+        "add_checklist_item need). A repeating reminder's `repeats` is its rule ('every day'): "
+        "its `due` is the day the series started, not its next time, so say when it is next "
+        "due from the rule and never that day. Use for 'what reminders do I have', 'what's on "
+        "my to-do list'. What's due is read_calendar."
     ),
     input_schema={"type": "object", "properties": {}, "additionalProperties": False},
     handler=_read_list,
