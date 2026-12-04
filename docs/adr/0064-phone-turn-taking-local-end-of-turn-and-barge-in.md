@@ -154,6 +154,6 @@ none (Kevin, 2026-11-19, Q2).
 - **What he heard stays true on the engine:** the phone notes `heard_until` at the hold and takes it
   back on a resume; the engine stores the cut only at the held turn's go, never on a take. A
   decision on a held turn carries the note too, so a stop's take or a late go still stores it, and
-  the phone sends it until a later cut replaces it.
+  the phone sends it until a turn that carried it is answered.
 - The trigger rules, the echo floor, the warm-up and the self-interrupt verdict are unchanged. Live
   is unchanged. Code: `service/cascade/BargeHold.kt`.

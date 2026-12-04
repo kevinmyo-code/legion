@@ -172,6 +172,23 @@ class EngineBrainTest {
     }
 
     @Test
+    fun `what he heard goes until a turn that carried it is answered, and a refused turn sends it again`() =
+        runBlocking {
+            // Review r2 L4: kept past a refusal; then cleared, so later turns keep their drafts.
+            val b = attached(brain(this))
+            wire.textAnswers.add(stream(event("turn", """{"turn_id": "t7", "seq": 1}"""), sentence("Long."), doneEvent))
+            b.answer(checkNotNull(b.route(null, "tell me a story", his)), null, executor(), listener())
+            b.context.cutOff(4)
+            wire.textAnswers.add(json(409, """{"code": "turn_over"}"""))
+            b.answer(checkNotNull(b.route(null, "go on", his)), null, executor(), listener())
+            wire.textAnswers.add(stream(event("turn", """{"turn_id": "t9", "seq": 3}"""), sentence("Sure."), doneEvent))
+            b.answer(checkNotNull(b.route(null, "and then", his)), null, executor(), listener())
+            val carried = wire.texts.map { it.getJSONObject("client_facts").has("heard_until") }
+            assertEquals(listOf(false, true, true), carried)
+            assertFalse("answered: it goes no more", b.context.facts().has("heard_until"))
+        }
+
+    @Test
     fun `a turn that comes while the engine attaches waits for the answer, it is not handed to the phone`() =
         runBlocking {
             val gate = CompletableDeferred<WireReply>()

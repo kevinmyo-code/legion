@@ -1358,15 +1358,17 @@ internal class CascadeSession(
             // words decide ([BargeHold]). The open utterance, if his speech began before the reply, is
             // the one; otherwise the start this fire makes attaches in [sendActivityStart].
             val p = player?.takeIf { backend != null && speaker?.textDone == true }
-            // Read before the hold: a tap's flush between the hold and the pause makes the pause a
-            // no-op, and the fire then cuts as before, which closes the hold (review r2 L2).
-            val gen = p?.generation()
-            if (p != null && gen != null && bargeHold.hold(currentUtt) && p.pause(gen)) {
-                // What he heard goes with the utterance this fire starts, as it does after a cut: a
-                // stream opened before the decision carries it. A resume takes it back ([HeldBargePort]).
-                heldCut = speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
-                LiveLatency.log(TurnTaker.BARGE_TAG, "barge_held level=${fire.level} threshold=${fire.threshold}")
-                return
+            if (p != null) {
+                // Read before the hold: a tap's flush between the hold and the pause makes the pause a
+                // no-op, and the fire then cuts as before, which closes the hold (review r2 L2).
+                val gen = p.generation()
+                if (bargeHold.hold(currentUtt) && p.pause(gen)) {
+                    // What he heard goes with the utterance this fire starts, as it does after a cut: a
+                    // stream opened before the decision carries it. A resume takes it back ([HeldBargePort]).
+                    heldCut = speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
+                    LiveLatency.log(TurnTaker.BARGE_TAG, "barge_held level=${fire.level} threshold=${fire.threshold}")
+                    return
+                }
             }
             scope.launch(loop) { interrupt("barge_in") }
         }

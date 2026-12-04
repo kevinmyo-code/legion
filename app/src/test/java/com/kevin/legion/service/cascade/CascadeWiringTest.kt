@@ -836,7 +836,7 @@ class CascadeWiringTest {
         assertTrue(fire.indexOf("speaker?.textDone == true") in 0 until fire.indexOf("bargeHold.hold(currentUtt)"))
         val held = fire.indexOf("bargeHold.hold(currentUtt)")
         // The generation is read before the hold, so a tap's flush in between voids the pause (r2 L2).
-        assertTrue(fire.indexOf("val gen = p?.generation()") in 0 until held)
+        assertTrue(fire.indexOf("val gen = p.generation()") in 0 until held)
         val pause = fire.indexOf("p.pause(gen)")
         // The engine hears what he heard with the held utterance, exactly as after a cut.
         val heard = fire.indexOf("engineBrain?.context?.cutOff(s.spoken().length)")

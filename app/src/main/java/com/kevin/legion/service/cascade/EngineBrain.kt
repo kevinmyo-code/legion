@@ -258,6 +258,8 @@ internal class EngineBrain(
         val turn = EngineTurnSink(listener, now)
         val r = EngineRelay(wire, calls, turn, poster)
         relay = r
+        // What this turn's request or go carries as heard; a go that went early read it then.
+        val heard = context.heard.takeIf { utt?.goPosted != true }
         context.engineAnswering()
         val end = try {
             r.follow(start(), EngineBrainRules.FIRST_EVENT_MS)
@@ -274,6 +276,8 @@ internal class EngineBrain(
         turn.conversationId?.let { conversationId = it }
         lastEnd = end
         context.lastEngineTurn = end.turnId ?: utt?.turnId
+        // Answered: the engine stored what the turn carried (review r2 L4). A refusal keeps it to send again.
+        if (end.status != EngineTurnEnd.FAILED) context.delivered(heard)
         crisis = turn.crisis
         if (end.words == null) failures.set(0) else failures.incrementAndGet()
         if (end.tainted) {
