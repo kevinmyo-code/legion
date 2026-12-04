@@ -520,16 +520,17 @@ def test_a_write_with_no_certain_verb_gets_the_generic_line_only_when_nothing_wa
     assert done_line(fact, "I marked it done.") is None
 
 
-def test_a_memory_save_is_never_said_as_a_change():
-    # Kevin, 2026-12-04: a chat about a trip ended "That change went through." The save stays on
-    # the Memory screen (ADR 0075); it is not a change he asked for.
+def test_an_asked_for_save_is_confirmed_unless_the_reply_names_it():
+    # Only the concierge keeps a memory, and only when asked (generalist.yaml, AGENT_MEMORY_CLAUSE),
+    # so a save is one he asked for, and is confirmed as the phone does (`CascadeRules.doneLine`).
     from agents.legion.done_lines import done_line
 
-    assert done_line([{"tool": "remember"}], "Sounds like a great trip.") is None
-    assert done_line([{"tool": "remember", "title": "Sam wants to see Kyoto"}], "Okay.") is None
+    fact = [{"tool": "remember", "title": "Sam wants to see Kyoto"}]
+    assert done_line(fact, "Okay.") == "Done: saved Sam wants to see Kyoto."
+    assert done_line(fact, "Noted: Sam wants to see Kyoto.") is None
 
 
-def test_a_chat_turn_that_saved_a_memory_says_only_its_answer():
+def test_a_turn_that_saved_a_memory_confirms_it_after_the_answer():
     from agents.legion.gateway import write_fact
 
     state = _state()
@@ -539,8 +540,8 @@ def test_a_chat_turn_that_saved_a_memory_says_only_its_answer():
         state.actions.append({"name": "remember", "writes": True, "ok": True})
 
     tool = ev.Event("tool", {"name": "remember", "ok": True, "write_fact": fact})
-    said, _ = _run(state, [tool, made, S("Kyoto in spring is hard to beat.")])
-    assert said == ["Kyoto in spring is hard to beat."]
+    said, _ = _run(state, [tool, made, S("Okay.")])
+    assert said == ["Okay.", "Done: saved Sam wants to see Kyoto."]
 
 
 def test_an_update_is_said_with_its_own_verb():

@@ -111,6 +111,17 @@ def test_every_specialist_answers_from_its_own_knowledge_by_default():
     assert "never call remember on your own" not in MEMORY_CLAUSE
 
 
+def test_the_engine_recalls_a_memory_only_when_asked():
+    # The phone's trigger (`MemoryToolbox.DESCRIPTION`): recall on an ask, never before every
+    # answer about his life, which would run a tool on chat. The web door keeps its own.
+    from agents.specs.locked import LOCKED
+    from assistant.prompt import MEMORY_CLAUSE
+
+    ask = "When they ask what you remember or mention someone or something from before"
+    assert ask in LOCKED and "Before answering anything about their past" not in LOCKED
+    assert "Before answering anything about their past" in MEMORY_CLAUSE
+
+
 def test_the_engine_prompt_keeps_the_chat_first_rule():
     """Presence, in the style of the phone's `AriaBrainHonestyClauseTest`: chat is the default
     (Kevin, 2026-11-25, #449), lost once when the brain moved to the engine. Both halves and both

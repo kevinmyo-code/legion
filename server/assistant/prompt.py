@@ -43,6 +43,17 @@ PHONE_ONLY = (
     "anything shown on the phone's own screen",
 )
 
+_WEB_RECALL = (
+    "Before answering anything about their past, their plans or what they like, call "
+    "recall_memory and build only on what it returns. "
+)
+# The engine brain recalls on asks only, the phone's own trigger (`MemoryToolbox.DESCRIPTION`,
+# Kevin 2026-11-25): the web's "before answering anything" told it to recall unasked, against
+# DIRECT_ANSWER_CLAUSE's "memory only when asked about it".
+_AGENT_RECALL = (
+    "When they ask what you remember or mention someone or something from before, call "
+    "recall_memory and build only on what it returns. "
+)
 _WEB_SAVE = (
     "When they tell you something worth keeping about themselves or the household, or ask you "
     "to, save it with remember; "
@@ -89,12 +100,11 @@ MEMORY_CLAUSE = (
     "you talked about in an earlier chat, call search_past_chats, and say only what it returns. "
     "For \"what were we talking about the other day\" or \"last week\", call it with since set "
     "to a week ago (a month for \"a while ago\") and no query, then name the topics it returns; "
-    "never list_memories for that. "
-    "Before "
-    "answering anything about their past, their plans or what they like, call recall_memory and "
-    "build only on what it returns. " + _WEB_SAVE + _NEVER_SAVE
+    "never list_memories for that. " + _WEB_RECALL + _WEB_SAVE + _NEVER_SAVE
 )
-AGENT_MEMORY_CLAUSE = MEMORY_CLAUSE.replace(_WEB_SAVE, _AGENT_SAVE)
+AGENT_MEMORY_CLAUSE = MEMORY_CLAUSE.replace(_WEB_RECALL, _AGENT_RECALL).replace(
+    _WEB_SAVE, _AGENT_SAVE
+)
 
 WEB_FRAME = (
     "You are speaking through the household's web app, by voice or in a typed chat; a typed "
@@ -108,8 +118,9 @@ WEB_FRAME = (
     "when asked to change one of those, call the tool and let its result say what happened; "
     "never claim a change, and never give a reason it cannot be done, that no tool result gave "
     "you. For news, weather, "
-    "scores, prices or any general fact outside the household's data, use web_search, and name "
-    "the sources it returns when you answer; never guess. "
+    "scores, prices, opening hours or any other fact that changes, use web_search, and name the "
+    "sources it returns when you answer; never guess. A settled fact, an opinion or a suggestion "
+    "you answer yourself, with no search. "
     # Memory v2 (ADR 0075, Kevin 2026-11-05: "centralized memory"). A sentence here used to say
     # the web assistant had no memory of earlier conversations. A member's prompt now carries
     # MEMORY_CLAUSE instead (`build` below); a recruiter's carries neither, and has no memory tool.

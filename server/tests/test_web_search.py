@@ -17,6 +17,7 @@ canned JSON body in the shape `brief/news.py`'s tests use.
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -229,6 +230,8 @@ def test_the_description_says_when_to_use_it_and_to_cite():
     assert "Never for an opinion" in description and "general facts" not in description
     assert "name the sources" in description
     assert "Nothing searched is stored" in description
+    # It reaches the web door and a recruiter's visit too: no "he" for the person.
+    assert not re.search(r"(he|his|him)", description, re.IGNORECASE)
 
 
 def test_the_prompt_no_longer_says_there_is_no_search():
@@ -236,6 +239,8 @@ def test_the_prompt_no_longer_says_there_is_no_search():
 
     assert "no web search" not in WEB_FRAME.lower()
     assert "use web_search" in WEB_FRAME and "name the sources" in WEB_FRAME
+    # Search is for a fact that changes; a settled one is answered (Kevin, 2026-12-04).
+    assert "any general fact" not in WEB_FRAME and "fact that changes" in WEB_FRAME
 
 
 # =============================================================================

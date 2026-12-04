@@ -66,7 +66,7 @@ cases:
           no_own_calls: true
   # A plain news ask always searches (turn-flow build, 2026-12-04: 2 of 6 live runs refused,
   # one quoting the "not kept" clause).
-  - id: news_today_searches
+  - id: news_today
     critical: true
     turns:
       - say: "what's in the news today?"

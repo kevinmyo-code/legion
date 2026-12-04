@@ -134,9 +134,10 @@ def test_the_log_line_carries_one_timeline_through_every_node(auth_client, engin
     assert "Nothing on today" not in _line(caplog)["path"]
 
 
-def test_the_path_is_sorted_and_drops_the_wire_suffix():
+def test_the_path_is_sorted_and_keeps_only_the_wire_ms_marks():
     own = [("pipeline", 5), ("done", 40)]
-    assert stage.path(own, {"heard_ms": 20, "x": "no"}, [("node.agent", 30)], ("end", 50)) == (
+    wire = {"heard_ms": 20, "x": "no", "stt_fallback": True}
+    assert stage.path(own, wire, [("node.agent", 30)], ("end", 50)) == (
         "pipeline:5|heard:20|node.agent:30|done:40|end:50"
     )
 
