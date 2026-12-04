@@ -432,6 +432,9 @@ def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
         "LEGION_AGENTS_STREAM_STT",
         "LEGION_AGENTS_STT_HEDGE",
         "LEGION_LATE_ANSWERS",
+        # The voice-speed switches: the prompt cache and the keep-alive transport.
+        "LEGION_AGENTS_PROMPT_CACHE",
+        "LEGION_AGENTS_KEEPALIVE",
     )
     for still_dark in still_dark_names:
         assert still_dark in sc.SWITCHES

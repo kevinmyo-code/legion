@@ -57,6 +57,8 @@ SWITCHES = (
     "LEGION_LATE_ANSWERS",
     "LEGION_AGENTS_STREAM_STT",
     "LEGION_AGENTS_STT_HEDGE",
+    "LEGION_AGENTS_PROMPT_CACHE",
+    "LEGION_AGENTS_KEEPALIVE",
 )
 # The switches this repo turns ON for every ship, by name and value (sprint 3b T0, 2026-12-02):
 # the engine brain answers turns, for a member only once HE chooses it (`MemberBrain`, default the
