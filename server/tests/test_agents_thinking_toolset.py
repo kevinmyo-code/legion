@@ -12,17 +12,19 @@ from agents.legion import router
 from agents.legion.specs import SPECS_DIR, SpecError, content_hash, load_specs, parse
 from agents.runtime import model as m
 from agents.runtime import thinking
-from agents.runtime.loop import run_loop
+from agents.runtime.loop import LoopHooks, run_loop
 from tests.test_agents_runtime import FakeGateway, _drive, _spec, _state
 
 
-def _levels(monkeypatch, value, rounds=None):
+def _levels(monkeypatch, value, hooks=None):
+    """The agent turn's hooks (`turn.py` passes `thinking.level_for`) unless `hooks` is given."""
     if value is None:
         monkeypatch.delenv(thinking.ENV, raising=False)
     else:
         monkeypatch.setenv(thinking.ENV, value)
-    model = m.FakeModel(rounds or [m.call("read_x"), m.say("Two rows.")])
-    _drive(run_loop(_spec(), _state(), model, FakeGateway(), system="s"))
+    hooks = hooks or LoopHooks(thinking=thinking.level_for)
+    model = m.FakeModel([m.call("read_x"), m.say("Two rows.")])
+    _drive(run_loop(_spec(), _state(), model, FakeGateway(), system="s", hooks=hooks))
     return model.requests
 
 
@@ -61,6 +63,26 @@ def test_the_level_rides_per_round(monkeypatch, value, expected):
     for req, level in zip(requests, expected, strict=True):
         config = m.request_body(req)["generationConfig"]
         assert config.get("thinkingConfig") == ({"thinkingLevel": level} if level else None)
+
+
+def test_the_web_door_never_sends_a_level(monkeypatch):
+    # `assistant/cascade.py` runs the same loop with hooks of its own: the flag is the agents'.
+    requests = _levels(monkeypatch, "high", hooks=LoopHooks())
+    assert [r.thinking_level for r in requests] == [None, None]
+
+
+@pytest.mark.django_db
+def test_the_agent_turn_sends_the_level(monkeypatch, household_user):
+    from agents.evals.runner import member_request
+    from agents.legion.turn import open_conversation, run_turn
+
+    monkeypatch.setenv(thinking.ENV, "minimal,low")
+    request = member_request(household_user)
+    model = m.FakeModel([m.say("Hello there.")])
+    _drive(
+        run_turn(request, "say hello", model, conversation=open_conversation(request, None, "t"))
+    )
+    assert model.requests[0].thinking_level == "MINIMAL"
 
 
 def test_a_first_round_after_the_routers_own_read_counts_as_after_a_tool():

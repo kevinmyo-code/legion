@@ -36,7 +36,6 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 
 from agents.runtime import events as ev
-from agents.runtime import thinking
 from agents.runtime.budget import LoopLimits, over
 from agents.runtime.model import (
     ModelClient,
@@ -79,6 +78,9 @@ class LoopHooks:
     on_model_call: Callable[[dict], None] = lambda row: None
     clock: Callable[[], float] = time.monotonic
     started: float | None = None
+    # The round's Gemini `thinkingLevel` from its contents, or None to send none. The agent turn
+    # passes `agents.runtime.thinking.level_for`; the web door passes nothing and sends none.
+    thinking: Callable[[list[dict]], str | None] = lambda contents: None
 
 
 def _call_json(call: ToolCall) -> dict:
@@ -333,7 +335,7 @@ def run_loop(
             declarations=declarations,
             allow_tools=not last,
             timeout_s=limits.round_timeout_s,
-            thinking_level=thinking.level_for(state.messages),
+            thinking_level=hooks.thinking(state.messages),
         )
         parts: list[dict] = []
         calls: list[ToolCall] = []

@@ -1,5 +1,8 @@
 """How hard the model thinks before it answers: `LEGION_AGENTS_THINKING` (Kevin, 2026-12-03).
 
+The agent turn only: `agents/legion/turn.py` hands `level_for` to the loop as `LoopHooks.thinking`.
+The web door runs the same loop with hooks of its own and never sends a level.
+
 Unset (the default), no `thinkingConfig` is sent and every request is byte-for-byte what it was:
 the model thinks at its own default. Set, it names a level for the first round and, after a comma,
 one for every round that follows a tool result:

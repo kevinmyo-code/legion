@@ -43,6 +43,7 @@ from agents.legion.spoken import spoken_turn
 from agents.legion.store import TurnStore
 from agents.models import TURN_CANCELLED, AgentConversation, AgentTurn
 from agents.runtime import events as ev
+from agents.runtime import thinking
 from agents.runtime.loop import LoopHooks
 from agents.runtime.model import ModelClient, Usage
 from agents.specs.locked import LOCKED
@@ -561,7 +562,11 @@ def context(
         spec=router.spec_for,
         system_for=system_for,
         hooks=LoopHooks(
-            cancelled=store.cancelled, cost_of=cost_of, on_model_call=on_model_call, started=started
+            cancelled=store.cancelled,
+            cost_of=cost_of,
+            on_model_call=on_model_call,
+            started=started,
+            thinking=thinking.level_for,
         ),
         is_yes=guards.is_yes,
         honesty=lambda s: guards.claims_unbacked_outcome(s.final_text, s.actions),
