@@ -3,6 +3,9 @@ package com.kevin.legion.service.cascade
 /** What one answered turn of [GeminiTextLoop] has seen so far: its text, its writes and its filter counts. */
 internal class TurnState {
     val text = StringBuilder()
+
+    /** The reply's mood tag, taken off its text before anything reads it. */
+    val mood = MoodHold()
     val writesDone = mutableListOf<String>()
     val writesUnconfirmed = mutableListOf<String>()
     val toolsRan = mutableListOf<String>()

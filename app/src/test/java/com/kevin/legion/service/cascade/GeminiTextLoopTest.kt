@@ -193,6 +193,25 @@ class GeminiTextLoopTest {
     // --- the loop -----------------------------------------------------------------------------------
 
     @Test
+    fun `the mood tag is taken off before any listener or the result sees it`() = runBlocking<Unit> {
+        val t = Scripted(ok(textEv("[mood:"), textEv("warm] All "), textEv("good here."), usageEv(10, 0, 4)))
+        val events = mutableListOf<String>()
+        val l = object : GeminiTextLoop.Listener {
+            override fun onMood(mood: Mood) {
+                events.add("mood=${mood.word}")
+            }
+            override fun onText(delta: String) {
+                events.add(delta)
+            }
+        }
+        val r = loop(t).answer(prefix, contents, okTool, l)
+        assertNull(r.failure)
+        assertEquals("mood=warm", events.first())
+        assertEquals("All good here.", events.drop(1).joinToString(""))
+        assertEquals("All good here.", r.text)
+    }
+
+    @Test
     fun `a plain answer streams to the listener and counts usage`() = runBlocking<Unit> {
         val t = Scripted(ok(textEv("Hello "), textEv("there."), usageEv(1000, 0, 4)))
         val l = Collect()
@@ -650,6 +669,64 @@ class GeminiTextLoopTest {
             assertEquals(after, "Net cash is forty-five dollars, as of today at 9:04 PM.", r.text)
         }
     }
+
+    @Test
+    fun `the phone's own figure is said in no mood, and the model's later tag never reaches the words`() =
+        runBlocking<Unit> {
+            val t = Scripted(
+                ok(textEv("[mood:warm] The car is fine. "), callEv("get_weather")),
+                ok(textEv("[mood:upbeat] Your quiz is due tonight.")),
+            )
+            val events = mutableListOf<String>()
+            val l = object : GeminiTextLoop.Listener {
+                override fun onMood(mood: Mood) {
+                    events.add("mood=${mood.word}")
+                }
+                override fun onText(delta: String) {
+                    events.add(delta)
+                }
+            }
+            val r = loop(t).answer(prefix, contents, verbatimTool("get_balance"), l)
+            assertNull(r.failure)
+            assertTrue(r.verbatimSpoken)
+            assertEquals("mood=warm", events.first())
+            val plain = events.indexOf("mood=neutral")
+            val figure = events.indexOfFirst { it.contains("Net cash") }
+            assertTrue(events.toString(), plain in 1 until figure)
+            assertEquals("The car is fine.", events.subList(1, plain).joinToString("").trim())
+            assertFalse(events.toString(), events.any { it.contains("[mood") || it.contains("upbeat") })
+            assertEquals(
+                "The car is fine. Net cash is forty-five dollars, as of today at 9:04 PM. Your quiz is due tonight.",
+                r.text,
+            )
+        }
+
+    @Test
+    fun `a figure after a dry start, a round later, turns the reply neutral before it reaches the listener`() =
+        runBlocking<Unit> {
+            val t = Scripted(
+                ok(textEv("[mood:dry] Mr. "), textEv("Moneybags, bold. "), callEv("get_weather")),
+                ok(textEv("You spent "), textEv("\$40 on coffee.")),
+            )
+            val events = mutableListOf<String>()
+            val l = object : GeminiTextLoop.Listener {
+                override fun onMood(mood: Mood) {
+                    events.add("mood=${mood.word}")
+                }
+                override fun onText(delta: String) {
+                    events.add(delta)
+                }
+            }
+            val r = loop(t).answer(prefix, contents, okTool, l)
+            assertNull(r.failure)
+            assertEquals(events.toString(), "mood=dry", events.first())
+            val plain = events.indexOf("mood=neutral")
+            val figure = events.indexOfFirst { it.contains("\$40") }
+            assertTrue(events.toString(), plain in 1 until figure)
+            assertFalse(events.toString(), events.subList(1, plain).any { TtsTags.mustBePlain(it) })
+            assertTrue(r.text, r.text.startsWith("Mr. Moneybags, bold."))
+            assertTrue(r.text, r.text.endsWith("You spent \$40 on coffee."))
+        }
 
     @Test
     fun `the factory board's words are spoken but never handed to the model`() = runBlocking<Unit> {
