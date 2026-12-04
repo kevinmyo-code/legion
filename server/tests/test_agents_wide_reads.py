@@ -385,7 +385,6 @@ def test_empty_is_said_as_empty_with_its_window():
         (_due([]), {"from": DAY, "to": "2026-03-12"}),
         (_due([], today="garbled"), TODAY_ARGS),
         ({"success": True}, TODAY_ARGS),
-        ({"success": True, "due": {**_due([])["due"], "has_repeating": True}}, TODAY_ARGS),
     ],
     ids=[
         "failed",
@@ -395,7 +394,6 @@ def test_empty_is_said_as_empty_with_its_window():
         "odd_window",
         "no_today",
         "no_due",
-        "has_repeating",
     ],
 )
 def test_anything_code_cannot_say_whole_goes_to_the_model(result, args):
@@ -741,30 +739,51 @@ def test_review_probe_device_day_behind_the_households_says_no_false_overdue(
     _the_model_answered(said, state, model, conversation, "read_calendar")
 
 
-def _daily(household, kind, starts_at, **extra):
-    """A daily row with a repeat rule, anchored at `starts_at`: the series' first date."""
+def _daily(household, kind, starts_at, *, title="Take vitamins", all_day=False, **extra):
+    """A repeating row (daily unless `extra` says otherwise), anchored at `starts_at`: the
+    series' first date, which is never a due date unless the rule falls on it."""
     from legacy.models.dates import Event
 
     now = dt.datetime.now(dt.UTC)
-    fields = {"repeat_end_kind": "NEVER", **extra}
-    Event.objects.create(
-        id=fixture.rid(f"Take vitamins {kind}"),
+    fields = {"repeat_kind": "DAILY", "repeat_every": 1, "repeat_end_kind": "NEVER", **extra}
+    return Event.objects.create(
+        id=fixture.rid(f"{title} {kind}"),
         household=household,
-        title="Take vitamins",
+        title=title,
         kind=kind,
         starts_at=starts_at,
-        all_day=False,
+        all_day=all_day,
         source="legion",
         done=False,
         exact=False,
         exact_downgraded=False,
         provenance="DETERMINISTIC",
-        repeat_kind="DAILY",
-        repeat_every=1,
         created_at=now,
         updated_at=now,
         **fields,
     )
+
+
+def _days_ago(days, hour=8, minute=0):
+    return dt.datetime.combine(
+        TODAY - dt.timedelta(days=days), dt.time(hour, minute), ZoneInfo(fixture.ZONE)
+    )
+
+
+def _read(user, start, end, tool=twins.READ_CALENDAR):
+    args = {} if tool is twins.READ_LIST else {"from": start, "to": end}
+    return json.loads(run_engine_tool(member_request(user), tool, args).text)
+
+
+def _dues(out, title="Take vitamins"):
+    """When `title` is due in a `read_calendar` result: one line per occurrence."""
+    return [i["due"] for i in out["due"]["open_items"] if i["title"] == title]
+
+
+def _only_series():
+    from legacy.models.dates import Event
+
+    Event.objects.filter(repeat_kind__isnull=True).delete()
 
 
 @pytest.mark.django_db
@@ -772,41 +791,43 @@ def _daily(household, kind, starts_at, **extra):
     "kind, days, text, tool",
     [
         # Review r2's repro: "Take vitamins, Thursday, January 29 at 8 AM" for a row due today.
-        ("reminder", -40, "what reminders do I have", "read_list"),
-        ("reminder", -1, "what reminders do I have", "read_list"),
+        ("reminder", 40, "what reminders do I have", "read_list"),
+        ("reminder", 1, "what reminders do I have", "read_list"),
         ("reminder", 0, "what's due today", "read_calendar"),
-        ("task", -1, "what's due today", "read_calendar"),
+        ("task", 1, "what's due today", "read_calendar"),
     ],
     ids=["reminder_40_days_ago", "reminder_yesterday", "reminder_today_due", "task_yesterday_due"],
 )
-def test_a_repeating_row_goes_to_the_model_never_its_anchor_date(
+def test_a_repeating_row_goes_to_the_model_with_its_rule_and_never_its_first_date(
     seeded, on, household_a, kind, days, text, tool
 ):
-    anchor = dt.datetime.combine(
-        TODAY + dt.timedelta(days=days), dt.time(8, 0), ZoneInfo(fixture.ZONE)
-    )
-    _daily(household_a, kind, anchor)
+    _daily(household_a, kind, _days_ago(days))
     said, state, model, conversation = _clock_turn(seeded, text, NOW)
     _the_model_answered(said, state, model, conversation, tool)
-    # The model is told the row repeats, so it can say when it is next due.
-    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
-    assert "repeats" in json.dumps(answered)
+    answered = json.dumps(model.requests[0].contents[-1]["parts"][0]["functionResponse"])
+    # The model is handed today's occurrence and the rule, so it can say "every day at 8".
+    assert "every day" in answered and "Mar 10, 2026 08:00" in answered
+    if days > 1:
+        assert f"{_days_ago(days):%b} {_days_ago(days).day}," not in answered
 
 
 @pytest.mark.django_db
-def test_a_series_anchored_before_the_window_keeps_code_from_saying_nothing_is_due(
-    seeded, on, household_a
-):
-    # The daily reminder is due today, but its row's date is 40 days back, so it is not in `due`:
-    # code would say "Nothing open is due today" over it (review r2's false absence).
-    anchor = dt.datetime.combine(
-        TODAY - dt.timedelta(days=40), dt.time(8, 0), ZoneInfo(fixture.ZONE)
-    )
-    _daily(household_a, "reminder", anchor)
-    said, state, model, conversation = _clock_turn(seeded, "what's due today", NOW)
-    _the_model_answered(said, state, model, conversation, "read_calendar")
-    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
-    assert "has_repeating" in json.dumps(answered)
+def test_a_series_started_before_the_window_is_due_on_its_occurrence(seeded, household_a):
+    # Review r2's false absence: the row's date is 40 days back, yet it is due today.
+    _daily(household_a, "reminder", _days_ago(40))
+    out = _read(seeded, "today", "today")
+    assert [i for i in out["due"]["open_items"] if i["title"] == "Take vitamins"] == [
+        {
+            "id": str(fixture.rid("Take vitamins reminder")),
+            "title": "Take vitamins",
+            "due": "today, Tue Mar 10, 2026 08:00",
+            "source": "todo",
+            "overdue": False,
+            "repeats": "every day",
+        }
+    ]
+    assert "Jan 29" not in json.dumps(out)
+    assert "Take vitamins (due today, Tue Mar 10, 2026 08:00, todo)" in out["due"]["says"]
 
 
 def _other_member(household):
@@ -817,23 +838,18 @@ def _other_member(household):
     return other
 
 
-def _days_ago(days):
-    return dt.datetime.combine(
-        TODAY - dt.timedelta(days=days), dt.time(8, 0), ZoneInfo(fixture.ZONE)
-    )
-
-
-# Each series below cannot fall in today's window, so it must not set `has_repeating` and code
-# still says "what's due today" with no model round. Each one is the mutant of one clause of the
-# `has_repeating` query (review of cb316db01): drop the clause and its case goes to the model.
+# Each series below has no occurrence today, so code still says "what's due today" with no model
+# round and never names it.
 SERIES_THAT_CANNOT_FALL_TODAY = [
     # `visible()`: another member's private series is not this member's to hear about.
     ("reminder", 40, lambda h: {"owner_user": _other_member(h)}),
-    # `starts_at__lt=hi`: a series that starts after the window has no occurrence in it yet.
+    # A series that starts after the window has no occurrence in it yet: its first date is not due.
     ("reminder", -5, lambda h: {}),
-    # `kind__in`: a repeating event happens and passes; it is never due.
+    ("reminder", -1, lambda h: {}),
+    ("task", -1, lambda h: {}),
+    # A repeating event happens and passes; it is never due.
     ("event", 40, lambda h: {}),
-    # `ON_DATE`: a series that ended yesterday (inclusive) has no occurrence today.
+    # A series that ended yesterday (ON_DATE, inclusive) has no occurrence today.
     (
         "reminder",
         40,
@@ -849,7 +865,14 @@ SERIES_THAT_CANNOT_FALL_TODAY = [
 @pytest.mark.parametrize(
     "kind, days, extra",
     SERIES_THAT_CANNOT_FALL_TODAY,
-    ids=["private_to_another", "starts_after_window", "repeating_event", "ended_yesterday"],
+    ids=[
+        "private_to_another",
+        "starts_in_five_days",
+        "reminder_starts_tomorrow",
+        "task_starts_tomorrow",
+        "repeating_event",
+        "ended_yesterday",
+    ],
 )
 def test_a_series_that_cannot_fall_in_the_window_leaves_code_to_say_what_is_due(
     seeded, on, household_a, kind, days, extra
@@ -860,6 +883,79 @@ def test_a_series_that_cannot_fall_in_the_window_leaves_code_to_say_what_is_due(
     said = " ".join(e.data["text"] for e in events if e.type == "sentence")
     assert model.requests == [] and state.budget.rounds == 0, said
     assert "Three things are due today" in said and "vitamins" not in said
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("kind", ["reminder", "task"])
+def test_a_daily_series_starting_tomorrow_leaves_today_empty(seeded, on, household_a, kind):
+    """The review's blocking case: a daily reminder that starts tomorrow is not due today, and
+    code says so with no model round and no title."""
+    _only_series()
+    _daily(household_a, kind, _days_ago(-1))
+    model = m.FakeModel([])
+    events, state, _ = _turn(seeded, "what's due today", model)
+    said = [e.data["text"] for e in events if e.type == "sentence"]
+    assert model.requests == [] and state.budget.rounds == 0
+    assert said == ["Nothing open is due today.", twins.NOTHING_OVERDUE]
+    assert _dues(_read(seeded, "today", "today")) == []
+    assert _dues(_read(seeded, "tomorrow", "tomorrow")) == ["tomorrow, Wed Mar 11, 2026 08:00"]
+
+
+@pytest.mark.django_db
+def test_a_week_window_lists_a_series_from_its_first_day_in_it(seeded, household_a):
+    _daily(household_a, "reminder", _days_ago(-3))
+    out = _read(seeded, "2026-03-10", "2026-03-16")
+    assert _dues(out) == [
+        "Fri Mar 13, 2026 08:00",
+        "Sat Mar 14, 2026 08:00",
+        "Sun Mar 15, 2026 08:00",
+        "Mon Mar 16, 2026 08:00",
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "days, today, next_week",
+    [(14, ["today, Tue Mar 10, 2026 08:00"], []), (7, [], ["Tue Mar 17, 2026 08:00"])],
+    ids=["on_week", "off_week"],
+)
+def test_every_two_weeks_keeps_its_phase(seeded, household_a, days, today, next_week):
+    _daily(
+        household_a,
+        "reminder",
+        _days_ago(days),
+        repeat_kind="WEEKLY",
+        repeat_every=2,
+        repeat_days_of_week="TUE",
+    )
+    assert _dues(_read(seeded, "today", "today")) == today
+    assert _dues(_read(seeded, "2026-03-17", "2026-03-17")) == next_week
+    assert _dues(_read(seeded, "2026-03-11", "2026-03-16")) == []
+
+
+@pytest.mark.django_db
+def test_a_first_date_the_rule_does_not_fall_on_is_never_due(seeded, household_a):
+    # Weekly on Monday, created on a Tuesday: the Tuesday is not an occurrence.
+    _daily(
+        household_a,
+        "reminder",
+        _days_ago(0),
+        repeat_kind="WEEKLY",
+        repeat_days_of_week="MON",
+    )
+    assert _dues(_read(seeded, "2026-03-10", "2026-03-16")) == ["Mon Mar 16, 2026 08:00"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "end, want",
+    [(TODAY - dt.timedelta(days=1), []), (TODAY, ["today, Tue Mar 10, 2026 08:00"])],
+    ids=["ended_yesterday", "ends_today"],
+)
+def test_an_ended_series_has_no_occurrence_after_its_end(seeded, household_a, end, want):
+    _daily(household_a, "reminder", _days_ago(40), repeat_end_kind="ON_DATE", repeat_end_date=end)
+    assert _dues(_read(seeded, "today", "today")) == want
+    assert _dues(_read(seeded, "tomorrow", "tomorrow")) == []
 
 
 @pytest.mark.django_db
@@ -877,34 +973,103 @@ def test_a_series_that_ends_today_still_goes_to_the_model(seeded, on, household_
 
 
 @pytest.mark.django_db
-def test_the_model_is_given_the_series_by_rule_and_never_told_the_window_is_empty(
-    seeded, household_a
-):
-    from legacy.models.dates import Event
+def test_a_skipped_day_is_not_due(seeded, household_a):
+    from legacy.models.dates import EventSkip
 
-    _daily(household_a, "reminder", _days_ago(40))
-    # A window with nothing else open in it: a past one, so nothing is overdue either.
-    Event.objects.filter(repeat_kind__isnull=True).delete()
-    result = run_engine_tool(
-        member_request(seeded), twins.READ_CALENDAR, {"from": "today", "to": "today"}
+    series = _daily(household_a, "reminder", _days_ago(40))
+    now = dt.datetime.now(dt.UTC)
+    EventSkip.objects.create(
+        id=fixture.rid("skip today"),
+        event=series,
+        skip_date=TODAY,
+        created_at=now,
+        updated_at=now,
+        household=household_a,
     )
-    out = json.loads(result.text)
-    due = out["due"]
-    assert due["has_repeating"] is True
-    assert due["repeating"] == [
-        {
-            "id": str(fixture.rid("Take vitamins reminder")),
-            "title": "Take vitamins",
-            "source": "todo",
-            "repeats": "every day",
-            "time": "08:00",
-        }
-    ]
-    # The series' anchor (40 days back) is never handed over as when it is due.
-    anchor = _days_ago(40)
-    assert f"{anchor:%b} {anchor.day}" not in result.text
-    assert "Nothing open is due" not in due["says"] and "Take vitamins" in due["says"]
-    assert "nothing open is due" not in out.get("message", "").lower()
+    assert _dues(_read(seeded, "today", "today")) == []
+    assert _dues(_read(seeded, "tomorrow", "tomorrow")) == ["tomorrow, Wed Mar 11, 2026 08:00"]
+
+
+@pytest.mark.django_db
+def test_an_all_day_series_is_due_on_its_own_date(seeded, household_a):
+    # An all-day row is stored at UTC midnight of its date: in Chicago that instant is the
+    # evening before, which must not move the occurrence a day.
+    anchor = dt.datetime.combine(TODAY - dt.timedelta(days=40), dt.time(0), dt.UTC)
+    _daily(household_a, "reminder", anchor, all_day=True)
+    assert _dues(_read(seeded, "today", "today")) == ["today, Tue Mar 10, 2026"]
+
+
+@pytest.mark.django_db
+def test_a_repeating_task_is_never_overdue_by_a_past_occurrence(seeded, household_a):
+    """Review non-blocking 2: a repeating calendar task's past date was said OVERDUE."""
+    _daily(
+        household_a,
+        "task",
+        _days_ago(8, 23, 59),
+        title="Weekly lab notes",
+        repeat_kind="WEEKLY",
+        repeat_days_of_week="MON",
+    )
+    out = _read(seeded, "2026-03-09", "2026-03-10")
+    lab = [i for i in out["due"]["open_items"] if i["title"] == "Weekly lab notes"]
+    assert [(i["due"], i["overdue"]) for i in lab] == [("yesterday, Mon Mar 9, 2026 23:59", False)]
+    # Today alone: its start (8 days back) and last Monday are before the window, so nothing.
+    assert _dues(_read(seeded, "today", "today"), "Weekly lab notes") == []
+
+
+@pytest.mark.django_db
+def test_a_repeating_event_is_listed_on_each_day_it_happens(seeded, household_a):
+    _daily(household_a, "event", _days_ago(40), title="Morning run")
+    out = _read(seeded, "today", "today")
+    runs = [e for e in out["events"] if e["title"] == "Morning run"]
+    assert [(e["start"], e["repeats"]) for e in runs] == [("Mar 10, 2026 08:00", "every day")]
+    assert "Morning run" not in json.dumps(out["due"])
+
+
+@pytest.mark.django_db
+def test_a_rule_that_cannot_be_read_is_said_and_sends_the_turn_to_the_model(
+    seeded, on, household_a
+):
+    _daily(household_a, "reminder", _days_ago(40), repeat_kind="WEEKLY", repeat_days_of_week=None)
+    assert (
+        "Could not read the repeat rule of 'Take vitamins'"
+        in (_read(seeded, "today", "today")["due"]["says"])
+    )
+    said, state, model, conversation = _clock_turn(seeded, "what's due today", NOW)
+    _the_model_answered(said, state, model, conversation, "read_calendar")
+
+
+@pytest.mark.django_db
+def test_series_past_the_cap_are_counted_from_the_real_total(seeded, household_a, monkeypatch):
+    _only_series()
+    for title in ("Take vitamins", "Water the plants", "Stretch"):
+        _daily(household_a, "reminder", _days_ago(40), title=title)
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 2)
+    says = _read(seeded, "today", "today")["due"]["says"]
+    assert "Could not read 1 more repeating series" in says
+    assert twins.NOTHING_OVERDUE not in says
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "days, extra, want",
+    [
+        (40, {}, "today, Tue Mar 10, 2026 08:00"),
+        (-1, {}, "tomorrow, Wed Mar 11, 2026 08:00"),
+        (
+            40,
+            {"repeat_end_kind": "ON_DATE", "repeat_end_date": TODAY - dt.timedelta(days=1)},
+            "no date in the next four years",
+        ),
+    ],
+    ids=["started_before", "starts_tomorrow", "ended"],
+)
+def test_read_list_says_a_repeating_reminders_next_time(seeded, household_a, days, extra, want):
+    _daily(household_a, "reminder", _days_ago(days), **extra)
+    out = _read(seeded, None, None, twins.READ_LIST)
+    row = next(i for i in out["items"] if i["text"] == "Take vitamins")
+    assert (row["due"], row["repeats"]) == (want, "every day")
+    assert "overdue" not in row
 
 
 @pytest.mark.django_db
