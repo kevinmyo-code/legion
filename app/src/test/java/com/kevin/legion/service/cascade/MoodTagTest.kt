@@ -157,12 +157,12 @@ class MoodTagTest {
     private fun everySplit(before: List<String>, text: String): List<Pair<Mood?, String>> =
         everyRun(before, text).map { it.first to it.words }
 
-    /** Nothing said dry or upbeat holds a figure or bad news ([TtsTags.mustBePlain]). */
+    /** Nothing said dry holds a figure or bad news ([TtsTags.mustBePlain]); nothing said upbeat holds bad news. */
     private fun assertNoPlainWordsInTone(case: String, run: Run) {
-        for (mood in MoodTag.GUARDED) {
-            val said = run.said(mood)
-            assertFalse("$case: said $mood: \"$said\"", TtsTags.mustBePlain(said))
-        }
+        val dry = run.said(Mood.DRY)
+        assertFalse("$case: said dry: \"$dry\"", TtsTags.mustBePlain(dry))
+        val upbeat = run.said(Mood.UPBEAT)
+        assertFalse("$case: said upbeat: \"$upbeat\"", TtsTags.badNews(upbeat))
     }
 
     /** Not "mood" in any case, and no bracket: nothing of a tag is said. */
@@ -436,7 +436,7 @@ class MoodTagTest {
      * nothing dry or upbeat holds one, and the words are exactly as written.
      */
     @Test
-    fun `no figure or bad news is said dry or upbeat, however the stream is chunked`() {
+    fun `no bad news is said dry or upbeat, and no figure dry, however the stream is chunked`() {
         val cases = listOf(
             emptyList<String>() to "[mood:dry] Mr. Moneybags spent \$40.",
             emptyList<String>() to "[mood:dry] Bold choice. That cost \$40.",
@@ -462,10 +462,65 @@ class MoodTagTest {
     }
 
     @Test
-    fun `upbeat on a figure is neutral, and a later figure turns a dry reply neutral before it is said`() {
-        assertEquals(Mood.NEUTRAL to "You saved 40 dollars.", hold("[mood:upbeat] You saved 40 dollars."))
+    fun `a later figure turns a dry reply neutral before it is said, and dry on a good figure is neutral`() {
         val r = run(listOf(listOf("[mood:dry] Mr. ", "Moneybags spent \$40.")))
         assertEquals(listOf(Mood.DRY to "Mr. ", Mood.NEUTRAL to "Moneybags spent \$40."), r.tones)
+        assertEquals(Mood.NEUTRAL to "You have 3 events today.", hold("[mood:dry] You have 3 events today."))
+    }
+
+    /** Upbeat on a figure with no bad news stays upbeat, first batch or later, after a round of tools too. */
+    @Test
+    fun `upbeat on good news with a figure stays upbeat, however it streams`() {
+        assertEquals(Mood.UPBEAT to "You saved 40 dollars.", hold("[mood:upbeat] You saved 40 dollars."))
+        val cases = listOf(
+            emptyList<String>() to "[mood:upbeat] Good morning! You have 3 events today.",
+            emptyList<String>() to "[mood:upbeat] Happy birthday, sir. You are 41 today.",
+            listOf("[mood:upbeat] Good morning. ") to "You have 3 events today.",
+        )
+        for ((before, text) in cases) {
+            val said = (before + text).joinToString("") { TtsTags.strip(it) }
+            for (run in everyRun(before, text)) {
+                val case = (before + text).toString()
+                assertEquals(case, Mood.UPBEAT, run.first)
+                assertEquals(case, heard(said), heard(run.said(Mood.UPBEAT)))
+            }
+        }
+    }
+
+    /**
+     * Upbeat on a figure with bad news is never upbeat: neutral once upbeat words are out, sympathetic when
+     * it is the first batch (as upbeat on any bad news is).
+     */
+    @Test
+    fun `upbeat with a figure and bad news goes neutral`() {
+        val overdue = "Your rent of \$1,200 is overdue."
+        val r = run(listOf(listOf("[mood:upbeat] Good morning. ", overdue)))
+        assertEquals(listOf(Mood.UPBEAT to "Good morning. ", Mood.NEUTRAL to overdue), r.tones)
+        assertEquals(Mood.SYMPATHETIC to overdue, hold("[mood:upbeat] $overdue"))
+        for (run in everyRun(emptyList(), "[mood:upbeat] Good morning. $overdue")) {
+            assertFalse(run.tones.toString(), "overdue" in run.said(Mood.UPBEAT))
+        }
+    }
+
+    /** Once bad news drops the tone, a good figure after it never lifts it back to upbeat. */
+    @Test
+    fun `the tone never rises again within a reply`() {
+        val good = "You have 3 events today."
+        val r = run(listOf(listOf("[mood:upbeat] Good morning. ", "That payment failed. ", good)))
+        assertEquals(
+            listOf(Mood.UPBEAT to "Good morning. ", Mood.NEUTRAL to "That payment failed. ", Mood.NEUTRAL to good),
+            r.tones,
+        )
+        val texts = listOf(
+            "[mood:upbeat] Good morning. That payment failed. $good",
+            "[mood:upbeat] Sorry, that failed. $good",
+        )
+        for (text in texts) {
+            for (run in everyRun(emptyList(), text)) {
+                assertFalse("$text -> ${run.tones}", "events" in run.said(Mood.UPBEAT))
+            }
+        }
+        assertEquals(Mood.SYMPATHETIC to "Sorry, that failed. $good", hold("[mood:upbeat] Sorry, that failed. $good"))
     }
 
     @Test
