@@ -54,6 +54,8 @@ FROZEN = (
 SWITCHES = (
     "LEGION_BOARD_ACTIONS",
     "LEGION_JEEP_ASSISTANT",
+    # Wide router reads (ADR 0097 amended 2026-12-03): dark until its eval suite is recorded live.
+    "LEGION_AGENTS_WIDE_READS",
     "LEGION_LATE_ANSWERS",
     "LEGION_AGENTS_STREAM_STT",
     "LEGION_AGENTS_STT_HEDGE",
