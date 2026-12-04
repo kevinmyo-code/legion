@@ -8294,7 +8294,7 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
   - more router reads: reminders and the to-do list, the calendar for this week or a named weekday, month spend, budgets, pending charges, net worth, runway, cash flow, goals, the energy estimate, "what's in my memory";
   - the calendar read for a plain day follow-up after a calendar turn;
   - code says the whole answer to a "what's due" ask and to reminders or the to-do list, with no model round.
-- **Orchestrator's calls, not Kevin's:**
+- **The builder's calls, not Kevin's (pending the orchestrator's acceptance):**
   - code speaks only after a router read, never after the model's own call, because the model reads the list before it ticks a line;
   - no tool result is changed, so the web door and `/mcp` see nothing new.
 - **Owed:** one paid live run of the `wide_reads` eval suite; then turning the switch on, which also means re-recording `voice21`, `money`, `homes` and `routing`, whose recorded first rounds call the reads the router would now run.

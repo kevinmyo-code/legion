@@ -51,7 +51,7 @@ Kevin: *"skip the second round more often: widen router-run reads (ADR 0097) and
   - `read_calendar` for a "what's due" ask: what is overdue, what is due in the window, how many are done;
   - `read_list`: the open reminders, then the to-do list.
 
-  Code speaks only when that read is the turn's one read and the words can be made whole. Otherwise the model answers from the read in one round.
+  Code speaks only when the whole utterance is that ask ("what's due today and how are my grades" is read, not said), the read is the turn's one read, and the words can be made whole. Otherwise the model answers from the read in one round. "This week" is today and the six days after it.
 
 **Limits, unchanged and checked at load** (`check_router_reads` covers the wide table):
 
@@ -66,7 +66,7 @@ Kevin: *"skip the second round more often: widen router-run reads (ADR 0097) and
 - Empty is said as empty ("Nothing open is due tomorrow.").
 - A read that failed or was refused, a result that says it could not see a source, a shape the words do not know, or more than eight items goes back to the model. Unknown is never said as empty.
 
-**Decided by the orchestrator, not Kevin:**
+**Decided by the builder, not Kevin (pending the orchestrator's acceptance):**
 
 - Code-said answers come only from a router read, never from the model's own call. The model also calls `read_list` and `read_calendar` before a write (to find the line to tick), and a turn that ended on the read would drop that write.
 - No tool result gains `speak_verbatim` or `ends_turn`, so the web door and `/mcp` are unchanged.

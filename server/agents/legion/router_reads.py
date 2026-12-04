@@ -89,21 +89,34 @@ _ASKS_MEMORIES = re.compile(r"\bwhat do you (remember|know) about me\b")
 
 
 # ---- the wide reads (module docstring) ------------------------------------------------------
-# Each is end-anchored or start-anchored: the words are the question and nothing else.
+# A rule that `speaks`, and most others, match the whole utterance: the words are the question and
+# nothing else. `_ASKS_DUE` and `_ASKS_WINDOW` match its start or a phrase in it: their reads are
+# never said by code, as more may follow ("what's due today and how are my grades").
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _ASKS_LIST = re.compile(
     r"^\W*(what reminders do i have|do i have any reminders|"
     r"(what('s| is| are)|read( me)?) (on )?my (reminders|to-?do list|to do list|todo list))\W*$"
 )
-_ASKS_DUE = re.compile(
-    r"^\W*(what('s| is) due|whats due|what do i have due|(is )?anything (due|overdue)|"
-    r"what('s| is) overdue|what homework is (due|overdue)|any (assignments|homework) due)\b"
+_DUE_OPENERS = (
+    r"what('s| is) due|whats due|what do i have due|(is )?anything (due|overdue)|"
+    r"what('s| is) overdue|what homework is (due|overdue)|any (assignments|homework) due"
+)
+_ASKS_DUE = re.compile(r"^\W*(" + _DUE_OPENERS + r")\b")
+# The whole utterance is the due ask: an opener, "for school" at most, one window at most.
+_SAYS_DUE = re.compile(
+    r"^\W*("
+    + _DUE_OPENERS
+    + r")( for school)?( (today|tonight|tomorrow|this week|(on )?("
+    + "|".join(_WEEKDAYS)
+    + r")))?\W*$"
 )
 _ASKS_WINDOW = re.compile(_ASKS_DAY.pattern + r"|\b(any|what) (meetings|appointments|events)\b")
-_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _THIS_WEEK = re.compile(r"\bthis week\b")
 _WEEKDAY = re.compile(r"\b(" + "|".join(_WEEKDAYS) + r")\b")
-# What a window may not hold: another day he could mean, said some other way.
-_NOT_A_WINDOW = re.compile(r"\b(yesterday|next|last|later|weekend|week|weeks|month|year)\b|\d")
+# What a window may not hold: another day he could mean, said some other way, or a span to one.
+_NOT_A_WINDOW = re.compile(
+    r"\b(yesterday|next|last|later|weekend|week|weeks|month|year|before|after|until|till|by)\b|\d"
+)
 _FOLLOW_UP_DAY = re.compile(
     r"^\W*(and|what about|how about)( for| on)? (today|tonight|tomorrow|this week|"
     + "|".join(_WEEKDAYS)
@@ -239,7 +252,8 @@ FOLLOW_UP = ReadRule("read_calendar", follow_up_day)
 WIDE_READS: dict[str, tuple[ReadRule, ...]] = {
     "day": (
         ReadRule("read_list", _not_dated(_ASKS_LIST), speaks=True),
-        ReadRule("read_calendar", _asked(_ASKS_DUE, window=False), speaks=True),
+        ReadRule("read_calendar", _asked(_SAYS_DUE, window=False), speaks=True),
+        ReadRule("read_calendar", _asked(_ASKS_DUE, window=False)),
         *READS["day"],
         ReadRule("read_calendar", _asked(_ASKS_WINDOW, window=True)),
     ),

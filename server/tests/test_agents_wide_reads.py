@@ -156,14 +156,26 @@ WIDE = [
     ("what about tomorrow?", "day", ("read_calendar",), [("read_calendar", TOMORROW)]),
     ("what about Friday", "day", ("read_calendar",), [("read_calendar", FRIDAY)]),
     ("and this week", "day", ("read_calendar", "read_calendar"), [("read_calendar", WEEK)]),
-    # two domains: two reads, so the model answers both
+    # two domains: two reads, and the model answers both
     (
         "what's due today and can I afford lunch",
         "generalist",
         (),
-        [("read_calendar!", TODAY_ARGS), ("safe_to_spend", {})],
+        [("read_calendar", TODAY_ARGS), ("safe_to_spend", {})],
     ),
+    # a due ask with more after it: read, but the model answers the rest
+    (
+        "what's due today and when is my dentist appointment",
+        "generalist",
+        (),
+        [("read_calendar", TODAY_ARGS)],
+    ),
+    ("what's due today and how are my grades", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    ("what's due today for chemistry", "generalist", (), [("read_calendar", TODAY_ARGS)]),
     # ---- what still picks no read ----
+    ("is anything due before my meeting on Friday", "generalist", (), []),
+    ("what's due for chem 120", "generalist", (), []),
+    ("what's due by Friday", "generalist", (), []),
     ("add buy stamps to my to-do list", "generalist", (), []),
     ("do I have any reminders today", "generalist", (), []),
     ("remind me to call the landlord tomorrow", "generalist", (), []),
