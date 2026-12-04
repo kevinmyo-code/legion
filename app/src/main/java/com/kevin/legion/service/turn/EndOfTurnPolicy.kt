@@ -302,6 +302,6 @@ internal class EndOfTurnPolicy(
         const val EARLY_THRESHOLD = 0.95f
 
         /** The least silence an early end takes; a verdict landing sooner waits for it. */
-        const val EARLY_MS = 300
+        const val EARLY_MS = 400
     }
 }
