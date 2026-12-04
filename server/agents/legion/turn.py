@@ -58,6 +58,7 @@ from llm import client as llm_client
 FEATURE = "agent_turn"
 # The route reason of a turn the gentle check answered (`agents/voice/distress_phrases.py`).
 GENTLE_DISTRESS = "gentle_distress"
+LATE_ANSWER = "late_answer"
 log = logging.getLogger(__name__)
 DUPLICATE_WORDS = "Nothing was run again: this turn was already posted."
 RECRUITER_REFUSAL = (
@@ -658,7 +659,7 @@ def _code_answer(
     history: bool = True,
     owed=None,
     client: str = "",
-    reason: str = "late_answer",
+    reason: str = LATE_ANSWER,
 ):
     """A turn answered by code alone: one sentence, `done`, the turn row finished. The words join
     the conversation's history as the model's, so the next turn's model knows what was said;
@@ -672,11 +673,11 @@ def _code_answer(
     if owed is not None:
         # The sentence is out: only now is the line delivered and its text dropped.
         late.deliver(owed, client)
-    # The taint goes out as on every other turn's `done`: a read-back of a line built on web pages
-    # is outside text, and the client keeps it as such.
-    yield ev.done(
-        "done", words, False, honesty_flag=False, pending_confirm=False, tainted=state.tainted
-    )
+    # A late-answer turn's taint goes out as every model turn's `done` does: a read-back of a line
+    # built on web pages is outside text, and the client keeps it as such. Only there: the gentle
+    # line's `done` stays as it was (it runs with the late-answer switch off).
+    taint = {"tainted": state.tainted} if reason == LATE_ANSWER else {}
+    yield ev.done("done", words, False, honesty_flag=False, pending_confirm=False, **taint)
     store.finish(state, latency_ms=int((time.monotonic() - started) * 1000), first_sentence_ms=0)
 
 
