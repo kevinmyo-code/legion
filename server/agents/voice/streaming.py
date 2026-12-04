@@ -219,7 +219,10 @@ class FrameReader:
 
     @property
     def done(self) -> bool:
-        return self.ended or self.eof
+        """The body was read to its end frame, or to its own end. A read cut off (a stall, a
+        deadline, the upload wall, a dropped connection) is not done: the client may still be
+        sending."""
+        return self.ended or (self.eof and not (self.stalled or self.over_wall or self.broken))
 
     def abandon(self) -> None:
         """Shuts the connection's read side, for a refusal written before the end frame: the

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 import struct
 
 import pytest
@@ -150,8 +151,6 @@ class FakeConnection:
 def test_a_refusal_before_the_end_frame_shuts_the_read_side_once_it_is_sent(
     auth_client, stream, monkeypatch
 ):
-    import socket
-
     monkeypatch.setenv(STREAM_STT_ENV, "probe")
     connection = FakeConnection()
     response = auth_client.post(
@@ -403,9 +402,14 @@ def test_a_second_stream_from_the_same_member_is_refused_while_one_is_open(
     with other_session.cursor() as cur:
         cur.execute("SELECT pg_try_advisory_lock(%s, %s)", [streaming.STREAM_LOCK_NS, key])
         assert cur.fetchone()[0]
-    response = _post(auth_client, utterance())
+    connection = FakeConnection()
+    response = auth_client.post(
+        URL, utterance(), content_type="application/octet-stream", **{"gunicorn.socket": connection}
+    )
     assert response.status_code == 409 and response.data["code"] == "stream_busy"
     assert stream.opened == []
+    # Refused before a byte was read: the read side is shut once the refusal is sent.
+    assert connection.shut == [socket.SHUT_RD]
 
 
 def test_the_member_stream_lock_is_held_while_the_answer_streams(

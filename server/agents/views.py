@@ -567,10 +567,6 @@ class AgentTurnStreamView(_SwitchedAgentsView):
     )
     def post(self, request):
         arrived = time.monotonic()
-        # One open stream per member, taken before a byte is read (review 1120, finding 4).
-        held = turn_locks.hold_stream(request.user)
-        if held is None:
-            return _refuse(streaming.STREAM_BUSY, "stream_busy", status.HTTP_409_CONFLICT)
         try:
             length = int(request.META.get("CONTENT_LENGTH") or "")
         except ValueError:
@@ -578,6 +574,12 @@ class AgentTurnStreamView(_SwitchedAgentsView):
         reader = streaming.FrameReader(
             request.META.get("wsgi.input"), length, sock=request.META.get("gunicorn.socket")
         )
+        # One open stream per member, taken before a byte is read (review 1120, finding 4).
+        held = turn_locks.hold_stream(request.user)
+        if held is None:
+            response = _refuse(streaming.STREAM_BUSY, "stream_busy", status.HTTP_409_CONFLICT)
+            response._resource_closers.append(reader.abandon)
+            return response
         self._conversation_held = None
         try:
             response = self._take(request, reader, arrived)
@@ -591,9 +593,10 @@ class AgentTurnStreamView(_SwitchedAgentsView):
             reader.release()
         locks = [held] + ([self._conversation_held] if self._conversation_held else [])
         if not isinstance(response, StreamingHttpResponse) and not reader.done:
-            # Refused before the end frame: the rest of the body is not wanted. Once the refusal
-            # is written, the connection's read side is shut, so the server does not hold a
-            # worker draining an upload that may still run for seconds.
+            # Refused before the end frame (or the read was cut off: a stall, the wall): the rest
+            # of the body is not wanted. Once the refusal is written, the connection's read side
+            # is shut, so the server does not hold a worker draining an upload that may still
+            # run for seconds.
             response._resource_closers.append(reader.abandon)
         if isinstance(response, StreamingHttpResponse):
             # The answer's stream holds the locks until it closes, however it ends.
