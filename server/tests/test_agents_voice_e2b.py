@@ -16,6 +16,7 @@ Google is never called (`FakeModel`, `FakeSpeech`). Every word, list and device 
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from django.core.cache import cache
@@ -695,12 +696,116 @@ def test_a_taker_waits_on_only_for_a_taken_turn(
     other_session.inc_thread_sharing()  # the release runs on the timer's thread
     timer = threading.Timer(0.5, release)
     timer.start()
-    held = turn_locks.hold_conversation(conversation)
+    held = turn_locks.hold_conversation(conversation, _his(conversation))
     timer.join()
     other_session.dec_thread_sharing()
     assert (held is not None) is taken
     if held is not None:
         held.release()
+
+
+def _his(conversation):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(user=AgentConversation.objects.get(pk=conversation).owner_user)
+
+
+def _advisory(session, ns, key, take=True) -> bool:
+    call = "pg_try_advisory_lock" if take else "pg_advisory_unlock"
+    with session.cursor() as cur:
+        cur.execute(f"SELECT {call}(%s, %s)", [ns, key])
+        return bool(cur.fetchone()[0])
+
+
+@pytest.fixture
+def taken_conversation(auth_client, engine, other_session, monkeypatch):
+    """A conversation whose one running turn is taken, its lock held by another session; yields
+    (conversation, key) and frees every lock that session still holds."""
+    from agents import turn_locks
+    from agents.voice import streaming
+    from assistant import turn_slots
+
+    engine.rounds = [m.say("Hello.")]
+    conversation = events_of(turn(auth_client, "hello"))[0][1]["conversation_id"]
+    AgentTurn.objects.update(status="running", cancel_requested=True)
+    monkeypatch.setattr(turn_locks, "WAIT_S", 0.1)
+    monkeypatch.setattr(turn_locks, "TAKEN_WAIT_S", 3.0)
+    key = turn_slots._key(f"conversation:{conversation}")
+    assert _advisory(other_session, streaming.STREAM_LOCK_NS, key)
+    other_session.inc_thread_sharing()  # timers act for it on their own threads
+    yield conversation, key
+    other_session.dec_thread_sharing()
+    with other_session.cursor() as cur:
+        cur.execute("SELECT pg_advisory_unlock_all()")
+
+
+def test_another_members_conversation_never_buys_the_taken_wait(taken_conversation, user_b):
+    # r1 F5: ownership before the taken check.
+    from types import SimpleNamespace
+
+    from agents import turn_locks
+
+    conversation, _key = taken_conversation
+    started = time.monotonic()
+    assert turn_locks.hold_conversation(conversation, SimpleNamespace(user=user_b)) is None
+    assert time.monotonic() - started < 1.0
+
+
+def test_a_third_post_while_a_newer_one_takes_the_seat_is_refused_at_once(
+    taken_conversation, other_session
+):
+    # r1 F5: one waiter per conversation on the taken wait.
+    from agents import turn_locks
+
+    conversation, key = taken_conversation
+    assert _advisory(other_session, turn_locks._NS_TAKEN_WAITER, key)
+    assert _advisory(other_session, turn_locks._NS_TAKEN_LEAVE, key)
+    started = time.monotonic()
+    assert turn_locks.hold_conversation(conversation, _his(conversation)) is None
+    assert time.monotonic() - started < 1.0
+
+
+def test_the_waiter_leaves_its_seat_when_a_newer_post_asks(taken_conversation, other_session):
+    import threading
+
+    from agents import turn_locks
+
+    conversation, key = taken_conversation
+    asking = threading.Timer(0.4, _advisory, [other_session, turn_locks._NS_TAKEN_LEAVE, key])
+    asking.start()
+    started = time.monotonic()
+    assert turn_locks.hold_conversation(conversation, _his(conversation)) is None
+    asking.join()
+    assert time.monotonic() - started < 1.5, "left when asked, not at the 3 s wait's end"
+    assert _advisory(other_session, turn_locks._NS_TAKEN_WAITER, key), "the seat is free"
+
+
+def test_a_newer_post_takes_the_seat_and_then_the_conversation(taken_conversation, other_session):
+    import threading
+
+    from agents import turn_locks
+    from agents.voice import streaming
+
+    conversation, key = taken_conversation
+    assert _advisory(other_session, turn_locks._NS_TAKEN_WAITER, key)  # the older waiter
+    asked = []
+
+    def older_sees_the_ask_and_leaves():
+        asked.append(not _advisory(other_session, turn_locks._NS_TAKEN_LEAVE, key))
+        _advisory(other_session, turn_locks._NS_TAKEN_WAITER, key, take=False)
+
+    leaves = threading.Timer(0.4, older_sees_the_ask_and_leaves)
+    frees = threading.Timer(
+        0.8, _advisory, [other_session, streaming.STREAM_LOCK_NS, key], {"take": False}
+    )
+    leaves.start()
+    frees.start()
+    held = turn_locks.hold_conversation(conversation, _his(conversation))
+    leaves.join()
+    frees.join()
+    assert asked == [True], "the newer post asked while it waited for the seat"
+    assert held is not None
+    held.release()
 
 
 def test_the_attach_answer_names_what_the_engine_dropped_and_why(auth_client, engine):
