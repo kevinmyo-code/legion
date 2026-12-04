@@ -26,6 +26,7 @@ internal class FakeEngineWire : EngineWire {
     val textAnswers = ArrayDeque<WireReply>()
     val resultAnswers = ArrayDeque<WireReply>()
     val statusAnswers = ArrayDeque<WireReply>()
+    val cancelAnswers = ArrayDeque<WireReply>()
 
     override suspend fun attach(manifest: JSONObject): WireReply {
         this.manifest = manifest
@@ -69,7 +70,7 @@ internal class FakeEngineWire : EngineWire {
 
     override suspend fun cancel(turnId: String): WireReply {
         cancels.add(turnId)
-        return json(200, """{"detail": "Cancelled."}""")
+        return cancelAnswers.removeFirstOrNull() ?: json(200, """{"detail": "Cancelled."}""")
     }
 
     val closed = CopyOnWriteArrayList<String>()

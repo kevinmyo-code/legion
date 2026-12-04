@@ -345,6 +345,23 @@ class EngineBrainTest {
     }
 
     @Test
+    fun `a text post cancelled before any answer cancels its own turn, again until the engine has it`() =
+        runBlocking {
+            // r1 F2: a merge abandons a post still waiting for its conversation on the engine. No row
+            // yet, so a cancel is a 404; left alone it would run beside the merged turn once the lock frees.
+            val b = attached(brain(this))
+            wire.textAnswers.add(WireReply.Events(kotlinx.coroutines.channels.Channel()) {})
+            repeat(2) { wire.cancelAnswers.add(json(404, """{"detail": "No turn of yours with that id."}""")) }
+            val job = async { b.answer(checkNotNull(b.route(null, "add milk and", his)), null, executor(), listener()) }
+            delay(20)
+            job.cancel()
+            withTimeoutOrNull(5_000) { while (wire.cancels.size < 3) delay(10) }
+            delay(400)
+            val id = wire.texts.single().getString("turn_id")
+            assertEquals("asked until it landed, then no more", listOf(id, id, id), wire.cancels)
+        }
+
+    @Test
     fun `a go after the engine's hold ran out ends the turn in true words, nothing acted`() = runBlocking {
         wire.goAnswer = json(409, """{"code": "turn_over"}""")
         wire.streamAnswers.add(heard("what's on today"))
