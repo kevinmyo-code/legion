@@ -1778,9 +1778,7 @@ internal class CascadeSession(
             if (!WaitFillers.dueNow(now, lastFillerEndAtMs, said, turnFillers.get(), taskLinePlaying)) {
                 return WaitPlay.NOT_YET
             }
-            (if (pool.flavour) recentFlavourLines else recentWaitLines).add(chosen.line)
-            if (said == 0) waitTurnsSinceTod = if (pool.pool == WaitLinePools.Pool.TOD) 0 else waitTurnsSinceTod + 1
-            saidThisTurn.add(chosen.line)
+            noteWaitLine(pool, chosen.line, said)
             turnFillers.incrementAndGet()
             LiveLatency.log(
                 LiveLatency.TAG,
@@ -1798,6 +1796,13 @@ internal class CascadeSession(
         clipPlayback.during { delay(MicReopen.settleMs(CallAudioMode.route(audioManager))) }
         lastFillerEndAtMs = System.currentTimeMillis()
         return WaitPlay.PLAYED
+    }
+
+    /** A wait line is said: its rotation, the time-of-day count (first lines only) and this turn's words. */
+    private fun noteWaitLine(pool: WaitLinePools.Choice, line: String, said: Int) {
+        (if (pool.flavour) recentFlavourLines else recentWaitLines).add(line)
+        if (said == 0) waitTurnsSinceTod = if (pool.pool == WaitLinePools.Pool.TOD) 0 else waitTurnsSinceTod + 1
+        saidThisTurn.add(line)
     }
 
     /**

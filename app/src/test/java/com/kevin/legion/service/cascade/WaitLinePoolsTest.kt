@@ -61,7 +61,7 @@ class WaitLinePoolsTest {
     }
 
     @Test
-    fun `the first wait line tries kind, then time of day, then neutral; later ones long and neutral`() {
+    fun `the first wait line tries kind, then time of day, then neutral, and later ones long and neutral`() {
         val first = WaitLinePools.pools(0, WaitLinePools.MONEY, toolStarted = false, tod = WaitLinePools.LATE)
         assertEquals(
             listOf(WaitLinePools.Pool.KIND, WaitLinePools.Pool.TOD, WaitLinePools.Pool.NEUTRAL),

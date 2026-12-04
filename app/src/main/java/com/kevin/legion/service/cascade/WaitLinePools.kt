@@ -95,9 +95,8 @@ internal object WaitLinePools {
 
     /** The kind his [words] are plainly about, or null when unsure (none, two, or a quick reply). */
     fun kindOf(words: String?): String? {
-        val w = words?.lowercase()?.trim() ?: return null
-        if (quick(w)) return null
-        return KIND_WORDS.filterValues { it.containsMatchIn(w) }.keys.singleOrNull()
+        val w = words?.lowercase()?.trim().orEmpty()
+        return if (quick(w)) null else KIND_WORDS.filterValues { it.containsMatchIn(w) }.keys.singleOrNull()
     }
 
     /** The time of day at [hour] (0 to 23) on the phone's clock. */
