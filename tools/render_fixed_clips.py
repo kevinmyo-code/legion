@@ -251,7 +251,7 @@ def write_manifest() -> None:
         "_comment": "Cloud-voice clips shipped in the app (tools/render_fixed_clips.py). Gemini TTS output; "
                     "the phone plays one only when its cache has none for the same model, voice and rate. "
                     "FixedClipsTest checks every sha256.",
-        "model": MODEL, "voice": VOICE, "rate": RATE, "clips": entries,
+        "model": MODEL, "voice": VOICE, "rate": RATE, "style": STYLE, "clips": entries,
     }
     with open(OUT / "manifest.json", "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(manifest, indent=2) + "\n")

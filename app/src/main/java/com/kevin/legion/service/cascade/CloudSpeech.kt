@@ -510,6 +510,8 @@ internal class GeminiTts(
     private val allowFallback: Boolean = true,
     /** A request with no audio by now is abandoned and asked again, once ([FIRST_AUDIO_MS]). */
     private val firstAudioDeadlineMs: Long = FIRST_AUDIO_MS,
+    /** The APK's clip under a kept-line key, or null ([BundledLines.lookup]). */
+    private val bundled: (String) -> ByteArray? = BundledLines::lookup,
 ) : TextToSpeech {
     override val sampleRate = CloudSpeechWire.OUTPUT_RATE
     override val streamsText = false
@@ -548,8 +550,7 @@ internal class GeminiTts(
 
     override fun speakTake(text: String, take: Int): SpeechClip {
         val clip = Clip(ids.addAndGet(2), text, take = take)
-        val key = keyOf(text, take)
-        val cached = if (text in keepLines) kept[key] else null
+        val cached = keptAudio(text, take)
         when {
             text.isBlank() -> clip.finish(TtsOutcome.Done(0, null))
             cached != null -> {
@@ -564,7 +565,7 @@ internal class GeminiTts(
     /** A kept line: its audio is in memory, or on disk and now loaded into memory ([KeptLineAudio]). */
     override fun inHand(text: String): Boolean = inHandTake(text, 0)
 
-    override fun inHandTake(text: String, take: Int): Boolean = text in keepLines && kept[keyOf(text, take)] != null
+    override fun inHandTake(text: String, take: Int): Boolean = keptAudio(text, take) != null
 
     /**
      * Renders each kept line in [lines] that has no audio yet, so its first use plays from memory
@@ -607,40 +608,17 @@ internal class GeminiTts(
         private var firstAudioMs: Long? = null
         private val whole = ByteArrayOutputStream()
 
-        @Suppress("CyclomaticComplexMethod") // voice fallback, style fallback, one retry: each once
         fun start() {
             job = scope.launch {
                 (if (warmUp) warmGate else gate).withPermit {
                     if (outcome.isCompleted) return@withPermit
                     val asked = now()
-                    val sentIn = voiceNow
-                    val sentStyled = styleNow != null
-                    var o = request(asked)
-                    // A voice Google refuses by name: this clip again in Puck at once, whatever another
-                    // clip already flipped, and later conversations start in Puck for a while.
-                    if (CloudSpeechWire.isVoiceRefused(o) && bytes == 0L && mayRetryInPuck(sentIn)) {
-                        if (!fallbackVoice) {
-                            fallbackVoice = true
-                            refusedVoice = voice to now()
-                            log("tts_voice_fallback from=$voice to=${CloudSpeechWire.FALLBACK_VOICE}")
-                        }
-                        o = request(asked)
-                    }
-                    // A 400 on a styled clip may be the style (a generic "invalid argument" names
-                    // nothing): this clip again without it. If that speaks, no clip after it sends a
-                    // style, so the voice is never silent for a delivery hint.
-                    if (sentStyled && mayBeStyle(o) && bytes == 0L) {
-                        o = request(asked, style = null)
-                        if (o == StreamOutcome.Ok && bytes > 0L && !styleRefused) {
-                            styleRefused = true
-                            log("tts_style_off")
-                        }
-                    }
+                    var o = refusalsHandled(asked)
                     // One retry for a dropped, hung or server-failed request, only before any audio
                     // played (a retry after that would say the start of the sentence twice).
                     if (CloudSpeechWire.worthRetry(o) && bytes == 0L) {
                         log("tts_cloud_retry after=${CloudSpeechWire.token(o)}")
-                        o = request(asked)
+                        o = request(asked, sentStyle)
                     }
                     finish(
                         when (o) {
@@ -652,7 +630,7 @@ internal class GeminiTts(
                                 } else {
                                     // Filed under the voice that actually spoke it (a fallback may have changed it).
                                     if (text in keepLines) {
-                                        kept[keyOf(text, take)] = synchronized(whole) { whole.toByteArray() }
+                                        kept[keyOf(text, take, sentStyle)] = synchronized(whole) { whole.toByteArray() }
                                     }
                                     TtsOutcome.Done(bytes / BYTES_PER_MS, firstAudioMs)
                                 }
@@ -667,11 +645,53 @@ internal class GeminiTts(
             }
         }
 
+        /** The style the clip's last request carried: its audio is filed under it ([keyOf]). */
+        private var sentStyle: String? = null
+
+        /**
+         * The clip's first request, and each remedy for a refusal at most once per voice, all before
+         * any audio: a voice Google refuses by name goes again in Puck (later conversations start in
+         * Puck for a while), still styled; a generic 400 on a styled request goes again in the same
+         * voice without the style. The style is off for the process only when that same voice then
+         * speaks unstyled, so a 400 that was the voice's never turns it off.
+         */
+        private suspend fun refusalsHandled(asked: Long): StreamOutcome {
+            val sentIn = voiceNow
+            var puckTried = false
+            var unstyledIn: String? = null
+            var o = request(asked, styleNow)
+            while (bytes == 0L) {
+                o = when {
+                    !puckTried && CloudSpeechWire.isVoiceRefused(o) && mayRetryInPuck(sentIn) -> {
+                        puckTried = true
+                        if (!fallbackVoice) {
+                            fallbackVoice = true
+                            refusedVoice = voice to now()
+                            log("tts_voice_fallback from=$voice to=${CloudSpeechWire.FALLBACK_VOICE}")
+                        }
+                        request(asked, styleNow)
+                    }
+                    sentStyle != null && mayBeStyle(o) && unstyledIn != voiceNow -> {
+                        unstyledIn = voiceNow
+                        request(asked, style = null).also {
+                            if (it == StreamOutcome.Ok && bytes > 0L && !styleRefused) {
+                                styleRefused = true
+                                log("tts_style_off")
+                            }
+                        }
+                    }
+                    else -> return o
+                }
+            }
+            return o
+        }
+
         /**
          * One request, abandoned if no audio arrives within [firstAudioDeadlineMs] of its start (counted
          * once the permit is held): a hung call ends as `network_first_audio_timeout`, retried once.
          */
-        private suspend fun request(asked: Long, style: String? = styleNow): StreamOutcome = coroutineScope {
+        private suspend fun request(asked: Long, style: String?): StreamOutcome = coroutineScope {
+            sentStyle = style
             val stalled = AtomicBoolean(false)
             val call = async { requestOnce(asked, style) }
             val watch = launch {
@@ -774,9 +794,20 @@ internal class GeminiTts(
     }
 
     // The voice actually speaking is in the key: a Puck clip is never replayed as another voice, or the reverse.
-    // The same key the APK's clips are filed under ([BundledLines]).
-    private fun keyOf(text: String, take: Int = 0) =
-        BundledLines.cloudKey(CloudSpeechWire.TTS_MODEL, voiceNow, sampleRate, text, take)
+    // So is the style: a styled render and an unstyled one never share an entry. The APK's clips are
+    // filed under the same key ([BundledLines]).
+    private fun keyOf(text: String, take: Int = 0, style: String? = styleNow) =
+        BundledLines.cloudKey(CloudSpeechWire.TTS_MODEL, voiceNow, sampleRate, text, take, style)
+
+    /**
+     * A kept line's audio under the style in use; failing that, while a style is on, the APK's own
+     * clip (rendered unstyled, [BundledLines]), so a first install still has its acknowledgement
+     * before the styled render is warmed. Never an unstyled render of his own.
+     */
+    private fun keptAudio(text: String, take: Int): ByteArray? {
+        if (text !in keepLines) return null
+        return kept[keyOf(text, take)] ?: styleNow?.let { bundled(keyOf(text, take, style = null)) }
+    }
 
     companion object {
         /** 24 kHz PCM16 mono. */
