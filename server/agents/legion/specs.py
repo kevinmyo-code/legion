@@ -15,7 +15,8 @@ ADR 0096) are narrower specs the code router picks for a plainly day, money or f
 (`agents/legion/router.py`); `background` is the late-answer runner's.
 - `writes:` is required in every spec: it used to default to allowed, so a specialist that
   forgot the key would have quietly been allowed to write;
-- the router's reads (`router_reads.READS`) are checked against the specs once, at load.
+- the router's reads (`router_reads.READS`) are checked against the specs once, at load;
+- `trim:` lists tools the spec drops while `LEGION_AGENTS_TOOLSET=trim` (`flags.toolset_trimmed`).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from pathlib import Path
 
 import yaml
 
+from agents.legion import flags
 from agents.legion.mail.tools import REGISTRY as MAIL_TOOLS
 from agents.legion.redact import MAIL_READ_TOOLS
 from agents.legion.router_reads import check_router_reads
@@ -105,6 +107,11 @@ def parse(path: Path, lock: dict | None = None) -> AgentSpec:
     limits = raw.get("limits") or {}
     if set(limits) - _LIMIT_KEYS:
         raise SpecError(f"{name}: unknown limits {sorted(set(limits) - _LIMIT_KEYS)}")
+    trim = frozenset(raw.get("trim") or ())
+    if not trim <= set(engine):
+        raise SpecError(f"{name}: `trim` names a tool the spec does not have")
+    if trim and flags.toolset_trimmed():
+        engine = tuple(t for t in engine if t not in trim)
     prompt_path = SPECS_DIR / raw["prompt"]
     digest = content_hash(path)
     lock = lock_file() if lock is None else lock

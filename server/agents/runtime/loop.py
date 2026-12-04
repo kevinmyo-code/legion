@@ -36,6 +36,7 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
 
 from agents.runtime import events as ev
+from agents.runtime import thinking
 from agents.runtime.budget import LoopLimits, over
 from agents.runtime.model import (
     ModelClient,
@@ -332,6 +333,7 @@ def run_loop(
             declarations=declarations,
             allow_tools=not last,
             timeout_s=limits.round_timeout_s,
+            thinking_level=thinking.level_for(state.messages),
         )
         parts: list[dict] = []
         calls: list[ToolCall] = []

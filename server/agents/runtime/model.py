@@ -92,6 +92,8 @@ class ModelRequest:
     max_output_tokens: int = 800
     # An explicit cache holding `system` and `declarations` (probe and the generalist).
     cached_content: str | None = None
+    # Gemini's `thinkingLevel` (`agents.runtime.thinking`); None sends no `thinkingConfig`.
+    thinking_level: str | None = None
 
 
 class ModelClient(Protocol):
@@ -194,6 +196,8 @@ def request_body(req: ModelRequest) -> dict:
         "contents": req.contents,
         "generationConfig": {"maxOutputTokens": req.max_output_tokens},
     }
+    if req.thinking_level:
+        body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": req.thinking_level}
     if req.cached_content:
         body["cachedContent"] = req.cached_content
     else:

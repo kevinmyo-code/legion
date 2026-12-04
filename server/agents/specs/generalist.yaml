@@ -1,5 +1,5 @@
 name: generalist
-version: 14
+version: 15
 # Every registry tool the web assistant has today (assistant.surface.WEB_TOOL_NAMES), plus the
 # engine twins of the phone's day reads and (ticket 03) of its goal, pending-transaction, advice
 # and why-did-you-say-that tools. The aspect-engine records twins retired 2026-11-24.
@@ -112,6 +112,13 @@ tools:
     - pause_watch
     - remove_watch
   relay: []
+# Dropped while LEGION_AGENTS_TOOLSET=trim (Kevin, 2026-12-03: a shorter list per round). Only a
+# tool no voice path can use: this spec answers the phone and the head unit, and neither draws a
+# diagram (`engine_mcp/cards.py`: "The phone draws no diagram"; `headunit_signin.scope.TOOLS`).
+# Every other tool here is one some generalist turn can need: the router sends a turn here on a
+# broad word (`router_guard.FAMILIES`), so a tool a specialist also holds is not spare.
+trim:
+  - show_diagram
 writes: allowed
 # Destructive tools (EngineTool.destructive) always need a yes; nothing extra here.
 confirm: []
