@@ -53,7 +53,7 @@ from rest_framework.views import APIView
 
 from agents import prompt_door, turn_locks, turn_options
 from agents.legion import flags, kinds, limbs, preempt
-from agents.legion.turn import cancel, open_conversation
+from agents.legion.turn import cancel, existing_conversation, open_conversation
 from agents.runtime import events as ev
 from agents.runtime.model import GeminiClient, shared_keepalive
 from agents.voice import allowance, pipeline, stage, streaming
@@ -313,11 +313,13 @@ def _bad_audio() -> Response:
     )
 
 
-def _voice_model():
-    """The model client of one voice turn (or draft). Both flags off, it is the bare
-    `GeminiClient(key=gemini_key)` of before. `LEGION_AGENTS_KEEPALIVE` gives it the reused
-    connection; `LEGION_AGENTS_PROMPT_CACHE` wraps it in the web assistant's `CachingModel`, whose
-    cache is keyed by model, system and tool declarations, so it falls back inline on its own."""
+def _voice_model(earlier_turn: bool = False):
+    """The model client of one voice turn (or draft, or the rest of a relayed turn). Both flags
+    off, it is the bare `GeminiClient(key=gemini_key)` of before. `LEGION_AGENTS_KEEPALIVE` gives it
+    the reused connection; `LEGION_AGENTS_PROMPT_CACHE` wraps it in the web assistant's
+    `CachingModel`, whose cache is keyed by model, system and tool declarations, so it falls back
+    inline on its own. `earlier_turn` is the web door's rule (`cascade.py`, `allow_create`): on a
+    conversation's first turn the cache is read but never made, so a lone turn pays no create."""
     client = (
         GeminiClient(key=gemini_key, transport=shared_keepalive())
         if flags.keepalive_enabled()
@@ -327,7 +329,20 @@ def _voice_model():
         return client
     from assistant.prompt_cache import CachingModel
 
-    return CachingModel(client)
+    model = CachingModel(client)
+    model.allow_create = earlier_turn
+    return model
+
+
+def _voice_model_for(request, data):
+    """`_voice_model` as the door's zero-argument factory. Whether the conversation already has a
+    turn is read here, on the request's thread (a draft calls the factory from its own), and only
+    when the cache is on: flag off, the door makes no extra query."""
+    earlier = False
+    if flags.prompt_cache_enabled():
+        found = existing_conversation(request, data.get("conversation_id"), data["client"])
+        earlier = found is not None and found.turns.exists()
+    return lambda: _voice_model(earlier)
 
 
 def _speech_client():
@@ -343,7 +358,7 @@ def _stream(request, data, utterance, arrived_at=None):
     turn = pipeline.voice_turn(
         request,
         utterance,
-        _voice_model,
+        _voice_model_for(request, data),
         speech,
         conversation_for=lambda: open_conversation(
             request, data.get("conversation_id"), data["client"]
@@ -662,7 +677,7 @@ class AgentTurnStreamView(_SwitchedAgentsView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         # Draft-start (dark, `preempt.py`): the model's first round on the running guess.
-        drafter = preempt.drafter_for(request, data, options, _voice_model)
+        drafter = preempt.drafter_for(request, data, options, _voice_model_for(request, data))
         try:
             streamed = streaming.take_utterance(
                 reader,
