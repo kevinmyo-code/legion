@@ -215,12 +215,6 @@ UNRECORDED_SUITES: dict[str, str] = {
         "laptop that built it, so it needs one live run on a laptop with the key to record "
         "(about $0.30, estimate). The door's behaviour is covered by test_agents_prompt_kinds.py."
     ),
-    "wide_reads": (
-        "written 2026-12-03 (ADR 0097 amended) with LEGION_AGENTS_WIDE_READS on; no live Gemini "
-        "for that change, so it needs one live run on a laptop with the key to record (about "
-        "$0.30, estimate). Its code-said cases ask no model and are replayed with no rounds in "
-        "test_agents_wide_reads.py"
-    ),
     "garage_gate": (
         "the web cascade's live gate for show_part (switch off until it passes); this runner "
         "drives the agents door, which never declares show_part"
