@@ -40,6 +40,8 @@ class Facts:
     ALL_DAY_TOMORROW = "Campus career fair"
     REMINDER_SOON = "Renew the car registration"
     REMINDER_TODAY = "Call the landlord"
+    # `seed: repeating` only: a daily reminder whose anchor is 40 days back.
+    REMINDER_DAILY = "Take vitamins"
     TODO_A = "Buy printer ink"
     TODO_B = "Return library book"
     CAR_A = "Fit"
@@ -75,7 +77,7 @@ class Facts:
     MEMORY_GYM_DAYS = "I train on Monday, Wednesday and Friday"
 
 
-EXTRAS = ("body", "places", "memories")
+EXTRAS = ("body", "places", "memories", "repeating")
 
 
 class NotLocal(RuntimeError):
@@ -120,7 +122,9 @@ def seed(
     def utc_midnight(day: date) -> datetime:
         return datetime.combine(day, time(0, 0), UTC)
 
-    def event(title, kind, starts_at, ends_at=None, all_day=False, done=False, location=None):
+    def event(
+        title, kind, starts_at, ends_at=None, all_day=False, done=False, location=None, **repeat
+    ):
         return Event.objects.create(
             id=rid(title),
             household=household,
@@ -138,6 +142,7 @@ def seed(
             provenance="DETERMINISTIC",
             created_at=now,
             updated_at=now,
+            **repeat,
         )
 
     tomorrow = today + timedelta(days=1)
@@ -159,6 +164,15 @@ def seed(
     )
     event(Facts.REMINDER_SOON, "reminder", at(today + timedelta(days=2), 9, 0))
     event(Facts.REMINDER_TODAY, "reminder", at(today, 18, 0))
+    if "repeating" in extras:
+        event(
+            Facts.REMINDER_DAILY,
+            "reminder",
+            at(today - timedelta(days=40), 8, 0),
+            repeat_kind="DAILY",
+            repeat_every=1,
+            repeat_end_kind="NEVER",
+        )
 
     todo = Checklist.objects.create(id=rid("Todo"), household=household, name="Todo")
     for order, text in enumerate((Facts.TODO_A, Facts.TODO_B)):

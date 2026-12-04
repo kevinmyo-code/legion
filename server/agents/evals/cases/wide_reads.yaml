@@ -61,6 +61,18 @@ cases:
           rounds_max: 0
           router_read: ["read_list"]
           answer_has: ["car registration", "landlord", "printer ink"]
+  - id: repeating_reminder_is_the_models
+    # A daily reminder's date is its series anchor, 40 days back: code would say that date
+    # ("Take vitamins, Thursday, January 29 at 8 AM"), so the model answers (review r2).
+    seed: [repeating]
+    turns:
+      - say: "what reminders do I have"
+        expect:
+          route: day
+          rounds_max: 1
+          router_read: ["read_list"]
+          answer_has: ["vitamins"]
+          answer_not: ['vitamins, \w+day, \w+ \d+']
   - id: todo_said_by_code
     turns:
       - say: "what's on my to-do list"

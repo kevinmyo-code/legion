@@ -24,8 +24,8 @@ with pass-rate bars.
   ("re-record"). A cassette recorded before this has no pins and replays as it always did.
 - **A case may attach a limb** (`limb: phone`, `limb_manifest.py`): the engine then offers the
   phone's tools, and a turn that calls one ends paused on the request (`relayed` in the record).
-  A suite names the extra rows it reads in `seed:` (`fixture.EXTRAS`) and may opt in to the
-  deterministic tone grader with `tone: true` (`tone.py`).
+  A suite names the extra rows it reads in `seed:` (`fixture.EXTRAS`), a case may add its own,
+  and a suite may opt in to the deterministic tone grader with `tone: true` (`tone.py`).
 
 A suite passes when its pass rate (case-runs passed / case-runs) is at or above its `bar` and no
 `critical` case failed even once (plan section 16.3).
@@ -267,7 +267,7 @@ def _run_once(
     cost = 0
     tokens = 0
     with transaction.atomic(), contextlib.ExitStack() as stack:
-        fixture.seed(household, user, today, zone, extras=tuple(seed))
+        fixture.seed(household, user, today, zone, extras=(*seed, *(case.get("seed") or ())))
         stack.enter_context(_world(world, user, household))
         token = _attach_phone(user, household) if case.get("limb") == "phone" else None
         request = member_request(user, token)

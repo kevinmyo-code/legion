@@ -60,6 +60,9 @@ class DueInput:
     when_label: str
     # The row's id, so a follow-up write (`update_event`) can name it.
     id: str = ""
+    # Any row with a repeat rule, task or reminder: its date is the series' anchor, not its next
+    # occurrence, so code never says it (`read_words`).
+    repeats: bool = False
 
 
 @dataclass(frozen=True)
@@ -206,6 +209,7 @@ def _input(event, zone, now) -> DueInput | None:
         recurring=source == TODO and event.repeat_kind is not None,
         when_label=_label(event.starts_at, event.all_day, zone),
         id=str(event.id),
+        repeats=event.repeat_kind is not None,
     )
 
 
@@ -287,6 +291,7 @@ def _read_calendar(request, args) -> object:
                 "due": due_when(e.item, today),
                 "source": e.item.source,
                 "overdue": e.overdue,
+                **({"repeats": True} if e.item.repeats else {}),
             }
             for e in summary.open
         ],
