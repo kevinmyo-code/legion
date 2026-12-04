@@ -16,19 +16,19 @@ ADR 0096) are narrower specs the code router picks for a plainly day, money or f
 - `writes:` is required in every spec: it used to default to allowed, so a specialist that
   forgot the key would have quietly been allowed to write;
 - the router's reads (`router_reads.READS`) are checked against the specs once, at load;
-- `trim:` lists tools the spec drops while `LEGION_AGENTS_TOOLSET=trim` (`flags.toolset_trimmed`).
+- `trim:` lists tools the spec drops while `LEGION_AGENTS_TOOLSET=trim` (`toolset_trimmed`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 from functools import cache
 from pathlib import Path
 
 import yaml
 
-from agents.legion import flags
 from agents.legion.mail.tools import REGISTRY as MAIL_TOOLS
 from agents.legion.redact import MAIL_READ_TOOLS
 from agents.legion.router_reads import check_router_reads
@@ -42,6 +42,9 @@ SPECS_DIR = Path(__file__).resolve().parent.parent / "specs"
 LOCK = SPECS_DIR / "specs.lock"
 ASPECTS = frozenset({"fleet", "ledger", "body", "dates", "notes", "pantry", "places"})
 _LIMIT_KEYS = {f for f in LoopLimits.__dataclass_fields__}
+# A shorter tool list (Kevin, 2026-12-03): with `trim`, a spec drops the tools its YAML lists under
+# `trim:`. Read when the specs first load (`load_specs` is cached), so it holds for the process.
+TOOLSET_ENV = "LEGION_AGENTS_TOOLSET"
 
 
 class SpecError(ValueError):
@@ -70,6 +73,10 @@ def write_lock() -> dict:
         lock[raw["name"]] = {"version": raw["version"], "sha256": content_hash(path)}
     LOCK.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return lock
+
+
+def toolset_trimmed() -> bool:
+    return os.environ.get(TOOLSET_ENV, "").strip().lower() == "trim"
 
 
 def tool_exists(name: str) -> bool:
@@ -110,7 +117,7 @@ def parse(path: Path, lock: dict | None = None) -> AgentSpec:
     trim = frozenset(raw.get("trim") or ())
     if not trim <= set(engine):
         raise SpecError(f"{name}: `trim` names a tool the spec does not have")
-    if trim and flags.toolset_trimmed():
+    if trim and toolset_trimmed():
         engine = tuple(t for t in engine if t not in trim)
     prompt_path = SPECS_DIR / raw["prompt"]
     digest = content_hash(path)

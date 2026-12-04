@@ -77,12 +77,3 @@ MAIL_ENV = "LEGION_MAIL"
 
 def mail_enabled() -> bool:
     return os.environ.get(MAIL_ENV, "").strip().lower() == "on"
-
-
-# A shorter tool list (Kevin, 2026-12-03): with `trim`, a spec drops the tools its YAML lists under
-# `trim:` (`specs.parse`). Read when the specs first load, so it holds for the life of the process.
-TOOLSET_ENV = "LEGION_AGENTS_TOOLSET"
-
-
-def toolset_trimmed() -> bool:
-    return os.environ.get(TOOLSET_ENV, "").strip().lower() == "trim"
