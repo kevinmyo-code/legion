@@ -36,12 +36,23 @@ def stt_hedge_enabled() -> bool:
 
 
 # Streaming speech-to-text on the agents door (`agents/voice/streaming.py`): one long request per
-# utterance, its audio streamed in while he speaks. Off unless `on`; on top of LEGION_AGENTS_TURN.
+# utterance, its audio streamed in while he speaks. On top of LEGION_AGENTS_TURN. Three values:
+# - `on`: the door takes spoken turns;
+# - `probe`: the door answers only the diagnostic (`probe: true` in the metadata: frame arrival
+#   times, no session, no model, no cost) and refuses every real turn as switched off (404), so a
+#   deployed engine's upload path can be measured while the phone's turns stay on the batch path;
+# - anything else, unset included: `off`, the route answers 404 before reading the body.
 STREAM_STT_ENV = "LEGION_AGENTS_STREAM_STT"
+STREAM_STT_MODES = ("off", "probe", "on")
+
+
+def stream_stt_mode() -> str:
+    value = os.environ.get(STREAM_STT_ENV, "").strip().lower()
+    return value if value in STREAM_STT_MODES else "off"
 
 
 def stream_stt_enabled() -> bool:
-    return os.environ.get(STREAM_STT_ENV, "").strip().lower() == "on"
+    return stream_stt_mode() == "on"
 
 
 # The late-answer path (`agents/legion/late.py`, design 2026-11-20): background tasks and the lines

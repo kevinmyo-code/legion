@@ -566,7 +566,7 @@ class AgentTurnStreamView(_SwitchedAgentsView):
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
-        if not flags.stream_stt_enabled():
+        if flags.stream_stt_mode() == "off":
             raise exceptions.NotFound(STREAM_OFF_WORDS)
 
     @extend_schema(
@@ -622,6 +622,11 @@ class AgentTurnStreamView(_SwitchedAgentsView):
             # The body is read: the socket's own timeout again before anything is written.
             reader.release()
         locks = [held] + ([self._conversation_held] if self._conversation_held else [])
+        if not isinstance(response, StreamingHttpResponse) and not reader.done:
+            # Refused before the end frame: the rest of the body is not wanted. Once the refusal
+            # is written, the connection's read side is shut, so the server does not hold a
+            # worker draining an upload that may still run for seconds.
+            response._resource_closers.append(reader.abandon)
         if isinstance(response, StreamingHttpResponse):
             # The answer's stream holds the locks until it closes, however it ends.
             for lock in locks:
@@ -639,6 +644,13 @@ class AgentTurnStreamView(_SwitchedAgentsView):
             meta = streaming.json_payload(first[1])
         except streaming.FrameError as exc:
             return _refuse(exc.detail, exc.code, _FRAME_STATUS.get(exc.code, 400))
+        if flags.stream_stt_mode() == "probe" and meta.get("probe") is not True:
+            # Probe mode: a real turn is refused as switched off, before the allowance, the key or
+            # any session, so the phone's turns go the batch way as with the switch off.
+            return Response(
+                {"detail": STREAM_OFF_WORDS, "code": "stream_off"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         version = meta.get("contract_version")
         if version is not None and version not in SERVED_VERSIONS:
             return _refuse(
