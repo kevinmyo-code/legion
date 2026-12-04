@@ -56,6 +56,9 @@ internal class TypedChatAudit(
     /** The engine brain has this typed turn: its remember asks are the engine's to save ([LiveAudit.engineTurn]). */
     fun engineTurn() = audit.engineTurn(true)
 
+    /** The engine's `done` for this typed turn ([LiveAudit.engineDone]). */
+    fun engineDone(status: String, saveAskUnsaved: Boolean) = audit.engineDone(status, saveAskUnsaved)
+
     /** A typed crisis line: its conversation is forgotten now, since no turn end follows it. */
     fun crisis() = audit.crisis()
 

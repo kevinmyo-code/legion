@@ -61,8 +61,12 @@ class EngineTypedTurnsTest {
             switchedOn = { on },
             open = { queue.removeFirstOrNull() },
             engineTurn = { engineTurns++ },
+            engineDone = { status, unsaved -> ends += status to unsaved },
         )
     }
+
+    /** Each engine `done` the typed turns passed on: its status, and `save_ask_unsaved`. */
+    private val ends = mutableListOf<Pair<String, Boolean>>()
 
     private val toolLines = mutableListOf<String>()
     private val panelLines = mutableListOf<String>()
@@ -229,6 +233,25 @@ class EngineTypedTurnsTest {
     }
 
     @Test
+    fun `the engine's done is passed on with its save ask verdict, and an old engine's reads as none`() = runBlocking {
+        val wire = FakeEngineWire().also {
+            it.textAnswers.add(
+                stream(
+                    event("turn", """{"turn_id": "t1", "conversation_id": "c1", "seq": 1}"""),
+                    event("sentence", """{"text": "Got it.", "line_id": "1.1.1", "role": "answer"}"""),
+                    event("sentence", """{"text": "That wasn't saved.", "line_id": "1.1.2", "role": "answer"}"""),
+                    event("done", """{"status": "done", "save_ask_unsaved": true}"""),
+                ),
+            )
+            it.textAnswers.add(said("Noted."))
+        }
+        val t = turns(brain(this, wire))
+        t.answer(call("remember that the gate code is 4417"))
+        t.answer(call("remember that the bins go out on Tuesday"))
+        assertEquals(listOf("done" to true, "done" to false), ends)
+    }
+
+    @Test
     fun `an engine error or a message too long for it leaves nothing for the phone to save`() = runBlocking {
         val wire = FakeEngineWire().also {
             it.textAnswers.add(
@@ -241,6 +264,7 @@ class EngineTypedTurnsTest {
         val t = turns(brain(this, wire))
         assertTrue(t.answer(call("remember that the gate code is 4417")) is TextTurnResult.Failed)
         assertEquals(1, engineTurns)
+        assertEquals("a failed end is no answer: the phone keeps nothing", listOf("failed" to false), ends)
         assertTrue(t.answer(call("remember " + "x".repeat(EngineTypedTurns.MAX_CHARS))) is TextTurnResult.Failed)
         assertEquals(2, engineTurns)
         assertTrue(phoneCalls.isEmpty())

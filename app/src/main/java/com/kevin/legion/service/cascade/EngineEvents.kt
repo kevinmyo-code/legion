@@ -75,6 +75,8 @@ internal sealed interface EngineEvent {
         val lead: String? = null,
         /** `pending_confirm`: a write waits for his yes in the next turn. */
         val pendingConfirm: Boolean = false,
+        /** `save_ask_unsaved`: his words asked to keep a fact, nothing kept it, and he was told so. */
+        val saveAskUnsaved: Boolean = false,
     ) : EngineEvent
 
     /** `error {words}`: the turn could not run. */
@@ -197,6 +199,7 @@ internal object EngineEventParse {
             fallback = j.optString("fallback").ifBlank { null },
             lead = j.optString("lead").ifBlank { null },
             pendingConfirm = j.optBoolean("pending_confirm"),
+            saveAskUnsaved = j.optBoolean("save_ask_unsaved"),
             deviceActions = (0 until actions.length()).mapNotNull { i ->
                 actions.optJSONObject(i)?.let { call(it, afterReply = true) }?.takeIf { it.callId.isNotBlank() }
             },

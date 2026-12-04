@@ -33,6 +33,8 @@ internal data class EngineTurnEnd(
     val refusal: String? = null,
     /** `done.pending_confirm`: a write waits for his yes, so his next short answer ends fast (r1 F3). */
     val pendingConfirm: Boolean = false,
+    /** `done.save_ask_unsaved`: his words asked to keep a fact, nothing kept it, and he was told so. */
+    val saveAskUnsaved: Boolean = false,
 ) {
     /** The engine vetted the prompt line whole and dropped it: nothing was said, and the caller says its own. */
     val dropped: Boolean get() = status == EngineEvent.DROPPED
@@ -127,6 +129,7 @@ internal class EngineRelay(
                         done.status, turnId, done.tainted, done.end, read.failure, done.deviceActions,
                         done.reason, done.question, done.fallback, done.lead,
                         pendingConfirm = done.pendingConfirm,
+                        saveAskUnsaved = done.saveAskUnsaved,
                     ),
                 )
             }

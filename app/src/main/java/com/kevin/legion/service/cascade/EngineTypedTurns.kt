@@ -44,6 +44,8 @@ internal class EngineTypedTurns(
      * asks are the engine's to save, so the phone keeps none of them (one memory per ask).
      */
     private val engineTurn: () -> Unit = {},
+    /** The engine's `done` for a message it answered: its status, and whether his save ask went unkept. */
+    private val engineDone: (status: String, saveAskUnsaved: Boolean) -> Unit = { _, _ -> },
 ) : TypedTurns {
     /** One typed conversation: its brain, and whether the engine has taken a turn of it ([took]). */
     private class Conversation(val brain: EngineBrain) {
@@ -57,6 +59,7 @@ internal class EngineTypedTurns(
         phone: TypedTurns,
         readThroughMark: (String) -> Unit,
         engineTurn: () -> Unit,
+        engineDone: (status: String, saveAskUnsaved: Boolean) -> Unit,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     ) : this(
         phone,
@@ -64,6 +67,7 @@ internal class EngineTypedTurns(
         open = { EngineBrainOpen.open(context, scope) },
         readThroughMark = readThroughMark,
         engineTurn = engineTurn,
+        engineDone = engineDone,
     )
 
     override fun needsKey(): Boolean = current == null && !switchedOn()
@@ -105,6 +109,8 @@ internal class EngineTypedTurns(
             // A malformed stream must end as a worded failure, never a crash in the panel's scope.
             return failed(TextChatEngine.failureWords(TextFailure.MODEL_ERROR, emptyList(), emptyList()))
         }
+        // This turn's end: set by the answer that just returned (a cancel throws before it).
+        engine.lastEnd?.let { engineDone(it.status, it.saveAskUnsaved) }
         return if (engine.takeCrisis()) TextTurnResult.Crisis else resultOf(result, listener.marked)
     }
 

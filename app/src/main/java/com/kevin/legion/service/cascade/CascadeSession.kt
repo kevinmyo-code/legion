@@ -55,6 +55,8 @@ import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.WakePhrases
 import com.kevin.legion.quiet.QuietMode
 import com.kevin.legion.service.conversationlog.ConversationLog
+import com.kevin.legion.service.conversationlog.TurnAssembler
+import com.kevin.legion.memory.RememberAsk
 import com.kevin.legion.service.turn.AudioRoute
 import com.kevin.legion.service.turn.BargeInGate
 import com.kevin.legion.service.turn.BluetoothMic
@@ -613,6 +615,9 @@ internal class CascadeSession(
 
         /** The engine heard this turn ([EngineUtterance]): it answers unless the phone keeps it. */
         @Volatile var engineUtt: EngineUtterance? = null
+
+        /** A `remember` the engine ran this turn came back ok: his save ask was kept. */
+        @Volatile var remembered = false
 
         /** The engine heard this turn's audio, even if its stream was released for a merge. */
         @Volatile var engineHeard = false
@@ -2153,6 +2158,9 @@ internal class CascadeSession(
                     val tools = executorFor(record, seq, ToolGate.offered(p))
                     textLoop!!.answer(p, turnContentsFor(heard), tools, listenerFor(record, reply))
                 }
+            // This turn's end (a cancel throws before it): whether the engine kept his save ask or told him
+            // it did not, so the phone keeps no copy of its own then (TurnAssembler's case table).
+            if (engineStart != null) brain?.lastEnd?.let { audit.engineDone(it.status, it.saveAskUnsaved) }
             if (brain?.takeCrisis() == true) {
                 reply.interrupt()
                 // The engine heard the crisis the phone missed: forget the conversation now.
@@ -2193,7 +2201,10 @@ internal class CascadeSession(
             }
             // Filler twice after a tool: the failure line is said even after words already heard.
             // After a write code said, a failure is said too: the line is not the model's answer.
-            val sayFailure = !reply.anyText || result.fillerAgain || result.codeLines > 0
+            // His words asked to keep a fact and the engine's turn broke before keeping it: said even after
+            // a "Got it." played, so that is never the last word on an ask nobody kept.
+            val askUnkept = engineStart != null && !record.remembered && RememberAsk.facts(heard).isNotEmpty()
+            val sayFailure = !reply.anyText || result.fillerAgain || result.codeLines > 0 || askUnkept
             val text = if (!record.holdLine && result.failure != null && sayFailure) {
                 result.failureWords ?: result.failure.lead
             } else if (unsaid == PromptUnsaid.DROPPED) {
@@ -3132,6 +3143,7 @@ internal class CascadeSession(
         // engine's own outcome token, redacted by name like any read-through tool's.
         override fun onEngineTool(name: String, ok: Boolean, outcome: String) {
             record.engineToolsOpen.updateAndGet { (it - 1).coerceAtLeast(0) }
+            if (ok && name == TurnAssembler.REMEMBER_TOOL) record.remembered = true
             val id = "e${toolSeq.incrementAndGet()}"
             audit.toolCall(id, name, false, "{}")
             val body = JSONObject().put("success", ok).put("outcome", outcome.take(MAX_OUTCOME_CHARS))

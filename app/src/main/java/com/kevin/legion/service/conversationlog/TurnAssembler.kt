@@ -91,9 +91,25 @@ internal sealed interface TurnAction {
  * straight away. A crisis conversation sends no end: it was forgotten. Typed chat has no session
  * end; the engine summarizes it once its turns have gone quiet.
  *
- * **One memory per ask.** A remember ask is kept here only on a turn the phone's own loop answers.
- * A turn the engine brain has ([engineTurn]) is the engine's to save: its router sends the same asks
- * to its own `remember`, and a second copy from here would outlive a "forget" of the first.
+ * **One memory per ask, and never a false word about it.** A remember ask is the engine's to save on
+ * a turn the engine brain has ([engineTurn]): its router sends the same asks to its own `remember`,
+ * and a second copy from here would outlive a "forget" of the first. A current engine says "That
+ * wasn't saved" itself when no `remember` went through, and tells the phone (`done.save_ask_unsaved`,
+ * voice wire v1); an engine without that backstop does neither, so the phone keeps the ask only where
+ * the engine answered and kept nothing ([keepsAsk]):
+ *
+ * | Turn | Phone keeps the ask | He hears |
+ * |---|---|---|
+ * | The phone's own loop answered | yes | the phone's reply |
+ * | Engine `done`, a `remember` came back ok | no: the engine kept it | its reply, or "Done: saved X" |
+ * | Engine `done`, `save_ask_unsaved` | no | "That wasn't saved: ...", or its line that nothing changed |
+ * | Engine `done`, neither: no backstop | yes | the engine's reply |
+ * | Engine failed or refused, cut off, unreachable, too long | no | the failure line (below) |
+ *
+ * The failure line is said even after words played when his words asked to save
+ * (`CascadeSession.answerTurn`), so a broken turn never leaves him thinking it was kept.
+ *
+ * A `remember` that came back not ok is no save: with no field, the phone keeps the ask.
  */
 internal class TurnAssembler(
     private val emit: (TurnAction) -> Unit,
@@ -127,10 +143,30 @@ internal class TurnAssembler(
 
     /**
      * The engine brain has this turn: it answers it, or failed it, or the route to it was cut off. Its
-     * remember asks are then the engine's to save, never also the phone's. Set at each route, so the last
-     * route of a turn that spans a cancel wins; cleared as the turn closes.
+     * remember asks are then the engine's to save unless it answered and kept nothing ([keepsAsk]). Set at
+     * each route, so the last route of a turn that spans a cancel wins; cleared as the turn closes.
      */
     var engineTurn = false
+
+    /** The engine's `done` came back with status `done` this turn: it answered, not failed or refused. */
+    private var engineAnswered = false
+
+    /** A `remember` the engine ran this turn came back ok: his ask is kept. */
+    private var remembered = false
+
+    /** The engine's `done` said his save ask was not kept, and told him so (`save_ask_unsaved`). */
+    private var askUnsaved = false
+
+    /** A tool's result: a `remember` that came back ok is the engine's save of his ask. */
+    fun toolResult(name: String, ok: Boolean) {
+        if (ok && name == REMEMBER_TOOL) remembered = true
+    }
+
+    /** The engine's `done` for this turn: its [status], and whether it said his save ask was not kept. */
+    fun engineDone(status: String, saveAskUnsaved: Boolean) {
+        if (status == ENGINE_ANSWERED) engineAnswered = true
+        if (saveAskUnsaved) askUnsaved = true
+    }
 
     fun sessionStart() {
         turnComplete()
@@ -253,8 +289,7 @@ internal class TurnAssembler(
                         ),
                     ),
                 )
-                // On the engine's turns the engine saves the ask: the phone keeps none of its own.
-                if (!closed.engineTurn) {
+                if (keepsAsk(closed.engineTurn, closed.engineAnswered, closed.remembered, closed.askUnsaved)) {
                     for (fact in RememberAsk.facts(closed.user)) {
                         emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
                     }
@@ -276,6 +311,9 @@ internal class TurnAssembler(
             readFlagged = readFlagged,
             discarded = discarding,
             engineTurn = engineTurn,
+            engineAnswered = engineAnswered,
+            remembered = remembered,
+            askUnsaved = askUnsaved,
         )
         user.clear()
         assistant.setLength(0)
@@ -285,6 +323,9 @@ internal class TurnAssembler(
         readFlagged = false
         discarding = false
         engineTurn = false
+        engineAnswered = false
+        remembered = false
+        askUnsaved = false
         return closed.takeUnless { it.silent && it.tools.isEmpty() && !it.readFresh && !it.readFlagged }
     }
 
@@ -297,11 +338,24 @@ internal class TurnAssembler(
         val readFlagged: Boolean,
         val discarded: Boolean,
         val engineTurn: Boolean,
+        val engineAnswered: Boolean,
+        val remembered: Boolean,
+        val askUnsaved: Boolean,
     ) {
         val silent: Boolean get() = user.isEmpty() && reply.isEmpty()
     }
 
     internal companion object {
+        /** The engine's tool that keeps a memory. */
+        const val REMEMBER_TOOL = "remember"
+
+        /** `done.status` of a turn the engine answered. */
+        const val ENGINE_ANSWERED = "done"
+
+        /** Whether the phone keeps a turn's remember asks itself: the case table in the class KDoc. */
+        fun keepsAsk(engineTurn: Boolean, engineAnswered: Boolean, remembered: Boolean, askUnsaved: Boolean): Boolean =
+            !engineTurn || (engineAnswered && !remembered && !askUnsaved)
+
         private val WHITESPACE = Regex("\\s+")
 
         /** `LiveAudit.readThrough`'s source for the turn after a read (`GeminiLiveSession.READ_THROUGH_CARRY`). */

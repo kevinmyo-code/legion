@@ -924,6 +924,26 @@ class CascadeWiringTest {
         assertTrue("typed chat marks the engine's messages too", typed)
     }
 
+    @Test
+    fun `the engine's done reaches the audit, and an unkept save ask hears the failure after words played`() {
+        val answer = bodyOf(session(), "answerTurn")
+        val asked = answer.indexOf("brain?.answer(")
+        val done = answer.indexOf("brain?.lastEnd?.let { audit.engineDone(it.status, it.saveAskUnsaved) }")
+        assertTrue("passed on once this turn's answer returned", done > asked && asked >= 0)
+        assertTrue("before the turn closes", done < answer.indexOf("recordTurn(heard, keptWords"))
+        val failure = answer.substringAfter("val sayFailure =").substringBefore('\n')
+        assertTrue("an unkept ask is a reason to say the failure", "askUnkept" in failure)
+        assertTrue(
+            "unkept: his words asked, and no remember came back ok",
+            "!record.remembered && RememberAsk.facts(heard).isNotEmpty()" in answer,
+        )
+        assertTrue(
+            "an engine remember that came back ok marks the turn",
+            "if (ok && name == TurnAssembler.REMEMBER_TOOL) record.remembered = true" in session(),
+        )
+        assertTrue("typed chat passes the done on too", controller().contains("engineDone = typedAudit::engineDone"))
+    }
+
     private fun session() = stripComments(MainSource.read(MainSource.CASCADE_SESSION))
 
     private fun bodyOf(source: String, name: String): String {

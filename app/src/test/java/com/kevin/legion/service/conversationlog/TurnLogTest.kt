@@ -508,7 +508,9 @@ class TurnLogTest {
         turns.sessionStart()
         turns.user("remember that the spare key is in the blue tin", final = true)
         turns.engineTurn = true
+        turns.toolResult("remember", ok = true)
         turns.assistant("Saved.", readThroughTurn = false)
+        turns.engineDone("done", saveAskUnsaved = false)
         turns.turnComplete()
         assertEquals("the turn itself is still kept", 1, saves().size)
         assertTrue("one memory per ask: the engine saves it, the phone posts none", remembers().isEmpty())
@@ -517,6 +519,84 @@ class TurnLogTest {
         turns.assistant("Got it.", readThroughTurn = false)
         turns.turnComplete()
         assertEquals(listOf(RememberBody("The bins go out on Tuesday")), remembers().map { it.body })
+    }
+
+    @Test
+    fun `each row of the save-ask case table`() {
+        // Who keeps the ask: the phone loop always; on an engine turn, the phone only where the engine
+        // answered and neither kept it nor said it was not kept (an engine without the backstop).
+        data class Row(val engine: Boolean, val status: String?, val remembered: Boolean?, val unsaved: Boolean)
+        val rows = linkedMapOf(
+            Row(engine = false, status = null, remembered = null, unsaved = false) to true,
+            Row(engine = true, status = "done", remembered = true, unsaved = false) to false,
+            Row(engine = true, status = "done", remembered = null, unsaved = true) to false,
+            Row(engine = true, status = "done", remembered = false, unsaved = true) to false,
+            Row(engine = true, status = "done", remembered = null, unsaved = false) to true,
+            Row(engine = true, status = "done", remembered = false, unsaved = false) to true,
+            Row(engine = true, status = "failed", remembered = null, unsaved = false) to false,
+            Row(engine = true, status = "refused", remembered = null, unsaved = true) to false,
+            Row(engine = true, status = null, remembered = null, unsaved = false) to false,
+        )
+        for ((row, keeps) in rows) {
+            actions.clear()
+            val turns = assembler()
+            turns.sessionStart()
+            turns.user("remember that the gate code is 4417", final = true)
+            turns.engineTurn = row.engine
+            row.remembered?.let { turns.toolResult("remember", ok = it) }
+            turns.assistant("Got it.", readThroughTurn = false)
+            row.status?.let { turns.engineDone(it, row.unsaved) }
+            turns.turnComplete()
+            val expected = if (keeps) listOf(RememberBody("The gate code is 4417")) else emptyList()
+            assertEquals(row.toString(), expected, remembers().map { it.body })
+        }
+    }
+
+    @Test
+    fun `the engine's own remember and done reach the assembler through the audit, and clear with the turn`() {
+        val audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it })
+        audit.sessionStart("m", emptySet())
+        audit.user("remember that the car is blue", final = true)
+        audit.engineTurn(true)
+        audit.toolCall("e1", "remember", false, "{}")
+        audit.toolResult(
+            LiveAudit.ToolResult("e1", "remember", true, 0L, async = false, sent = true, responseJson = "{}"),
+        )
+        audit.assistant("Saved.", readThrough = false)
+        audit.engineDone("done", saveAskUnsaved = false)
+        audit.turnComplete()
+        assertTrue("the engine kept it", remembers().isEmpty())
+        // An engine without the backstop answers the next one with no remember: the phone keeps it.
+        audit.user("remember that the dog is called Biscuit", final = true)
+        audit.engineTurn(true)
+        audit.assistant("Noted.", readThrough = false)
+        audit.engineDone("done", saveAskUnsaved = false)
+        audit.turnComplete()
+        assertEquals(listOf(RememberBody("The dog is called Biscuit")), remembers().map { it.body })
+        // A current engine said it was not saved: the phone keeps none, so that line stays true.
+        audit.user("remember that the boiler was serviced in May", final = true)
+        audit.engineTurn(true)
+        audit.assistant("Got it. That wasn't saved.", readThrough = false)
+        audit.engineDone("done", saveAskUnsaved = true)
+        audit.turnComplete()
+        assertEquals(1, remembers().size)
+    }
+
+    @Test
+    fun `a typed message the engine answered with no remember is the phone's to keep`() {
+        val audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it })
+        val typed = TypedChatAudit(enabled = { false }, audit = audit)
+        typed.user("remember that the spare key is in the blue tin")
+        typed.engineTurn()
+        typed.engineDone("done", saveAskUnsaved = false)
+        typed.turn(TypedTurnRecord(1, "remember that the spare key is in the blue tin", "Noted.", readThrough = false))
+        assertEquals(listOf(RememberBody("The spare key is in the blue tin")), remembers().map { it.body })
+        typed.user("remember that the bins go out on Tuesday")
+        typed.engineTurn()
+        typed.engineDone("done", saveAskUnsaved = true)
+        val said = "That wasn't saved."
+        typed.turn(TypedTurnRecord(2, "remember that the bins go out on Tuesday", said, readThrough = false))
+        assertEquals(1, remembers().size)
     }
 
     @Test

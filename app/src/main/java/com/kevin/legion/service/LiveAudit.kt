@@ -151,6 +151,7 @@ internal class LiveAudit(
      */
     @Synchronized
     fun toolResult(result: ToolResult) {
+        turn?.toolResult(result.name, result.success)
         toolNames.remove(result.id)
         val folded = readThroughIds.remove(result.id)
         val body = if (folded || isReadThroughTool(result.name)) quote(REDACTED) else json(result.responseJson)
@@ -198,6 +199,15 @@ internal class LiveAudit(
     @Synchronized
     fun engineTurn(engine: Boolean) {
         turn?.engineTurn = engine
+    }
+
+    /**
+     * The engine's `done` for this turn ([TurnAssembler.engineDone]): its status, and whether it said his
+     * save ask was not kept (`save_ask_unsaved`). No line.
+     */
+    @Synchronized
+    fun engineDone(status: String, saveAskUnsaved: Boolean) {
+        turn?.engineDone(status, saveAskUnsaved)
     }
 
     /** The turn so far is not answered and not kept (a refused language): no line, no saved turn. */
