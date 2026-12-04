@@ -160,6 +160,25 @@ object WakePhrases {
     val HARD_STOPS: Set<String> = PLAIN_STOPS + DISMISSALS
 
     /**
+     * Words said over a reply to stop it without ending anything, in [normalise]d form (Kevin's ruling,
+     * 2026-12-04: such a word always stops the reply, however quiet). Only a WHOLE utterance counts
+     * ([isInterrupt]); a sentence with "no" in it is already words, and cuts by the guard's own rules.
+     * Never a closer: "no" is an answer word ([Farewells.ANSWER_WORDS]), so these must never join
+     * [STOP_PHRASES]. No backchannel or filler ("okay", "mm-hm", "uh"): the gate lets those play on by
+     * design, and every single word here is a word noise can be heard as.
+     */
+    val INTERRUPTS: Set<String> = setOf(
+        "no", "nope", "nah", "wait", "pause", "hold on", "hang on", "hold up", "one sec", "one second",
+        "excuse me",
+    )
+
+    /** [transcript] is, as a whole, one of the [INTERRUPTS] or the companion's [companionName] alone. */
+    fun isInterrupt(transcript: String, companionName: String): Boolean {
+        val t = normalise(transcript)
+        return t.isNotEmpty() && (t in INTERRUPTS || t == normalise(companionName))
+    }
+
+    /**
      * The whole turn is [closers], courtesy aside: one or more of them back to back
      * ([Farewells.madeOf]), so "that's it, bye bye", "that'll be all, goodbye" and "okay that's all,
      * thanks, bye" close as "bye bye" and "that's all" each already did. Two ways of saying one thing

@@ -143,6 +143,10 @@ none (Kevin, 2026-11-19, Q2).
   words alone (a quiet one-word "Stop." the noise drop would catch still cuts the reply; the stop
   rule still decides whether the conversation ends), a transcriber failure, a tap. His turn's start
   and end run after it, in that order.
+- **An interrupt word cuts by its words alone, however quiet** (Kevin's ruling, 2026-12-04; review r2
+  M1): the whole utterance is "no", "wait", "hold on", the companion's name or another of
+  `WakePhrases.INTERRUPTS`. After the cut his turn reads it like any other utterance: a quiet one is
+  dropped as noise, so the phone says nothing and listens; a loud one is his turn, as before.
 - **A fire while the reply is still being written cuts at once**, as before.
 - **After a resume the gate listens again** (`rearmed`), on the floor the reply has learned, so a
   real interruption over the rest of the reply still fires and is held and decided the same way.

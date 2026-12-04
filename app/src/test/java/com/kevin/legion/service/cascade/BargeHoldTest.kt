@@ -24,13 +24,14 @@ class BargeHoldTest {
     private class Utt(val name: String)
 
     /** The session as the hold sees it, recording what it did in order. */
-    private class Session(scope: CoroutineScope) : BargeHold.Port<Utt> {
+    private class Session(scope: CoroutineScope, val name: String = "Alfred") : BargeHold.Port<Utt> {
         val did = mutableListOf<String>()
         private val heard = mutableMapOf<Utt, CompletableDeferred<SttResult?>>()
         val hold = BargeHold(scope, this)
 
         override suspend fun words(u: Utt): SttResult? = heard.getOrPut(u) { CompletableDeferred() }.await()
-        override fun stopWords(words: String) = WakePhrases.isSleepPhrase(words, "Alfred")
+        override fun stopWords(words: String) = WakePhrases.isSleepPhrase(words, name)
+        override fun companionName() = name
         override fun verdict(stt: SttResult.Text) = SttGuard.verdict(stt.text, stt.voicedMs)
         override fun playOn(u: Utt) {
             did += "play_on ${u.name}"
@@ -58,7 +59,21 @@ class BargeHoldTest {
         }
     }
 
-    private fun TestScope.session() = Session(backgroundScope)
+    private fun TestScope.session(name: String = "Alfred") = Session(backgroundScope, name)
+
+    /** One held barge-in that hears [stt]: what the session did. */
+    private fun TestScope.heldOver(stt: SttResult, name: String = "Alfred"): List<String> {
+        val s = session(name)
+        val u = Utt("his")
+        s.fire(u)
+        assertTrue(s.end(u))
+        s.say(u, stt)
+        runCurrent()
+        return s.did
+    }
+
+    private val cut = listOf("cut ${BargeHold.WORDS}", "start", "end his")
+    private val playedOn = listOf("play_on his")
 
     /** A transcript as the phone measures it: [voicedMs] of voice above the clip's own floor. */
     private fun text(s: String, voicedMs: Long = 400) = SttResult.Text(s, "en", 1_200, 300, voicedMs)
@@ -215,6 +230,7 @@ class BargeHoldTest {
             stt,
             { WakePhrases.isSleepPhrase(it, "Alfred") },
             { SttGuard.verdict(it.text, it.voicedMs) },
+            "Alfred",
         )
         // Nothing said: the reply plays on.
         assertTrue("blank", nothing(text("", voicedMs = 0)))
@@ -226,9 +242,64 @@ class BargeHoldTest {
         assertFalse("a quiet one-word stop", nothing(text("Stop.", voicedMs = 20)))
         assertFalse("a voiced stop", nothing(text("Stop.", voicedMs = 300)))
         assertFalse("a quiet goodbye", nothing(text("Bye.", voicedMs = 10)))
+        assertFalse("a quiet no", nothing(text("No.", voicedMs = 20)))
+        assertFalse("a quiet wait", nothing(text("Wait.", voicedMs = 20)))
+        assertFalse("his companion's name alone", nothing(text("Alfred?", voicedMs = 20)))
         assertFalse("two quiet words are words", nothing(text("hang on", voicedMs = 20)))
         assertFalse("a language the guard will not take", nothing(text("hola, que tal")))
         assertFalse("a transcriber timeout", nothing(SttResult.Failed("timeout")))
         assertFalse("an engine out of reach", nothing(SttResult.Failed("unreachable")))
+    }
+
+    @Test
+    fun `every interrupt word said quietly cuts the reply, then his turn runs as any other`() = runTest {
+        for (word in WakePhrases.INTERRUPTS) {
+            val quiet = text(word.replaceFirstChar { it.uppercase() } + ".", voicedMs = 20)
+            // One word under the voice floor: the guard alone would call it noise and play on (r2 M1).
+            if (!word.contains(' ')) {
+                assertEquals(word, SttGuard.Verdict.Drop(SttGuard.NOISE), SttGuard.verdict(quiet.text, quiet.voicedMs))
+            }
+            assertEquals(word, cut, heldOver(quiet))
+        }
+    }
+
+    @Test
+    fun `an interrupt word cuts however it is cased or punctuated, quiet or loud`() = runTest {
+        for (heard in listOf("NO!", "wait...", "Wait, ", "Hold on.", "hang-on", "Nope")) {
+            assertEquals(heard, cut, heldOver(text(heard, voicedMs = 20)))
+            assertEquals(heard, cut, heldOver(text(heard, voicedMs = 400)))
+        }
+    }
+
+    @Test
+    fun `the companion's name alone cuts, as he has named it`() = runTest {
+        assertEquals(cut, heldOver(text("Alfred.", voicedMs = 20)))
+        assertEquals(cut, heldOver(text("Jeeves?", voicedMs = 20), name = "Jeeves"))
+        // Renamed, the old name is any other quiet word.
+        assertEquals(playedOn, heldOver(text("Alfred.", voicedMs = 20), name = "Jeeves"))
+    }
+
+    @Test
+    fun `only the whole utterance is an interrupt word, and noise still plays on`() = runTest {
+        // A quiet cough or filler the transcriber wrote down is still nothing said.
+        for (noise in listOf("Uh.", "Um.", "Mm.", "Know.", "Weight.", "Okay.")) {
+            assertEquals(noise, playedOn, heldOver(text(noise, voicedMs = 20)))
+        }
+        assertEquals(playedOn, heldOver(text("", voicedMs = 0)))
+        // A sentence with "no" in it was always words, and still cuts.
+        assertEquals(cut, heldOver(text("no, the other one")))
+    }
+
+    @Test
+    fun `an interrupt word the gate never fired on cuts nothing`() = runTest {
+        // The echo guard is the gate's echo floor, ahead of the hold: an echo of Alfred's own "No." that
+        // never fires the gate is never held, so its words decide nothing here.
+        val s = session()
+        val echo = Utt("echo")
+        assertFalse(s.end(echo))
+        s.say(echo, text("No.", voicedMs = 20))
+        runCurrent()
+        assertTrue(s.did.isEmpty())
+        assertFalse(s.hold.held)
     }
 }

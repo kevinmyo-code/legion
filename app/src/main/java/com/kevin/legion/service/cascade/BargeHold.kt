@@ -1,5 +1,6 @@
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.service.WakePhrases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,6 +44,9 @@ internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val
 
         /** [words] is a stop phrase, voiced or not ([CascadeSession.endsConversation]). */
         fun stopWords(words: String): Boolean
+
+        /** The companion's name as he calls it now: said alone, an interrupt ([WakePhrases.isInterrupt]). */
+        fun companionName(): String
 
         /** The guard's verdict on [stt], with the session's names and languages ([SttGuard.verdict]). */
         fun verdict(stt: SttResult.Text): SttGuard.Verdict
@@ -134,7 +138,7 @@ internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val
         val stt = port.words(u)
         // A tap, the gate turning off or the watchdog cut it while the words were on their way.
         if (!holds(u)) return
-        if (stt != null && nothingSaid(stt, port::stopWords, port::verdict)) {
+        if (stt != null && nothingSaid(stt, port::stopWords, port::verdict, port.companionName())) {
             if (release() != null) port.playOn(u)
         } else {
             port.cut(WORDS)
@@ -166,9 +170,10 @@ internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val
         /**
          * Whether the held utterance said nothing, so the reply plays on: a blank transcript, one the
          * guard drops as noise ([SttGuard.SILENT_REASONS], the drops the phone already answers with
-         * silence), or an utterance cancelled under it. A stop phrase is a cut by its words alone
-         * ([stopWords]), voiced or not (review r1 H2: a quiet one-word "Stop." is exactly what the noise
-         * drop catches); [CascadeSession.runTurn] then decides what the stop does with the conversation.
+         * silence), or an utterance cancelled under it. A stop phrase ([stopWords]) or an interrupt
+         * word ([WakePhrases.isInterrupt]: "no", "wait", [name] alone) is a cut by its words alone,
+         * voiced or not (review r1 H2 and r2 M1: a quiet one-word "Stop." or "No." is exactly what the
+         * noise drop catches); [CascadeSession.runTurn] then reads the utterance as it reads any other.
          * [verdict] is the guard's. Anything else is his: words, a language the guard will not take, a
          * transcriber that failed or timed out.
          */
@@ -176,10 +181,16 @@ internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val
             stt: SttResult,
             stopWords: (String) -> Boolean,
             verdict: (SttResult.Text) -> SttGuard.Verdict,
+            name: String,
         ): Boolean = when (stt) {
             is SttResult.Failed -> stt.reason == CANCELLED
-            is SttResult.Text -> stt.text.isBlank() || (!stopWords(stt.text) && silent(verdict(stt)))
+            is SttResult.Text ->
+                stt.text.isBlank() || (!cutsAlone(stt.text, stopWords, name) && silent(verdict(stt)))
         }
+
+        /** [words] cut the reply whatever the guard says of them: a stop phrase or an interrupt word. */
+        private fun cutsAlone(words: String, stopWords: (String) -> Boolean, name: String): Boolean =
+            stopWords(words) || WakePhrases.isInterrupt(words, name)
 
         private fun silent(v: SttGuard.Verdict): Boolean =
             v is SttGuard.Verdict.Drop && v.reason in SttGuard.SILENT_REASONS
