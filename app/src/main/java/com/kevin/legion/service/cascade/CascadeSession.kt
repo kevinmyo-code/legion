@@ -2051,7 +2051,9 @@ internal class CascadeSession(
         } else {
             toolsFor(checkNotNull(pfx), heard, record.fromUser, log = true)
         }
-        var reply = newSpeaker(eotAtMs)
+        // An engine turn's text comes a sentence at a time and its `done` trails the last one: no
+        // sentence is held for a group ([BreathGroups]) until that wait is measured on the phone.
+        var reply = newSpeaker(eotAtMs, grouped = engineStart == null)
         var outcome: ReplySpeaker.Outcome = ReplySpeaker.Outcome.Interrupted
         try {
             // A confirmed draft replays what it held (text, marks) and only now may run its tools.
@@ -3070,7 +3072,7 @@ internal class CascadeSession(
         }
     }
 
-    private fun newSpeaker(eotAtMs: Long?): ReplySpeaker {
+    private fun newSpeaker(eotAtMs: Long?, grouped: Boolean = true): ReplySpeaker {
         val b = backend!!
         val p = player!!
         val gen = p.generation()
@@ -3082,6 +3084,7 @@ internal class CascadeSession(
             scope = scope,
             play = { pcm -> playGate.withLock { answerGotGate(); p.write(pcm, gen) } },
             firstFrameTimeoutMs = b.ttsFirstAudioTimeoutMs,
+            groupSentences = grouped,
             onFirstAudio = { _, filler ->
                 turnAudioStarted = true
                 val now = System.currentTimeMillis()

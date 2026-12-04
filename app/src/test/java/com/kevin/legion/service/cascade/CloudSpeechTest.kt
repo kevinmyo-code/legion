@@ -124,7 +124,7 @@ class CloudSpeechTest {
     }
 
     @Test
-    fun `a 400 about the style sends the clip again without it, and no later clip sends it`() = runBlocking<Unit> {
+    fun `a 400 on a styled clip sends it again without, and once that speaks no clip sends it`() = runBlocking<Unit> {
         GeminiTts.forgetRefusedVoiceForTest()
         val styled = Collections.synchronizedList(mutableListOf<Boolean>())
         val fake = FakeGemini { _, body, on ->
@@ -132,7 +132,8 @@ class CloudSpeechTest {
             val hasStyle = part.has("speechMetadata")
             styled.add(hasStyle)
             if (hasStyle) {
-                StreamOutcome.HttpError(400, STYLE_UNKNOWN)
+                // Google's generic refusal names no field: the retry is what tells.
+                StreamOutcome.HttpError(400, INVALID_ARGUMENT)
             } else {
                 on(audioEv(byteArrayOf(1, 2)))
                 StreamOutcome.Ok
@@ -148,21 +149,28 @@ class CloudSpeechTest {
     }
 
     @Test
-    fun `a 400 that is not about the style keeps it, and is not sent twice`() = runBlocking<Unit> {
+    fun `a 400 the clip gets without the style too fails it, and the style stays on`() = runBlocking<Unit> {
         GeminiTts.forgetRefusedVoiceForTest()
-        assertFalse(GeminiTts.isStyleRefused(StreamOutcome.HttpError(400, EMPTY_TEXT)))
-        assertFalse(GeminiTts.isStyleRefused(StreamOutcome.HttpError(400, UNKNOWN_VOICE)))
-        assertFalse(GeminiTts.isStyleRefused(StreamOutcome.HttpError(500, STYLE_UNKNOWN)))
-        assertTrue(GeminiTts.isStyleRefused(StreamOutcome.HttpError(400, STYLE_UNKNOWN)))
-        val calls = AtomicInteger(0)
-        val fake = FakeGemini { _, _, _ ->
-            calls.incrementAndGet()
+        assertTrue(GeminiTts.mayBeStyle(StreamOutcome.HttpError(400, INVALID_ARGUMENT)))
+        assertTrue(GeminiTts.mayBeStyle(StreamOutcome.HttpError(400, EMPTY_TEXT)))
+        assertFalse(GeminiTts.mayBeStyle(StreamOutcome.HttpError(400, UNKNOWN_VOICE)))
+        assertFalse(GeminiTts.mayBeStyle(StreamOutcome.HttpError(500, INVALID_ARGUMENT)))
+        val styled = Collections.synchronizedList(mutableListOf<Boolean>())
+        val fake = FakeGemini { _, body, _ ->
+            styled.add(body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).has("speechMetadata"))
             StreamOutcome.HttpError(400, EMPTY_TEXT)
         }
-        val clip = GeminiTts(fake, scope).speak("Invented.")
+        val logs = Collections.synchronizedList(mutableListOf<String>())
+        val tts = GeminiTts(fake, scope, log = { logs.add(it) })
+        val clip = tts.speak("Invented.")
         collect(clip)
         assertEquals(TtsOutcome.Failed("http_400"), clip.outcome())
-        assertEquals(1, calls.get())
+        assertEquals(listOf(true, false), styled)
+        // Not the style's fault: the next clip still asks for it.
+        collect(tts.speak("Invented again."))
+        assertEquals(listOf(true, false, true, false), styled)
+        assertFalse(logs.contains("tts_style_off"))
+        GeminiTts.forgetRefusedVoiceForTest()
     }
 
     @Test
@@ -561,7 +569,8 @@ class CloudSpeechTest {
         val clip = GeminiTts(other, scope, voice = "en-xx-invented").speak("Invented.")
         collect(clip)
         assertEquals(TtsOutcome.Failed("http_400"), clip.outcome())
-        assertEquals("no Puck, no second try", listOf("en-xx-invented"), voices)
+        // No Puck; the one second try is the same voice without the style.
+        assertEquals(listOf("en-xx-invented", "en-xx-invented"), voices)
         // Nothing remembered: the next conversation asks in his voice again.
         val next = FakeGemini { _, body, on ->
             assertEquals("en-xx-invented", body.getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig").getString("voice"))
@@ -755,8 +764,7 @@ class CloudSpeechTest {
         const val EMPTY_VOICE = "Received empty voice name."
         const val EMPTY_TEXT = "Input string cannot be empty."
 
-        /** Invented, in the shape of Google's unknown-field 400. */
-        const val STYLE_UNKNOWN =
-            "Invalid JSON payload received. Unknown name \"speechMetadata\" at 'contents[0].parts[0]'"
+        /** Google's generic 400, which names no field. */
+        const val INVALID_ARGUMENT = "Request contains an invalid argument."
     }
 }

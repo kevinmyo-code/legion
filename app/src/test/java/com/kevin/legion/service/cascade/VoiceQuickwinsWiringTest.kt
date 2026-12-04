@@ -73,6 +73,9 @@ class VoiceQuickwinsWiringTest {
         assertTrue(warm in 0 until start.indexOf("TurnUtterance("))
         assertTrue(bodyOf(s, "onToolCalls").contains("reply.roundEnded()"))
         assertTrue(bodyOf(s, "onToolsStarting").contains("reply.roundEnded()"))
+        // An engine turn is not grouped: its `done` trails its last sentence.
+        assertTrue(s.contains("var reply = newSpeaker(eotAtMs, grouped = engineStart == null)"))
+        assertTrue(bodyOf(s, "newSpeaker").contains("groupSentences = grouped"))
     }
 
     @Test

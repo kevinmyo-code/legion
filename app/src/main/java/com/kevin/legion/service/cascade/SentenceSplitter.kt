@@ -151,9 +151,6 @@ class BreathGroups(
         return held.joinToString(" ").also { held.clear() }
     }
 
-    /** Barge-in: what is held is never spoken. */
-    fun drop() = held.clear()
-
     companion object {
         /** The web's numbers (`GROUP_SENTENCES`, `GROUP_CHARS` in `speaker.py`). */
         const val GROUP_SENTENCES = 3

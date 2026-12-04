@@ -62,6 +62,11 @@ internal class ReplySpeaker(
     private val onFillerStarted: (clipText: String) -> Unit = {},
     /** An answer clip (not a scripted filler) was asked of the voice: its audio is on the way ([DeadAir]). */
     private val onAnswerAsked: () -> Unit = {},
+    /**
+     * False when the text comes a sentence at a time from a source whose end trails its last sentence
+     * (the engine's `done`): a held group would wait on it, so each sentence goes alone.
+     */
+    groupSentences: Boolean = true,
 ) {
     sealed interface Outcome {
         data object Played : Outcome
@@ -71,7 +76,7 @@ internal class ReplySpeaker(
 
     private val queue = Channel<SpeechClip>(Channel.UNLIMITED)
     private val splitter = SentenceSplitter()
-    private val groups: BreathGroups? = if (tts.groupsSentences) BreathGroups() else null
+    private val groups: BreathGroups? = if (tts.groupsSentences && groupSentences) BreathGroups() else null
     private val chunker = WordChunker()
 
     /** Drops a leading "Checking." the model wrote itself, before anything is spoken or logged. */
@@ -228,7 +233,6 @@ internal class ReplySpeaker(
     /** Stops now: no more audio from this reply. */
     fun interrupt() {
         interrupted = true
-        groups?.drop()
         queue.close()
         current?.cancel()
         while (true) {
