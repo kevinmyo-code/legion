@@ -105,6 +105,8 @@ def wide_reads_enabled() -> bool:
 # `agents/views.py` `_voice_model`): the system prompt and tool declarations are sent once to a
 # cache and each round names it, instead of re-sending about twelve thousand tokens per round. Off
 # unless `on`: with it off the door builds the bare `GeminiClient` as before, request for request.
+# A cloud ship carries `on` from `deploy/ship_checks.py` `SWITCHED_ON` (2026-12-04); the rollback is
+# `--remove-env-vars` on the service and the job, then the name back to `SWITCHES`.
 PROMPT_CACHE_ENV = "LEGION_AGENTS_PROMPT_CACHE"
 
 

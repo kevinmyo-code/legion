@@ -1,8 +1,9 @@
-"""The agents voice door's two speed switches, both dark: `LEGION_AGENTS_PROMPT_CACHE` (the web
-assistant's `CachingModel` on the door's model) and `LEGION_AGENTS_KEEPALIVE` (one reused HTTPS
-connection per thread). Flags off, the door is the bare `GeminiClient` over `urlopen` and its
-requests are byte for byte today's. Google is never called: the transport and the connections are
-fakes or a loopback server, and every word here is invented."""
+"""The agents voice door's two speed switches: `LEGION_AGENTS_PROMPT_CACHE` (the web assistant's
+`CachingModel` on the door's model; a ship carries it on, `deploy/ship_checks.py` SWITCHED_ON) and
+`LEGION_AGENTS_KEEPALIVE` (one reused HTTPS connection per thread; dark). Flags off, the door is
+the bare `GeminiClient` over `urlopen` and its requests are byte for byte today's. Google is never
+called: the transport and the connections are fakes or a loopback server, and every word here is
+invented."""
 
 # ruff: noqa: F811 - the `engine` and `stream` fixtures are imported and named in each test
 

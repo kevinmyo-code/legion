@@ -152,6 +152,10 @@ OPTIONAL_PLAIN_ENV_VARS = (
     # Google client existed, README "Mail"); no GMAIL secret is mounted here, the engine reads
     # Secret Manager at use.
     "LEGION_MAIL",
+    # The agents voice door's Gemini context cache (`server/agents/legion/flags.py`): `on` wraps the
+    # door's model in `CachingModel`. A cloud ship carries `on` from `deploy/ship_checks.py`
+    # SWITCHED_ON.
+    "LEGION_AGENTS_PROMPT_CACHE",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because

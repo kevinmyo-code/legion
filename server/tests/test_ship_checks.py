@@ -434,8 +434,7 @@ def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
         "LEGION_AGENTS_STREAM_STT",
         "LEGION_AGENTS_STT_HEDGE",
         "LEGION_LATE_ANSWERS",
-        # The voice-speed switches: the prompt cache and the keep-alive transport.
-        "LEGION_AGENTS_PROMPT_CACHE",
+        # The voice-speed keep-alive transport (the prompt cache moved to SWITCHED_ON, 2026-12-04).
         "LEGION_AGENTS_KEEPALIVE",
     )
     for still_dark in still_dark_names:
@@ -455,7 +454,7 @@ def test_the_plan_prints_what_is_switched_on_and_what_stays_dark(capsys):
     lines = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
     assert lines["switch_on"] == (
         "LEGION_AGENTS_TURN=on LEGION_BOARD=on LEGION_MAIL=on "
-        "LEGION_GITHUB_REPOS=kevinmyo-code/legion"
+        "LEGION_GITHUB_REPOS=kevinmyo-code/legion LEGION_AGENTS_PROMPT_CACHE=on"
     )
     assert lines["secret_on"] == "LEGION_GITHUB_TOKEN=LEGION_GITHUB_REPOS"
     assert "LEGION_AGENTS_TURN" not in lines["switches"].split()
@@ -467,12 +466,14 @@ def test_the_plan_prints_what_is_switched_on_and_what_stays_dark(capsys):
 
 def test_milestone_m2_switches_board_mail_and_github_on_and_nothing_else():
     """Kevin's M2 ruling (2026-12-03): board, mail and GitHub ship on. The board's action records
-    stay dark; the GitHub token is the one mount, by name."""
+    stay dark; the GitHub token is the one mount, by name. The voice prompt cache joined on
+    2026-12-04 (the voice speed-ups), with no mount."""
     assert sc.SWITCHED_ON == {
         "LEGION_AGENTS_TURN": "on",
         "LEGION_BOARD": "on",
         "LEGION_MAIL": "on",
         "LEGION_GITHUB_REPOS": "kevinmyo-code/legion",
+        "LEGION_AGENTS_PROMPT_CACHE": "on",
     }
     assert sc.SWITCHED_ON_SECRETS == {"LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS"}
     assert "LEGION_BOARD" not in sc.SWITCHES
@@ -480,7 +481,9 @@ def test_milestone_m2_switches_board_mail_and_github_on_and_nothing_else():
     assert sc.switched_on_problems() == []
 
 
-@pytest.mark.parametrize("name", ["LEGION_BOARD", "LEGION_MAIL", "LEGION_GITHUB_TOKEN"])
+@pytest.mark.parametrize(
+    "name", ["LEGION_BOARD", "LEGION_MAIL", "LEGION_GITHUB_TOKEN", "LEGION_AGENTS_PROMPT_CACHE"]
+)
 def test_a_ship_cannot_name_an_m2_switch_or_its_mount_as_dark(name):
     with pytest.raises(ValueError, match="SWITCHED_ON"):
         sc.switch_names(name)
