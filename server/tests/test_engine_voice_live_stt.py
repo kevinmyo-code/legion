@@ -289,6 +289,35 @@ def test_usage_reported_is_used_and_missing_usage_is_estimated():
     assert result.estimated and result.prompt_tokens == 26 and result.output_tokens == 3
 
 
+def _usage(prompt, output):
+    return {"usageMetadata": {"promptTokenCount": prompt, "candidatesTokenCount": output}}
+
+
+def test_usage_messages_are_all_kept_and_running_totals_read_as_the_last():
+    socket = FakeSocket(after_end=[_usage(30, 0), _final("Hi."), _usage(80, 3), DONE])
+    session = _session(socket)
+    session.feed(PCM)
+    result = session.finish()
+    assert len(session.usages) == 2 and result.usage_msgs == 2
+    assert (result.prompt_tokens, result.output_tokens, result.usage_mode) == (80, 3, "last")
+
+
+def test_usage_counts_that_go_down_are_per_message_and_summed():
+    assert live_stt.usage_total([_usage(50, 2)["usageMetadata"], {"promptTokenCount": 10}]) == (
+        60,
+        2,
+        "sum",
+    )
+    assert live_stt.usage_total([]) == (0, 0, "none")
+
+
+def test_no_usage_message_is_an_estimate_said_as_none():
+    session = _session(FakeSocket(after_end=[_final("Hi there."), DONE]))
+    session.feed(PCM)
+    result = session.finish()
+    assert (result.estimated, result.usage_mode, result.usage_msgs) == (True, "none", 0)
+
+
 def test_the_key_never_appears_in_a_failure():
     socket = FakeSocket(after_end=[{"error": {"code": 400, "message": "bad key k-secret"}}])
     session = live_stt.TranscribeSession("k-secret", lambda key: socket)

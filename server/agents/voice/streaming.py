@@ -256,6 +256,15 @@ class Streamed:
     fallback: int = 0
     failure: str = ""
     marks: dict = field(default_factory=dict)
+    # How the stream's usage was counted (`live_stt.usage_total`): last, sum, or none (estimated).
+    usage_mode: str = "none"
+
+    def log_tail(self) -> str:
+        """The stream's part of the `agents_voice_turn` line: names and numbers only."""
+        return (
+            f" stream=1 stt_fallback={self.fallback} stt_failure={self.failure or '-'}"
+            f" stt_usage={self.usage_mode}"
+        )
 
 
 def take_utterance(
@@ -339,10 +348,12 @@ def _read_and_finish(
         pcm_bytes = bytes(pcm)
         prompt, output = _estimate(dead, pcm_bytes) if dead is not None else (0, 0)
         heard = None
+        usage_mode = "none"
         if session is not None:
             try:
                 result = session.finish()
                 prompt, output = result.prompt_tokens, result.output_tokens
+                usage_mode = result.usage_mode
                 heard = _gated_or_heard(pcm_bytes, result.text, result.final_s)
             except StreamFailure as exc:
                 failure = str(exc)
@@ -360,6 +371,7 @@ def _read_and_finish(
             fallback=int(heard is None and failure != BLOCKED),
             failure=failure,
             marks=marks,
+            usage_mode=usage_mode,
         )
     finally:
         if session is not None:

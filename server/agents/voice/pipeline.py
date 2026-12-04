@@ -415,11 +415,7 @@ def voice_turn(
             status,
             cancel.turn_id,
             True,
-            (
-                f" stream=1 stt_fallback={streamed.fallback} stt_failure={streamed.failure or '-'}"
-                if streamed is not None
-                else ""
-            ),
+            streamed.log_tail() if streamed is not None else "",
         )
 
 
