@@ -1292,6 +1292,50 @@ def test_old_open_reminders_are_read_to_the_bound_and_the_rest_counted(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("all_day", [False, True], ids=["timed", "all_day"])
+def test_a_ticked_task_settles_its_reminder_from_before_the_look_back(seeded, household_a, all_day):
+    """Review r1 base issue: a ticked task's reminder twin older than the look-back stayed
+    overdue, because the task was never read."""
+    _no_rows()
+    at = (
+        dt.datetime.combine(TODAY - dt.timedelta(days=40), dt.time.min, dt.UTC)
+        if all_day
+        else _days_ago(40, 23, 30)
+    )
+    _done(_one_off(household_a, "task", at, "Lab report", all_day=all_day))
+    _one_off(household_a, "reminder", at, "Lab report", all_day=all_day)
+    _one_off(household_a, "reminder", at, "Renew the passport", all_day=all_day)
+    out = _read(seeded, "today", "today")
+    assert [i["title"] for i in out["due"]["open_items"]] == ["Renew the passport"]
+
+
+@pytest.mark.django_db
+def test_ticked_twins_of_old_reminders_build_no_rows(seeded, household_a, monkeypatch):
+    """The twins are read as (title, day) pairs for the reminders read, never as rows."""
+    _no_rows()
+    task = _one_off(household_a, "task", _days_ago(31), "Old 0")
+    _done(task)
+    _copies(task, 2999)
+    _copies(_one_off(household_a, "reminder", _days_ago(31), "Old 0"), 2999)
+    built, pairs = [], []
+    real_input, real_twins = twins._input, twins._ticked_twins
+
+    def twins_read(*a):
+        found = real_twins(*a)
+        pairs.append(len(found))
+        return found
+
+    monkeypatch.setattr(twins, "_input", lambda *a, **k: built.append(1) or real_input(*a, **k))
+    monkeypatch.setattr(twins, "_ticked_twins", twins_read)
+    cap = twins.reg.READ_LIMIT_MAX
+    out = _read(seeded, "today", "today")
+    assert built == [] and pairs == [cap + 1]
+    assert out["due"]["open_items"] == []
+    # The rows never read are counted, twins or not: an upper bound.
+    assert f"Up to {3000 - cap - 1} more earlier" in out["due"]["says"]
+
+
+@pytest.mark.django_db
 def test_a_count_of_rows_never_read_is_said_as_up_to(seeded, household_a, monkeypatch):
     """Rows never read are counted in SQL, before `dedupe` makes one of two alike: the count can
     run high, never low. Three same-day pairs, two listed: one is left out, said "up to 3"."""
