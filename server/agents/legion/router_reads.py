@@ -17,11 +17,12 @@ the speech rules' own path, not a pre-run.
 **Wide reads (ADR 0097 amended 2026-12-03), only with LEGION_AGENTS_WIDE_READS on** (`rules_for`):
 `WIDE_READS` replaces a spec's rules with a longer list that holds every rule above, plus more
 reads asked in so many words (the to-do list and reminders, a day window of this week or a named
-weekday, the month's spend, the budget, pending charges, net worth, runway, cash flow, goals, the
-energy estimate) and the day read for a plain follow-up ("and tomorrow?", `follow_up_day`, only
+weekday, the month's spend, the budget, pending charges, net worth, runway, cash flow, goals)
+and the day read for a plain follow-up ("and tomorrow?", `follow_up_day`, only
 after a turn whose one read was the calendar). A rule that `speaks` is one whose answer code says
 whole from the read's own result (`read_words.py`), with no model round. Its result must be the
 person's own data, so the same limits bind, and `check_router_reads` checks this table too.
+`get_energy_estimate` is not in it: its read can store a proposal, so only the model calls it.
 """
 
 from __future__ import annotations
@@ -97,16 +98,19 @@ _ASKS_LIST = re.compile(
     r"^\W*(what reminders do i have|do i have any reminders|"
     r"(what('s| is| are)|read( me)?) (on )?my (reminders|to-?do list|to do list|todo list))\W*$"
 )
+# Code says everything due, reminders included, so an ask that names school (homework,
+# assignments, "for school") is read but never said by code: the model answers it.
 _DUE_OPENERS = (
     r"what('s| is) due|whats due|what do i have due|(is )?anything (due|overdue)|"
-    r"what('s| is) overdue|what homework is (due|overdue)|any (assignments|homework) due"
+    r"what('s| is) overdue"
 )
-_ASKS_DUE = re.compile(r"^\W*(" + _DUE_OPENERS + r")\b")
-# The whole utterance is the due ask: an opener, "for school" at most, one window at most.
+_SCHOOL_OPENERS = r"what homework is (due|overdue)|any (assignments|homework) due"
+_ASKS_DUE = re.compile(r"^\W*(" + _DUE_OPENERS + "|" + _SCHOOL_OPENERS + r")\b")
+# The whole utterance is the due ask: an opener and one window at most.
 _SAYS_DUE = re.compile(
     r"^\W*("
     + _DUE_OPENERS
-    + r")( for school)?( (today|tonight|tomorrow|this week|(on )?("
+    + r")( (today|tonight|tomorrow|this week|(on )?("
     + "|".join(_WEEKDAYS)
     + r")))?\W*$"
 )
@@ -138,9 +142,6 @@ _ASKS_RUNWAY = re.compile(r"^\W*what('s| is) my runway\W*$")
 _ASKS_CASH_FLOW = re.compile(r"^\W*(what('s| is) )?my cash flow( this month)?\W*$")
 _ASKS_GOALS = re.compile(
     r"^\W*(what are my goals|what goals do i have|how am i doing on my goals)\W*$"
-)
-_ASKS_ENERGY = re.compile(
-    r"^\W*(what('s| is) my energy estimate|how many calories should i eat( a day| per day)?)\W*$"
 )
 _ASKS_MEMORY = re.compile(r"^\W*what('s| is) in (your|my) memory\W*$")
 
@@ -270,7 +271,6 @@ WIDE_READS: dict[str, tuple[ReadRule, ...]] = {
     "body": (
         *READS["body"],
         ReadRule("list_goals", _plain(_ASKS_GOALS)),
-        ReadRule("get_energy_estimate", _plain(_ASKS_ENERGY)),
     ),
     "concierge": (*READS["concierge"], ReadRule("list_memories", _plain(_ASKS_MEMORY))),
 }

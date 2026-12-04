@@ -56,6 +56,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from functools import cache
 
 from agents.legion import flags, read_words, router_guard
@@ -383,7 +384,7 @@ def run_reads(state, ctx, decision: RouteDecision):
     asked[0]["thoughtSignature"] = SIGNATURE
     state.messages.append({"role": "model", "parts": asked})
     state.messages.append(function_response_content(outcomes, nudge=False))
-    lines = _said_by_code(ctx.gateway, decision)
+    lines = _said_by_code(ctx.gateway, decision, state.client_facts["local"]["day"])
     if not lines:
         return False
     # The turn's answer is code's from here: with the status set, the speech rules say each line
@@ -395,9 +396,11 @@ def run_reads(state, ctx, decision: RouteDecision):
     return True
 
 
-def _said_by_code(gateway, decision: RouteDecision) -> tuple[str, ...]:
+def _said_by_code(gateway, decision: RouteDecision, local_day: str) -> tuple[str, ...]:
     """The sentences code says for the turn's one read when its rule `speaks` and the read came
-    back with something `read_words` can say whole; () otherwise (the model answers)."""
+    back with something `read_words` can say whole; () otherwise (the model answers).
+    `local_day`: the turn's day, which the read's window was built from; the words are made only
+    when the read's own today is that day too (`read_words` module docstring)."""
     if not flags.wide_reads_enabled() or len(decision.reads) != 1:
         return ()
     read = decision.reads[0]
@@ -405,4 +408,4 @@ def _said_by_code(gateway, decision: RouteDecision) -> tuple[str, ...]:
     call = next((c for c in gateway.calls if c.call_id == f"{CALL_PREFIX}0"), None)
     if words is None or call is None or not call.ok or not isinstance(call.data, dict):
         return ()
-    return words(call.data, read["args"]) or ()
+    return words(call.data, read["args"], date.fromisoformat(local_day)) or ()

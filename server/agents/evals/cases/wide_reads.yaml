@@ -45,7 +45,7 @@ cases:
           answer_not: ["reading quiz|discussion post"]
   - id: due_this_week_said_by_code
     turns:
-      - say: "what's due for school this week"
+      - say: "what's due this week"
         expect:
           route: day
           rounds_max: 0
@@ -70,6 +70,16 @@ cases:
           router_read: ["read_list"]
           answer_has: ["printer ink", "library book"]
   # ---- the model answers from the router's read, one round ------------------------------------
+  - id: due_for_school_is_the_models
+    turns:
+      # Code would say every due row, reminders included: an ask that names school is the model's.
+      - say: "what's due for school this week"
+        expect:
+          route: day
+          rounds_max: 1
+          router_read: ["read_calendar"]
+          args: {read_calendar: {from: {eq: "{today}"}, to: {eq: "{today+6}"}}}
+          answer_has: ["CHEM 120 lab report", "reading quiz"]
   - id: calendar_this_week
     turns:
       - say: "what's on my calendar this week"
@@ -146,11 +156,11 @@ cases:
           answer_has: ["10k|bike"]
   - id: energy_estimate
     turns:
+      # Not a router read: the estimate's read can store a proposal, so the model calls it.
       - say: "how many calories should I eat"
         expect:
           route: body
-          rounds_max: 1
-          router_read: ["get_energy_estimate"]
+          calls: ["get_energy_estimate"]
           answer_has: ["estimate"]
   - id: memory
     turns:

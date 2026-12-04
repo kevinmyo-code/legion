@@ -41,6 +41,9 @@ TASK_OVERDUE_LOOKBACK_DAYS = 30
 CALENDAR = "calendar"
 TODO = "todo"
 TODO_KEY = "todo_list"
+# `says` adds this only when the read looked for overdue rows (the window reaches today, every
+# source read) and found none; code repeats it only from there (`read_words.due_words`).
+NOTHING_OVERDUE = "Nothing is overdue."
 
 _NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
 
@@ -152,7 +155,7 @@ def says(s: DueSummary) -> str:
         parts.append("Nothing else open is due in this window.")
     looked = s.today is not None and not s.to_day < s.today and not s.unreadable
     if not overdue and looked:
-        parts.append("Nothing is overdue.")
+        parts.append(NOTHING_OVERDUE)
     if s.done_count > 0:
         parts.append(f"{s.done_count} already done.")
     if s.unreadable:

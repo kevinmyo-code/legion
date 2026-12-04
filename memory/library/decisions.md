@@ -8291,11 +8291,16 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Ruling (Kevin):** *"skip the second round more often: widen router-run reads (ADR 0097) and code-spoken ends_turn tools."*
 - **Why:** a turn that calls one read usually pays a second model round just to say the result, about 1 to 1.5 s (reasoned, not measured; `brain-timing-build` ranked it third).
 - **Built, dark behind `LEGION_AGENTS_WIDE_READS`:**
-  - more router reads: reminders and the to-do list, the calendar for this week or a named weekday, month spend, budgets, pending charges, net worth, runway, cash flow, goals, the energy estimate, "what's in my memory";
+  - more router reads: reminders and the to-do list, the calendar for this week or a named weekday, month spend, budgets, pending charges, net worth, runway, cash flow, goals, "what's in my memory";
   - the calendar read for a plain day follow-up after a calendar turn;
   - code says the whole answer to a "what's due" ask and to reminders or the to-do list, with no model round.
 - **The builder's calls, not Kevin's (pending the orchestrator's acceptance):**
   - code speaks only after a router read, never after the model's own call, because the model reads the list before it ticks a line;
   - no tool result is changed, so the web door and `/mcp` see nothing new.
+- **Review r1 fixes (same day):**
+  - code speaks only when the read's today is the turn's day; the router keeps the device's day, because the model's context line and the reads with the switch off use it;
+  - "Nothing is overdue." only when the read says it looked;
+  - an ask that names school goes to the model, as code's list includes reminders;
+  - `get_energy_estimate` left the router reads: its GET can store a proposal.
 - **Owed:** one paid live run of the `wide_reads` eval suite; then turning the switch on, which also means re-recording `voice21`, `money`, `homes` and `routing`, whose recorded first rounds call the reads the router would now run.
 - ADR 0097 amended 2026-12-03.

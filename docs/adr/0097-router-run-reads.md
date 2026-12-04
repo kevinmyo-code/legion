@@ -44,7 +44,7 @@ Kevin: *"skip the second round more often: widen router-run reads (ADR 0097) and
 - **More reads the router runs**, each only when the words are the question and nothing else (`server/agents/legion/router_reads.py`, `WIDE_READS`). The model then answers in one round:
   - day: `read_list` (reminders, the to-do list); `read_calendar` for this week or a named weekday;
   - money: `monthly_spend`, `budgets`, `list_pending_transactions`, `net_worth`, `runway`, `cash_flow`;
-  - body: `list_goals`, `get_energy_estimate`;
+  - body: `list_goals`;
   - concierge: `list_memories` for "what's in my memory".
 - **A day follow-up's read.** "and tomorrow?", "what about Friday" re-runs `read_calendar` for that day, only when the last turn was the day specialist's and its one read was the calendar.
 - **Two answers code says, with no model round** (`server/agents/legion/read_words.py`):
@@ -52,6 +52,9 @@ Kevin: *"skip the second round more often: widen router-run reads (ADR 0097) and
   - `read_list`: the open reminders, then the to-do list.
 
   Code speaks only when the whole utterance is that ask ("what's due today and how are my grades" is read, not said), the read is the turn's one read, and the words can be made whole. Otherwise the model answers from the read in one round. "This week" is today and the six days after it.
+- **One today.** The router builds the window from the turn's day: the device's, when it sends its UTC offset. The read counts overdue rows and words "today" on the household's zone, UTC when it has none. Code speaks only when the read's own today is the turn's day, and every "today", "tomorrow" or "yesterday" a row carries means that day. Otherwise the model answers. "Nothing is overdue." is said only when the read itself says it, which it does only once it has looked.
+- **An ask that names school is the model's.** Code's due answer lists everything due, reminders included. "What's due for school", homework and assignments are read, and the model answers.
+- **`get_energy_estimate` is not a router read.** It is labelled a read, but its GET can store a proposal. The model still calls it as before.
 
 **Limits, unchanged and checked at load** (`check_router_reads` covers the wide table):
 
