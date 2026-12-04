@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from agents.legion.flags import LATE_ANSWERS_ENV
 from agents.runtime import model as m
 from tests.test_agents_late import (  # noqa: F401
     ASK,
@@ -69,3 +70,17 @@ def test_a_plain_code_answer_still_says_it_is_clean(
     events = _turn(auth_client, ASK)
     assert [d.get("role") for k, d in events if k == "sentence"] == ["answer"]
     assert _done(events)["tainted"] is False
+
+
+def test_the_gentle_line_done_is_unchanged_whatever_the_switch(
+    auth_client, household_user, door_on, fake_model, monkeypatch
+):
+    # The gentle check shares the code-answer path and runs with the switch off: its `done` gains
+    # no `tainted` field from the late-answer path (switch on and off alike).
+    from agents.voice import distress_phrases
+
+    for switch in ("off", "on"):
+        monkeypatch.setenv(LATE_ANSWERS_ENV, switch)
+        events = _turn(auth_client, "I can't keep doing this, what's even on my calendar")
+        assert [d["text"] for k, d in events if k == "sentence"] == [distress_phrases.LINE]
+        assert "tainted" not in _done(events)
