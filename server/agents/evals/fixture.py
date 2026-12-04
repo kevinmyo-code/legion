@@ -40,7 +40,7 @@ class Facts:
     ALL_DAY_TOMORROW = "Campus career fair"
     REMINDER_SOON = "Renew the car registration"
     REMINDER_TODAY = "Call the landlord"
-    # `seed: repeating` only: a daily reminder anchored on a fixed past day, 2024-02-29 08:00.
+    # `seed: repeating` only: a daily reminder anchored on a fixed past day, 2024-02-29.
     REMINDER_DAILY = "Take vitamins"
     TODO_A = "Buy printer ink"
     TODO_B = "Return library book"
