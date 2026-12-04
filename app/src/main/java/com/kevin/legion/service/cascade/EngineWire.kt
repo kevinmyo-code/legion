@@ -59,8 +59,10 @@ internal interface EngineWire {
     /**
      * The phone's decision on a held turn (Contract v2, hold): `POST /api/agents/turn/<id>/go` (the
      * engine answers it) or `.../take` (the phone keeps it; nothing acts, nothing is recorded).
+     * [heard] is what he heard of an earlier cut-off reply (`heard_until`), stored by the engine
+     * whatever the decision's answer (review r2 L4); null sends none.
      */
-    suspend fun decide(turnId: String, go: Boolean): WireReply
+    suspend fun decide(turnId: String, go: Boolean, heard: JSONObject? = null): WireReply
 
     /** `POST /api/agents/turn/<id>/cancel`. */
     suspend fun cancel(turnId: String): WireReply

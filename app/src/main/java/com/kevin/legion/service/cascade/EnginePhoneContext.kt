@@ -8,7 +8,8 @@ import java.util.TimeZone
  * What the engine cannot know about this conversation unless the phone says so (Contract v2
  * `client_facts`): the turns and lines the PHONE answered since the engine's last turn, the last line
  * it spoke, whether that line read outside text, his language, the clock's offset, and how much of a
- * cut-off engine reply he heard. Sent on the engine's next turn, then cleared.
+ * cut-off engine reply he heard. Sent on the engine's next turn, then cleared; what he heard stays
+ * until a later cut replaces it or a resume takes it back ([heard]).
  *
  * Read-through answers are never sent in clear: a tainted phone turn goes with its answer blanked
  * (the engine blanks it too), and a read-through line is never a `prior_line`; it sets
@@ -47,7 +48,6 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
         turns.clear()
         priorLine = null
         carryTainted = false
-        heardUntil = null
         engineTurnRecorded = true
     }
 
@@ -77,6 +77,15 @@ internal class EnginePhoneContext(private val clock: () -> Long = System::curren
         lastEngineTurn = null
         return turn
     }
+
+    /**
+     * What he heard of a cut-off engine reply (`heard_until`), for every turn and every decision on a
+     * held turn (`go`, `take`) until a later cut replaces it or [uncut] takes it back (review r2 L4).
+     * Not cleared when a turn carries it: that turn may never be the engine's (a take then a repost,
+     * a stop's take, a go after the engine's 5 s hold ran out), and the engine stores a repeat once.
+     */
+    @Synchronized
+    fun heard(): JSONObject? = heardUntil
 
     /**
      * The cut [cutOff] noted for [turn] did not happen: a held barge-in said nothing and the reply

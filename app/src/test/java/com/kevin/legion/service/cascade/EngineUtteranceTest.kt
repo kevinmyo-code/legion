@@ -8,6 +8,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +32,12 @@ class EngineUtteranceTest {
         streamed: Boolean = true,
         tail: CoroutineScope = scope,
         gate: kotlinx.coroutines.Job? = null,
-    ) = EngineUtterance(1, UtteranceSetup(wire, scope, tail, { meta }, streamed, gate), { switched.add(it) })
+        heard: () -> JSONObject? = { null },
+    ) = EngineUtterance(
+        1,
+        UtteranceSetup(wire, scope, tail, { meta }, streamed, gate, heard = heard),
+        { switched.add(it) },
+    )
 
     /** One second of a 220 Hz tone over near-silence: voiced by [SttGuard.voicedMs]'s measure. */
     private fun voice(): ByteArray {
@@ -193,6 +199,35 @@ class EngineUtteranceTest {
         u.release()
         kotlinx.coroutines.delay(20)
         assertEquals(listOf("take:${u.turnId}"), wire.decisions)
+    }
+
+    @Test
+    fun `a decision carries what he heard as it stands when it goes, and none once taken back`() = runBlocking {
+        // Review r2 L4: a stop's take may be the conversation's last word, so the take carries the cut.
+        var noted: JSONObject? = JSONObject().put("turn_id", "t1").put("chars", 12)
+        suspend fun heardOut(): EngineUtterance {
+            wire.streamAnswers.add(heardStream)
+            val u = utterance(this, heard = { noted })
+            val pcm = voice()
+            u.audio(pcm, 0, pcm.size)
+            u.end()
+            u.result(1_000)
+            return u
+        }
+        val stop = heardOut()
+        stop.release()
+        kotlinx.coroutines.delay(20)
+        assertEquals(12, wire.decisionsHeard.getValue("take:${stop.turnId}").getInt("chars"))
+        val his = heardOut()
+        his.go()
+        assertEquals("t1", wire.decisionsHeard.getValue("go:${his.turnId}").getString("turn_id"))
+        // A resume takes its cut back before its take: nothing goes as heard.
+        noted = null
+        val cough = heardOut()
+        cough.release()
+        kotlinx.coroutines.delay(20)
+        assertTrue(wire.decisions.contains("take:${cough.turnId}"))
+        assertFalse(wire.decisionsHeard.containsKey("take:${cough.turnId}"))
     }
 
     @Test

@@ -165,7 +165,7 @@ internal class EngineBrain(
         if (state != State.ON || !cloudVoice) {
             null
         } else {
-            val setup = UtteranceSetup(wire, scope, tail, ::meta, !streamOff, lastCancel, early)
+            val setup = UtteranceSetup(wire, scope, tail, ::meta, !streamOff, lastCancel, early, context::heard)
             EngineUtterance(ids.incrementAndGet(), setup, ::switchedOff, { lastCancel = it })
         }
 

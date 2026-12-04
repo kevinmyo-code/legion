@@ -83,13 +83,14 @@ internal class ReplyPlayer(
     /**
      * Holds playback where it is (a suspected barge-in, [BargeHold]): the track keeps what it has, a
      * write waits, and a drain does not count the time. [resume] plays on from the same frame; [flush]
-     * or [release] drop it.
+     * or [release] drop it. [gen] is the [generation] read before the hold: false, and nothing
+     * paused, once a [flush] came in between (a tap), so no later reply is left waiting (review r2 L2).
      */
-    fun pause() {
-        synchronized(lock) {
-            paused = true
-            track?.let { runCatching { it.pause() } }
-        }
+    fun pause(gen: Int): Boolean = synchronized(lock) {
+        if (released || gen != generation.get()) return@synchronized false
+        paused = true
+        track?.let { runCatching { it.pause() } }
+        true
     }
 
     /** Plays on from the frame [pause] held. False when nothing was paused. */
