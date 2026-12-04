@@ -35,10 +35,14 @@ class ReplySpeakerTest {
         val frameDelayMs: Long = 0,
         groups: Boolean = false,
         val streamLive: Boolean = false,
+        override val moods: Set<Mood> = emptySet(),
     ) : TextToSpeech {
         override val sampleRate = 24_000
         override val groupsSentences = groups
         val asked = Collections.synchronizedList(mutableListOf<String>())
+
+        /** Each clip's tone, in the order asked. */
+        val tones = Collections.synchronizedList(mutableListOf<Mood>())
         private var nextId = 0
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -87,13 +91,19 @@ class ReplySpeakerTest {
             override suspend fun outcome() = done.await()
         }
 
-        override fun speak(text: String): SpeechClip {
+        override fun speak(text: String): SpeechClip = speak(text, Mood.NEUTRAL)
+
+        override fun speak(text: String, mood: Mood): SpeechClip {
             asked.add(text)
+            tones.add(mood)
             return Clip(nextId++, text, false).also { it.produce() }
         }
 
-        override fun openStream(): StreamingSpeechClip {
+        override fun openStream(): StreamingSpeechClip = openStream(Mood.NEUTRAL)
+
+        override fun openStream(mood: Mood): StreamingSpeechClip {
             asked.add("<stream>")
+            tones.add(mood)
             return Clip(nextId++, "", true)
         }
     }
@@ -875,5 +885,117 @@ class ReplySpeakerTest {
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
         assertEquals(listOf("Done: added milk to Groceries.", "Anything else?"), voice.asked)
         assertEquals(1, dropped)
+    }
+
+    // --- mood per reply (Voice 8) -------------------------------------------------------------------
+
+    @Test
+    fun `the model's clips carry the reply's mood, a filler before them never does`() = runBlocking<Unit> {
+        val voice = FakeVoice(moods = Mood.entries.toSet())
+        val s = speaker(voice, Ear())
+        s.filler("One moment.")
+        assertTrue(s.mood(Mood.UPBEAT))
+        s.text("Great news. It passed.")
+        s.finishText()
+        assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+        assertEquals(listOf("One moment.", "Great news.", "It passed."), voice.asked)
+        assertEquals(listOf(Mood.NEUTRAL, Mood.UPBEAT, Mood.UPBEAT), voice.tones)
+    }
+
+    @Test
+    fun `a streamed reply opens in its mood`() = runBlocking<Unit> {
+        val voice = FakeVoice(streamsText = true, moods = Mood.entries.toSet())
+        val s = speaker(voice, Ear())
+        assertTrue(s.mood(Mood.DRY))
+        s.text("Bold choice, skipping leg day. ")
+        s.finishText()
+        assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+        assertEquals(listOf("<stream>"), voice.asked)
+        assertEquals(listOf(Mood.DRY), voice.tones)
+        assertEquals("Bold choice, skipping leg day.", s.spoken())
+    }
+
+    @Test
+    fun `a mood after the first words, or one the voice lacks, is not taken`() = runBlocking<Unit> {
+        val plain = FakeVoice()
+        val a = speaker(plain, Ear())
+        assertFalse(a.mood(Mood.UPBEAT))
+        a.text("Done.")
+        a.finishText()
+        withTimeout(2_000) { a.await() }
+        assertEquals(listOf(Mood.NEUTRAL), plain.tones)
+
+        val toned = FakeVoice(moods = Mood.entries.toSet())
+        val b = speaker(toned, Ear())
+        b.text("Done. ")
+        assertFalse(b.mood(Mood.UPBEAT))
+        b.text("All of it.")
+        b.finishText()
+        withTimeout(2_000) { b.await() }
+        assertEquals(listOf(Mood.NEUTRAL, Mood.NEUTRAL), toned.tones)
+    }
+
+    @Test
+    fun `a failure line after the model's words, and a scripted line, are said in no mood`() = runBlocking<Unit> {
+        for (streams in listOf(false, true)) {
+            val voice = FakeVoice(streamsText = streams, moods = Mood.entries.toSet())
+            val s = speaker(voice, Ear())
+            assertTrue(s.mood(Mood.UPBEAT))
+            s.text("The light is on. ")
+            s.plainFromHere()
+            s.text(" I could not save the note.")
+            s.finishText()
+            assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+            assertEquals(listOf(Mood.UPBEAT, Mood.NEUTRAL), voice.tones)
+        }
+        val voice = FakeVoice(moods = Mood.entries.toSet())
+        val s = speaker(voice, Ear())
+        assertTrue(s.mood(Mood.WARM))
+        s.say("That did not go through.")
+        withTimeout(2_000) { s.await() }
+        assertEquals(listOf(Mood.NEUTRAL), voice.tones)
+    }
+
+    @Test
+    fun `a figure the phone says itself, and the model's words after it, are said in no mood`() = runBlocking<Unit> {
+        for (streams in listOf(false, true)) {
+            // Words in a mood, then the figure: the words keep their tone, the rest is plain.
+            val a = FakeVoice(streamsText = streams, moods = Mood.entries.toSet())
+            val s = speaker(a, Ear())
+            assertTrue(s.mood(Mood.UPBEAT))
+            s.text("The car is fine. ")
+            s.roundEnded()
+            assertTrue(s.mood(Mood.NEUTRAL))
+            s.text("Net cash is forty-five dollars. ")
+            assertFalse(s.mood(Mood.UPBEAT))
+            s.text("Your quiz is due tonight.")
+            s.finishText()
+            assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+            // Streamed: one clip to the figure, one after. Sentences: one clip each.
+            val plainClips = if (streams) 1 else 2
+            assertEquals("streams=$streams", listOf(Mood.UPBEAT) + List(plainClips) { Mood.NEUTRAL }, a.tones)
+
+            // A mood with no words yet, then the figure: nothing is said in that mood.
+            val b = FakeVoice(streamsText = streams, moods = Mood.entries.toSet())
+            val t = speaker(b, Ear())
+            assertTrue(t.mood(Mood.WARM))
+            t.mood(Mood.NEUTRAL)
+            t.text("Net cash is forty-five dollars. ")
+            t.text("Your quiz is due tonight.")
+            t.finishText()
+            withTimeout(2_000) { t.await() }
+            assertTrue("streams=$streams ${b.tones}", b.tones.isNotEmpty() && b.tones.all { it == Mood.NEUTRAL })
+
+            // The figure first, then the model's tag: too late, the reply stays plain.
+            val c = FakeVoice(streamsText = streams, moods = Mood.entries.toSet())
+            val u = speaker(c, Ear())
+            u.mood(Mood.NEUTRAL)
+            u.text("Net cash is forty-five dollars. ")
+            assertFalse(u.mood(Mood.UPBEAT))
+            u.text("Your quiz is due tonight.")
+            u.finishText()
+            withTimeout(2_000) { u.await() }
+            assertTrue("streams=$streams ${c.tones}", c.tones.isNotEmpty() && c.tones.all { it == Mood.NEUTRAL })
+        }
     }
 }

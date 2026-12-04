@@ -9,6 +9,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -401,6 +402,44 @@ class LaptopVoiceConnectionTest {
         val s = c.openStream()
         assertEquals(TtsOutcome.Failed("bad_request"), s.outcome())
         assertFalse(c.streamsText)
+    }
+
+    // --- mood per reply (Voice 8) -------------------------------------------------------------------
+
+    private fun readyWith(default: String, vararg voices: String) = JSONObject().put("sample_rate", 24000)
+        .put("text_streaming", true).put("default_voice", default).put("voices", JSONArray(voices.toList()))
+
+    private fun voicesAsked(fake: FakeLaptop) = fake.sent
+        .filter { it.getString("type") == "tts.stream.start" || it.getString("type") == "tts.speak" }
+        .map { it.optString("voice").ifEmpty { null } }
+
+    @Test
+    fun `on the ex03 voice a mood's clip names its voice, and neutral names none`() = runBlocking<Unit> {
+        val fake = FakeLaptop(
+            readyTts = readyWith(
+                "ex03_default",
+                "ex03_default", "ex03_calm", "ex03_happy", "ex03_sympathetic", "ex03_sarcastic",
+            ),
+        )
+        val c = connection(fake)
+        c.open(500)
+        assertEquals(Mood.entries.toSet(), c.moods)
+        c.openStream(Mood.UPBEAT)
+        c.openStream(Mood.NEUTRAL)
+        c.speak("Sorry to hear it.", Mood.SYMPATHETIC)
+        c.speak("Right.")
+        assertEquals(listOf("ex03_happy", null, "ex03_sympathetic", null), voicesAsked(fake))
+    }
+
+    @Test
+    fun `another voice offers no mood, so a mood asks for no other speaker`() = runBlocking<Unit> {
+        val fake = FakeLaptop(readyTts = readyWith("ears_p039", "ears_p039", "ex03_happy"))
+        val c = connection(fake)
+        c.open(500)
+        assertEquals(emptySet<Mood>(), c.moods)
+        c.openStream(Mood.UPBEAT)
+        c.speak("Great.", Mood.UPBEAT)
+        assertEquals(listOf<String?>(null, null), voicesAsked(fake))
     }
 
     @Test

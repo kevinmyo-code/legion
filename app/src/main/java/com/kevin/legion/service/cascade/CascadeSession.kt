@@ -983,9 +983,14 @@ internal class CascadeSession(
         )
     }
 
-    /** His turns' preamble: the shared one plus the agenda ([CascadePrompt.withAgenda]). */
+    /**
+     * His turns' preamble: the shared one plus the agenda ([CascadePrompt.withAgenda]) and, on a voice
+     * with moods, the tone tag line ([MoodTag.promptNote]). Not in the cached instruction, so the cloud
+     * voice's cache is the same either way.
+     */
     private fun turnPreamble(): String =
-        CascadePrompt.withAgenda(preamble, agendaNow()) + SpokenLanguages.turnNote(conversationLanguage)
+        CascadePrompt.withAgenda(preamble, agendaNow()) + SpokenLanguages.turnNote(conversationLanguage) +
+            MoodTag.promptNote(backend?.tts?.moods.orEmpty())
 
     /** A write was called: the agenda read at open is withdrawn, and this turn's result says so. */
     private fun noteChange(response: JSONObject) {
@@ -2195,6 +2200,7 @@ internal class CascadeSession(
                 // The check-in line passed: said whole, as written.
                 record.holdLine -> reply.say(result.text.trim())
                 text != null && !quiet && reply.anyText -> {
+                    reply.plainFromHere()
                     reply.text(" $text")
                     reply.finishText()
                 }
@@ -3035,6 +3041,15 @@ internal class CascadeSession(
     }
 
     private fun listenerFor(record: TurnRecord, reply: ReplySpeaker) = object : GeminiTextLoop.Listener {
+        // A check-in's line is said whole and plain ([TurnRecord.holdLine]). The word only, never the text.
+        override fun onMood(mood: Mood) {
+            if (record.holdLine) return
+            val voiced = reply.mood(mood)
+            if (voiced || mood != Mood.NEUTRAL) {
+                LiveLatency.log(LiveLatency.TAG, "reply_mood=${mood.word} voiced=$voiced")
+            }
+        }
+
         override fun onText(delta: String) {
             record.reply.append(delta)
             if (!record.holdLine) reply.text(delta)

@@ -34,10 +34,14 @@ internal object TtsTags {
         RegexOption.IGNORE_CASE,
     )
 
-    /** [text] with every tag removed and the spaces it leaves tidied: what is read, stored and compared. */
+    /**
+     * [text] with every tag removed, a mood tag ([MoodTag]) included, and the spaces it leaves tidied:
+     * what is read, stored and compared.
+     */
     fun strip(text: String): String {
-        if ('<' !in text) return text
-        return TAG.replace(text, "").replace(Regex(" {2,}"), " ").let { s ->
+        val bare = MoodTag.strip(text)
+        if ('<' !in bare) return bare
+        return TAG.replace(bare, "").replace(Regex(" {2,}"), " ").let { s ->
             // A tag at the very start leaves no leading space; one before punctuation leaves none either.
             s.replace(Regex(" +([.,!?;:])"), "$1")
         }
@@ -46,8 +50,11 @@ internal object TtsTags {
     /** True when [text] has any tag. */
     fun hasTag(text: String): Boolean = TAG.containsMatchIn(text)
 
-    /** A figure or bad news: never a tag. */
-    private fun mustBePlain(bare: String): Boolean = FIGURE.containsMatchIn(bare) || BAD_NEWS.containsMatchIn(bare)
+    /** A figure or bad news: never a tag, and never a dry or upbeat tone ([MoodTag.guard]). */
+    fun mustBePlain(bare: String): Boolean = FIGURE.containsMatchIn(bare) || badNews(bare)
+
+    /** Bad news, a refusal or an error: never an upbeat tone ([MoodTag.guard]). */
+    fun badNews(bare: String): Boolean = BAD_NEWS.containsMatchIn(bare)
 
     /** How many tags this reply may still carry. */
     class Budget(var left: Int = MAX_PER_REPLY)
@@ -59,11 +66,12 @@ internal object TtsTags {
      */
     @Suppress("ReturnCount") // no tag, none allowed here, or the kept one
     fun forSpeech(sentence: String, budget: Budget, plain: Boolean = false): String {
-        if (!hasTag(sentence)) return sentence
-        val bare = strip(sentence)
+        val text = MoodTag.strip(sentence)
+        if (!hasTag(text)) return text
+        val bare = strip(text)
         if (plain || budget.left <= 0 || mustBePlain(bare)) return bare
         var kept = false
-        val out = TAG.replace(sentence) { m ->
+        val out = TAG.replace(text) { m ->
             val name = m.groupValues[1].trim().lowercase().replace(Regex("\\s+"), " ")
             if (!kept && name in ALLOWED) {
                 kept = true
