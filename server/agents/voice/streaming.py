@@ -42,8 +42,10 @@ under the 32 MiB HTTP/1 cap (a 28 s utterance is 0.9 MB).
 - The final transcript is the stream's, unless the session failed, stalled past
   `live_stt.FINAL_TIMEOUT_S` or disagreed with itself: then the batch path transcribes the held
   audio (with the hedge rule when its switch is on). `stt_fallback` says which.
-- Whatever the stream heard, the clip still passes the speech module's own gates (too short, too
-  quiet, no voice): a clip they call noise is `ignored: noise`, and the stream's words are dropped.
+- At the end frame, before any wait for words, the clip passes the speech module's own gates (too
+  short, too quiet, no voice): a clip they call noise is `ignored: noise` at once. The session is
+  closed with no end signal (`activityEnd`), the audio it already sent is paid for, nothing falls
+  back to the batch path, and the turn line marks `stt_gated_early`.
   Then the pipeline's checks run on the final words as on every turn (no words, the crisis check,
   the write gate in the turn).
 - A transcript the service blocks is refused as the batch path refuses it (`stt_blocked`), and
@@ -346,15 +348,22 @@ def _read_and_finish(
             else:
                 raise FrameError("bad_request", "Only audio and the end frame follow the metadata.")
         pcm_bytes = bytes(pcm)
+        audio_ms = len(pcm_bytes) // 32
         prompt, output = _estimate(dead, pcm_bytes) if dead is not None else (0, 0)
-        heard = None
+        heard = _gate(pcm_bytes, audio_ms)
         usage_mode = "none"
-        if session is not None:
+        if heard is not None:
+            # Noise: its words would be dropped, so none are waited for. The session closes with
+            # no end signal; the audio it already sent is paid for.
+            marks["stt_gated_early"] = 1
+            if session is not None:
+                prompt, output = _estimate(session, pcm_bytes)
+        elif session is not None:
             try:
                 result = session.finish()
                 prompt, output = result.prompt_tokens, result.output_tokens
                 usage_mode = result.usage_mode
-                heard = _gated_or_heard(pcm_bytes, result.text, result.final_s)
+                heard = _heard(result.text, audio_ms, result.final_s)
             except StreamFailure as exc:
                 failure = str(exc)
                 prompt, output = _estimate(session, pcm_bytes)
@@ -387,16 +396,20 @@ def _estimate(session: TranscribeSession, pcm: bytes) -> tuple[int, int]:
     return session.sent_bytes * AUDIO_TOKENS_PER_S // 32_000 + 1, 0
 
 
-def _gated_or_heard(pcm: bytes, text: str, final_s: float):
-    """The speech module's own gates on the whole clip, whatever the stream heard; then its
-    no-speech rules on the words (`clean_transcript`)."""
-    audio_ms = len(pcm) // 32
+def _gate(pcm: bytes, audio_ms: int):
+    """The speech module's own gates on the whole clip, at the end frame and before any wait for
+    words: a gated `Heard` when the clip is noise (too short, too quiet, no voice), else None."""
     if (
         len(pcm) < speech_mod.MIN_AUDIO_BYTES
         or speech_mod.loudest_100ms(pcm) < speech_mod.LOUDNESS_GATE_RMS
         or not speech_mod.voiced_speech(pcm)
     ):
         return speech_mod.Heard("", audio_ms, 0, gated=True)
+    return None
+
+
+def _heard(text: str, audio_ms: int, final_s: float):
+    """The stream's final words through the speech module's no-speech rules (`clean_transcript`)."""
     return speech_mod.Heard(speech_mod.clean_transcript(text), audio_ms, int(final_s * 1000))
 
 
