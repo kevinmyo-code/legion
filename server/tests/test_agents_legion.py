@@ -68,9 +68,12 @@ def _turn(user, text, model, conversation=None, observe=None):
 
 def test_the_generalist_carries_todays_engine_surface_and_the_twins():
     generalist = specs.load_specs()["generalist"]
-    assert set(generalist.tools) == set(WEB_TOOL_NAMES) | set(TWINS), (
+    # `remember` is the web door's and the concierge's: a save never adds a round to a chat turn
+    # (Kevin, 2026-12-04).
+    web = set(WEB_TOOL_NAMES) - {"remember"}
+    assert set(generalist.tools) == web | set(TWINS), (
         "classify the new registry tool in agents/specs/generalist.yaml",
-        sorted(set(WEB_TOOL_NAMES) ^ (set(generalist.tools) - set(TWINS))),
+        sorted(web ^ (set(generalist.tools) - set(TWINS))),
     )
     assert generalist.taint_ok and generalist.writes_allowed
     # `day`, `money`, `fleet` (T2) and `places`, `body`, `concierge`, `phone` (T3) are the code

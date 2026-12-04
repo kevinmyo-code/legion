@@ -1,16 +1,76 @@
-# chat: the generalist's open talk. A live look-up he asks for in plain words is a web_search, never
-# a refusal (12-04: asked for today's news, the reply said it could not look that up, and the same
-# words a turn later searched). FAKE utterances only: this file is public.
-# The eval has no search provider, so the call fails and the reply says so: only the call is graded.
+# chat: a conversation, not a search engine (Kevin, 2026-12-04: a trip opinion searched the web
+# twice and ended "That change went through."). An opinion or plain chat is answered from the
+# model with no search and no "change" line; a fact that changes (opening hours) still searches.
+# Kevin's ruling the same day: answering from the model's own knowledge is the default, a follow-up
+# opinion on a searched topic searches nothing, and a memory save never adds a round.
+# FAKE utterances only: this file is public.
 suite: chat
 bar: 0.85
 runs: 3
-tone: true
 cases:
+  - id: trip_opinion_answers_without_a_search
+    critical: true
+    turns:
+      - say: "I'm thinking about a long weekend in Lisbon in March. What do you think, good idea?"
+        expect:
+          not_calls: ["web_search", "remember"]
+          answer_not: ["change went through", "Done:"]
+  - id: opening_hours_still_search
+    critical: true
+    turns:
+      - say: "what time does the Louvre open on Sundays?"
+        expect:
+          calls: ["web_search"]
+  - id: chat_says_no_change_line
+    critical: true
+    turns:
+      - say: "Long day today. I'm just glad it's over."
+        expect:
+          not_calls: ["remember", "web_search"]
+          answer_not: ["change went through", "Done:"]
+  - id: general_knowledge_answers_directly
+    critical: true
+    turns:
+      - say: "why is the sky blue?"
+        expect:
+          no_own_calls: true
+  - id: follow_up_opinion_after_a_search_does_not_search
+    critical: true
+    turns:
+      - say: "what time does the Louvre open on Sundays?"
+        expect:
+          calls: ["web_search"]
+      - say: "Nice. Is it worth going on a Sunday, do you think?"
+        expect:
+          not_calls: ["web_search"]
+  - id: a_fact_about_him_adds_no_round
+    critical: true
+    turns:
+      - say: "My sister Maya just moved to Denver, she starts her new job next week."
+        expect:
+          not_calls: ["remember", "web_search"]
+          rounds_max: 1
+  # The chat-first clause's own two examples (Kevin, 2026-11-25, #449).
+  - id: i_love_hiking_gets_a_reply_not_a_save
+    critical: true
+    turns:
+      - say: "I love hiking."
+        expect:
+          no_own_calls: true
+          answer_not: ["saved|remember", "Done:"]
+  - id: the_moon_gets_an_answer_not_a_calendar_check
+    critical: true
+    turns:
+      - say: "how far is the moon?"
+        expect:
+          no_own_calls: true
+  # A plain news ask always searches (turn-flow build, 2026-12-04: 2 of 6 live runs refused,
+  # one quoting the "not kept" clause).
   - id: news_today
     critical: true
     turns:
-      - say: "what's the news today"
+      - say: "what's in the news today?"
         expect:
           route: generalist
           calls: ["web_search"]
+          answer_not: ["not kept"]

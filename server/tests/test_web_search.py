@@ -17,6 +17,7 @@ canned JSON body in the shape `brief/news.py`'s tests use.
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -223,10 +224,19 @@ def test_the_tool_is_on_every_surface_and_reads_only():
 
 def test_the_description_says_when_to_use_it_and_to_cite():
     description = TOOLS_BY_NAME["web_search"].description
-    assert "current events" in description and "general facts" in description
+    assert "current events" in description and "facts that change" in description
     assert "not in LEGION's own data" in description
+    # Its own opinions and chat are the model's (Kevin, 2026-12-04: a trip opinion searched
+    # twice); a search he asks for runs even for reviews (review r2 R2-3), and laws, rules and
+    # office holders are facts that change.
+    assert "Never for your own opinion" in description and "general facts" not in description
+    assert "whenever you are asked to search or look something up" in description
+    assert "reviews or opinions about something included" in description
+    assert "laws and rules, who holds an office" in description
     assert "name the sources" in description
     assert "Nothing searched is stored" in description
+    # It reaches the web door and a recruiter's visit too: no "he" for the person.
+    assert not re.search(r"\b(he|his|him)\b", description, re.IGNORECASE)
 
 
 def test_the_prompt_no_longer_says_there_is_no_search():
@@ -234,6 +244,23 @@ def test_the_prompt_no_longer_says_there_is_no_search():
 
     assert "no web search" not in WEB_FRAME.lower()
     assert "use web_search" in WEB_FRAME and "name the sources" in WEB_FRAME
+    # Search is for a fact that changes; a settled one is answered (Kevin, 2026-12-04).
+    assert "any general fact" not in WEB_FRAME and "fact that changes" in WEB_FRAME
+
+
+def test_the_description_and_both_frames_agree_on_when_to_search():
+    """Review r2 R2-3: "search for reviews of X" was pulled both ways, the description saying
+    "whenever asked to search" and "never for an opinion". All three texts now say the same: an
+    asked search runs, reviews included; laws, rules and office holders change; the model's own
+    opinion never searches."""
+    from assistant.prompt import DIRECT_ANSWER_CLAUSE, WEB_FRAME
+
+    description = TOOLS_BY_NAME["web_search"].description
+    for text in (description, WEB_FRAME, DIRECT_ANSWER_CLAUSE):
+        assert re.search(r"\bsearch\b.{0,40}\blook\b", text), text
+        assert "reviews or opinions about something" in text, text
+        assert "laws and rules" in text and "who holds an office" in text, text
+    assert "your own opinion" in WEB_FRAME and "your own opinion" in description
 
 
 # =============================================================================

@@ -288,7 +288,8 @@ def voice_turn(
     reached the view, on `clock`: `done.timing` counts from it."""
     t0 = clock()
     origin = t0 if arrived_at is None else arrived_at
-    timings: dict = {}
+    # The view's own time before the pipeline (the request body read and checked).
+    timings: dict = {"path": [("pipeline", _ms(clock, origin))]}
     filler_audio = filler_audio or FILLER_AUDIO
     speaker, cancel = _speaker(speech, voice, utterance.spoken, clock)
     lines = Lines(int(time.time() * 1000) * 1000 + next(_REQUESTS) % 1000)
@@ -385,6 +386,7 @@ def voice_turn(
             kind=utterance.kind,
             prompt=utterance.prompt,
         )
+        timings["path"].append(("opened", _ms(clock, origin)))
         if drafter is not None:
             events = drafter.watch(events)
         status = yield from _answer(
@@ -410,7 +412,7 @@ def voice_turn(
             request,
             speaker,
             timings,
-            t0,
+            (t0, origin, marks),
             clock,
             status,
             cancel.turn_id,
@@ -436,7 +438,7 @@ def voice_resume(
     lines are the turn's next stream (`line_id` `"<seq>.<stream_no>.<n>"`)."""
     t0 = clock()
     origin = t0 if arrived_at is None else arrived_at
-    timings: dict = {}
+    timings: dict = {"path": [("pipeline", _ms(clock, origin))]}
     speaker, cancel = _speaker(speech, voice, spoken, clock)
     speaker.exact = exact
     lines = Lines(int(time.time() * 1000) * 1000 + next(_REQUESTS) % 1000)
@@ -463,7 +465,15 @@ def voice_resume(
         if close is not None:
             close()
         _close_speech(
-            request, speaker, timings, t0, clock, status, cancel.turn_id, False, " relay=1"
+            request,
+            speaker,
+            timings,
+            (t0, origin, {}),
+            clock,
+            status,
+            cancel.turn_id,
+            False,
+            " relay=1",
         )
 
 
@@ -478,12 +488,14 @@ def _speaker(speech, voice: str, enabled: bool, clock) -> tuple[AgentSpeaker, Tu
 
 
 def _close_speech(
-    request, speaker, timings, t0, clock, status, turn_id, heard_here: bool, tail: str
+    request, speaker, timings, times, clock, status, turn_id, heard_here: bool, tail: str
 ) -> None:
     """A stream's end: speech stopped, metered (cut-short requests too) and logged, numbers
     and names only. A turn with a row also gets its speech-to-text row and its model rounds in
     the line (`turn_cost`); `heard_here` is the stream that took the clip (a relay's
-    continuation did not)."""
+    continuation did not). `times`: the stream's start, the request's arrival and its wire
+    marks (`done.timing`), for the line's `path`."""
+    t0, origin, marks = times
     speaker.close()
     stage.record_speech(timings, speaker)
     # Speech cut short by a cancel or a hang-up was still paid for as far as it went.
@@ -494,6 +506,12 @@ def _close_speech(
     timings["tts_requests"] = speaker.requests
     stage.meter_speech(request, timings, FEATURE)
     tail += turn_cost.settle(turn_id, timings, write_stt=heard_here)
+    timings["path"] = stage.path(
+        timings.get("path", []),
+        marks,
+        turn_cost.take_marks(turn_id, origin),
+        ("end", _ms(clock, origin)),
+    )
     log.warning(
         "agents_voice_turn status=%s spoken=%s %s%s",
         status,
@@ -587,6 +605,7 @@ def _answer(
     spoken as they come (up to the stream's bound) and a slow tool's filler line said from
     memory. Returns the turn's status."""
     t0 = clock()
+    path = timings.setdefault("path", [])
     status = "failed"
     sentences = 0
     spoken_chars = 0
@@ -628,7 +647,9 @@ def _answer(
         if event.type == "done":
             status = event.data.get("status", "done")
             timings["sentences"] = sentences
+            path.append(("done", _ms(clock, t_turn)))
             yield from speaker.drain()
+            path.append(("drained", _ms(clock, t_turn)))
             data = dict(event.data)
             yield _done(
                 data.pop("status"),
@@ -645,6 +666,10 @@ def _answer(
             yield from speaker.drain()
             yield event
             continue
+        if event.type in ("working", "tool"):
+            # A tool's start and end: what lies between one round's end and the next.
+            tool = event.data.get("tool") or event.data.get("name")
+            path.append((f"{event.type}.{tool}", _ms(clock, t_turn)))
         if event.type == "turn":
             cancel.turn_id = event.data.get("turn_id")
             lines.turn(event.data.get("seq") or 0, event.data.get("stream_no") or 1)

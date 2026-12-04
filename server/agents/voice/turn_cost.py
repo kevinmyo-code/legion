@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 from django.db import DatabaseError, transaction
 from django.db.models import Count, Sum
@@ -46,6 +47,25 @@ def note_router(turn_id, ms: int) -> None:
 def _take_router(turn_id) -> int | None:
     with _ROUTER_LOCK:
         return _ROUTER_MS.pop(str(turn_id), None)
+
+
+# When the turn's router decided and each graph node ended (`time.monotonic()`, the voice door's
+# clock), handed to the log line's `path` the same way. Names only, never words.
+_MARKS: dict = {}
+
+
+def note_mark(turn_id, name: str) -> None:
+    with _ROUTER_LOCK:
+        _MARKS.setdefault(str(turn_id), []).append((name, time.monotonic()))
+        while len(_MARKS) > _ROUTER_KEEP:
+            _MARKS.pop(next(iter(_MARKS)))
+
+
+def take_marks(turn_id, origin: float) -> list[tuple[str, int]]:
+    """The turn's marks as ms from `origin` (the request's arrival); empty when none."""
+    with _ROUTER_LOCK:
+        marks = _MARKS.pop(str(turn_id), []) if turn_id else []
+    return [(name, int((at - origin) * 1000)) for name, at in marks]
 
 
 STT_NODE = "stt"

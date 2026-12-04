@@ -175,17 +175,19 @@ def test_a_changed_guess_cancels_the_draft_and_drafts_again(household_user, on):
 
 
 def test_a_tool_call_on_a_draft_runs_nothing_until_the_final_words_match(household_user, on):
+    # Words the generalist answers: an asked save ("please remember X") is the concierge's and
+    # never drafted (`router.decide`, `remember_ask`).
     request = member_request(household_user)
     models = Models([m.call("remember", {"text": "likes window seats"})])
     d = drafter(request, models)
-    draft(d, "please remember window seats are my favourite")
+    draft(d, "i can't remember if window seats are my favourite")
     # The draft's round is over: it asked for a write, and nothing ran or was stored.
     assert not AgentTurn.objects.exists()
     assert not AgentToolCall.objects.exists()
     assert not AgentConversation.objects.exists()
     # The final words differ: the planned call never runs.
     turn_model = m.FakeModel([m.say("Noted.")])
-    answer(request, d, "please remember aisle seats are my favourite", turn_model)
+    answer(request, d, "i can't remember if aisle seats are my favourite", turn_model)
     assert not AgentToolCall.objects.filter(tool="remember").exists()
     assert AgentModelCall.objects.filter(node=preempt.NODE).count() == 1
 
@@ -194,9 +196,10 @@ def test_a_matching_drafts_call_runs_after_the_final_words_through_the_gateway(h
     request = member_request(household_user)
     models = Models([m.call("remember", {"text": "likes window seats"})])
     d = drafter(request, models)
-    draft(d, "please remember window seats are my favourite")
+    draft(d, "i can't remember if window seats are my favourite")
     turn_model = m.FakeModel([m.say("Noted.")])
-    events, _c = answer(request, d, "Please remember window seats are my favourite.", turn_model)
+    final = "I can't remember if window seats are my favourite."
+    events, _c = answer(request, d, final, turn_model)
     # The call ran once, in the turn, recorded as the turn's own (its guard decided the rest).
     assert AgentToolCall.objects.filter(tool="remember").count() == 1
     assert len(turn_model.requests) == 1

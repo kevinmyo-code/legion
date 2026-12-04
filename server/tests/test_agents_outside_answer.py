@@ -90,6 +90,74 @@ def test_the_engine_prompt_carries_the_instruction_line():
     assert INSTRUCTION in prompt
 
 
+def test_a_follow_up_looks_up_only_a_specific_fact_again():
+    # Kevin, 2026-12-04: one search chained a search onto every follow-up. Only a specific fact
+    # the search returned is looked up again; an opinion on the same topic is the model's own.
+    prompt = " ".join((ROOT / "server/agents/specs/generalist.md").read_text("utf-8").split())
+    assert '"That topic again" means only asking for a specific fact that search returned' in prompt
+    assert "never repeat that fact from memory" in prompt
+    assert "An opinion, a suggestion or chat about the same topic" in prompt
+    assert "answered from what you know, with no search" in prompt
+
+
+def test_every_specialist_answers_from_its_own_knowledge_by_default():
+    from agents.specs.locked import LOCKED
+    from assistant.prompt import MEMORY_CLAUSE
+
+    line = "Opinions, suggestions and plans you are asked to make are chat too"
+    assert line in LOCKED and "with no tool and no search" in LOCKED
+    # Saving is never the model's own choice on the engine brain; the web door is unchanged.
+    assert "never call remember on your own" in LOCKED
+    assert "never call remember on your own" not in MEMORY_CLAUSE
+
+
+def test_the_engine_recalls_a_memory_only_when_asked():
+    # The phone's trigger (`MemoryToolbox.DESCRIPTION`): recall on an ask, never before every
+    # answer about his life, which would run a tool on chat. The web door keeps its own.
+    from agents.specs.locked import LOCKED
+    from assistant.prompt import MEMORY_CLAUSE
+
+    ask = "When they ask what you remember or mention someone or something from before"
+    assert ask in LOCKED and "Before answering anything about their past" not in LOCKED
+    assert "Before answering anything about their past" in MEMORY_CLAUSE
+
+
+def test_the_engine_prompt_keeps_the_chat_first_rule():
+    """Presence, in the style of the phone's `AriaBrainHonestyClauseTest`: chat is the default
+    (Kevin, 2026-11-25, #449), lost once when the brain moved to the engine. Both halves and both
+    examples, in every specialist's prompt, and the same words as the phone's clause."""
+    from agents.legion.specs import load_specs
+    from agents.legion.turn import system_for
+    from agents.specs.locked import LOCKED
+    from assistant.prompt import CHAT_FIRST_CLAUSE
+
+    for words in (
+        "Always call the matching tool before claiming you've done something.",
+        "Chat and general questions need no tool.",
+        "Use his calendar, memory or records only when asked about them;",
+        "confirm a memory save only when asked.",
+        '"I love hiking" gets a reply, not a save;',
+        '"how far is the moon?" an answer, not a calendar check.',
+    ):
+        assert words in CHAT_FIRST_CLAUSE and words in LOCKED, words
+    for name, spec in load_specs().items():
+        assert CHAT_FIRST_CLAUSE in system_for(spec, None), name
+
+
+def test_the_chat_first_rule_is_the_phones_word_for_word():
+    from assistant.prompt import CHAT_FIRST_CLAUSE
+    from tests.kotlin_strings import ANDROID_SRC, read_constant
+
+    phone = read_constant(ANDROID_SRC / "ai" / "AriaBrain.kt", "CHAT_FIRST_CLAUSE")
+    assert phone == CHAT_FIRST_CLAUSE, "the engine's chat-first rule drifted from the phone's"
+
+
+def test_a_plain_news_ask_always_searches():
+    prompt = " ".join((ROOT / "server/agents/specs/generalist.md").read_text("utf-8").split())
+    assert "A plain ask for the news or today's headlines always gets a fresh web_search" in prompt
+    assert '"not kept" is about an answer already given, never a reason to refuse' in prompt
+
+
 def _replayed(*turns: list[dict]) -> list[dict]:
     history = []
     for contents in turns:

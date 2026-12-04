@@ -1,5 +1,5 @@
 name: generalist
-version: 15
+version: 16
 # Every registry tool the web assistant has today (assistant.surface.WEB_TOOL_NAMES), plus the
 # engine twins of the phone's day reads and (ticket 03) of its goal, pending-transaction, advice
 # and why-did-you-say-that tools. The aspect-engine records twins retired 2026-11-24.
@@ -60,7 +60,8 @@ tools:
     - recall_memory
     - search_past_chats
     - list_memories
-    - remember
+    # `remember` is not offered here (Kevin, 2026-12-04): a save never adds a round before an
+    # answer. Saving is automatic (ADR 0075, #454); a "remember that" routes to `concierge`.
     - forget_memory
     - get_energy_estimate
     - get_weight_trend

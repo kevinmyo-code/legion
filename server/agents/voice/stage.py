@@ -55,7 +55,24 @@ TIMING_KEYS = (
     "stt_mode",
     "round_detail",
     "tool_detail",
+    # One timeline, ms from the request's arrival at the view, in order: `name:ms` joined by `|`
+    # (`path` below). Shows where the time went between the marks above: the view before the
+    # pipeline, the router, each tool's start and end, each graph node's end, the `done`.
+    "path",
 )
+
+
+def path(own: list, wire: dict, nodes: list, end: tuple) -> str:
+    """The turn's `path` field: the pipeline's own marks, its wire marks (`done.timing`'s `_ms`
+    keys only, the suffix dropped; `stt_fallback` is a flag, not a time), the router's and each
+    graph node's (`turn_cost.take_marks`), and the end, sorted by time. Names and numbers only."""
+    marks = [*own, *nodes, end]
+    marks += [
+        (k.removesuffix("_ms"), v)
+        for k, v in wire.items()
+        if k.endswith("_ms") and isinstance(v, int)
+    ]
+    return "|".join(f"{name}:{ms}" for name, ms in sorted(marks, key=lambda m: m[1]))
 
 
 def timing_values(timings: dict) -> str:

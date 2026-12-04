@@ -502,6 +502,7 @@ def run_turn(
             # A test-mode turn acts on nothing, and a read is the first thing it would do.
             decision = decision.without_reads()
         turn_cost.note_router(turn.pk, int((time.monotonic() - routed_at) * 1000))
+        turn_cost.note_mark(turn.pk, "router")
         agent = decision.name
         store.agent = agent
     ctx = context(

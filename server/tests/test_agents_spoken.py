@@ -520,6 +520,95 @@ def test_a_write_with_no_certain_verb_gets_the_generic_line_only_when_nothing_wa
     assert done_line(fact, "I marked it done.") is None
 
 
+def test_an_asked_for_save_is_confirmed_unless_the_reply_names_it():
+    # Only the concierge keeps a memory, and only when asked (generalist.yaml, AGENT_MEMORY_CLAUSE),
+    # so a save is one he asked for, and is confirmed as the phone does (`CascadeRules.doneLine`).
+    from agents.legion.done_lines import done_line
+
+    fact = [{"tool": "remember", "title": "Sam wants to see Kyoto"}]
+    assert done_line(fact, "Okay.") == "Done: saved Sam wants to see Kyoto."
+    assert done_line(fact, "Noted: Sam wants to see Kyoto.") is None
+
+
+def test_a_turn_that_saved_a_memory_confirms_it_after_the_answer():
+    from agents.legion.gateway import write_fact
+
+    state = _state()
+    fact = write_fact("remember", {"memory": {"id": "m1", "text": "Sam wants to see Kyoto"}})
+
+    def made():
+        state.actions.append({"name": "remember", "writes": True, "ok": True})
+
+    tool = ev.Event("tool", {"name": "remember", "ok": True, "write_fact": fact})
+    said, _ = _run(state, [tool, made, S("Okay.")])
+    assert said == ["Okay.", "Done: saved Sam wants to see Kyoto."]
+
+
+def test_an_update_is_said_with_its_own_verb():
+    from agents.legion.done_lines import done_line
+
+    assert done_line([{"tool": "update_event", "title": "dentist"}], "Okay.") == (
+        "Done: updated dentist."
+    )
+
+
+@pytest.mark.parametrize(
+    "tool,structured,title",
+    [
+        ("add_event", {"row": {"title": "dentist"}}, "dentist"),
+        ("remember", {"memory": {"id": "m1", "text": "likes tea"}}, "likes tea"),
+        ("set_goal", {"goal": {"goal_id": "g", "statement": "run a 10k"}, "revised": False},
+         "run a 10k"),
+        ("log_pending_transaction", {"pending": {"description": "coffee", "amount_cents": -450}},
+         "coffee"),
+        ("save_meal", {"saved_meal": {"id": "s", "name": "oats"}}, "oats"),
+        ("finish_workout", {"name": "push day"}, "push day"),
+    ],
+)
+def test_a_write_fact_reads_the_row_its_result_wraps(tool, structured, title):
+    from agents.legion.gateway import write_fact
+
+    assert write_fact(tool, structured) == {"tool": tool, "title": title}
+
+
+# Where each write tool's result keeps its row (audit 2026-12-04): `gateway._WRAPPED_ROWS` reads
+# the wrapped ones; None is read at the top level. A new write tool is a decision made here.
+WRITE_RESULTS = {
+    "row": {
+        "add_checklist_item", "add_event", "archive_checklist", "create_checklist",
+        "delete_event", "delete_purchase", "delete_record", "log_purchase",
+        "remove_checklist_item", "skip_event_occurrence", "tick_checklist_item",
+        "update_event", "write_record",
+    },
+    "memory": {"remember"},
+    "goal": {"set_goal"},
+    "pending": {"log_pending_transaction"},
+    "saved_meal": {"save_meal"},
+    None: {
+        "accept_energy_proposal", "accept_programme_change", "add_backlog_idea", "claude_answer",
+        "claude_assign", "claude_send", "clear_pending_transaction", "close_goal",
+        "delete_saved_meal", "discard_body_plan", "dismiss_energy_proposal",
+        "dismiss_programme_change", "draft_body_plan", "draft_mail", "finish_workout",
+        "forget_memory", "lock_body_plan", "log_meal_option", "log_saved_meal", "log_waist",
+        "pause_watch", "propose_programme_change", "remove_watch", "rename_place", "send_mail",
+        "set_body_profile", "set_watch", "start_workout", "swap_exercise", "tick_workout_set",
+        "untick_checklist_item",
+    },
+}
+
+
+def test_every_write_tool_has_a_known_result_shape():
+    from agents.legion.gateway import _WRAPPED_ROWS
+    from agents.legion.mail.tools import REGISTRY
+    from agents.legion.twins import TWINS
+    from engine_mcp.tools import TOOLS_BY_NAME
+
+    writes = {n for n, t in {**TOOLS_BY_NAME, **TWINS, **REGISTRY}.items() if t.writes}
+    classified = set().union(*WRITE_RESULTS.values())
+    assert writes == classified, (sorted(writes - classified), sorted(classified - writes))
+    assert set(_WRAPPED_ROWS) == {k for k in WRITE_RESULTS if k is not None}
+
+
 def test_a_relayed_write_that_never_came_back_is_said_as_not_confirmed():
     from agents.legion.done_lines import UNCONFIRMED_ONE
 
