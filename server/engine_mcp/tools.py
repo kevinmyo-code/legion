@@ -3626,14 +3626,16 @@ TOOLS: tuple[EngineTool, ...] = (
         title="Search the web",
         description=(
             "Searches the web (Gemini with Google Search) and returns a short answer with the "
-            "names and links of its sources. Use it for current events and news, weather, "
-            "prices, scores, and general facts - what a visa, a law or a term is - anything not "
-            "in LEGION's own data; never for the household's records, which the other tools "
-            "read. Pass the question as `query`, in plain words. When you answer from it, say it "
-            "is from the web and name the sources (\"according to Reuters\"). If it fails, say "
-            "you could not find out; never guess. If it returns an answer with no source, give "
-            "the answer and say you could not confirm it. Nothing searched is "
-            "stored."
+            "names and links of its sources. Use it for facts that change and are not in "
+            "LEGION's own data: opening hours, prices, current events and news, what is on, "
+            "weather, scores, availability; and whenever he asks you to search. Never for an "
+            "opinion, a suggestion, a plan or chat (what he thinks of a trip, ideas for a "
+            "weekend): answer those yourself, with no search. Never for the household's "
+            "records, which the other tools read. Pass the question as `query`, in plain "
+            "words. When you answer from it, say it is from the web and name the sources "
+            "(\"according to Reuters\"). If it fails, say you could not find out; never guess. "
+            "If it returns an answer with no source, give the answer and say you could not "
+            "confirm it. Nothing searched is stored."
         ),
         input_schema=_object(
             {"query": {"type": "string", "minLength": 1, "maxLength": 300}}, ("query",)

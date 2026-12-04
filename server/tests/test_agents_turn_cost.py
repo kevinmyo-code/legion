@@ -113,6 +113,34 @@ def test_the_log_line_splits_the_brain_step(auth_client, engine, caplog):
     assert "Nothing on today" not in " ".join(line.values())
 
 
+def test_the_log_line_carries_one_timeline_through_every_node(auth_client, engine, caplog):
+    """`path`: ms from the request's arrival, in order, from the view's own time (`pipeline`)
+    through the router, each tool's start and end, each graph node's end and the `done` (Kevin,
+    2026-12-04: two gaps of about a second each had no name). Names and numbers only."""
+    caplog.set_level("WARNING", logger=PIPELINE_LOG)
+    engine.rounds = [m.call("read_calendar", {}), m.say("Nothing on today.", 300, 8)]
+    _spoken_turn(auth_client, engine)
+    path = [step.rsplit(":", 1) for step in _line(caplog)["path"].split("|")]
+    names = [name for name, _ in path]
+    times = [int(ms) for _, ms in path]
+    assert times == sorted(times) and times[0] >= 0
+    for name in ("pipeline", "stt_done", "opened", "heard", "router", "working.read_calendar",
+                 "tool.read_calendar", "first_sentence", "node.route", "node.agent", "done",
+                 "drained", "node.finish", "end"):
+        assert name in names, (name, names)
+    assert names.index("router") < names.index("working.read_calendar")
+    assert names.index("tool.read_calendar") < names.index("node.agent") < names.index("done")
+    assert names[-1] == "end"
+    assert "Nothing on today" not in _line(caplog)["path"]
+
+
+def test_the_path_is_sorted_and_drops_the_wire_suffix():
+    own = [("pipeline", 5), ("done", 40)]
+    assert stage.path(own, {"heard_ms": 20, "x": "no"}, [("node.agent", 30)], ("end", 50)) == (
+        "pipeline:5|heard:20|node.agent:30|done:40|end:50"
+    )
+
+
 def test_a_turn_with_no_row_logs_no_turn_and_keeps_llm_usage_only(
     auth_client, engine, caplog, monkeypatch
 ):

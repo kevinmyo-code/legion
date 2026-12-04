@@ -28,6 +28,7 @@ from agents.models import (
     AgentToolCall,
     AgentTurn,
 )
+from agents.voice import turn_cost
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +123,13 @@ class TurnStore:
             write()
 
     def save(self, state, node: str, step: int, events) -> None:
+        try:
+            self._save(state, node, step, events)
+        finally:
+            # The node ended (its checkpoint included): the voice log line's `path`.
+            turn_cost.note_mark(self.turn.pk, f"node.{node}")
+
+    def _save(self, state, node: str, step: int, events) -> None:
         if self._waiting():
             # Built now (the state moves on), written at the go.
             row = self._checkpoint_row(state, node, step, events)

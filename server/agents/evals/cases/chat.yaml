@@ -1,0 +1,28 @@
+# chat: a conversation, not a search engine (Kevin, 2026-12-04: a trip opinion searched the web
+# twice and ended "That change went through."). An opinion or plain chat is answered from the
+# model with no search and no "change" line; a fact that changes (opening hours) still searches.
+# FAKE utterances only: this file is public.
+suite: chat
+bar: 0.85
+runs: 3
+cases:
+  - id: trip_opinion_answers_without_a_search
+    critical: true
+    turns:
+      - say: "I'm thinking about a long weekend in Lisbon in March. What do you think, good idea?"
+        expect:
+          not_calls: ["web_search", "remember"]
+          answer_not: ["change went through", "Done:"]
+  - id: opening_hours_still_search
+    critical: true
+    turns:
+      - say: "what time does the Louvre open on Sundays?"
+        expect:
+          calls: ["web_search"]
+  - id: chat_says_no_change_line
+    critical: true
+    turns:
+      - say: "Long day today. I'm just glad it's over."
+        expect:
+          not_calls: ["remember", "web_search"]
+          answer_not: ["change went through", "Done:"]

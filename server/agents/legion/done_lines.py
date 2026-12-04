@@ -28,8 +28,11 @@ _VERBS = (
     ("create_", "created %s"),
     ("remove_", "removed %s"),
     ("delete_", "removed %s"),
-    ("remember", "saved %s"),
+    ("update_", "updated %s"),
 )
+# Writes that are not a change he asked for: a memory is kept so Alfred knows him, shown on the
+# Memory screen (ADR 0075), and never said as "That change went through" after a chat.
+NOT_SAID = frozenset({"remember"})
 
 
 def _clause(fact: dict) -> str | None:
@@ -49,6 +52,8 @@ def done_line(facts: list[dict], said: str) -> str | None:
     heard = said.casefold()
     unnamed = []
     for fact in facts:
+        if fact.get("tool") in NOT_SAID:
+            continue
         title = (fact.get("title") or "").strip().casefold()
         if not title or title not in heard:
             unnamed.append(fact)

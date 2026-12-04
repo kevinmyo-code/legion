@@ -474,6 +474,17 @@ class LegionGateway:
 
 
 FACT_CHARS = 120
+_ROW_NAMES = ("title", "text", "name")
+# A write result that wraps its row under its own key, and the row's field that names it (audit of
+# every `writes=True` tool, 2026-12-04; `tests/test_agents_spoken.py` pins the list). Any other
+# result is read at its top level.
+_WRAPPED_ROWS = {
+    "row": _ROW_NAMES,
+    "memory": ("text",),
+    "goal": ("statement",),
+    "pending": ("description",),
+    "saved_meal": ("name",),
+}
 
 
 def write_fact(tool: str, structured) -> dict:
@@ -482,8 +493,12 @@ def write_fact(tool: str, structured) -> dict:
     result names neither."""
     fact = {"tool": tool}
     found = structured if isinstance(structured, dict) else {}
-    row = found.get("row") if isinstance(found.get("row"), dict) else found
-    for key, names in (("title", ("title", "text", "name")), ("list", ("list", "checklist"))):
+    row, title_names = found, _ROW_NAMES
+    for wrapper, names in _WRAPPED_ROWS.items():
+        if isinstance(found.get(wrapper), dict):
+            row, title_names = found[wrapper], names
+            break
+    for key, names in (("title", title_names), ("list", ("list", "checklist"))):
         for name in names:
             value = row.get(name)
             if isinstance(value, str) and value.strip():

@@ -223,8 +223,10 @@ def test_the_tool_is_on_every_surface_and_reads_only():
 
 def test_the_description_says_when_to_use_it_and_to_cite():
     description = TOOLS_BY_NAME["web_search"].description
-    assert "current events" in description and "general facts" in description
+    assert "current events" in description and "facts that change" in description
     assert "not in LEGION's own data" in description
+    # Opinions and chat are the model's own (Kevin, 2026-12-04: a trip opinion searched twice).
+    assert "Never for an opinion" in description and "general facts" not in description
     assert "name the sources" in description
     assert "Nothing searched is stored" in description
 
