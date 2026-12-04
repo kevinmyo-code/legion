@@ -373,11 +373,13 @@ def _read_calendar(request, args) -> object:
     if len(series) == cap and (more := open_series.count()) > len(series):
         unreadable.append(f"{more - len(series)} more repeating series")
     kept, cut_day = _whole_days(rows, cap, zone)
+    cut = None
     if cut_day is not None:
-        unreadable.append(
+        cut = (
             f"{'' if counted else 'at least '}{total - len(kept)} more items from "
             f"{label(cut_day)} on (a read lists at most {cap})"
         )
+        unreadable.append(cut)
     # Open tasks and reminders from before the window are due too while the window reaches
     # today (tasks only from `lo`): newest first, and any past the cap are named.
     earlier = []
@@ -457,7 +459,10 @@ def _read_calendar(request, args) -> object:
         "count": len(out_rows),
         "events": out_rows,
     }
-    if not out_rows:
+    if cut is not None:
+        # The counts above are of the rows listed; an empty `events` is not an empty calendar.
+        result["message"] = f"Not everything in this window is listed: {cut}. Say so."
+    elif not out_rows:
         result["message"] = (
             "No calendar rows in this window. Answer what is due from `due`."
             if summary.open
