@@ -102,7 +102,9 @@ def _tone(ms: int = 400) -> bytes:
 def _fixed_setup(monkeypatch, tmp_path, calls, argv):
     def fake_render(key, text):
         calls.append(text)
-        return _tone(max(400, 70 * len(text))), {"candidatesTokenCount": 40, "promptTokenCount": 5}
+        # Every line inside its gate: the longest wait-type line would be 2 s at 70 ms a letter.
+        ms = min(1_200, max(400, 70 * len(text)))
+        return _tone(ms), {"candidatesTokenCount": 40, "promptTokenCount": 5}
 
     key_file = tmp_path / "key.txt"
     key_file.write_text("test-key-not-real", encoding="utf-8")

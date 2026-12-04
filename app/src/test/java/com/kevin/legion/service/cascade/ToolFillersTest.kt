@@ -41,8 +41,9 @@ class ToolFillersTest {
 
     /**
      * Every tool the engine may run on its own side, by the name its `working` event carries: the
-     * `tools: engine:` list of every agent spec (`server/agents/specs/*.yaml`, the generalist and each
-     * specialist). Read from the engine's files, so a tool added there fails here until it is mapped.
+     * `tools: engine:` list of every agent spec (every `.yaml` under `server/agents/specs/`, the
+     * generalist and each specialist). Read from the engine's files, so a tool added there fails here
+     * until it is mapped.
      */
     private fun engineToolNames(): Set<String> {
         var dir: java.io.File? = java.io.File("").absoluteFile

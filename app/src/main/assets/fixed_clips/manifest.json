@@ -165,6 +165,66 @@
       "sha256": "90889c9386219cbd88d360f73b376c4d6afea4207c92b8415d27c51b912557bb"
     },
     {
+      "line": "Ah.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "ack_ah_0.wav",
+      "ms": 600,
+      "sha256": "28d8b30c669df91ada964dd5542e2cc691085d94ae9915f70ad731a646cfd252"
+    },
+    {
+      "line": "Ah.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "ack_ah_1.wav",
+      "ms": 757,
+      "sha256": "5b01e1eb108f94c9769af1b4f944a3748ada21983a1eabcd7e556391962548b9"
+    },
+    {
+      "line": "Yep.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "ack_yep_0.wav",
+      "ms": 508,
+      "sha256": "202e88c3737107c69bef3faf091898b91d5b5fd1bab772cbc9ed32b8b009da14"
+    },
+    {
+      "line": "Yep.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "ack_yep_1.wav",
+      "ms": 380,
+      "sha256": "ff727d749a9f0b76227963056a24d10bbd51a066c6623da2ff50574598477f4f"
+    },
+    {
+      "line": "Mm-hm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "ack_mm_hm_0.wav",
+      "ms": 482,
+      "sha256": "30062a4352e13e7f54edee89d8d174ef66f2f561235327f75f71561e7698db61"
+    },
+    {
+      "line": "Mm-hm.",
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "ack_mm_hm_1.wav",
+      "ms": 438,
+      "sha256": "72911a76866e65d162ea7c56096079f3dd6d9e6317dc13e02b37c29c2ebd34ee"
+    },
+    {
       "line": "Still on it.",
       "slot": "wait",
       "kind": "any",
@@ -263,6 +323,336 @@
       "file": "wait_working_on_it_1.wav",
       "ms": 843,
       "sha256": "87effddf3d932be577e93b1dec2bc602082abcb6fbbaa171f0faf89e0d849967"
+    },
+    {
+      "line": "Hang on a second.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "wait_hang_on_a_second_0.wav",
+      "ms": 1337,
+      "sha256": "35cd3ce86b43f6ae8be1fad43c0018139ecbf9d94245caba27453d5a6bccdb9a"
+    },
+    {
+      "line": "Hang on a second.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "wait_hang_on_a_second_1.wav",
+      "ms": 841,
+      "sha256": "5ed197f011aed38b388eeeb69678a6bb096cc397c73f009a0520fbf00d7efc69"
+    },
+    {
+      "line": "Give me a moment.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "wait_give_me_a_moment_0.wav",
+      "ms": 701,
+      "sha256": "c0d107a1745bb5851fd97ceb78af7d6abcc3e5c519356625a325dff317555f97"
+    },
+    {
+      "line": "Give me a moment.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "wait_give_me_a_moment_1.wav",
+      "ms": 728,
+      "sha256": "efa35f2e68551392b2cdb40ff7a0eade916b8a3fa5d50487e80853107db2a5a8"
+    },
+    {
+      "line": "Bear with me a second.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "wait_bear_with_me_a_second_0.wav",
+      "ms": 1127,
+      "sha256": "2603fdbc37c9f629f3ec4c1e92747bd2fdb6b35a91d89a35096285a8b34fad14"
+    },
+    {
+      "line": "Bear with me a second.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "wait_bear_with_me_a_second_1.wav",
+      "ms": 1140,
+      "sha256": "fd9995c79439f34ef618acfe61296c254e0826c4eae9f6d91feaa25f6a3d9a49"
+    },
+    {
+      "line": "Just thinking.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "wait_just_thinking_0.wav",
+      "ms": 748,
+      "sha256": "f80b2346bc8d309081c28172e031a9f1c68d8a05ad12bf96318017cf4bba833b"
+    },
+    {
+      "line": "Just thinking.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "wait_just_thinking_1.wav",
+      "ms": 1109,
+      "sha256": "b2507c62ba7538e878319c21ff0f8ef2eec6668ef4b919ebaf074b04385a681c"
+    },
+    {
+      "line": "Hold on.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "wait_hold_on_0.wav",
+      "ms": 577,
+      "sha256": "72951aad1fc49ee8d577bc5436847bda832c9772de62882b32ecc976412eef53"
+    },
+    {
+      "line": "Hold on.",
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "take": 1,
+      "file": "wait_hold_on_1.wav",
+      "ms": 551,
+      "sha256": "7e4892d2362028feedf52df8c6c34a6ca44b352972c5054b4e19aa22de76b94d"
+    },
+    {
+      "line": "This one needs a moment.",
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "long_this_one_needs_a_moment_0.wav",
+      "ms": 1323,
+      "sha256": "a807c297c4dfe0f71a172d8f64a1fdf5d9dd1ded263ebb3f6c5110506e08d240"
+    },
+    {
+      "line": "Slower than usual.",
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "long_slower_than_usual_0.wav",
+      "ms": 1250,
+      "sha256": "027068ca1cfb07f39d492708ed3cdd6889f5293274f0c03a691f60044a26e68d"
+    },
+    {
+      "line": "Taking a while.",
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "long_taking_a_while_0.wav",
+      "ms": 1137,
+      "sha256": "8da8d195a505085d4cf8553d8f4bfd15705226f5481ebfb0fc7b3c1494556339"
+    },
+    {
+      "line": "Still with you.",
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "take": 0,
+      "file": "long_still_with_you_0.wav",
+      "ms": 739,
+      "sha256": "a0fc48d7486ee90bcfc9471fd7c424b99164d1b25b4856eb390b7a552794289e"
+    },
+    {
+      "line": "The week, one second.",
+      "slot": "kind",
+      "kind": "calendar",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_the_week__one_second_0.wav",
+      "ms": 1453,
+      "sha256": "edb0a482ded4e0375b5e0bd8471f7d56c93591259f1c7abe6fbfc187b5b174b6"
+    },
+    {
+      "line": "Calendar. Hold on.",
+      "slot": "kind",
+      "kind": "calendar",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_calendar__hold_on_0.wav",
+      "ms": 1266,
+      "sha256": "53b85816cf191eab5ce638be674d1869e2795c18ccb97b71886ff9727078cedd"
+    },
+    {
+      "line": "Your day, one moment.",
+      "slot": "kind",
+      "kind": "calendar",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_your_day__one_moment_0.wav",
+      "ms": 1347,
+      "sha256": "f00152e4e33ed99cc9af87ce67d516a804688ca5a1b25e6c733d5eef3a7b373e"
+    },
+    {
+      "line": "The numbers, hold on.",
+      "slot": "kind",
+      "kind": "money",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_the_numbers__hold_on_0.wav",
+      "ms": 1343,
+      "sha256": "555b05dab635eb719c25a432d01312755780e87be9104e8305ba445658bb8d05"
+    },
+    {
+      "line": "Give me a second on that.",
+      "slot": "kind",
+      "kind": "money",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_give_me_a_second_on_that_0.wav",
+      "ms": 1397,
+      "sha256": "1518ef1d433d4b5333e0606d335e259d336e3ab7bb7c5d4da1600318da1a5bed"
+    },
+    {
+      "line": "Accounts. One moment.",
+      "slot": "kind",
+      "kind": "money",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_accounts__one_moment_0.wav",
+      "ms": 1304,
+      "sha256": "921ab88943279ad990eec194b4ca9aae3a40c9def0a0b7f0d3013b5f95ee1eb6"
+    },
+    {
+      "line": "Let me think about that one.",
+      "slot": "kind",
+      "kind": "web",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_let_me_think_about_that_one_0.wav",
+      "ms": 1275,
+      "sha256": "733b06e21073871f8f63f0d33c32ae29e27b75c50cb4b64032a76fcb8a2b2807"
+    },
+    {
+      "line": "Hold on, I'll need a moment.",
+      "slot": "kind",
+      "kind": "web",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_hold_on__i_ll_need_a_moment_0.wav",
+      "ms": 1448,
+      "sha256": "21149c0c5499a14ed69543a40ba3291ce499829bef2c8354bc99ec336f1c7fc4"
+    },
+    {
+      "line": "One second on the car.",
+      "slot": "kind",
+      "kind": "car",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_one_second_on_the_car_0.wav",
+      "ms": 1200,
+      "sha256": "ef45d348baa7215bbf155c1c499681f95b63ec3ce8bf460df0c560bcf0c615ce"
+    },
+    {
+      "line": "Hang on, the car.",
+      "slot": "kind",
+      "kind": "car",
+      "tod": "any",
+      "take": 0,
+      "file": "kind_hang_on__the_car_0.wav",
+      "ms": 1296,
+      "sha256": "83cdf8667a70205b1921811ae8a5d17db626e9db6a9eb6a2b05657aa89195cea"
+    },
+    {
+      "line": "Morning brain.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "morning",
+      "take": 0,
+      "file": "tod_morning_brain_0.wav",
+      "ms": 880,
+      "sha256": "ffa539cffe620b7bae2f07dd86786692b8b0b226ce3cd45d32d68454c83d2628"
+    },
+    {
+      "line": "Still waking up.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "morning",
+      "take": 0,
+      "file": "tod_still_waking_up_0.wav",
+      "ms": 1168,
+      "sha256": "7b00b6b39399bb7281b7d5e0d7c38a53ad840cb9824d243d16fb9bc2001bf53d"
+    },
+    {
+      "line": "Afternoon slump.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "afternoon",
+      "take": 0,
+      "file": "tod_afternoon_slump_0.wav",
+      "ms": 1321,
+      "sha256": "0305b875e4823eee93e4741c65c506001f6cee58df60f6b464a7a2fb54812cf1"
+    },
+    {
+      "line": "Long day.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "afternoon",
+      "take": 0,
+      "file": "tod_long_day_0.wav",
+      "ms": 811,
+      "sha256": "edff2cbb0de0ab76d4bbd0bc79d7251542475728fd8563b413a42d3e500770b3"
+    },
+    {
+      "line": "Evening pace.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "evening",
+      "take": 0,
+      "file": "tod_evening_pace_0.wav",
+      "ms": 956,
+      "sha256": "5cb3479b99913be6f62399dc6ddb8cc586d678e83a08a25a2bb160adb4c30d93"
+    },
+    {
+      "line": "No rush tonight.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "evening",
+      "take": 0,
+      "file": "tod_no_rush_tonight_0.wav",
+      "ms": 926,
+      "sha256": "11c8abaf4556487c4d4282dba90f2941619a5efe0fe398f6f51434bf30b8230c"
+    },
+    {
+      "line": "Late one again.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "late",
+      "take": 0,
+      "file": "tod_late_one_again_0.wav",
+      "ms": 847,
+      "sha256": "5dafe7b54ac438987417f1e494be6498d28135bc28e183e78ca8c417279c41c5"
+    },
+    {
+      "line": "Slow at this hour.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "late",
+      "take": 0,
+      "file": "tod_slow_at_this_hour_0.wav",
+      "ms": 1291,
+      "sha256": "f5fa6033b2f41c611b6f0f51dba96a522e52a810465e86e45058798add81aba1"
+    },
+    {
+      "line": "Up late, then.",
+      "slot": "tod",
+      "kind": "any",
+      "tod": "late",
+      "take": 0,
+      "file": "tod_up_late__then_0.wav",
+      "ms": 1000,
+      "sha256": "7a5dd403aa0a6c28a3ccaf68c235be1441f820938f8be4c8d188a5944440fc9e"
     },
     {
       "line": "Goodbye.",

@@ -42,19 +42,26 @@ FIRST_GAP_MS = 1_500
 NEXT_GAP_MS = 2_500
 # Never two clips back to back: a task line waits this long after the acknowledgement's end.
 SPACING_MS = 400
-# Fillers of every kind in one turn (acknowledgement, task line, wait lines): a hard cap.
-MAX_PER_TURN = 6
+# Fillers of every kind in one turn (acknowledgement, task line, wait lines): a hard cap. Kevin,
+# 2026-12-04 (#521): 4, down from 6.
+MAX_PER_TURN = 4
 
 # ---- the phone's `WaitFillers.kt` --------------------------------------------------------------
 
-# "Working on it." is also `fillers.FALLBACK`'s first line, so it is warmed already and the set
-# costs four new renders per voice, not five.
+# "Working on it." is also `fillers.FALLBACK`'s first line, so it is warmed already. The phone's
+# kind, time-of-day and long-wait lines (`WaitLinePools.kt`, #521) are the phone's alone: this door
+# says the neutral ones.
 LINES: tuple[str, ...] = (
     "Still on it.",
     "Still checking.",
     "One moment more.",
     "Bear with me.",
     "Working on it.",
+    "Hang on a second.",
+    "Give me a moment.",
+    "Bear with me a second.",
+    "Just thinking.",
+    "Hold on.",
 )
 
 # A wait line's measured clip must be inside this, or another line is tried. The door cannot recall

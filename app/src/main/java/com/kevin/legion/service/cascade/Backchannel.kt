@@ -60,8 +60,11 @@ internal object Backchannel {
     /** The task line waits this long after a backchannel's end: never two clips back to back. */
     const val SPACING_MS = FillerTiming.SPACING_MS
 
-    /** No clip twice within this many backchannels. */
-    const val ROTATION = 5
+    /**
+     * No clip twice within this many backchannels. #521 (12-04): 6 with eleven words; at 5 the
+     * rotation settled on 6 of the 11 and never said the rest (`BackchannelVarietyTest`).
+     */
+    const val ROTATION = 6
 
     /** Renders kept per word, played in turn. */
     const val TAKES = 2
@@ -72,7 +75,11 @@ internal object Backchannel {
 
     // "Let's see." was tried (2026-11-19) and dropped: trimmed, 3 of 10 renders fit the length gate.
     // The words live in assets/fixed_clips/lines.json (slot ack); FixedLinesTest pins this list to it.
-    val LINES = listOf("Mm.", "Right.", "Yeah.", "Hmm.", "Okay.", "Mhm.", "Uh-huh.", "Alright.")
+    // #521 (12-04): three more. "Ah, right.", "Hm, okay." and "Okay, then." were rendered and dropped:
+    // over the 700 ms gate, or two words.
+    val LINES = listOf(
+        "Mm.", "Right.", "Yeah.", "Hmm.", "Okay.", "Mhm.", "Uh-huh.", "Alright.", "Ah.", "Yep.", "Mm-hm.",
+    )
 
     /**
      * The cloud voice pads a one-word render with 80 to 520 ms of silence each side (measured

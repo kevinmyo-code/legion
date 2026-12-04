@@ -478,6 +478,14 @@ internal class CascadeSession(
     private val waitIndex = AtomicInteger(0)
 
     /**
+     * The kind and time-of-day wait lines' own rotation ([WaitLinePools]), waiting turns since the last
+     * time-of-day line (the first turn may have one), and Settings' switch for them, read once.
+     */
+    private val recentFlavourLines = RecentLines(WaitLinePools.FLAVOUR_ROTATION)
+    @Volatile private var waitTurnsSinceTod = WaitLinePools.TOD_EVERY
+    private val timeOfDayLines: Boolean = VoiceEngineSettings.timeOfDayLines(ctx)
+
+    /**
      * The open's own audio (the tap chime, the listen cue): the job that plays or waits for it, and when
      * it ends. Not a reply: his first turn over it still gets a backchannel ([Backchannel.overReply]).
      */
@@ -1497,7 +1505,7 @@ internal class CascadeSession(
         audit.activityEnd()
         host.phase(Phase.THINKING, "...")
         scheduleBackchannel(u, eotAtMs)
-        scheduleWaitFillers(eotAtMs)
+        scheduleWaitFillers(u, eotAtMs)
         val previous = turnJob
         // A turn queued behind one still running is decided as soon as its words are in, not when
         // the queue reaches it: the engine's 5 s hold would not wait that long (review R2, round 3).
@@ -1702,7 +1710,7 @@ internal class CascadeSession(
      * fillers in all. Re-read every [WAIT_POLL_MS], so a backchannel or task line that ends later moves
      * the next one back.
      */
-    private fun scheduleWaitFillers(eotAtMs: Long) {
+    private fun scheduleWaitFillers(u: TurnUtterance, eotAtMs: Long) {
         val seq = backchannelSeq.get()
         // The backchannel's own rules (Quiet, a call, over a reply, half-duplex) bind these too; a short
         // noise skips the acknowledgement only (Backchannel.silencesWaitLines).
@@ -1716,7 +1724,7 @@ internal class CascadeSession(
                     delay(minOf(wait, WAIT_POLL_MS))
                     continue
                 }
-                when (playWaitFiller(seq, eotAtMs, said)) {
+                when (playWaitFiller(seq, eotAtMs, said, u)) {
                     WaitPlay.PLAYED -> said++
                     WaitPlay.NOT_YET -> delay(WAIT_POLL_MS)
                     WaitPlay.STOP -> return@startWait
@@ -1749,27 +1757,18 @@ internal class CascadeSession(
     private enum class WaitPlay { PLAYED, NOT_YET, STOP }
 
     @Suppress("ReturnCount") // one worded skip per reason
-    private suspend fun playWaitFiller(seq: Int, eotAtMs: Long, said: Int): WaitPlay {
+    private suspend fun playWaitFiller(seq: Int, eotAtMs: Long, said: Int, u: TurnUtterance): WaitPlay {
         val b = backend ?: return WaitPlay.STOP
         val p = player ?: return WaitPlay.STOP
         fun over() = QuietMode.isOn(ctx) || callOnLine() ||
             DeadAir.waitLine(deadAir(seq), 0L)?.let(DeadAir::endsWait) == true
         if (over()) return WaitPlay.STOP
-        var pcm = ByteArray(0)
-        val chosen = WaitFillers.choose(
-            recentWaitLines,
-            saidThisTurn.toSet(),
-            waitIndex.getAndIncrement(),
-            inHand = { line, take -> b.tts.inHandTake(SpokenText.forSpeech(line), take) },
-        ) { line, take ->
-            val (audio, ms) = AckClips.trimmed(b.tts, line, take)
-            pcm = audio
-            ms
-        }
-        if (chosen == null) {
+        val picked = chooseWaitLine(b, said, u)
+        if (picked == null) {
             LiveLatency.log(LiveLatency.TAG, "filler_skip kind=wait reason=no_clip_fits")
             return WaitPlay.STOP
         }
+        val (pool, chosen, pcm) = picked
         playGate.withLock {
             if (over()) return WaitPlay.STOP
             // Too long to end before the answer's expected audio: asked again at the next poll.
@@ -1779,25 +1778,58 @@ internal class CascadeSession(
             if (!WaitFillers.dueNow(now, lastFillerEndAtMs, said, turnFillers.get(), taskLinePlaying)) {
                 return WaitPlay.NOT_YET
             }
-            recentWaitLines.add(chosen.line)
+            (if (pool.flavour) recentFlavourLines else recentWaitLines).add(chosen.line)
+            if (said == 0) waitTurnsSinceTod = if (pool.pool == WaitLinePools.Pool.TOD) 0 else waitTurnsSinceTod + 1
             saidThisTurn.add(chosen.line)
             turnFillers.incrementAndGet()
             LiveLatency.log(
                 LiveLatency.TAG,
                 "filler kind=wait at_ms=${System.currentTimeMillis() - eotAtMs} " +
-                    "idx=${WaitFillers.LINES.indexOf(chosen.line)} " +
+                    "idx=${WaitLinePools.ALL.indexOf(chosen.line)} pool=${pool.pool.token} " +
                     "answer_asked=${if (answerAskedAtMs != null) 1 else 0} " +
                     (turnGap?.facts?.toolFields() ?: TurnFacts.NO_TOOL),
             )
             audit.filler("wait", chosen.line)
             // Half-duplex (Bluetooth): his audio through the line is kept and handed on, as for a backchannel.
-            listenThroughClip("wait", WaitFillers.LINES.indexOf(chosen.line))
+            listenThroughClip("wait", WaitLinePools.ALL.indexOf(chosen.line))
             clipPlayback.during { playPacedWait(p, pcm, b.tts.sampleRate) }
         }
         // The Bluetooth tail settles before his audio counts again; the mark clears even if cut.
         clipPlayback.during { delay(MicReopen.settleMs(CallAudioMode.route(audioManager))) }
         lastFillerEndAtMs = System.currentTimeMillis()
         return WaitPlay.PLAYED
+    }
+
+    /**
+     * This wait line's pool and clip ([WaitLinePools]): the first pool with a clip in hand that passes
+     * the length gate, with its trimmed audio. His words (the final, else the running transcript) say
+     * the kind; the phone's clock says the time of day. Null: nothing fits.
+     */
+    private suspend fun chooseWaitLine(
+        b: SpeechBackend,
+        said: Int,
+        u: TurnUtterance,
+    ): Triple<WaitLinePools.Choice, WaitFillers.Chosen, ByteArray>? {
+        val words = u.finalText() ?: heardSoFar?.takeIf { it.first == u.id }?.second
+        val tod = WaitLinePools.period(java.time.LocalTime.now().hour)
+            .takeIf { said == 0 && WaitLinePools.todDue(timeOfDayLines, words, waitTurnsSinceTod) }
+        val pools = WaitLinePools.pools(said, WaitLinePools.kindOf(words), turnGap?.facts?.toolKnown() == true, tod)
+        for (pool in pools) {
+            var pcm = ByteArray(0)
+            val chosen = WaitFillers.choose(
+                if (pool.flavour) recentFlavourLines else recentWaitLines,
+                saidThisTurn.toSet(),
+                waitIndex.getAndIncrement(),
+                inHand = { line, take -> b.tts.inHandTake(SpokenText.forSpeech(line), take) },
+                lines = pool.lines,
+            ) { line, take ->
+                val (audio, ms) = AckClips.trimmed(b.tts, line, take)
+                pcm = audio
+                ms
+            } ?: continue
+            return Triple(pool, chosen, pcm)
+        }
+        return null
     }
 
     /**

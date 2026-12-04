@@ -23,12 +23,23 @@ class FixedLinesTest {
     private val rows = JSONObject(File(dir, "lines.json").readText()).getJSONArray("lines")
         .let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
 
-    private fun slot(name: String) = rows.filter { it.getString("slot") == name }.map { it.getString("text") }
+    private fun slot(name: String) = textsWhere("slot", name)
+
+    private fun textsWhere(key: String, value: String) =
+        rows.filter { it.getString(key) == value }.map { it.getString("text") }
 
     @Test
     fun `the phone's lists are the file's, in its order`() {
         assertEquals(Backchannel.LINES, slot("ack"))
         assertEquals(WaitFillers.LINES, slot("wait"))
+        assertEquals(WaitLinePools.LONG, slot("long"))
+        assertEquals(WaitLinePools.KIND.values.flatten(), slot("kind"))
+        assertEquals(WaitLinePools.TOD.values.flatten(), slot("tod"))
+        // Each kind and time-of-day line is filed under its own pool's name.
+        for ((kind, lines) in WaitLinePools.KIND) assertEquals(lines, textsWhere("kind", kind))
+        for ((tod, lines) in WaitLinePools.TOD) assertEquals(lines, textsWhere("tod", tod))
+        // The logs' index of a wait line is its place here.
+        assertEquals(slot("wait") + slot("long") + slot("kind") + slot("tod"), WaitLinePools.ALL)
         assertEquals(Farewells.SPOKEN, slot("farewell"))
         assertEquals(listOf(ScriptedLines.MISSED), slot("missed"))
         assertEquals(listOf(ScriptedLines.VOICE_LOST), slot("voice_lost"))
@@ -88,10 +99,29 @@ class FixedLinesTest {
             "Of course, Mr Wayne." to "register",
             "Right away." to "register",
             "Very good." to "register",
+            // CLAUDE.md sec 7, compulsion test (c): never his absence, a streak or his use of the app.
+            "Been a while." to "absence",
+            "Haven't heard from you." to "absence",
+            "Back again, then." to "absence",
+            "Welcome back." to "absence",
+            "Missed you." to "absence",
+            "Where have you been?" to "absence",
+            "Long time no see." to "absence",
+            "Three days running." to "absence",
+            "Five days in a row." to "absence",
+            "Keep the streak going." to "absence",
+            "On the app again." to "absence",
+            "Using the app late." to "absence",
+            "Glued to your phone." to "absence",
         )
         for ((line, why) in bad) assertTrue("$line should fail for $why", lint(line).any { it.startsWith(why) })
         // Word boundaries: the plain acknowledgements pass, and a word inside a word is not the word.
-        for (ok in listOf("Right.", "Alright.", "Mm.", "Settling in.", "Getting there.", "Mister.", "Sire.")) {
+        // Kevin, 12-04: a time-of-day line may remark on him ("Late one again.") or on the assistant.
+        val fine = listOf(
+            "Right.", "Alright.", "Mm.", "Settling in.", "Getting there.", "Mister.", "Sire.",
+            "Late one again.", "Up late, then.", "Long day.", "Still waking up.", "Back in a moment.",
+        )
+        for (ok in fine) {
             assertEquals(ok, emptyList<String>(), lint(ok))
         }
     }
@@ -103,10 +133,11 @@ class FixedLinesTest {
         if (text.any(Char::isDigit)) add("digits")
         if (TtsTags.hasTag(text) || text.any { it in "[]<>" }) add("tag")
         REGISTER.find(text)?.let { add("register: ${it.value}") }
+        ABSENCE.find(text)?.let { add("absence: ${it.value}") }
     }
 
     private companion object {
-        val SLOTS = setOf("ack", "wait", "farewell", "missed", "voice_lost")
+        val SLOTS = setOf("ack", "wait", "long", "kind", "tod", "farewell", "missed", "voice_lost")
         val TOKEN = Regex("[a-z_]+")
 
         /** The companions' names: a fixed clip is said by whichever voice is on. */
@@ -123,5 +154,17 @@ class FixedLinesTest {
 
         /** The butler register the persona copy steers away from (ADR 0063). */
         val REGISTER = Regex("""\b(sir|mr|right away|very good)\b""", RegexOption.IGNORE_CASE)
+
+        /**
+         * CLAUDE.md sec 7, compulsion test (c): a line never references his absence, a streak or his
+         * engagement with the app (Kevin, 12-04: a time-of-day line may remark on him, never this).
+         * A bare "again" is allowed: "Late one again." is his own example.
+         */
+        val ABSENCE = Regex(
+            """\b(been a while|long time|haven't (heard|seen|talked|spoken)|back again|welcome back|you're back|""" +
+                """missed (you|me)|where have you been|been (away|gone|quiet)|streak|in a row|days running|""" +
+                """(the|this|your) (app|phone))\b""",
+            RegexOption.IGNORE_CASE,
+        )
     }
 }

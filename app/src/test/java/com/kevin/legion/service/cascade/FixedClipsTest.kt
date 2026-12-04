@@ -49,8 +49,11 @@ class FixedClipsTest {
     }
 
     @Test fun `exactly the phone's acknowledgements, wait lines, goodbyes, missed and voice-lost lines`() {
+        // The long-wait, kind and time-of-day lines one take each (#521: they repeat rarely).
+        val oneTake = WaitLinePools.ALL - WaitFillers.LINES.toSet()
         val want = (Backchannel.LINES.flatMap { l -> (0 until Backchannel.TAKES).map { l to it } } +
             WaitFillers.LINES.flatMap { l -> (0 until WaitFillers.TAKES).map { l to it } } +
+            oneTake.map { it to 0 } +
             Farewells.SPOKEN.map { it to 0 } + (ScriptedLines.MISSED to 0) + (ScriptedLines.VOICE_LOST to 0)).toSet()
         assertEquals(want, clips.map { it.getString("line") to it.getInt("take") }.toSet())
         assertEquals("one file per line and take", want.size, clips.size)
@@ -68,15 +71,16 @@ class FixedClipsTest {
             val ms = Backchannel.trimSilence(pcmOf(c), rate).size * 1_000L / (rate * 2)
             when (c.getString("line")) {
                 in Backchannel.LINES -> assertTrue("${c.getString("file")} $ms ms", Backchannel.clipFits(ms))
-                in WaitFillers.LINES -> assertTrue("${c.getString("file")} $ms ms", WaitFillers.clipFits(ms))
+                in WaitLinePools.ALL -> assertTrue("${c.getString("file")} $ms ms", WaitFillers.clipFits(ms))
                 else -> assertTrue("${c.getString("file")} is silent", ms > 0)
             }
         }
     }
 
-    @Test fun `the APK carries well under two megabytes of them`() {
+    @Test fun `the APK carries well under four megabytes of them`() {
+        // Kevin, 12-04 (#521): about 3 MB more for the new lines is fine; 3.2 MB in all at that change.
         val bytes = dir.listFiles()!!.sumOf { it.length() }
-        assertTrue("$bytes bytes", bytes < 2L * 1024 * 1024)
+        assertTrue("$bytes bytes", bytes < 4L * 1024 * 1024)
     }
 
     @Test fun `the manifest files each clip under the key the cloud voice looks up`() {

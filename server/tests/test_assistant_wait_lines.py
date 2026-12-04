@@ -275,14 +275,15 @@ def test_a_task_line_the_engine_already_said_counts_toward_the_cap():
     assert state.due_at() == pytest.approx(0.7 + 0.9 + 1.5)
 
 
-def test_six_fillers_of_any_kind_is_the_cap():
+def test_four_fillers_of_any_kind_is_the_cap():
+    # Kevin, 2026-12-04 (#521): 4, down from 6.
+    assert w.MAX_PER_TURN == 4
     state = _fresh()
-    for i in range(3):
-        state.note(w.LINES[i], clip_ms=0, now=0.0, wait=True)
+    state.note(w.LINES[0], clip_ms=0, now=0.0, wait=True)
     state.note("Checking the accounts.", clip_ms=0, now=0.0, wait=False)
     state.note("Yeah, one sec.", clip_ms=0, now=0.0, wait=False)
     assert not state.capped and state.due_at() is not None
-    state.note(w.LINES[3], clip_ms=0, now=0.0, wait=True)
+    state.note(w.LINES[1], clip_ms=0, now=0.0, wait=True)
     assert state.capped and state.due_at() is None
 
 
@@ -339,13 +340,13 @@ def test_a_four_second_wait_hears_two_lines():
 
 def test_a_ten_second_wait_hears_the_chain_and_never_more_than_the_cap():
     starts = w.timeline(0.0, 0, answer_at=60.0, clip_s=0.8)
-    assert starts == pytest.approx([1.5, 4.8, 8.1, 11.4, 14.7])
-    # Five lines exist; the cap of six never binds first.
-    assert len(starts) == len(w.LINES)
+    assert starts == pytest.approx([1.5, 4.8, 8.1, 11.4])
+    # Ten lines exist; the cap of four binds first.
+    assert len(starts) == w.MAX_PER_TURN < len(w.LINES)
 
 
-def test_a_turn_that_already_said_five_fillers_hears_one_more_at_most():
-    assert len(w.timeline(0.0, 5, answer_at=60.0, clip_s=0.8)) == 1
+def test_a_turn_that_already_said_three_fillers_hears_one_more_at_most():
+    assert len(w.timeline(0.0, 3, answer_at=60.0, clip_s=0.8)) == 1
 
 
 def test_an_answer_ready_before_the_first_gap_hears_nothing():

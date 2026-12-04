@@ -55,13 +55,18 @@ RATE = 24_000  # CloudSpeechWire.OUTPUT_RATE
 
 # The one list of the lines' words (FixedLinesTest pins the phone's lists to it).
 LINES_FILE = OUT / "lines.json"
-# Renders kept per line, by slot (Backchannel.TAKES, WaitFillers.TAKES); every other slot one.
+# Renders kept per line, by slot (Backchannel.TAKES, WaitFillers.TAKES); every other slot one
+# (the long-wait, kind and time-of-day lines repeat rarely, so one take each keeps the APK smaller).
 TAKES = {"ack": 2, "wait": 2}
 # A slot of one line names its clip by the slot alone (`missed_0.wav`).
 NAMED_BY_SLOT = {"missed", "voice_lost"}
 
 # The phone's length gates, after its own cut (Backchannel.trimSilence: level 600, 40 ms each side).
-GATES = {"ack": (120, 700), "wait": (200, 1300)}
+# Every wait-line slot (wait, long, kind, tod) has the wait line's gate (WaitFillers.clipFits).
+WAIT_GATE = (200, 1300)
+GATES = {
+    "ack": (120, 700), "wait": WAIT_GATE, "long": WAIT_GATE, "kind": WAIT_GATE, "tod": WAIT_GATE,
+}
 SILENCE_LEVEL = 600
 APP_PAD_MS = 40
 PAD_MS = 120

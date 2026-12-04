@@ -103,6 +103,7 @@ fun AssistantSettingsScreen(
     var earlyEndOfTurn by remember { mutableStateOf(VoiceTurnSettings.earlyEndOfTurn(context)) }
     var bargeIn by remember { mutableStateOf(VoiceTurnSettings.bargeIn(context)) }
     var speculate by remember { mutableStateOf(VoiceEngineSettings.speculate(context)) }
+    var timeOfDayLines by remember { mutableStateOf(VoiceEngineSettings.timeOfDayLines(context)) }
     var bluetoothMic by remember { mutableStateOf(VoiceTurnSettings.bluetoothMic(context)) }
     var localCommands by remember { mutableStateOf(VoiceTurnSettings.localCommands(context)) }
     var asyncLookups by remember { mutableStateOf(VoiceTurnSettings.asyncLookups(context)) }
@@ -273,6 +274,19 @@ fun AssistantSettingsScreen(
                     onToggle = { on ->
                         VoiceEngineSettings.setSpeculate(context, on)
                         speculate = on
+                    },
+                )
+
+                // #521 (Kevin, 12-04): time-of-day holding lines, on by default.
+                Spacer(Modifier.height(8.dp))
+                VoiceTurnRow(
+                    title = "Time-of-day remarks while waiting",
+                    explanation = "on a wait, a holding line may suit the hour (\"Late one again.\") " +
+                        "instead of a plain one. At most one turn in three. Applies from the next conversation.",
+                    enabled = timeOfDayLines,
+                    onToggle = { on ->
+                        VoiceEngineSettings.setTimeOfDayLines(context, on)
+                        timeOfDayLines = on
                     },
                 )
 

@@ -225,7 +225,8 @@ class BackchannelTest {
         }
         // With no acknowledgement (nothing in memory), the first sound is a wait line at 1.5 s, not 1.8 s.
         assertEquals(1_500L, WaitFillers.nextAtMs(lastFillerEndAtMs = 0, waitSaid = 0, fillersSaid = 0))
-        assertEquals(6, FillerTiming.MAX_PER_TURN)
+        // Kevin, 2026-12-04 (#521): 4 fillers a turn, all kinds, down from 6.
+        assertEquals(4, FillerTiming.MAX_PER_TURN)
     }
 
     @Test

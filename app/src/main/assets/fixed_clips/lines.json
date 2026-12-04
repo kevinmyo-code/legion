@@ -1,5 +1,5 @@
 {
-  "_comment": "The cloud voice's fixed lines (#521 T2a), the one list of their words: tools/render_fixed_clips.py renders its clips from it, FixedLinesTest pins Backchannel.LINES, WaitFillers.LINES, Farewells.SPOKEN and the missed and voice-lost lines to it in this order (the logs name a line by its index), and server/tests/test_assistant_wait_lines.py pins the web's copies. slot: where it plays (ack, wait, farewell, missed, voice_lost). kind: the turn it suits (any: every turn). tod: the time of day it suits (any: all day). FixedLinesTest lints every line: no assistant name, no outcome verb, no digits, no voice tags, no butler register.",
+  "_comment": "The cloud voice's fixed lines (#521), the one list of their words: tools/render_fixed_clips.py renders its clips from it, FixedLinesTest pins Backchannel.LINES, WaitFillers.LINES, WaitLinePools' lists, Farewells.SPOKEN and the missed and voice-lost lines to it in this order (the logs name a line by its index), and server/tests/test_assistant_wait_lines.py pins the web's copies. slot: where it plays (ack: end of turn; wait: any wait line; long: a later wait line on a long wait; kind: the first wait line on a turn about its kind; tod: the first wait line at its time of day; farewell; missed; voice_lost). kind: the turn it suits (any: every turn). tod: the time of day it suits (any: all day; morning 05-12, afternoon 12-17, evening 17-22, late 22-05). FixedLinesTest lints every line: no assistant name, no outcome verb, no digits, no voice tags, no butler register, and nothing about his absence, a streak or his use of the app (CLAUDE.md section 7, compulsion test (c)).",
   "lines": [
     {
       "slot": "ack",
@@ -50,6 +50,24 @@
       "text": "Alright."
     },
     {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Ah."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Yep."
+    },
+    {
+      "slot": "ack",
+      "kind": "any",
+      "tod": "any",
+      "text": "Mm-hm."
+    },
+    {
       "slot": "wait",
       "kind": "any",
       "tod": "any",
@@ -78,6 +96,174 @@
       "kind": "any",
       "tod": "any",
       "text": "Working on it."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Hang on a second."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Give me a moment."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Bear with me a second."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Just thinking."
+    },
+    {
+      "slot": "wait",
+      "kind": "any",
+      "tod": "any",
+      "text": "Hold on."
+    },
+    {
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "text": "This one needs a moment."
+    },
+    {
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "text": "Slower than usual."
+    },
+    {
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "text": "Taking a while."
+    },
+    {
+      "slot": "long",
+      "kind": "any",
+      "tod": "any",
+      "text": "Still with you."
+    },
+    {
+      "slot": "kind",
+      "kind": "calendar",
+      "tod": "any",
+      "text": "The week, one second."
+    },
+    {
+      "slot": "kind",
+      "kind": "calendar",
+      "tod": "any",
+      "text": "Calendar. Hold on."
+    },
+    {
+      "slot": "kind",
+      "kind": "calendar",
+      "tod": "any",
+      "text": "Your day, one moment."
+    },
+    {
+      "slot": "kind",
+      "kind": "money",
+      "tod": "any",
+      "text": "The numbers, hold on."
+    },
+    {
+      "slot": "kind",
+      "kind": "money",
+      "tod": "any",
+      "text": "Give me a second on that."
+    },
+    {
+      "slot": "kind",
+      "kind": "money",
+      "tod": "any",
+      "text": "Accounts. One moment."
+    },
+    {
+      "slot": "kind",
+      "kind": "web",
+      "tod": "any",
+      "text": "Let me think about that one."
+    },
+    {
+      "slot": "kind",
+      "kind": "web",
+      "tod": "any",
+      "text": "Hold on, I'll need a moment."
+    },
+    {
+      "slot": "kind",
+      "kind": "car",
+      "tod": "any",
+      "text": "One second on the car."
+    },
+    {
+      "slot": "kind",
+      "kind": "car",
+      "tod": "any",
+      "text": "Hang on, the car."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "morning",
+      "text": "Morning brain."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "morning",
+      "text": "Still waking up."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "afternoon",
+      "text": "Afternoon slump."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "afternoon",
+      "text": "Long day."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "evening",
+      "text": "Evening pace."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "evening",
+      "text": "No rush tonight."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "late",
+      "text": "Late one again."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "late",
+      "text": "Slow at this hour."
+    },
+    {
+      "slot": "tod",
+      "kind": "any",
+      "tod": "late",
+      "text": "Up late, then."
     },
     {
       "slot": "farewell",
