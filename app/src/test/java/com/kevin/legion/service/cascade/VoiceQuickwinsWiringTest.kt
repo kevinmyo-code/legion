@@ -64,6 +64,18 @@ class VoiceQuickwinsWiringTest {
     }
 
     @Test
+    fun `a cloud conversation warms Gemini's host at open and each turn, and flushes held speech at tools`() {
+        val s = session()
+        val cloud = "if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm"
+        assertTrue(bodyOf(s, "openNow").contains("$cloud(\"open\")"))
+        val start = bodyOf(s, "sendActivityStart")
+        val warm = start.indexOf("$cloud(\"turn\")")
+        assertTrue(warm in 0 until start.indexOf("TurnUtterance("))
+        assertTrue(bodyOf(s, "onToolCalls").contains("reply.roundEnded()"))
+        assertTrue(bodyOf(s, "onToolsStarting").contains("reply.roundEnded()"))
+    }
+
+    @Test
     fun `a stop marks the turn as ending the conversation before anything else is said`() {
         val stop = bodyOf(session(), "endByStop")
         assertTrue(stop.indexOf("turnEndsConversation = true") in 0 until stop.indexOf("endByVoice()"))

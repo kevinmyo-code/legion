@@ -119,6 +119,49 @@ class SentenceSplitter(private val firstClauseWords: Int = FIRST_CLAUSE_WORDS) {
 }
 
 /**
+ * "One breath" grouping (voice-out, 2026-12-03), the web demo's shape (ADR 0103,
+ * `server/agents/voice/speaker.py` `SPEECH_GROUPING = "breath"`): the reply's first piece (its first
+ * clause or sentence, from [SentenceSplitter]) goes to the voice alone and at once, for speed; the
+ * sentences after it are held and go together, [GROUP_SENTENCES] at a time or once they reach
+ * [GROUP_CHARS], so a voice that resets its intonation per request does not reset it per sentence.
+ * What is held goes at [flush]: the reply is done, a round of tools starts, or a line comes between.
+ *
+ * Not thread-safe; one per reply.
+ */
+class BreathGroups(
+    private val maxSentences: Int = GROUP_SENTENCES,
+    private val maxChars: Int = GROUP_CHARS,
+) {
+    private val held = mutableListOf<String>()
+    private var firstOut = false
+
+    /** One speakable sentence; returns what goes to the voice now, or null while it is held. */
+    fun add(sentence: String): String? {
+        if (!firstOut) {
+            firstOut = true
+            return sentence
+        }
+        held.add(sentence)
+        return if (held.size >= maxSentences || held.sumOf { it.length } >= maxChars) flush() else null
+    }
+
+    /** Everything held, as one piece; null when nothing is. */
+    fun flush(): String? {
+        if (held.isEmpty()) return null
+        return held.joinToString(" ").also { held.clear() }
+    }
+
+    /** Barge-in: what is held is never spoken. */
+    fun drop() = held.clear()
+
+    companion object {
+        /** The web's numbers (`GROUP_SENTENCES`, `GROUP_CHARS` in `speaker.py`). */
+        const val GROUP_SENTENCES = 3
+        const val GROUP_CHARS = 400
+    }
+}
+
+/**
  * What the laptop voice is handed: plain speakable text (contract section 4: "the phone normalises
  * numbers before sending"). The espeak front end behind Kokoro reads `$1,284.17` as "dollar one
  * thousand ... point one seven" (design doc, measured), so money and grouped numbers are rewritten
