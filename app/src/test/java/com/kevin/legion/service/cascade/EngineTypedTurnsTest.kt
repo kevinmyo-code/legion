@@ -51,9 +51,17 @@ class EngineTypedTurnsTest {
         return b
     }
 
+    /** Messages marked as the engine brain's: their remember asks are the engine's to save. */
+    private var engineTurns = 0
+
     private fun turns(vararg brains: EngineBrain, on: Boolean = true): EngineTypedTurns {
         val queue = ArrayDeque(brains.toList())
-        return EngineTypedTurns(phone, switchedOn = { on }, open = { queue.removeFirstOrNull() })
+        return EngineTypedTurns(
+            phone,
+            switchedOn = { on },
+            open = { queue.removeFirstOrNull() },
+            engineTurn = { engineTurns++ },
+        )
     }
 
     private val toolLines = mutableListOf<String>()
@@ -203,6 +211,39 @@ class EngineTypedTurnsTest {
         val t = turns(brain(this, wire))
         assertEquals("phone loop", (t.answer(call("   ")) as TextTurnResult.Reply).text)
         assertEquals(listOf("   "), phoneCalls)
+    }
+
+    @Test
+    fun `only a message the phone loop answers is left to the phone to save its remember ask`() = runBlocking {
+        val off = FakeEngineWire().also { it.attachAnswer = json(200, """{"brain": "phone"}""") }
+        val on = FakeEngineWire().also { it.textAnswers.add(said("Saved.")) }
+        val t = turns(brain(this, off), brain(this, on))
+        t.answer(call("remember that the bins go out on Tuesday"))
+        assertEquals("the phone loop answered: the phone saves", 0, engineTurns)
+        t.answer(call("remember that the spare key is in the blue tin"))
+        assertEquals("the engine answered: the engine saves", 1, engineTurns)
+        // The engine cannot be reached mid-conversation: nobody answered, so nobody saves.
+        t.answer(call("   "))
+        assertEquals(2, engineTurns)
+        assertEquals(listOf("remember that the bins go out on Tuesday"), phoneCalls)
+    }
+
+    @Test
+    fun `an engine error or a message too long for it leaves nothing for the phone to save`() = runBlocking {
+        val wire = FakeEngineWire().also {
+            it.textAnswers.add(
+                stream(
+                    event("turn", """{"turn_id": "t1", "conversation_id": "c1", "seq": 1}"""),
+                    event("error", """{"words": "The engine could not answer that."}"""),
+                ),
+            )
+        }
+        val t = turns(brain(this, wire))
+        assertTrue(t.answer(call("remember that the gate code is 4417")) is TextTurnResult.Failed)
+        assertEquals(1, engineTurns)
+        assertTrue(t.answer(call("remember " + "x".repeat(EngineTypedTurns.MAX_CHARS))) is TextTurnResult.Failed)
+        assertEquals(2, engineTurns)
+        assertTrue(phoneCalls.isEmpty())
     }
 
     @Test

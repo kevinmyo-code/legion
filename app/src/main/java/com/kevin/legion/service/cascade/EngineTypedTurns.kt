@@ -39,6 +39,11 @@ internal class EngineTypedTurns(
     private val open: () -> EngineBrain?,
     /** A read-through mark the engine's turn made (a tool's name, or `engine`): for the audit and the ledger. */
     private val readThroughMark: (String) -> Unit = {},
+    /**
+     * This message is the engine brain's (answered, failed or refused), never the phone loop's: its remember
+     * asks are the engine's to save, so the phone keeps none of them (one memory per ask).
+     */
+    private val engineTurn: () -> Unit = {},
 ) : TypedTurns {
     /** One typed conversation: its brain, and whether the engine has taken a turn of it ([took]). */
     private class Conversation(val brain: EngineBrain) {
@@ -51,12 +56,14 @@ internal class EngineTypedTurns(
         context: Context,
         phone: TypedTurns,
         readThroughMark: (String) -> Unit,
+        engineTurn: () -> Unit,
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     ) : this(
         phone,
         switchedOn = { EngineBrainSettings.on(context) },
         open = { EngineBrainOpen.open(context, scope) },
         readThroughMark = readThroughMark,
+        engineTurn = engineTurn,
     )
 
     override fun needsKey(): Boolean = current == null && !switchedOn()
@@ -68,7 +75,7 @@ internal class EngineTypedTurns(
 
     @Suppress("ReturnCount") // one exit per way a typed turn ends
     override suspend fun answer(call: TypedTurnCall): TextTurnResult {
-        if (call.text.length > MAX_CHARS && switchedOn()) return failed(TOO_LONG)
+        if (call.text.length > MAX_CHARS && switchedOn()) return failed(TOO_LONG).also { engineTurn() }
         val conversation = current ?: open()?.let { Conversation(it) }?.also { current = it }
             ?: return phone.answer(call)
         val engine = conversation.brain
@@ -77,12 +84,13 @@ internal class EngineTypedTurns(
             // Once the engine has taken a turn of this conversation, the phone loop never answers the
             // next one (no fallback brain, ADR 0095): it is said in words and a new conversation starts
             // clean. Before that the engine was never the brain: the next message tries the attach again.
-            if (conversation.took) return failed(EngineBrainRules.UNREACHABLE_LINE)
+            if (conversation.took) return failed(EngineBrainRules.UNREACHABLE_LINE).also { engineTurn() }
             // Only if a New conversation has not already replaced it (the panel can start one mid-turn).
             if (current === conversation) current = null
             return phone.answer(call)
         }
         conversation.took = true
+        engineTurn()
         return ask(engine, start, call)
     }
 

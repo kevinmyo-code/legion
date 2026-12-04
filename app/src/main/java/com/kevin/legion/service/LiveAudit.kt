@@ -191,6 +191,15 @@ internal class LiveAudit(
         turn?.crisis()
     }
 
+    /**
+     * Whether the engine brain has this turn ([TurnAssembler.engineTurn]): the engine then saves its
+     * remember asks and the phone keeps none of them. No line.
+     */
+    @Synchronized
+    fun engineTurn(engine: Boolean) {
+        turn?.engineTurn = engine
+    }
+
     /** The turn so far is not answered and not kept (a refused language): no line, no saved turn. */
     @Synchronized
     fun discardTurn() {

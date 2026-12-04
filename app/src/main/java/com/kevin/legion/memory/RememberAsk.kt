@@ -9,7 +9,8 @@ package com.kevin.legion.memory
  * decides what to save, and the `memory` tool has no `remember` action. The one save left is the
  * one he asks for in so many words, and this object finds it: the turn pipeline
  * ([com.kevin.legion.service.conversationlog.TurnAssembler]) marks such a turn and keeps the fact,
- * in his words, as a memory.
+ * in his words, as a memory, on a turn the phone's own loop answered. A turn the engine brain has is the
+ * engine's to save (its router sends the same asks to its own `remember`), so each ask is kept once.
  *
  * **What counts as asking.** A sentence that starts with "remember", "keep in mind" or "don't
  * forget" (after "hey", "okay", "also", "can you", "please" and the like, or a name and a comma),

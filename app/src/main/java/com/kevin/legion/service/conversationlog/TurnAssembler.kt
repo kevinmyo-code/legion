@@ -90,6 +90,10 @@ internal sealed interface TurnAction {
  * at least one of its turns was sent, the engine is told so it writes the conversation's summary
  * straight away. A crisis conversation sends no end: it was forgotten. Typed chat has no session
  * end; the engine summarizes it once its turns have gone quiet.
+ *
+ * **One memory per ask.** A remember ask is kept here only on a turn the phone's own loop answers.
+ * A turn the engine brain has ([engineTurn]) is the engine's to save: its router sends the same asks
+ * to its own `remember`, and a second copy from here would outlive a "forget" of the first.
  */
 internal class TurnAssembler(
     private val emit: (TurnAction) -> Unit,
@@ -120,6 +124,13 @@ internal class TurnAssembler(
 
     /** The turn so far is not his to keep (a refused line, a typed crisis): drop it, words and reply. */
     private var discarding = false
+
+    /**
+     * The engine brain has this turn: it answers it, or failed it, or the route to it was cut off. Its
+     * remember asks are then the engine's to save, never also the phone's. Set at each route, so the last
+     * route of a turn that spans a cancel wins; cleared as the turn closes.
+     */
+    var engineTurn = false
 
     fun sessionStart() {
         turnComplete()
@@ -242,8 +253,11 @@ internal class TurnAssembler(
                         ),
                     ),
                 )
-                for (fact in RememberAsk.facts(closed.user)) {
-                    emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
+                // On the engine's turns the engine saves the ask: the phone keeps none of its own.
+                if (!closed.engineTurn) {
+                    for (fact in RememberAsk.facts(closed.user)) {
+                        emit(TurnAction.Remember(id, RememberBody(LiveAudit.scrub(fact))))
+                    }
                 }
             }
         }
@@ -261,6 +275,7 @@ internal class TurnAssembler(
             readFresh = readFresh,
             readFlagged = readFlagged,
             discarded = discarding,
+            engineTurn = engineTurn,
         )
         user.clear()
         assistant.setLength(0)
@@ -269,6 +284,7 @@ internal class TurnAssembler(
         readFresh = false
         readFlagged = false
         discarding = false
+        engineTurn = false
         return closed.takeUnless { it.silent && it.tools.isEmpty() && !it.readFresh && !it.readFlagged }
     }
 
@@ -280,6 +296,7 @@ internal class TurnAssembler(
         val readFresh: Boolean,
         val readFlagged: Boolean,
         val discarded: Boolean,
+        val engineTurn: Boolean,
     ) {
         val silent: Boolean get() = user.isEmpty() && reply.isEmpty()
     }

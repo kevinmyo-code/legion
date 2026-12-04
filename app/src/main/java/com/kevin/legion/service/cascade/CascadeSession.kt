@@ -2096,9 +2096,14 @@ internal class CascadeSession(
         if (record.startMarked) outsideTextRead = true
         val seq = turnSeq.getAndIncrement()
         val brain = engineBrain
+        // One memory per ask: a remember ask is the engine's to save on a turn it has, and the phone's
+        // only on a turn its own loop answers. Marked before the route too, so a turn cut off while the
+        // route waits keeps none either.
+        audit.engineTurn(brain != null)
         // The route waits for the attach (at most [EngineBrainRules.ATTACH_MS]): cancelled there (a tap, a
         // merge), the turn is cleared and his words reach the record exactly as when the prompt build waits.
         val engineStart = routeTurn(brain, record, heard, drafted)
+        audit.engineTurn(engineStart != null)
         // The engine answers: a draft the phone's own model made ahead is never adopted before it (it
         // was, once, ahead of this route). Speculation is off with a brain; this closes any that ran.
         if (engineStart != null && drafted != null) drafted.discard()

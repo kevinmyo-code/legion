@@ -910,6 +910,20 @@ class CascadeWiringTest {
         }
     }
 
+    @Test
+    fun `a remember ask is saved once, by the engine on its turns and by the phone only on its own loop's`() {
+        // CascadeSession needs a live Context to construct; the assembler's side is TurnLogTest's.
+        val answer = bodyOf(session(), "answerTurn")
+        val route = answer.indexOf("routeTurn(brain, record, heard, drafted)")
+        val before = answer.indexOf("audit.engineTurn(brain != null)")
+        val after = answer.indexOf("audit.engineTurn(engineStart != null)")
+        assertTrue("a turn cut off while the route waits is marked first", before in 0 until route)
+        assertTrue("the route's own answer decides", after > route)
+        assertTrue("decided before anything answers", after < answer.indexOf("textLoop!!.answer("))
+        val typed = controller().contains("engineTurn = typedAudit::engineTurn")
+        assertTrue("typed chat marks the engine's messages too", typed)
+    }
+
     private fun session() = stripComments(MainSource.read(MainSource.CASCADE_SESSION))
 
     private fun bodyOf(source: String, name: String): String {

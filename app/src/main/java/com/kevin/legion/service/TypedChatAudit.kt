@@ -53,6 +53,9 @@ internal class TypedChatAudit(
     /** The typed turn was marked read-through: `read_through source=<tool|fleet_web> [tool=<name>]`. */
     fun readThrough(source: String, tool: String?) = audit.readThrough(source, tool)
 
+    /** The engine brain has this typed turn: its remember asks are the engine's to save ([LiveAudit.engineTurn]). */
+    fun engineTurn() = audit.engineTurn(true)
+
     /** A typed crisis line: its conversation is forgotten now, since no turn end follows it. */
     fun crisis() = audit.crisis()
 

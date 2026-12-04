@@ -207,6 +207,7 @@ class LiveSessionController(context: Context) {
             typedAudit.readThrough(source, null)
             if (source != EngineBrain.READ_THROUGH_SOURCE) ReadThroughWriteGuard.noteRead(source)
         },
+        engineTurn = typedAudit::engineTurn,
     )
 
     private val typedChat = TypedChat(

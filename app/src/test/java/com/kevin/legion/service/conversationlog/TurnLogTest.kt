@@ -503,6 +503,71 @@ class TurnLogTest {
     }
 
     @Test
+    fun `an ask on a turn the engine brain has is the engine's to save, and the next local turn keeps its own`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("remember that the spare key is in the blue tin", final = true)
+        turns.engineTurn = true
+        turns.assistant("Saved.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals("the turn itself is still kept", 1, saves().size)
+        assertTrue("one memory per ask: the engine saves it, the phone posts none", remembers().isEmpty())
+        // The mark is the turn's alone: a turn the phone's own loop answers keeps its ask.
+        turns.user("remember that the bins go out on Tuesday", final = true)
+        turns.assistant("Got it.", readThroughTurn = false)
+        turns.turnComplete()
+        assertEquals(listOf(RememberBody("The bins go out on Tuesday")), remembers().map { it.body })
+    }
+
+    @Test
+    fun `an engine turn that failed or was cut off keeps no ask on the phone, even when the session closes it`() {
+        val turns = assembler()
+        turns.sessionStart()
+        turns.user("remember that the gate code is 4417", final = true)
+        turns.engineTurn = true
+        // The engine failed: the phone says so in words, and saves nothing of its own.
+        turns.assistant("I couldn't reach the engine.", readThroughTurn = false)
+        turns.turnComplete()
+        // Cut off mid-answer: no turn end, so the session's close is what closes it.
+        turns.user("remember that the boiler was serviced in May", final = true)
+        turns.engineTurn = true
+        turns.sessionEnd("closed")
+        assertTrue(remembers().isEmpty())
+    }
+
+    @Test
+    fun `the last route of a turn decides, so a cut-off engine route then a local answer keeps the ask`() {
+        val audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it })
+        audit.sessionStart("m", emptySet())
+        audit.user("remember that the dog is called Biscuit", final = true)
+        // The route waited on the engine and was cut off; his words carry into the next route.
+        audit.engineTurn(true)
+        audit.engineTurn(false)
+        audit.assistant("Noted.", readThrough = false)
+        audit.turnComplete()
+        assertEquals(listOf(RememberBody("The dog is called Biscuit")), remembers().map { it.body })
+        audit.user("remember that the car is blue", final = true)
+        audit.engineTurn(true)
+        audit.assistant("Saved.", readThrough = false)
+        audit.turnComplete()
+        assertEquals("the engine's turn adds none", 1, remembers().size)
+    }
+
+    @Test
+    fun `a typed message the engine brain has keeps no ask on the phone`() {
+        val audit = LiveAudit(sink = {}, isReadThroughTool = { false }, onSession = {}, turns = { actions += it })
+        val typed = TypedChatAudit(enabled = { false }, audit = audit)
+        typed.user("remember that the spare key is in the blue tin")
+        typed.engineTurn()
+        typed.turn(TypedTurnRecord(1, "remember that the spare key is in the blue tin", "Saved.", readThrough = false))
+        assertEquals(1, saves().size)
+        assertTrue(remembers().isEmpty())
+        typed.user("remember that the bins go out on Tuesday")
+        typed.turn(TypedTurnRecord(2, "remember that the bins go out on Tuesday", "Got it.", readThrough = false))
+        assertEquals(listOf(RememberBody("The bins go out on Tuesday")), remembers().map { it.body })
+    }
+
+    @Test
     fun `the remember body is the memory create fields, private, from the phone`() {
         val json = turnJson.encodeToString(RememberBody.serializer(), RememberBody("The tin is blue"))
         val fields = Json.parseToJsonElement(json).jsonObject
