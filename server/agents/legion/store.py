@@ -19,7 +19,7 @@ from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from agents.graph.state import OUTSIDE_REPLY_STUB
-from agents.legion import kinds, redact, relay
+from agents.legion import client_facts, kinds, redact, relay
 from agents.models import (
     TURN_AWAITING_LIMB,
     AgentCheckpoint,
@@ -75,6 +75,17 @@ def _safe(what: str):
         return inner
 
     return wrap
+
+
+@_safe("heard cut")
+def save_cut(conversation, facts: dict) -> None:
+    """Stores what he heard of an earlier answer (`client_facts.heard_until`), recomputed now with
+    that turn's row locked, never from a snapshot: a late limb result patched into its history since
+    (`relay_turn._patch_history`, which locks the same row) is kept. A failed write costs nothing
+    else: what waits for the go after it is still written (review r2 L4)."""
+    cut = client_facts.heard_cut(conversation, facts, lock=True)
+    if cut is not None:
+        AgentTurn.objects.filter(pk=cut[0]).update(history=cut[1])
 
 
 class TurnStore:

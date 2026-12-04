@@ -366,6 +366,138 @@ def test_a_held_turn_stores_the_cut_at_its_go(auth_client, engine, phone):
     assert "never heard" not in _contents(engine)
 
 
+# Review r2 L4: a held turn that never becomes the engine's still leaves the earlier answer cut
+# where he cut in, because the phone's decision carries `heard_until` and keeps sending it.
+
+
+def _cut_stored(turn_id) -> bool:
+    history = json.dumps(AgentTurn.objects.get(pk=turn_id).history)
+    assert "The first part." in history
+    return "He cut in here" in history and "never heard" not in history
+
+
+def _held_row(turn_id, conversation) -> AgentTurn:
+    """A held turn still running after the answer `turn_id`, as the phone's decision finds it."""
+    earlier = AgentTurn.objects.get(pk=turn_id)
+    return AgentTurn.objects.create(
+        household_id=earlier.household_id,
+        owner_user_id=earlier.owner_user_id,
+        conversation_id=conversation,
+        seq=2,
+    )
+
+
+def test_a_stops_take_that_carries_what_he_heard_stores_the_cut(auth_client, engine):
+    turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
+    held = _held_row(turn_id, conversation)
+    taken = auth_client.post(f"/api/agents/turn/{held.pk}/take", facts, format="json")
+    assert taken.status_code == 200 and taken.data["decision"] == "take"
+    assert _cut_stored(turn_id), "the conversation ended on the stop: the take was its last word"
+
+
+def test_a_take_that_carries_nothing_leaves_the_answer_whole(auth_client, engine):
+    """A resume: the phone took its cut back before the take, so nothing goes as heard."""
+    turn_id, conversation, _ = _answer_he_cut(auth_client, engine)
+    before = AgentTurn.objects.get(pk=turn_id).history
+    held = _held_row(turn_id, conversation)
+    taken = auth_client.post(f"/api/agents/turn/{held.pk}/take", {}, format="json")
+    assert taken.status_code == 200
+    assert AgentTurn.objects.get(pk=turn_id).history == before
+
+
+def test_a_go_after_the_hold_ran_out_still_stores_what_he_heard(auth_client, engine, monkeypatch):
+    """The 5 s timeout, then the phone's go answered 409 `turn_over`: the go carried the cut."""
+    turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
+    monkeypatch.setattr(hold, "HOLD_TIMEOUT_S", 0.0)
+    engine.rounds = [m.say("Go on.")]
+    events = events_of(
+        turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False)
+    )
+    assert not _cut_stored(turn_id), "a timeout alone stores nothing"
+    late = auth_client.post(f"/api/agents/turn/{events[0][1]['turn_id']}/go", facts, format="json")
+    assert late.status_code == 409 and late.data["code"] == "turn_over"
+    assert _cut_stored(turn_id)
+
+
+def test_a_take_then_a_repost_stores_the_cut_once(auth_client, engine, phone):
+    """The phone took the stream turn and posted his words again as a transcript: both carry it."""
+    turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
+    phone.decision = hold.TAKE
+    engine.rounds = [m.say("Go on.")]
+    held = events_of(
+        turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False)
+    )
+    auth_client.post(f"/api/agents/turn/{held[0][1]['turn_id']}/take", facts, format="json")
+    engine.rounds = [m.say("Sure.")]
+    events_of(turn(auth_client, "wait", conversation_id=conversation, client_facts=facts))
+    assert _cut_stored(turn_id)
+    assert json.dumps(AgentTurn.objects.get(pk=turn_id).history).count("He cut in here") == 1
+
+
+def test_the_cut_at_the_go_keeps_a_late_result_patched_in_meanwhile(
+    auth_client, engine, monkeypatch
+):
+    """The cut is recomputed at the go, never written from the turn's start: a late limb result
+    patched into that answer's history while the hold waited (`relay_turn._patch_history`) stays."""
+    turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
+
+    def phone_goes(seconds):
+        earlier = AgentTurn.objects.get(pk=turn_id)
+        history = [dict(c) for c in earlier.history]
+        history[0] = {**history[0], "parts": [*history[0]["parts"], {"text": "late-patch"}]}
+        AgentTurn.objects.filter(pk=turn_id).update(history=history)
+        AgentTurn.objects.filter(status="running").update(pending_relay={"go": hold.GO})
+
+    monkeypatch.setattr(hold, "_pause", phone_goes)
+    monkeypatch.setattr(hold, "HOLD_TIMEOUT_S", 2.0)
+    engine.rounds = [m.say("Go on.")]
+    events_of(
+        turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False)
+    )
+    assert _cut_stored(turn_id)
+    assert "late-patch" in json.dumps(AgentTurn.objects.get(pk=turn_id).history)
+
+
+def test_a_cut_that_cannot_be_stored_costs_the_turn_nothing(
+    auth_client, engine, phone, monkeypatch
+):
+    """`store.save_cut` is `_safe`: a failed write at the go neither fails the turn nor drops what
+    waited for the go after it (its checkpoints)."""
+    from django.db import DatabaseError
+
+    from agents.legion import client_facts
+    from agents.models import AgentCheckpoint
+
+    turn_id, conversation, facts = _answer_he_cut(auth_client, engine)
+    read = client_facts.heard_cut
+
+    def failing(conversation, facts, *, lock=False):
+        if lock:
+            raise DatabaseError("invented")
+        return read(conversation, facts, lock=lock)
+
+    monkeypatch.setattr(client_facts, "heard_cut", failing)
+    phone.decision = hold.GO
+    engine.rounds = [m.say("Go on.")]
+    events = events_of(
+        turn(auth_client, "wait", conversation_id=conversation, client_facts=facts, go=False)
+    )
+    row = AgentTurn.objects.get(pk=events[0][1]["turn_id"])
+    assert row.status == "done" and row.transcript == "wait"
+    assert AgentCheckpoint.objects.filter(turn=row).exists()
+    assert not _cut_stored(turn_id)
+
+
+def test_a_decision_whose_heard_until_does_not_fit_is_refused(auth_client, engine):
+    turn_id, conversation, _ = _answer_he_cut(auth_client, engine)
+    held = _held_row(turn_id, conversation)
+    bad = {"heard_until": {"turn_id": "not-a-turn", "chars": -1}}
+    response = auth_client.post(f"/api/agents/turn/{held.pk}/take", bad, format="json")
+    assert response.status_code == 400 and response.data["code"] == "bad_request"
+    held.refresh_from_db()
+    assert not held.cancel_requested, "nothing decided"
+
+
 def test_client_facts_that_do_not_fit_are_refused(auth_client, engine):
     response = turn(auth_client, client_facts={"utc_offset_minutes": 9999})
     assert response.status_code == 400 and response.data["code"] == "bad_request"
