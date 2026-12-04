@@ -343,8 +343,7 @@ class LaptopVoiceConnection(
      */
     override fun speak(text: String, mood: Mood): SpeechClip {
         val toned = toned(mood)
-        if (toned != null) return liveClip(text, warm = false, voiceId = toned)
-        val cached = if (text in keepLines) kept[keyOf(text)] else null
+        val cached = if (toned == null && text in keepLines) kept[keyOf(text)] else null
         if (cached != null && !dropped.get()) {
             // Played from memory: nothing goes to the laptop, and warming carries on.
             val clip = Clip(nextTts.addAndGet(2), streamed = false)
@@ -353,7 +352,7 @@ class LaptopVoiceConnection(
             clip.finish(TtsOutcome.Done(cached.size.toLong() / TTS_BYTES_PER_MS, 0))
             return clip
         }
-        return liveClip(text, warm = false)
+        return liveClip(text, warm = false, voiceId = toned)
     }
 
     /** The clip key for [mood], or null for the conversation's own voice. */
