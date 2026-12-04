@@ -60,7 +60,15 @@ internal class EngineTurnSink(
                 event.conversationId?.let { conversationId = it }
                 if (event.streamNo > 1) hops++
             }
-            is EngineEvent.Sentence -> sentence(event.text)
+            is EngineEvent.Sentence -> {
+                // A late answer built on web pages: the turn is outside text from its first word, so
+                // a reply cut off before `done` is still kept as read-through (ADR 0090).
+                if (event.tainted) {
+                    touchedOutside = true
+                    listener.onReadThrough(EngineBrain.READ_THROUGH_SOURCE)
+                }
+                sentence(event.text)
+            }
             is EngineEvent.Crisis -> crisis = true
             // Contract v2 `kind`: the holding line's timing ([ToolFillers]); a relayed call starts as the
             // phone's own ([toolsStarting]). Blank, from an engine before v2: it sent slow tools only.

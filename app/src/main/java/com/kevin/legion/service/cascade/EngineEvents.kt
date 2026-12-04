@@ -48,7 +48,13 @@ internal sealed interface EngineEvent {
          */
         val card: JSONObject? = null,
     ) : EngineEvent
-    data class Sentence(val text: String, val lineId: String, val role: String) : EngineEvent
+    /**
+     * [tainted]: a `late` line (an answer owed from background work, `agents/legion/late.py`) that
+     * was built on web pages. Said on the sentence itself, so the turn is marked read-through as the
+     * words arrive, not only at `done`, which a cut-off reply never reaches.
+     */
+    data class Sentence(val text: String, val lineId: String, val role: String, val tainted: Boolean = false) :
+        EngineEvent
     data class Request(val call: EngineCall) : EngineEvent
 
     /** The stream's last event. [calls] is set when [status] is [AWAITING_LIMB]. */
@@ -139,7 +145,12 @@ internal object EngineEventParse {
         "crisis" -> EngineEvent.Crisis(j.optString("text"))
         "working" -> EngineEvent.Working(j.optString("tool"), j.optString("kind"))
         "tool" -> tool(j)
-        "sentence" -> EngineEvent.Sentence(j.optString("text"), j.optString("line_id"), j.optString("role", "answer"))
+        "sentence" -> EngineEvent.Sentence(
+            j.optString("text"),
+            j.optString("line_id"),
+            j.optString("role", "answer"),
+            j.optBoolean("tainted"),
+        )
         // A request with no call id or name cannot be answered or deduped: never run.
         "tool_request" -> call(j, afterReply = false).takeIf { it.callId.isNotBlank() && it.name.isNotBlank() }
             ?.let { EngineEvent.Request(it) }
