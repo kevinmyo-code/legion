@@ -156,6 +156,9 @@ internal class ReplySpeaker(
     /** Scripted fillers ([filler]): heard, never part of what the reply said. */
     private val fillers: MutableSet<SpeechClip> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<SpeechClip, Boolean>())
+
+    /** Fillers queued, with what to run if one is never heard ([filler]'s onUnheard; a clip drains once). */
+    private val unheard = java.util.concurrent.ConcurrentHashMap<SpeechClip, () -> Unit>()
     @Volatile var anyText = false
         private set
 
@@ -230,12 +233,14 @@ internal class ReplySpeaker(
     /**
      * A short scripted line ("One moment.") played before the reply, while a slow tool runs. Never
      * part of [spoken] (it claims nothing and is not the answer). Only before any reply text, and
-     * dropped unheard if reply text arrives before its first audio does.
+     * dropped unheard if reply text arrives before its first audio does. [onUnheard] runs if it is
+     * queued and then dropped, or its clip ends with no audio (its filler slot is free again).
      */
-    fun filler(line: String): Boolean {
+    fun filler(line: String, onUnheard: () -> Unit = {}): Boolean {
         if (interrupted || anyText) return false
         val clip = tts.speak(normalise(line))
         fillers.add(clip)
+        unheard[clip] = onUnheard
         queue.trySend(clip)
         return true
     }
@@ -412,6 +417,22 @@ internal class ReplySpeaker(
      * [clip] played to its end: a group's sentences not yet counted are heard, an answer clip's audio
      * measures the voice's pace for the next group, and a code line's caller learns it was said.
      */
+    /** A clip's first audio is in hand: what it starts showing, and the reply's first audio of its kind. */
+    private fun started(clip: SpeechClip, isFiller: Boolean, head: SentencePlayhead?) {
+        when {
+            isFiller -> onFillerStarted(TtsTags.strip(clip.text))
+            head != null -> heardNow(head.advance(0))
+            else -> heardWhole(clip)
+        }
+        if (isFiller && !anyFillerAudio && !anyAudio) {
+            anyFillerAudio = true
+            onFirstAudio(clip.text, true)
+        } else if (!isFiller && !anyAudio) {
+            anyAudio = true
+            onFirstAudio(clip.text, false)
+        }
+    }
+
     private fun played(clip: SpeechClip, isFiller: Boolean, head: SentencePlayhead?, written: Long) {
         head?.let { heardNow(it.finish()) }
         if (!isFiller) {
@@ -436,6 +457,7 @@ internal class ReplySpeaker(
             }
             val firstPcm = first.getOrNull()
             if (firstPcm == null) {
+                unheard.remove(clip)?.invoke()
                 // The clip ended with no audio: a failure, a cancel, or an empty clip.
                 when (val o = clip.outcome()) {
                     is TtsOutcome.Failed -> {
@@ -459,21 +481,11 @@ internal class ReplySpeaker(
             // the answer up behind it, so it is dropped unheard (2026-11-16).
             if (isFiller && anyText) {
                 clip.cancel()
+                unheard.remove(clip)?.invoke()
                 continue
             }
             val head = if (isFiller) null else sentencesOf.remove(clip)?.let { SentencePlayhead(it, bytesPerChar()) }
-            when {
-                isFiller -> onFillerStarted(TtsTags.strip(clip.text))
-                head != null -> heardNow(head.advance(0))
-                else -> heardWhole(clip)
-            }
-            if (isFiller && !anyFillerAudio && !anyAudio) {
-                anyFillerAudio = true
-                onFirstAudio(clip.text, true)
-            } else if (!isFiller && !anyAudio) {
-                anyAudio = true
-                onFirstAudio(clip.text, false)
-            }
+            started(clip, isFiller, head)
             val written = playOut(clip, firstPcm, head) ?: return Outcome.Interrupted
             if (isFiller && !anyAudio && !interrupted) onFillerPlayed()
             when (val o = clip.outcome()) {

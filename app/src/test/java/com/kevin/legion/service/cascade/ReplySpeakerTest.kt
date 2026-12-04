@@ -578,12 +578,14 @@ class ReplySpeakerTest {
         val voice = FakeVoice()
         val ear = Ear()
         val s = speaker(voice, ear)
-        assertTrue(s.filler("One moment."))
+        var unheard = 0
+        assertTrue(s.filler("One moment.") { unheard++ })
         withTimeout(2_000) { while (ear.fillerPlayed == 0) delay(5) }
         s.text("Invented answer.")
         s.finishText()
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
         assertEquals(1, ear.fillerPlayed)
+        assertEquals("heard: its filler slot stays taken", 0, unheard)
     }
 
     @Test
@@ -592,12 +594,15 @@ class ReplySpeakerTest {
         val voice = FakeVoice(frameDelayMs = 150)
         val ear = Ear()
         val s = speaker(voice, ear, timeoutMs = 2_000)
-        assertTrue(s.filler("One moment."))
+        var unheard = 0
+        assertTrue(s.filler("One moment.") { unheard++ })
         s.text("Invented answer. ")
         s.finishText()
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(3_000) { s.await() })
         assertEquals(listOf("Invented", "answer."), ear.heard)
         assertEquals(0, ear.fillerAudio)
+        // Review r2: dropped unheard, its filler slot is given back once.
+        assertEquals(1, unheard)
         assertEquals(1, ear.firstAudio)
         assertEquals("Invented answer.", s.spoken())
     }

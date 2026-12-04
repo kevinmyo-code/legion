@@ -1430,7 +1430,7 @@ def _answer(
 
     def wait_line():
         """The next chained holding line, if one is due (the phone's `WaitFillers`: 1.5 s after the
-        last filler ended, then every 2.5 s, at most six fillers of all kinds in a turn).
+        last filler ended, then every 2.5 s, at most four fillers of all kinds in a turn).
 
         The acknowledgement's skip binds these too, as on the phone (`filler_skip` above): a turn
         that says nothing light says nothing light at all.

@@ -5,6 +5,10 @@ rendered by the cloud voice on first use and kept in the phone's cache. On a fir
 cleared cache or a changed voice the first turns had no acknowledgement (`no_clip_fits`). Shipped
 in the APK they are in hand from the first turn.
 
+The lines come from `app/src/main/assets/fixed_clips/lines.json` (#521 T2a): each line's slot,
+the turn it suits (kind), its time of day (tod) and its text, in the phone's order.
+`FixedLinesTest` pins the phone's lists to that file, so a line is added there and nowhere else.
+
 What it does, exactly as the phone asks (`service/cascade/CloudSpeech.kt`):
 - the same model (`CloudSpeechWire.TTS_MODEL`) and voice (`CloudSpeechWire.VOICE`), the same request
   body (`CloudSpeechWire.speak`), on `streamGenerateContent?alt=sse`, the line itself as the only text;
@@ -16,12 +20,13 @@ What it does, exactly as the phone asks (`service/cascade/CloudSpeech.kt`):
   phone's own length gate (`Backchannel.clipFits` / `WaitFillers.clipFits`).
 
 Writes `app/src/main/assets/fixed_clips/<id>.wav` and `manifest.json` (model, voice, rate, and per
-clip its line, take, file, length and sha256). `FixedClipsTest` checks every sha256, so a changed clip
-shows in review, and that the lines match the phone's lists.
+clip its line, slot, kind, tod, take, file, length and sha256). `FixedClipsTest` checks every
+sha256, so a changed clip shows in review, and that the lines match the phone's lists.
 
     LEGION_GEMINI_KEY_FILE=<file holding only the key> python tools/render_fixed_clips.py --dry-run
     LEGION_GEMINI_KEY_FILE=<...> python tools/render_fixed_clips.py            # missing clips only
     LEGION_GEMINI_KEY_FILE=<...> python tools/render_fixed_clips.py --force    # all of them
+    python tools/render_fixed_clips.py --manifest-only    # rewrite the manifest, render nothing
 
 The key is read from the file and never printed. Spend is estimated first and capped (--cap-usd).
 """
@@ -49,15 +54,20 @@ VOICE = "en-gb-advisor-3"  # CloudSpeechWire.VOICE
 STYLE = "calm, dry, unhurried British butler, natural pauses"  # CloudSpeechWire.STYLE
 RATE = 24_000  # CloudSpeechWire.OUTPUT_RATE
 
-# The phone's lists, in its order (FixedClipsTest fails when they drift apart).
-ACKS = ["Mm.", "Right.", "Yeah.", "Hmm.", "Okay.", "Mhm.", "Uh-huh.", "Alright."]  # Backchannel.LINES
-WAITS = ["Still on it.", "Still checking.", "One moment more.", "Bear with me.", "Working on it."]  # WaitFillers.LINES
-FAREWELLS = ["Goodbye.", "Bye for now.", "Talk soon."]  # Farewells.SPOKEN
-MISSED = "Didn't catch that. Say it again?"  # ScriptedLines.MISSED
-VOICE_LOST = "Sorry, I lost my voice for a second."  # ScriptedLines.VOICE_LOST
+# The one list of the lines' words (FixedLinesTest pins the phone's lists to it).
+LINES_FILE = OUT / "lines.json"
+# Renders kept per line, by slot (Backchannel.TAKES, WaitFillers.TAKES); every other slot one
+# (the long-wait and time-of-day lines repeat rarely, so one take each keeps the APK smaller).
+TAKES = {"ack": 2, "wait": 2}
+# A slot of one line names its clip by the slot alone (`missed_0.wav`).
+NAMED_BY_SLOT = {"missed", "voice_lost"}
 
 # The phone's length gates, after its own cut (Backchannel.trimSilence: level 600, 40 ms each side).
-GATES = {"ack": (120, 700), "wait": (200, 1300)}
+# Every wait-line slot (wait, long, tod) has the wait line's gate (WaitFillers.clipFits).
+WAIT_GATE = (200, 1300)
+GATES = {
+    "ack": (120, 700), "wait": WAIT_GATE, "long": WAIT_GATE, "tod": WAIT_GATE,
+}
 SILENCE_LEVEL = 600
 APP_PAD_MS = 40
 PAD_MS = 120
@@ -72,19 +82,24 @@ EST_SECONDS_PER_RENDER = 1.6
 EST_IN_TOKENS_PER_RENDER = 20
 
 
+def lines() -> list[dict]:
+    """`lines.json`'s lines, in order: slot, kind, tod and text each."""
+    return json.loads(LINES_FILE.read_text(encoding="utf-8"))["lines"]
+
+
 def clips() -> list[dict]:
-    """Every clip the app ships: id, line, take, kind (for the gate)."""
+    """Every clip the app ships: id, line, take, slot (for the gate), the line's kind and tod."""
     out = []
 
     def slug(line: str) -> str:
         return "".join(c if c.isalnum() else "_" for c in line.lower()).strip("_")
 
-    for kind, lines, takes in (("ack", ACKS, 2), ("wait", WAITS, 2), ("farewell", FAREWELLS, 1)):
-        for line in lines:
-            for take in range(takes):
-                out.append({"id": f"{kind}_{slug(line)}_{take}", "line": line, "take": take, "kind": kind})
-    out.append({"id": "missed_0", "line": MISSED, "take": 0, "kind": "missed"})
-    out.append({"id": "voice_lost_0", "line": VOICE_LOST, "take": 0, "kind": "voice_lost"})
+    for row in lines():
+        slot, line = row["slot"], row["text"]
+        for take in range(TAKES.get(slot, 1)):
+            cid = f"{slot}_{take}" if slot in NAMED_BY_SLOT else f"{slot}_{slug(line)}_{take}"
+            out.append({"id": cid, "line": line, "take": take, "slot": slot,
+                        "kind": row["kind"], "tod": row["tod"]})
     return out
 
 
@@ -160,7 +175,7 @@ def ms(pcm: bytes) -> int:
 
 
 def fits(clip: dict, pcm: bytes) -> bool:
-    gate = GATES.get(clip["kind"])
+    gate = GATES.get(clip["slot"])
     played = ms(cut(pcm, APP_PAD_MS, FADE_MS))
     return played > 0 and (gate is None or gate[0] <= played <= gate[1])
 
@@ -183,7 +198,12 @@ def main() -> int:
     ap.add_argument("--no-cache", action="store_true",
                     help="pay for every render again (default: replay what tools/tts_cache.py holds)")
     ap.add_argument("--cap-usd", type=float, default=0.30, help="stop before spending more than this")
+    ap.add_argument("--manifest-only", action="store_true",
+                    help="rewrite manifest.json from the clips on disk; no render, no key")
     args = ap.parse_args()
+    if args.manifest_only:
+        write_manifest()
+        return 0
 
     OUT.mkdir(parents=True, exist_ok=True)
     todo = [c for c in clips() if args.force or not (OUT / f"{c['id']}.wav").is_file()]
@@ -244,7 +264,8 @@ def write_manifest() -> None:
             continue
         data = f.read_bytes()
         entries.append({
-            "line": c["line"], "take": c["take"], "file": f.name,
+            "line": c["line"], "slot": c["slot"], "kind": c["kind"], "tod": c["tod"],
+            "take": c["take"], "file": f.name,
             "ms": ms(data[44:]), "sha256": hashlib.sha256(data).hexdigest(),
         })
     manifest = {

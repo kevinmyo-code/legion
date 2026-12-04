@@ -13,8 +13,11 @@ import org.junit.Test
 class BackchannelVarietyTest {
 
     @Test
-    fun `eight neutral words, none that promises or claims anything`() {
-        assertEquals(listOf("Mm.", "Right.", "Yeah.", "Hmm.", "Okay.", "Mhm.", "Uh-huh.", "Alright."), Backchannel.LINES)
+    fun `eleven neutral words, none that promises or claims anything`() {
+        assertEquals(
+            listOf("Mm.", "Right.", "Yeah.", "Hmm.", "Okay.", "Mhm.", "Uh-huh.", "Alright.", "Ah.", "Yep.", "Mm-hm."),
+            Backchannel.LINES,
+        )
         // It plays before the transcript exists: wrong before a "didn't catch that" or a refusal.
         for (claim in listOf("Got it.", "I see.", "Sure.", "On it.", "One sec.", "Will do.", "Done.", "Noted.")) {
             assertFalse(claim, claim in Backchannel.LINES)
@@ -23,8 +26,9 @@ class BackchannelVarietyTest {
     }
 
     @Test
-    fun `no word repeats within the last five, across eight words`() {
-        assertEquals(5, Backchannel.ROTATION)
+    fun `no word repeats within the last six, and every word is heard`() {
+        // #521: at 5 with eleven words the rotation settled on six of them and never said the rest.
+        assertEquals(6, Backchannel.ROTATION)
         val recent = RecentLines(Backchannel.ROTATION)
         val said = mutableListOf<String>()
         repeat(40) { i ->

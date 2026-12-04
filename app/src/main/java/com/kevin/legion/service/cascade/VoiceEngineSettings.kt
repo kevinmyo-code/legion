@@ -108,6 +108,7 @@ object VoiceEngineSettings {
     private const val KEY_STATUS_AT = "last_status_at"
     private const val KEY_SPECULATE = "speculate"
     private const val KEY_LAST_BACKCHANNEL = "last_backchannel"
+    private const val KEY_TIME_OF_DAY_LINES = "time_of_day_lines"
     private const val KEY_SPEED = "speech_speed"
     private const val KEY_CLOUD_VOICE = "cloud_voice"
 
@@ -148,6 +149,15 @@ object VoiceEngineSettings {
     fun speculate(context: Context): Boolean = prefs(context).getBoolean(KEY_SPECULATE, true)
 
     fun setSpeculate(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_SPECULATE, on).apply()
+
+    /**
+     * Time-of-day wait lines ("Up late, then.", [WaitLinePools.TOD]; Kevin, 12-04: on by default). Off,
+     * a wait line is a neutral or long-wait one. Read once per conversation.
+     */
+    fun timeOfDayLines(context: Context): Boolean = prefs(context).getBoolean(KEY_TIME_OF_DAY_LINES, true)
+
+    fun setTimeOfDayLines(context: Context, on: Boolean) =
+        prefs(context).edit().putBoolean(KEY_TIME_OF_DAY_LINES, on).apply()
 
     /** The last backchannel word played, so the next conversation does not open on it ([Backchannel.pick]). */
     fun lastBackchannel(context: Context): String? = prefs(context).getString(KEY_LAST_BACKCHANNEL, null)

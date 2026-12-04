@@ -363,16 +363,22 @@ class EngineBrainTest {
     }
 
     @Test
-    fun `an engine write's fact reaches the done line, and a local tool gets no holding line`() = runBlocking {
+    fun `an engine write's fact reaches the done line, and each engine tool starts with its kind`() = runBlocking {
         val facts = CopyOnWriteArrayList<String>()
         val started = CopyOnWriteArrayList<String>()
+        val phoneStarted = CopyOnWriteArrayList<String>()
         val l = object : GeminiTextLoop.Listener {
             override fun onWriteFact(fact: ScriptedLines.WriteFact) {
                 facts.add(fact.title)
             }
 
+            // #521: the holding line's timing is the engine's class for the tool ([ToolFillers]).
+            override fun onEngineToolStarting(name: String, kind: String) {
+                started.add("$name:$kind")
+            }
+
             override fun onToolsStarting(calls: List<Pair<String, JSONObject>>) {
-                started.addAll(calls.map { it.first })
+                phoneStarted.addAll(calls.map { it.first })
             }
         }
         val b = attached(brain(this))
@@ -386,7 +392,8 @@ class EngineBrainTest {
             ),
         )
         b.answer(checkNotNull(b.route(null, "add stamps", his)), null, executor(), l)
-        assertEquals(listOf("add_checklist_item"), started)
+        assertEquals(listOf("get_time:local", "add_checklist_item:write"), started)
+        assertEquals("only a relayed call starts as the phone's own", emptyList<String>(), phoneStarted)
         assertEquals(listOf("stamps"), facts)
     }
 

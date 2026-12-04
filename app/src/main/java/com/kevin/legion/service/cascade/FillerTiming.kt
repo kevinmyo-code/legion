@@ -35,6 +35,9 @@ internal object FillerTiming {
     /** Never two clips back to back: a task line waits this long after the acknowledgement's end. */
     const val SPACING_MS = 400L
 
-    /** Fillers of every kind in one turn. */
-    const val MAX_PER_TURN = 6
+    /**
+     * Fillers of every kind in one turn. Kevin, 12-04 (#521): 4, down from 6 (2026-11-20); six in one
+     * wait sounded like a stutter. The acknowledgement still plays every turn.
+     */
+    const val MAX_PER_TURN = 4
 }

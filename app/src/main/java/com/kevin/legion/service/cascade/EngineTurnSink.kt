@@ -14,8 +14,10 @@ import org.json.JSONObject
  * - `sentence`: to [GeminiTextLoop.Listener.onText] as it arrives, so speech starts on the first;
  * - a relayed round: [GeminiTextLoop.Listener.onToolCalls] and `onToolsStarting` (the tool-aware
  *   filler), then `onToolResult` per call;
- * - `working` and engine-side `tool` events: the tool's name only (`onToolCalls`), so a turn that
- *   ran tools is known to have. A `tool` event's `card` (when the engine built one) is published
+ * - `working`: `onEngineToolStarting` with its name and kind (the filler, and its timing line);
+ * - engine-side `tool` events: the tool's name only (`onToolCalls`), so a turn that ran tools is
+ *   known to have, and `onEngineTool` (the tool ended). A `tool` event's `card` (when the engine
+ *   built one) is published
  *   to the conversation's cards ([ServerCards.parse], so a keyed card replaces its older self).
  * Captions come from `sentence` only: `done.final_text` is a stub after an outside read.
  */
@@ -60,9 +62,10 @@ internal class EngineTurnSink(
             }
             is EngineEvent.Sentence -> sentence(event.text)
             is EngineEvent.Crisis -> crisis = true
-            // Contract v2 `kind`: a local tool gets no holding line; slow, write and relay calls do.
-            is EngineEvent.Working -> if (event.kind != KIND_LOCAL) {
-                listener.onToolsStarting(listOf(event.tool to JSONObject()))
+            // Contract v2 `kind`: the holding line's timing ([ToolFillers]); a relayed call starts as the
+            // phone's own ([toolsStarting]). Blank, from an engine before v2: it sent slow tools only.
+            is EngineEvent.Working -> if (event.kind != ToolFillers.KIND_RELAY) {
+                listener.onEngineToolStarting(event.tool, event.kind.ifBlank { ToolFillers.KIND_SLOW })
             }
             is EngineEvent.Tool -> {
                 touchedOutside = true
@@ -112,10 +115,6 @@ internal class EngineTurnSink(
             .put("success", ok)
             .put("message", outcome.words)
         listener.onToolResult(call.name, call.args, response, outcome.ms, ok && call.writes)
-    }
-
-    private companion object {
-        const val KIND_LOCAL = "local"
     }
 
     /** The turn as the phone loop's result: what was said, and code's words when the engine had none. */

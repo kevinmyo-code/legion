@@ -92,6 +92,13 @@ class GeminiTextLoop(
          */
         fun onToolsStarting(calls: List<Pair<String, JSONObject>>) {}
 
+        /**
+         * A tool the ENGINE runs on its own side is starting (the turn stream's `working` event: its
+         * name and its contract-v2 [kind], `slow`, `local` or `write`; no arguments ride the wire). It
+         * ends at [onEngineTool]. Relayed calls start at [onToolsStarting] instead.
+         */
+        fun onEngineToolStarting(name: String, kind: String) {}
+
         /** One tool finished. [writeDone] is true only for a write that came back `success: true`. */
         fun onToolResult(name: String, args: JSONObject, response: JSONObject, ms: Long, writeDone: Boolean) {}
 

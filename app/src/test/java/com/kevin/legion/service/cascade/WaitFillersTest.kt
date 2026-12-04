@@ -54,8 +54,9 @@ class WaitFillersTest {
 
     @Test
     fun `the cap counts every kind of filler`() {
-        // Backchannel and a task line already played: up to the hard cap of 6 fillers in all.
-        assertEquals(4, WaitFillers.timeline(3_000, fillersBefore = 2, answerAtMs = 60_000, clipMs = clip).size)
+        // Backchannel and a task line already played: up to the hard cap of 4 fillers in all (Kevin, 12-04).
+        assertEquals(4, WaitFillers.MAX_PER_TURN)
+        assertEquals(2, WaitFillers.timeline(3_000, fillersBefore = 2, answerAtMs = 60_000, clipMs = clip).size)
         assertNull(WaitFillers.nextAtMs(3_000, waitSaid = 0, fillersSaid = WaitFillers.MAX_PER_TURN))
         // Never a wait line twice in a turn: once every line was said, none more.
         assertNull(WaitFillers.nextAtMs(3_000, waitSaid = WaitFillers.LINES.size, fillersSaid = 1))
@@ -99,8 +100,8 @@ class WaitFillersTest {
 
     @Test
     fun `the lines are short, neutral and kept, and the rules match the backchannel's`() {
-        for (line in WaitFillers.LINES) {
-            assertTrue(line, line.split(' ').size <= 3)
+        for (line in WaitLinePools.ALL) {
+            assertTrue(line, line.split(' ').size <= 6)
             assertTrue(line, line in ScriptedLines.KEEP)
         }
         // Quiet, a call, over a reply, half-duplex: the backchannel's own decision, which the session

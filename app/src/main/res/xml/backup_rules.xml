@@ -16,6 +16,8 @@
     <exclude domain="sharedpref" path="car_link.xml" />
     <!-- Engine brain P1: the developer switch is this phone's alone, never restored onto another. -->
     <exclude domain="sharedpref" path="engine_brain.xml" />
+    <!-- #521: when he spoke late, and the wait lines last said; what a late line's "again" stands on. -->
+    <exclude domain="sharedpref" path="wait_lines.xml" />
     <!-- #516: the deleted Supabase client's URL, key and session token; purged at start, excluded in case a restore brings them back. -->
     <exclude domain="sharedpref" path="supabase_config.xml" />
     <exclude domain="sharedpref" path="supabase_session.xml" />

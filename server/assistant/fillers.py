@@ -16,7 +16,7 @@ Rules (applied in `assistant.cascade`):
   answer sentence is ready, and never after the first question's acknowledgement (one line per
   turn).
 - **Never twice running, and one TASK line a turn.** Two or three light variants each. The holding
-  lines that fill a long wait are chained, up to six fillers of all kinds in a turn, and their rule
+  lines that fill a long wait are chained, up to four fillers of all kinds in a turn, and their rule
   is `agents/voice/wait_lines.py` (the phone's `WaitFillers`), not this table's.
 - **From memory.** Each line's speech is made once per voice and kept in the process
   (`cascade.FillerAudio`), so it starts at once; a line not yet in memory is skipped and fetched.
@@ -141,8 +141,19 @@ FALLBACK = ("Working on it.", "One moment.")
 # The chained holding lines on a long wait (`agents/voice/wait_lines.py`, the phone's
 # `WaitFillers.LINES`). Named here only so `all_lines()` warms them: which one is said when is that
 # module's rule, not this table's. Kept out of `FILLERS` because no tool owns them. "Working on it."
-# is already `FALLBACK`'s first line, so the set costs four new renders per voice, not five.
-WAIT = ("Still on it.", "Still checking.", "One moment more.", "Bear with me.", "Working on it.")
+# is already `FALLBACK`'s first line, so the set costs nine new renders per voice, not ten.
+WAIT = (
+    "Still on it.",
+    "Still checking.",
+    "One moment more.",
+    "Bear with me.",
+    "Working on it.",
+    "Hang on a second.",
+    "Give me a moment.",
+    "Bear with me a second.",
+    "Just thinking.",
+    "Hold on.",
+)
 
 # The acknowledgement said at once on a turn of theirs, before any tool starts.
 #
@@ -155,7 +166,19 @@ WAIT = ("Still on it.", "Still checking.", "One moment more.", "Bear with me.", 
 # one, which is why the web skipped small talk and sign-offs and said nothing at all on them. "Mm."
 # claims nothing, so it needs no such skip and every turn of theirs can have one, as on the phone.
 ACK_TOOL = "__ack__"
-ACK = ("Mm.", "Right.", "Yeah.", "Hmm.", "Okay.", "Mhm.", "Uh-huh.", "Alright.")
+ACK = (
+    "Mm.",
+    "Right.",
+    "Yeah.",
+    "Hmm.",
+    "Okay.",
+    "Mhm.",
+    "Uh-huh.",
+    "Alright.",
+    "Ah.",
+    "Yep.",
+    "Mm-hm.",
+)
 
 
 # The phone's goodbye words (`app/.../service/Farewells.kt` FAREWELLS), pinned by

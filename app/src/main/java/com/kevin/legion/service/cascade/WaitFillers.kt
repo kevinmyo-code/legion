@@ -7,9 +7,11 @@ package com.kevin.legion.service.cascade
  * filler ended, one of these plays; if still nothing [NEXT_GAP_MS] after that one ended, one more.
  * At most [MAX_PER_TURN] fillers in a turn, all kinds counted. Every waiting turn, tool or no tool.
  *
- * Neutral holding lines only: each promises nothing and claims nothing ("Still on it.", never "Almost
- * done."), under about a second, kept in memory in two takes like the backchannels, played by code
- * from memory or not at all. No line twice in one turn, none of the last [ROTATION] wait lines.
+ * Holding lines that promise nothing and claim nothing ("Still on it.", never "Almost done."), under
+ * about a second, shipped in the APK, played by code from memory or not at all. [LINES] are the
+ * neutral ones, two takes each like the backchannels; [WaitLinePools] says which pool a wait line
+ * comes from (a time-of-day line, a long-wait line; #521). No line twice in one turn,
+ * none of the last [ROTATION] wait lines.
  *
  * When not: the same rules as the backchannel ([Backchannel.decide]: not over Alfred's own audio, not
  * on a call, not in Quiet; Bluetooth too, his audio kept through the line), and the dead-air rule
@@ -24,7 +26,7 @@ internal object WaitFillers {
     // 4.25 s); the old 3.5 s / 4 s / cap 3 left 10 of 15 turns with a gap over 2 s and one of 6.4 s. Replayed
     // on those turns, 1.8 s / 2.5 s / 6 leaves one gap over 2 s (2.5 s, on the 13.8 s turn) and 14 wait lines.
     // 2026-11-21: the acknowledgement now plays at end of turn ([FillerTiming]); 1.5 s after its end puts
-    // the first wait line at about 2.0 s, so nothing doubles up in the first 2 s.
+    // the first wait line at about 2.0 s, so nothing doubles up in the first 2 s. 12-04 (#521): the cap is 4.
     const val FIRST_GAP_MS = FillerTiming.FIRST_WAIT_GAP_MS
 
     /** Each further wait line: this long after the one before it ended. */
@@ -43,7 +45,12 @@ internal object WaitFillers {
     const val MIN_CLIP_MS = 200L
     const val MAX_CLIP_MS = 1_300L
 
-    val LINES = listOf("Still on it.", "Still checking.", "One moment more.", "Bear with me.", "Working on it.")
+    /** The words live in `assets/fixed_clips/lines.json` (slot wait); `FixedLinesTest` pins this list to it. */
+    val LINES = listOf(
+        "Still on it.", "Still checking.", "One moment more.", "Bear with me.", "Working on it.",
+        // #521 (Kevin 12-04: "it must never feel scripted"): five lines were a loop.
+        "Hang on a second.", "Give me a moment.", "Bear with me a second.", "Just thinking.", "Hold on.",
+    )
 
     /**
      * When the next wait line is due: [FIRST_GAP_MS] after [lastFillerEndAtMs] for the first,
@@ -69,25 +76,30 @@ internal object WaitFillers {
     data class Chosen(val line: String, val take: Int, val ms: Long, val rejected: Int)
 
     /**
-     * The line to say: none said this turn ([saidThisTurn], the task line's words included), none of
-     * the last [ROTATION] wait lines (falling back to anything but the last), only what is in memory,
-     * and when its clip fails the length gate another line. Null: nothing fits.
+     * The line of [lines] (a [WaitLinePools] pool, the neutral [LINES] by default) to say: none said
+     * this turn ([saidThisTurn], the task line's words included), none in [recent] (falling back to
+     * anything but the last), only what is in memory (a one-take line has take 0 only), and when its
+     * clip fails the length gate another line. Null: nothing fits.
      */
+    @Suppress("LongParameterList") // the pool is the one optional input; the rest are the session's
     suspend fun choose(
         recent: RecentLines,
         saidThisTurn: Set<String>,
         index: Int,
         inHand: (String, Int) -> Boolean,
+        lines: List<String> = LINES,
         measure: suspend (String, Int) -> Long,
     ): Chosen? {
         val tried = mutableSetOf<String>()
         while (true) {
-            val ready = LINES.filter { line ->
+            val ready = lines.filter { line ->
                 line !in saidThisTurn && line !in tried && (0 until TAKES).any { t -> inHand(line, t) }
             }
-            val options = ready.filterNot { recent.contains(it) }.ifEmpty { ready.filter { it != recent.last() } }
+            // Not an echo of a line already said this turn, unless nothing else is left.
+            val apart = ready.filterNot { line -> saidThisTurn.any { nearDuplicate(it, line) } }.ifEmpty { ready }
+            val options = apart.filterNot { recent.contains(it) }.ifEmpty { apart.filter { it != recent.last() } }
             if (options.isEmpty()) return null
-            val line = options[Math.floorMod(index, options.size)]
+            val line = options[spread(index, options.size)]
             val takes = (0 until TAKES).filter { inHand(line, it) }
             val take = takes[Math.floorMod(index, takes.size)]
             val ms = measure(line, take)
@@ -95,6 +107,42 @@ internal object WaitFillers {
             tried += line
         }
     }
+
+    /**
+     * Two lines that sound alike in one turn (review r1): the same first word ("Bear with me." then
+     * "Bear with me a second."), or a longer word in common, its -ing or plural dropped ("Checking
+     * your calendar." then "Still checking.", "Give me a moment." then "One moment more.").
+     */
+    fun nearDuplicate(a: String, b: String): Boolean = stems(a).any { it in stems(b) }
+
+    private fun stems(line: String): Set<String> {
+        val words = WORD.findAll(line.lowercase()).map { it.value }.toList()
+        return words.filter { it.length >= STEM_MIN }.map { it.removeSuffix("ing").removeSuffix("s") }.toSet() +
+            listOfNotNull(words.firstOrNull()?.let { "^$it" })
+    }
+
+    private val WORD = Regex("""[a-z']+""")
+    private const val STEM_MIN = 5
+
+    /**
+     * [index] spread over [size] places (murmur3's finaliser): the pool's fixed order no longer decides
+     * which line comes next. #521: `index mod size` settled into a loop that said 13 of 14 lines over
+     * forty turns and never the 14th (`WaitLinePoolsTest`).
+     */
+    fun spread(index: Int, size: Int): Int {
+        var h = index
+        h = h xor (h ushr SHIFT_A)
+        h *= MIX_1
+        h = h xor (h ushr SHIFT_B)
+        h *= MIX_2
+        h = h xor (h ushr SHIFT_A)
+        return Math.floorMod(h, size)
+    }
+
+    private const val SHIFT_A = 16
+    private const val SHIFT_B = 13
+    private const val MIX_1 = -0x7a143595 // 0x85ebca6b
+    private const val MIX_2 = -0x3d4d51cb // 0xc2b2ae35
 
     /**
      * When each wait line would start in a turn whose answer audio is ready at [answerAtMs], each

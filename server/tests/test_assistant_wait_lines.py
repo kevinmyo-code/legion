@@ -1,13 +1,15 @@
 """The chained wait lines' rule (`agents/voice/wait_lines.py`), and that it is the phone's rule.
 
 Kevin, 2026-11-24: the guide on /try and Alfred on the phone behave the same in every voice
-behavior, only the personality differs, and the phone is the default to match. So the numbers and
-the words here are read off the phone's own two files rather than written twice: a change to either
-side with no change to the other fails. Invented examples only.
+behavior, only the personality differs, and the phone is the default to match. So the numbers here
+are read off the phone's own two files, and the words off the fixed lines' one list (`lines.json`,
+#521 T2a), rather than written twice: a change to either side with no change to the other fails.
+Invented examples only.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -22,7 +24,14 @@ CASCADE_KT = (
 )
 TIMING_KT = CASCADE_KT / "FillerTiming.kt"
 WAIT_KT = CASCADE_KT / "WaitFillers.kt"
-BACKCHANNEL_KT = CASCADE_KT / "Backchannel.kt"
+# The fixed lines' one list (#521 T2a): the phone's `FixedLinesTest` pins its lists to it.
+LINES_JSON = Path(__file__).resolve().parents[2] / "app/src/main/assets/fixed_clips/lines.json"
+
+
+def _slot(name: str) -> tuple[str, ...]:
+    """The texts of one slot of `lines.json`, in its order."""
+    rows = json.loads(LINES_JSON.read_text(encoding="utf-8"))["lines"]
+    return tuple(r["text"] for r in rows if r["slot"] == name)
 
 
 def _const(path: Path, name: str) -> int:
@@ -88,18 +97,18 @@ def test_a_voice_slower_than_expected_lets_the_lines_start_again():
 
 
 def test_the_wait_lines_are_the_phones_words():
-    found = re.search(r"val LINES = listOf\(([^)]*)\)", WAIT_KT.read_text(encoding="utf-8"))
-    assert found is not None, "WaitFillers.LINES moved: the phone's words are the source"
-    assert tuple(re.findall(r'"([^"]+)"', found.group(1))) == w.LINES
+    assert _slot("wait"), "lines.json has no wait lines: the phone's words are the source"
+    assert _slot("wait") == w.LINES
+    # `fillers.WAIT` warms the same lines on the web.
+    assert _slot("wait") == fillers.WAIT
 
 
 def test_the_acknowledgement_says_the_phones_backchannel_words():
     # Kevin, 2026-11-24: the demo's voice behavior is the phone's, only the persona differs. The
     # words were "Yeah, one sec." and three variants, which promised a look; the phone's claim
     # nothing, which is why every turn of theirs can have one.
-    found = re.search(r"val LINES = listOf\(([^)]*)\)", BACKCHANNEL_KT.read_text(encoding="utf-8"))
-    assert found is not None, "Backchannel.LINES moved: the phone's words are the source"
-    assert tuple(re.findall(r'"([^"]+)"', found.group(1))) == fillers.ACK
+    assert _slot("ack"), "lines.json has no acknowledgements: the phone's words are the source"
+    assert _slot("ack") == fillers.ACK
 
 
 def test_the_closing_chime_is_the_phones():
@@ -266,14 +275,15 @@ def test_a_task_line_the_engine_already_said_counts_toward_the_cap():
     assert state.due_at() == pytest.approx(0.7 + 0.9 + 1.5)
 
 
-def test_six_fillers_of_any_kind_is_the_cap():
+def test_four_fillers_of_any_kind_is_the_cap():
+    # Kevin, 2026-12-04 (#521): 4, down from 6.
+    assert w.MAX_PER_TURN == 4
     state = _fresh()
-    for i in range(3):
-        state.note(w.LINES[i], clip_ms=0, now=0.0, wait=True)
+    state.note(w.LINES[0], clip_ms=0, now=0.0, wait=True)
     state.note("Checking the accounts.", clip_ms=0, now=0.0, wait=False)
     state.note("Yeah, one sec.", clip_ms=0, now=0.0, wait=False)
     assert not state.capped and state.due_at() is not None
-    state.note(w.LINES[3], clip_ms=0, now=0.0, wait=True)
+    state.note(w.LINES[1], clip_ms=0, now=0.0, wait=True)
     assert state.capped and state.due_at() is None
 
 
@@ -330,13 +340,13 @@ def test_a_four_second_wait_hears_two_lines():
 
 def test_a_ten_second_wait_hears_the_chain_and_never_more_than_the_cap():
     starts = w.timeline(0.0, 0, answer_at=60.0, clip_s=0.8)
-    assert starts == pytest.approx([1.5, 4.8, 8.1, 11.4, 14.7])
-    # Five lines exist; the cap of six never binds first.
-    assert len(starts) == len(w.LINES)
+    assert starts == pytest.approx([1.5, 4.8, 8.1, 11.4])
+    # Ten lines exist; the cap of four binds first.
+    assert len(starts) == w.MAX_PER_TURN < len(w.LINES)
 
 
-def test_a_turn_that_already_said_five_fillers_hears_one_more_at_most():
-    assert len(w.timeline(0.0, 5, answer_at=60.0, clip_s=0.8)) == 1
+def test_a_turn_that_already_said_three_fillers_hears_one_more_at_most():
+    assert len(w.timeline(0.0, 3, answer_at=60.0, clip_s=0.8)) == 1
 
 
 def test_an_answer_ready_before_the_first_gap_hears_nothing():
