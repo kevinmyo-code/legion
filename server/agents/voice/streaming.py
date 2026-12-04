@@ -4,9 +4,11 @@ engine while the member speaks, and a streaming transcription model hears it as 
 
 The switch has three values (`agents/legion/flags.py`): `off` answers 404 before the body is read;
 `probe` answers only the diagnostic below and refuses every real turn as switched off (404, code
-`stream_off`) right after the metadata frame, before the allowance, the key or any session; `on`
-takes turns. A refusal written before the end frame shuts the connection's read side once it is
-sent (`FrameReader.abandon`), so the server does not drain the rest of the upload.
+`stream_off`), decided at the metadata frame, before the allowance, the key or any session, and
+sent once the rest of the body is read and dropped (the client reads an answer only after its
+upload ends, and this one must reach it so it stops streaming); `on` takes turns. Any other
+refusal written before the end frame shuts the connection's read side once it is sent
+(`FrameReader.abandon`), so the server does not drain the rest of the upload.
 
 ## The transport: one long request per utterance
 

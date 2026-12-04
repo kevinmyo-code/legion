@@ -151,7 +151,7 @@ class FakeConnection:
 def test_a_refusal_before_the_end_frame_shuts_the_read_side_once_it_is_sent(
     auth_client, stream, monkeypatch
 ):
-    monkeypatch.setenv(STREAM_STT_ENV, "probe")
+    monkeypatch.setattr("llm.cap.over_cap", lambda user: True)
     connection = FakeConnection()
     response = auth_client.post(
         URL,
@@ -159,8 +159,45 @@ def test_a_refusal_before_the_end_frame_shuts_the_read_side_once_it_is_sent(
         content_type="application/octet-stream",
         **{"gunicorn.socket": connection},
     )
-    assert response.status_code == 404
+    assert response.status_code == 429
     assert connection.shut == [socket.SHUT_RD]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(lambda: utterance(), id="to_the_end_frame"),
+        pytest.param(lambda: meta() + audio(SECOND), id="body_ends_with_no_end_frame"),
+    ],
+)
+def test_in_probe_mode_the_off_refusal_reads_the_body_and_keeps_the_read_side_open(
+    auth_client, stream, monkeypatch, body
+):
+    # The phone reads its answer only once its upload ends: a read side shut mid-upload could
+    # reset the connection first, and a phone that never sees `stream_off` streams every turn.
+    monkeypatch.setenv(STREAM_STT_ENV, "probe")
+    connection = FakeConnection()
+    response = auth_client.post(
+        URL, body(), content_type="application/octet-stream", **{"gunicorn.socket": connection}
+    )
+    assert response.status_code == 404 and response.data["code"] == "stream_off"
+    assert connection.shut == [] and stream.opened == []
+
+
+def test_in_probe_mode_a_body_that_ends_inside_a_frame_is_still_refused_as_off(
+    auth_client, stream, monkeypatch
+):
+    monkeypatch.setenv(STREAM_STT_ENV, "probe")
+    connection = FakeConnection()
+    response = auth_client.post(
+        URL,
+        meta() + audio(SECOND)[:-10],
+        content_type="application/octet-stream",
+        **{"gunicorn.socket": connection},
+    )
+    assert response.status_code == 404 and response.data["code"] == "stream_off"
+    # The body ended: nothing is left to read, so nothing is shut.
+    assert connection.shut == []
 
 
 def test_a_streamed_turn_never_shuts_the_read_side(auth_client, stream):

@@ -8,7 +8,7 @@ for a phone-like network (or on Wi-Fi for a second row). Stdlib only; prints tim
     python tools/agents_hop_probe.py --base https://<engine host> --sse --token-file F   # SSE gaps
     python tools/agents_hop_probe.py --base https://<engine host> --turn-off      # the dark check
     python tools/agents_hop_probe.py --base https://<engine host> --stream --token-file F \
-        [--seconds 5] [--refusal]                                                  # upload path
+        [--seconds 5] [--refusal --paid]                                           # upload path
 
 - **hop**: `GET /health` time to first byte (connect + TLS + Cloud Run + Django), `--n` times on
   one fresh connection each. Pass bar (plan 4.5): warm p50 <= 200 ms.
@@ -27,9 +27,11 @@ for a phone-like network (or on Wi-Fi for a second row). Stdlib only; prints tim
   `E`). The engine answers when each audio frame reached it, so this prints the frame lag (arrival
   minus send, less the smallest: the clocks differ) p50 / p90 / max. No session, no model, no
   cost: the probe opens none, in `probe` mode or `on`. With `--refusal` the metadata says no
-  probe: in `probe` mode the engine must refuse it as switched off (404 `stream_off`) at once,
-  while the upload is still running; it prints how soon the refusal came and whether the upload
-  was cut off.
+  probe: in `probe` mode the engine must read the upload to its end and then refuse it as
+  switched off (404 `stream_off`), with the upload never cut off, because the phone reads its
+  answer only once its upload ends. It prints when the refusal came and when the upload ended.
+  With the stream switch ON that post is a real, paid streamed turn, so it is sent only with
+  `--paid`; the estimate is printed first either way.
 
 Not measured here: the phone's own `turn_post_ms` / `first_event_ms` lines and a warm request at
 wake (a phone change, ticket 04).
@@ -138,6 +140,10 @@ def sse(base: str, token_file: str) -> int:
 # What the member post costs if the agent turn is ON (a typed "probe": one or two text rounds of
 # about 13k cached prompt tokens on gemini-3.5-flash-lite, no speech). An ESTIMATE.
 PAID_TURN_ESTIMATE = "about $0.001 to $0.005 (one typed agent turn, no speech)"
+PAID_STREAM_ESTIMATE = (
+    "under $0.001 (the clip's audio to the streaming transcriber; the clip is silent, so it is "
+    "ignored as noise and no model round runs)"
+)
 
 
 def turn_off(base: str, token_file: str, paid: bool = False) -> int:
@@ -222,13 +228,26 @@ def _connect(base: str):
 
 
 def stream(
-    base: str, token_file: str, seconds: float, refusal: bool, connect=_connect
+    base: str,
+    token_file: str,
+    seconds: float,
+    refusal: bool,
+    connect=_connect,
+    paid: bool = False,
 ) -> int:
     if not token_file or not os.path.isfile(token_file):
         print(
             "stream: --token-file (or LEGION_TOKEN_FILE) must name a file holding a device token"
         )
         return 2
+    if refusal:
+        print(
+            f"stream_refusal: if the stream switch is ON this post is a real turn, "
+            f"{PAID_STREAM_ESTIMATE}"
+        )
+        if not paid:
+            print("stream_refusal: not sent. Add --paid to send it as the member.")
+            return 2
     with open(token_file, encoding="utf-8") as fh:
         token = fh.read().strip()
     sock = connect(base)
@@ -269,7 +288,8 @@ def stream(
             f"stream_refusal: HTTP {response.status} code={code} answered={answered_ms:.0f}ms "
             f"upload={upload_ms} cut={upload['cut'] or 'no'}"
         )
-        return 0 if response.status == 404 and code == "stream_off" else 1
+        off = response.status == 404 and code == "stream_off"
+        return 0 if off and upload["ms"] is not None and not upload["cut"] else 1
     if response.status != 200:
         print(f"stream: answered {response.status}")
         return 1
@@ -289,7 +309,9 @@ def main(argv=None) -> int:
     p.add_argument("--sse", action="store_true")
     p.add_argument("--turn-off", action="store_true")
     p.add_argument(
-        "--paid", action="store_true", help="--turn-off with a token: send the post"
+        "--paid",
+        action="store_true",
+        help="--turn-off with a token, or --stream --refusal: send the post",
     )
     p.add_argument("--stream", action="store_true")
     p.add_argument("--seconds", type=float, default=5.0)
@@ -304,7 +326,7 @@ def main(argv=None) -> int:
     if a.sse:
         return sse(base, a.token_file)
     if a.stream:
-        return stream(base, a.token_file, a.seconds, a.refusal)
+        return stream(base, a.token_file, a.seconds, a.refusal, paid=a.paid)
     return hop(base, a.n, a.cold)
 
 
