@@ -858,13 +858,20 @@ def test_a_failed_turn_says_its_own_line_and_tells_the_phone():
     assert done.data[spoken.SAVE_ASK_UNSAVED] is True
 
 
-def test_a_turn_routed_on_distress_words_says_nothing_of_the_save():
+def test_a_turn_routed_on_distress_words_says_nothing_of_the_save_and_leaves_it_to_the_phone():
     from agents.legion import router
 
     state = _state(transcript=ASK, route={"agents": ["generalist"], "reason": router.DISTRESS})
     said, done = _run(state, [S("I'm here.")])
     assert said == ["I'm here."]
-    assert done.data[spoken.SAVE_ASK_UNSAVED] is True
+    assert spoken.SAVE_ASK_UNSAVED not in done.data
+
+
+def test_a_keep_that_is_not_about_the_save_does_not_cover_it():
+    from agents.legion.lines import ASK_NOT_SAVED
+
+    said, _ = _run(_state(transcript=ASK), [S("I won't keep you waiting."), S("Got it.")])
+    assert said[-1] == ASK_NOT_SAVED
 
 
 def test_words_that_ask_nothing_kept_get_no_line_and_no_field():

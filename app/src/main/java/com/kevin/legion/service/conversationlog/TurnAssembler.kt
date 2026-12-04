@@ -111,6 +111,7 @@ internal sealed interface TurnAction {
  *
  * A `remember` that came back not ok is no save: with no field, the phone keeps the ask.
  */
+@Suppress("TooManyFunctions") // one function per audit event it reads, as LiveAudit has
 internal class TurnAssembler(
     private val emit: (TurnAction) -> Unit,
     private val newSession: () -> String = { UUID.randomUUID().toString() },

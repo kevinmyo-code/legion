@@ -18,9 +18,10 @@ background turns are passed through as they are.
 - **A save he asked for that did not happen** (his words ask to keep a fact, `remember_ask`, and no
   `remember` went through in the turn, across a pause too): code says `ASK_NOT_SAVED` unless what
   was said already says nothing was saved or changed, and never on a turn that is not `done` (a
-  failed or refused turn's own line says nothing changed) or that came in on distress words.
-  `done.save_ask_unsaved` tells the phone the ask was not kept, on every turn but a cancelled one,
-  so it never keeps its own copy after he heard it was not saved (`TurnAssembler.kt`).
+  failed or refused turn's own line says nothing changed). `done.save_ask_unsaved` tells the phone
+  the ask was not kept, on every turn but a cancelled one, so it never keeps its own copy after he
+  heard it was not saved (`TurnAssembler.kt`). A turn that came in on distress words says nothing
+  of the save and sends no field: the phone keeps the ask, as it does from an engine without this.
 - **What is stored is what was said**: `done.final_text` and the turn's history carry the sentences
   the limb was sent (`as_heard`), so `heard_until` cuts what he heard. Outside text keeps its stub.
 - **Across a pause on a limb** the turn's speech so far rides in `client_facts["speech"]`
@@ -61,7 +62,7 @@ _SAYS_UNSAVED = re.compile(
     r"\bnothing (?:else )?was (?:changed|saved)\b|\bhaven'?t changed anything\b|"
     r"\bwaits for your next message\b|"
     r"\b(?:not|never|wasn'?t|isn'?t|haven'?t|didn'?t|couldn'?t|can'?t|cannot|won'?t)\s+"
-    r"(?:been\s+|be\s+|yet\s+)?(?:saved?|kept|keep|remembered|stored?)\b",
+    r"(?:been\s+|be\s+|yet\s+)?(?:saved?|kept|keep (?:that|this|it)|remembered|stored?)\b",
     re.IGNORECASE,
 )
 # The specs whose turns are spoken by these rules: the generalist and the specialists the code
@@ -399,7 +400,6 @@ class SpokenTurn:
         if (
             self._ask_unsaved()
             and state.status == "done"
-            and (state.route or {}).get("reason") != router.DISTRESS
             and not _SAYS_UNSAVED.search(" ".join(m.said))
         ):
             yield self._say(ASK_NOT_SAVED)
@@ -430,8 +430,13 @@ class SpokenTurn:
         return self.memory.end or bool(getattr(self.gateway, "end_requested", False))
 
     def _ask_unsaved(self) -> bool:
-        """His words asked to keep a fact and no `remember` went through in this turn."""
-        return not self.memory.remembered and remember_ask.asks_to_save(self.state.transcript or "")
+        """His words asked to keep a fact and no `remember` went through in this turn. Never on a
+        turn routed on distress words: nothing is said of the save there, so the phone keeps it."""
+        return (
+            not self.memory.remembered
+            and (self.state.route or {}).get("reason") != router.DISTRESS
+            and remember_ask.asks_to_save(self.state.transcript or "")
+        )
 
 
 NOT_RUN_RESPONSE = {"success": False, "message": "Not run: the turn ended before this call."}

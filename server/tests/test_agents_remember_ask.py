@@ -201,6 +201,8 @@ def test_an_asked_save_is_saved_and_said(seeded):
     spoken = [e.data["text"] for e in events if e.type == "sentence"]
     assert spoken == ["Okay.", "Done: saved I'm allergic to peanuts."], spoken
     assert CHANGE_NOT_MADE not in spoken
+    # The real `remember` is the save: no not-saved line, and the phone is told nothing.
+    assert events[-1].type == "done" and "save_ask_unsaved" not in events[-1].data
 
 
 def test_a_slipped_ask_is_never_said_as_a_failed_change_of_something_the_phone_saved(seeded):
