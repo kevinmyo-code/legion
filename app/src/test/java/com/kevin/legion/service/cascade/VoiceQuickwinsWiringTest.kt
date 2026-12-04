@@ -27,7 +27,7 @@ class VoiceQuickwinsWiringTest {
         // Checked again under the gate with the chosen line's length; a line that does not fit is not the end.
         val gate = play.substring(play.indexOf("playGate.withLock"))
         val fit = gate.indexOf("DeadAir.waitLine(deadAir(seq), chosen.ms)")
-        assertTrue(fit in 0 until gate.indexOf("turnFillers.incrementAndGet()"))
+        assertTrue(fit in 0 until gate.indexOf("fillerSlots.take()"))
         assertTrue(gate.contains("return WaitPlay.NOT_YET"))
         assertTrue(play.contains("playPacedWait(p, pcm, b.tts.sampleRate)"))
         // The line can be cut for the answer, and never by a flush (the answer's writes would die with it).

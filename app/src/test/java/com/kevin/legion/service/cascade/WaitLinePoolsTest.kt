@@ -14,44 +14,11 @@ import org.junit.Test
 class WaitLinePoolsTest {
 
     @Test
-    fun `a turn plainly about one kind gets that kind, an unsure or quick one gets none`() {
-        assertEquals(WaitLinePools.CALENDAR, WaitLinePools.kindOf("what's on my calendar tomorrow"))
-        assertEquals(WaitLinePools.MONEY, WaitLinePools.kindOf("how much did I spend on groceries"))
-        assertEquals(WaitLinePools.WEB, WaitLinePools.kindOf("search for a good ramen place"))
-        assertEquals(WaitLinePools.CAR, WaitLinePools.kindOf("when is the car due for an oil change"))
-        // Two kinds at once: a wrong subject is worse than a neutral line.
-        assertNull(WaitLinePools.kindOf("search my calendar for the car appointment"))
-        // None, a quick reply, no words yet.
-        assertNull(WaitLinePools.kindOf("tell me a joke"))
-        assertNull(WaitLinePools.kindOf("my calendar"))
-        assertNull(WaitLinePools.kindOf(null))
-        // A word inside a word is not the word.
-        assertNull(WaitLinePools.kindOf("play some cartoon music please"))
-    }
-
-    @Test
-    fun `a bare word is not a subject, a phrase is`() {
-        // Review r1: each of these named the wrong subject.
-        for (words in listOf(
-            "remind me to call Bill tomorrow",
-            "do you recall what Mia said",
-            "I want to spend the evening with Mia",
-            "text Mia I'm in the car",
-            "I spent the day with Mia",
-            "I spent last night with Mia",
-        )) {
-            assertNull(words, WaitLinePools.kindOf(words))
-        }
-        val money = listOf(
-            "what's my bank balance", "what did I spend last month", "can we afford a new couch",
-            "what's my net worth now", "when do I pay the bills",
-        )
-        for (words in money) assertEquals(words, WaitLinePools.MONEY, WaitLinePools.kindOf(words))
-        val car = listOf(
-            "are there any recalls for my car", "what's the car's mileage", "how is my car’s oil life",
-            "is the car due for service",
-        )
-        for (words in car) assertEquals(words, WaitLinePools.CAR, WaitLinePools.kindOf(words))
+    fun `no wait line names a subject`() {
+        // Review r2: a subject guessed from his words before a tool ran was wrong too often; only a
+        // started tool's own task line names one (ToolFillers).
+        val subject = Regex("""\b(calendar|schedule|week|car|truck|accounts?|numbers|money|bank|web|search)\b""")
+        for (line in WaitLinePools.ALL) assertNull(line, subject.find(line.lowercase()))
     }
 
     @Test
@@ -78,7 +45,7 @@ class WaitLinePoolsTest {
         assertFalse(WaitLinePools.againTonight(dec4.atTime(15, 0), listOf(dec3)))
         // The pool says "again" only when told.
         val late = { again: Boolean ->
-            WaitLinePools.pools(0, null, toolStarted = false, tod = WaitLinePools.LATE, again = again)[0].lines
+            WaitLinePools.pools(0, tod = WaitLinePools.LATE, again = again)[0].lines
         }
         assertTrue(late(true).containsAll(WaitLinePools.AGAIN))
         assertTrue(late(false).none { it in WaitLinePools.AGAIN })
@@ -137,35 +104,28 @@ class WaitLinePoolsTest {
     }
 
     @Test
-    fun `the first wait line tries kind, then time of day, then neutral, and later ones long and neutral`() {
-        val first =
-            WaitLinePools.pools(0, WaitLinePools.MONEY, toolStarted = false, tod = WaitLinePools.LATE, again = true)
-        assertEquals(
-            listOf(WaitLinePools.Pool.KIND, WaitLinePools.Pool.TOD, WaitLinePools.Pool.NEUTRAL),
-            first.map { it.pool },
-        )
-        assertEquals(WaitLinePools.KIND.getValue(WaitLinePools.MONEY), first[0].lines)
-        assertEquals(WaitLinePools.TOD.getValue(WaitLinePools.LATE), first[1].lines)
-        // A tool already started: its own task line says more, so no kind line.
-        val afterTool = WaitLinePools.pools(0, WaitLinePools.MONEY, toolStarted = true, tod = null, again = false)
-        assertEquals(listOf(WaitLinePools.Pool.NEUTRAL), afterTool.map { it.pool })
-        val later =
-            WaitLinePools.pools(1, WaitLinePools.MONEY, toolStarted = false, tod = WaitLinePools.LATE, again = true)
+    fun `the first wait line tries time of day, then neutral, and later ones long and neutral`() {
+        val first = WaitLinePools.pools(0, tod = WaitLinePools.LATE, again = true)
+        assertEquals(listOf(WaitLinePools.Pool.TOD, WaitLinePools.Pool.NEUTRAL), first.map { it.pool })
+        assertEquals(WaitLinePools.TOD.getValue(WaitLinePools.LATE), first[0].lines)
+        val noTod = WaitLinePools.pools(0, tod = null, again = false)
+        assertEquals(listOf(WaitLinePools.Pool.NEUTRAL), noTod.map { it.pool })
+        val later = WaitLinePools.pools(1, tod = WaitLinePools.LATE, again = true)
         assertEquals(listOf(WaitLinePools.Pool.LATER), later.map { it.pool })
         assertEquals(WaitLinePools.LONG + WaitFillers.LINES, later[0].lines)
-        assertTrue(first[0].flavour && first[1].flavour && !first[2].flavour && !later[0].flavour)
+        assertTrue(first[0].flavour && !first[1].flavour && !later[0].flavour)
     }
 
     @Test
     fun `a one-take line is chosen from its only take, and a pool with nothing in hand falls through`() = runBlocking {
-        val kind = WaitLinePools.KIND.getValue(WaitLinePools.CAR)
-        // Only take 0 shipped for a kind line.
-        val inHand = { line: String, take: Int -> take == 0 && line in kind }
-        val chosen = WaitFillers.choose(RecentLines(1), emptySet(), 3, inHand, lines = kind) { _, _ -> 900L }!!
-        assertTrue(chosen.line in kind)
+        val tod = WaitLinePools.TOD.getValue(WaitLinePools.MORNING)
+        // Only take 0 shipped for a time-of-day line.
+        val inHand = { line: String, take: Int -> take == 0 && line in tod }
+        val chosen = WaitFillers.choose(RecentLines(1), emptySet(), 3, inHand, lines = tod) { _, _ -> 900L }!!
+        assertTrue(chosen.line in tod)
         assertEquals(0, chosen.take)
         // A voice without the shipped clips (the laptop's) has none: the session moves on to neutral.
-        assertNull(WaitFillers.choose(RecentLines(1), emptySet(), 0, { _, _ -> false }, lines = kind) { _, _ -> 900L })
+        assertNull(WaitFillers.choose(RecentLines(1), emptySet(), 0, { _, _ -> false }, lines = tod) { _, _ -> 900L })
     }
 
     @Test
@@ -176,7 +136,7 @@ class WaitLinePoolsTest {
         repeat(40) { turn ->
             val said = mutableSetOf<String>()
             repeat(1 + turn % 3) { n ->
-                val pool = WaitLinePools.pools(n, null, toolStarted = false, tod = null, again = false).single()
+                val pool = WaitLinePools.pools(n, tod = null, again = false).single()
                 val c = WaitFillers.choose(recent, said, index++, { _, _ -> true }, lines = pool.lines) { _, _ ->
                     800L
                 }!!

@@ -10,7 +10,7 @@ package com.kevin.legion.service.cascade
  * Holding lines that promise nothing and claim nothing ("Still on it.", never "Almost done."), under
  * about a second, shipped in the APK, played by code from memory or not at all. [LINES] are the
  * neutral ones, two takes each like the backchannels; [WaitLinePools] says which pool a wait line
- * comes from (a kind line, a time-of-day line, a long-wait line; #521). No line twice in one turn,
+ * comes from (a time-of-day line, a long-wait line; #521). No line twice in one turn,
  * none of the last [ROTATION] wait lines.
  *
  * When not: the same rules as the backchannel ([Backchannel.decide]: not over Alfred's own audio, not

@@ -62,10 +62,10 @@ TAKES = {"ack": 2, "wait": 2}
 NAMED_BY_SLOT = {"missed", "voice_lost"}
 
 # The phone's length gates, after its own cut (Backchannel.trimSilence: level 600, 40 ms each side).
-# Every wait-line slot (wait, long, kind, tod) has the wait line's gate (WaitFillers.clipFits).
+# Every wait-line slot (wait, long, tod) has the wait line's gate (WaitFillers.clipFits).
 WAIT_GATE = (200, 1300)
 GATES = {
-    "ack": (120, 700), "wait": WAIT_GATE, "long": WAIT_GATE, "kind": WAIT_GATE, "tod": WAIT_GATE,
+    "ack": (120, 700), "wait": WAIT_GATE, "long": WAIT_GATE, "tod": WAIT_GATE,
 }
 SILENCE_LEVEL = 600
 APP_PAD_MS = 40

@@ -447,10 +447,10 @@ internal class CascadeSession(
     @Volatile private var noiseUtt: TurnUtterance? = null
 
     /**
-     * This turn's fillers ([WaitFillers]): how many played (every kind), when the last one ended, the
-     * words said (no wait line repeats them), whether the answer's own audio started, and the timer.
+     * This turn's fillers ([WaitFillers]): their slots (every kind, taken when decided), when the last one
+     * ended, the words said (no wait line repeats them), whether the answer's own audio started, and the timer.
      */
-    private val turnFillers = AtomicInteger(0)
+    private val fillerSlots = FillerSlots()
     @Volatile private var lastFillerEndAtMs = 0L
     private val saidThisTurn: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
     @Volatile private var answerAudioStarted = false
@@ -475,8 +475,11 @@ internal class CascadeSession(
 
     @Volatile private var fillerSkip: Backchannel.Skip? = null
 
-    /** The wait lines' rotation and time-of-day count, carried from the last conversation ([WaitLineState]). */
-    private val waitLines = WaitLineState(ctx)
+    /**
+     * The wait lines' rotation and time-of-day count, carried from the last conversation ([WaitLineState]).
+     * A test session's turns are not his: nothing of them is kept or goes on record (review r2).
+     */
+    private val waitLines = WaitLineState(ctx, persist = test == null)
 
     /**
      * The open's own audio (the tap chime, the listen cue): the job that plays or waits for it, and when
@@ -1529,7 +1532,7 @@ internal class CascadeSession(
         warmFillers()
         turnAudioStarted = false
         backchannelEndAtMs = null
-        turnFillers.set(0)
+        fillerSlots.newTurn()
         lastFillerEndAtMs = eotAtMs
         saidThisTurn.clear()
         answerAudioStarted = false
@@ -1617,7 +1620,8 @@ internal class CascadeSession(
         listenThroughClip("backchannel", Backchannel.LINES.indexOf(line))
         recentBackchannels.add(line)
         VoiceEngineSettings.setLastBackchannel(ctx, line)
-        turnFillers.incrementAndGet()
+        // The turn's first filler: it always has a slot.
+        fillerSlots.take()
         LiveLatency.log(
             LiveLatency.TAG,
             // The word as its index in Backchannel.LINES (a number, never the word), and how many
@@ -1692,7 +1696,6 @@ internal class CascadeSession(
         toolSound = turnGap?.started(TurnGap.TOOL, System.currentTimeMillis()) ?: -1
         logFirstSound()
         audit.filler("task", text)
-        turnFillers.incrementAndGet()
         saidThisTurn.add(text)
     }
 
@@ -1713,7 +1716,7 @@ internal class CascadeSession(
         fillerJobs.startWait {
             var said = 0
             while (seq == backchannelSeq.get() && !closing.get()) {
-                val at = WaitFillers.nextAtMs(lastFillerEndAtMs, said, turnFillers.get()) ?: return@startWait
+                val at = WaitFillers.nextAtMs(lastFillerEndAtMs, said, fillerSlots.count) ?: return@startWait
                 val wait = at - System.currentTimeMillis()
                 if (wait > 0) {
                     delay(minOf(wait, WAIT_POLL_MS))
@@ -1770,11 +1773,12 @@ internal class CascadeSession(
             if (DeadAir.waitLine(deadAir(seq), chosen.ms) != null) return WaitPlay.NOT_YET
             // A task line queued on the gate, or one that just ended, moves this one back (F5).
             val now = System.currentTimeMillis()
-            if (!WaitFillers.dueNow(now, lastFillerEndAtMs, said, turnFillers.get(), taskLinePlaying)) {
+            if (!WaitFillers.dueNow(now, lastFillerEndAtMs, said, fillerSlots.count, taskLinePlaying)) {
                 return WaitPlay.NOT_YET
             }
+            // Its slot is taken before it plays: a task line deciding now cannot make a fifth (review r2).
+            fillerSlots.take() ?: return WaitPlay.STOP
             noteWaitLine(pool, chosen.line, said)
-            turnFillers.incrementAndGet()
             LiveLatency.log(
                 LiveLatency.TAG,
                 "filler kind=wait at_ms=${System.currentTimeMillis() - eotAtMs} " +
@@ -1810,7 +1814,7 @@ internal class CascadeSession(
         u: TurnUtterance,
     ): Triple<WaitLinePools.Choice, WaitFillers.Chosen, ByteArray>? {
         val words = u.finalText() ?: heardSoFar?.takeIf { it.first == u.id }?.second
-        val ask = WaitLineState.Ask(said, words, turnGap?.facts?.toolKnown() == true, saidThisTurn.toSet())
+        val ask = WaitLineState.Ask(said, words, saidThisTurn.toSet())
         // The clip of the line last measured: the one chosen, since a line that fits is taken at once.
         var pcm = ByteArray(0)
         val (pool, chosen) = waitLines.choose(
@@ -3087,7 +3091,9 @@ internal class CascadeSession(
 
     /** [plan]'s line now, from memory only (else its audio is fetched for next time). */
     private fun sayToolFiller(plan: ToolFillers.Plan, reply: ReplySpeaker, record: TurnRecord) {
-        if (!FillerTiming.underCap(turnFillers.get())) {
+        // Its slot is taken here, before it is queued, and given back if it never plays (review r2).
+        val slot = fillerSlots.take()
+        if (slot == null) {
             LiveLatency.log(LiveLatency.TAG, "filler_skip reason=cap tool=${plan.key}")
             return
         }
@@ -3099,13 +3105,16 @@ internal class CascadeSession(
         choice.fetch?.let { tts?.warm(listOf(SpokenText.forSpeech(it))) }
         val line = choice.say
         if (line == null) {
+            fillerSlots.giveBack(slot)
             LiveLatency.log(LiveLatency.TAG, "filler_skip reason=not_in_memory tool=${plan.key}")
             return
         }
         lastToolFiller = line
         val duplex = if (turnTaker?.bargeIn == true) "full" else "half"
         val timing = if (plan.slow) "start" else "late"
-        if (reply.filler(line)) {
+        if (!reply.filler(line) { fillerSlots.giveBack(slot) }) {
+            fillerSlots.giveBack(slot)
+        } else {
             record.fillerPlayed = true
             // #521 T1: line_key is the said line's key, `generic` when the tool has no lines of its own;
             // fallback=1 when its own line was not in memory and a generic one stood in.

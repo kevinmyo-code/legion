@@ -33,13 +33,12 @@ class FixedLinesTest {
         assertEquals(Backchannel.LINES, slot("ack"))
         assertEquals(WaitFillers.LINES, slot("wait"))
         assertEquals(WaitLinePools.LONG, slot("long"))
-        assertEquals(WaitLinePools.KIND.values.flatten(), slot("kind"))
         assertEquals(WaitLinePools.TOD.values.flatten(), slot("tod"))
-        // Each kind and time-of-day line is filed under its own pool's name.
-        for ((kind, lines) in WaitLinePools.KIND) assertEquals(lines, textsWhere("kind", kind))
+        // Each time-of-day line is filed under its own pool's name, and none is for one kind of turn.
         for ((tod, lines) in WaitLinePools.TOD) assertEquals(lines, textsWhere("tod", tod))
         // The logs' index of a wait line is its place here.
-        assertEquals(slot("wait") + slot("long") + slot("kind") + slot("tod"), WaitLinePools.ALL)
+        assertEquals(slot("wait") + slot("long") + slot("tod"), WaitLinePools.ALL)
+        assertEquals(setOf("any"), rows.map { it.getString("kind") }.toSet())
         assertEquals(Farewells.SPOKEN, slot("farewell"))
         assertEquals(listOf(ScriptedLines.MISSED), slot("missed"))
         assertEquals(listOf(ScriptedLines.VOICE_LOST), slot("voice_lost"))
@@ -153,7 +152,7 @@ class FixedLinesTest {
     }
 
     private companion object {
-        val SLOTS = setOf("ack", "wait", "long", "kind", "tod", "farewell", "missed", "voice_lost")
+        val SLOTS = setOf("ack", "wait", "long", "tod", "farewell", "missed", "voice_lost")
         val TOKEN = Regex("[a-z_]+")
 
         /** The companions' names: a fixed clip is said by whichever voice is on. */

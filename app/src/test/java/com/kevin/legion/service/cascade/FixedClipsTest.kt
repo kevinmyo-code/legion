@@ -49,7 +49,7 @@ class FixedClipsTest {
     }
 
     @Test fun `exactly the phone's acknowledgements, wait lines, goodbyes, missed and voice-lost lines`() {
-        // The long-wait, kind and time-of-day lines one take each (#521: they repeat rarely).
+        // The long-wait and time-of-day lines one take each (#521: they repeat rarely).
         val oneTake = WaitLinePools.ALL - WaitFillers.LINES.toSet()
         val want = (Backchannel.LINES.flatMap { l -> (0 until Backchannel.TAKES).map { l to it } } +
             WaitFillers.LINES.flatMap { l -> (0 until WaitFillers.TAKES).map { l to it } } +

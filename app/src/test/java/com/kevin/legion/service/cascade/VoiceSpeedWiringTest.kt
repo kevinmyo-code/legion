@@ -151,11 +151,13 @@ class VoiceSpeedWiringTest {
         val speaker = bodyOf(s, "newSpeaker")
         assertTrue(speaker.contains("play = { pcm -> playGate.withLock { answerGotGate(); p.write(pcm, gen) } }"))
         assertTrue(speaker.contains("turnAudioStarted = true"))
-        // The task line is audited, and counts toward the turn's fillers and its said words (WaitFillers).
+        // The task line is audited and joins the turn's said words (WaitFillers); its slot was taken
+        // when it was decided (sayToolFiller), not here as it starts (review r2).
         assertTrue(speaker.contains("onFillerStarted = { text -> noteTaskFiller(text) }"))
         val task = bodyOf(s, "noteTaskFiller")
         assertTrue(task.contains("audit.filler(\"task\", text)"))
-        assertTrue(task.contains("turnFillers.incrementAndGet()"))
+        assertTrue(task.contains("saidThisTurn.add(text)"))
+        assertFalse(task.contains("fillerSlots"))
     }
 
     @Test
@@ -340,20 +342,28 @@ class VoiceSpeedWiringTest {
         assertFalse(play.contains("answerTextIn()"))
     }
 
-    // --- #521 review r1: the wait lines carry across conversations; the task line keeps the cap ----------
+    // --- #521 reviews r1 and r2: the wait lines carry across conversations; every filler takes a slot -----
 
     @Test
-    fun `the wait lines carry from the last conversation, and the task line keeps the cap`() {
+    fun `the wait lines carry from the last conversation, and a filler takes its slot when it is decided`() {
         val s = session()
-        // WaitLineState reads Settings' switch and the carried rotation (WaitLineStateTest).
-        assertTrue(s.contains("private val waitLines = WaitLineState(ctx)"))
+        // WaitLineState reads Settings' switch and the carried rotation; a test session keeps none of it.
+        assertTrue(s.contains("private val waitLines = WaitLineState(ctx, persist = test == null)"))
         assertFalse(s.contains("VoiceEngineSettings.timeOfDayLines("))
         assertTrue(bodyOf(s, "chooseWaitLine").contains("waitLines.choose("))
         assertTrue(bodyOf(s, "noteWaitLine").contains("waitLines.said("))
         val schedule = bodyOf(s, "scheduleWaitFillers")
         assertTrue(schedule.indexOf("waitLines.heard()") in 0 until schedule.indexOf("silencesWaitLines"))
+        // Review r2: no fifth filler. The task line takes its slot before it is queued, and gives it
+        // back if it is not queued or is dropped unheard...
         val task = bodyOf(s, "sayToolFiller")
-        assertTrue(task.indexOf("FillerTiming.underCap(turnFillers.get())") in 0 until task.indexOf("reply.filler("))
+        assertTrue(task.indexOf("fillerSlots.take()") in 0 until task.indexOf("reply.filler("))
+        assertTrue(task.contains("reply.filler(line) { fillerSlots.giveBack(slot) }"))
+        // ...and a wait line takes its slot under the play gate, before it is said.
+        val play = bodyOf(s, "playWaitFiller")
+        val gate = play.substring(play.indexOf("playGate.withLock"))
+        assertTrue(gate.indexOf("fillerSlots.take() ?: return WaitPlay.STOP") in 0 until gate.indexOf("noteWaitLine("))
+        assertFalse("one count, taken when decided", s.contains("turnFillers"))
     }
 
     private companion object {

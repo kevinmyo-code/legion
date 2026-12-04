@@ -35,10 +35,6 @@ internal class TurnFacts(private val eotAtMs: Long) {
         if (firstTextAtMs == null) firstTextAtMs = atMs
     }
 
-    /** A tool of this turn has started ([WaitLinePools]: its own task line says more than a kind line). */
-    @Synchronized
-    fun toolKnown(): Boolean = toolAtMs != null
-
     @Synchronized
     fun toolFields(): String =
         "tool_known_at_ms=${since(toolAtMs)} tool=${tool ?: NONE} tool_kind=$kind key=$key"
