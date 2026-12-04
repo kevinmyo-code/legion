@@ -420,9 +420,9 @@ READ_CALENDAR = EngineTool(
         "calendar'.** A `due` block comes first: everything due in the window from calendar "
         "tasks and dated reminders, overdue ones marked, done ones only counted; answer what is "
         "due from `due.says`. `repeats` marks a repeating item: its date is the series' start, "
-        "not its next time. Every row and open item carries its `id`: pass it to update_event "
-        "to mark a task done. Undated reminders are `read_list`, checklists `list_checklists`. "
-        "Read-only."
+        "not its next time; `due.has_repeating`: one may fall in the window unlisted. Every row "
+        "and open item carries its `id`: pass it to update_event to mark a task done. Undated "
+        "reminders are `read_list`, checklists `list_checklists`. Read-only."
     ),
     input_schema={
         "type": "object",
