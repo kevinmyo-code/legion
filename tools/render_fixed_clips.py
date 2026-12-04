@@ -46,6 +46,7 @@ OUT = REPO / "app" / "src" / "main" / "assets" / "fixed_clips"
 API = "https://generativelanguage.googleapis.com/v1beta"
 MODEL = "gemini-3.8-flash-tts"  # CloudSpeechWire.TTS_MODEL
 VOICE = "en-gb-advisor-3"  # CloudSpeechWire.VOICE
+STYLE = "calm, dry, unhurried British butler, natural pauses"  # CloudSpeechWire.STYLE
 RATE = 24_000  # CloudSpeechWire.OUTPUT_RATE
 
 # The phone's lists, in its order (FixedClipsTest fails when they drift apart).
@@ -88,9 +89,9 @@ def clips() -> list[dict]:
 
 
 def body(text: str) -> dict:
-    """CloudSpeechWire.speak(text, VOICE), field for field."""
+    """CloudSpeechWire.speak(text, VOICE), field for field, its STYLE included."""
     return {
-        "contents": [{"role": "user", "parts": [{"text": text}]}],
+        "contents": [{"role": "user", "parts": [{"text": text, "speechMetadata": {"style": STYLE}}]}],
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": VOICE}}},
     }
 
