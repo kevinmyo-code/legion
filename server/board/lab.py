@@ -45,6 +45,9 @@ SESSIONS_WITHIN = timedelta(hours=24)
 SPOKEN_MAX = 7
 SPOKEN_REPOS = 2
 NO_MACHINE = "No machine"
+# Its place state: not "unknown", which the card words as "Unknown. 0 sessions." for a place that
+# is no machine at all (LAB-517 T2 review 3).
+NO_MACHINE_STATE = "none"
 # A need's kind for a task waiting for him to pick a machine (the phone's `LabWords.PICK_MACHINE`).
 PICK_MACHINE = "pick_machine"
 
@@ -146,13 +149,13 @@ def _unplaced(request) -> list:
     return list(waiting.order_by("created_at", "id"))
 
 
-def _places(request, now, approvals: list) -> list[dict]:
+def _places(request, now, approvals: list, unplaced: list) -> list[dict]:
     """The machines his own worker bound (`fences.own_machines`), full scope first, then by name.
     Sessions and running tasks follow the status screen's rules (`claude_session.views`): a
     session seen within the day and not ended, a running task the read-time state machine has
     not already failed (`state.failure_reason`). `approvals`: `queue.approval_tasks`, oldest
-    first. A task waiting for him to pick a machine (`_unplaced`) has none, so it waits under
-    "No machine" beside the approvals there."""
+    first. `unplaced`: the tasks waiting for him to pick a machine (`_unplaced`); they have none,
+    so they wait under "No machine" beside the approvals there."""
     from claude_session.fences import own_machines, own_sessions, own_tasks
     from claude_session.models import IN_FLIGHT, SCOPE_FULL, SESSION_WAITING
     from claude_session.state import failure_reason, machine_state
@@ -189,9 +192,9 @@ def _places(request, now, approvals: list) -> list[dict]:
     mine = {m.id for m in machines}
     # An approval with no machine of his (unaddressed, or the machine is not his) never names one.
     stray = [_approval(t, now) for t in approvals if t.machine_id not in mine]
-    stray += [_approval(t, now, PICK_MACHINE) for t in _unplaced(request)]
+    stray += [_approval(t, now, PICK_MACHINE) for t in unplaced]
     if stray:
-        out.append(_place(NO_MACHINE, "unknown", 0, 0, stray))
+        out.append(_place(NO_MACHINE, NO_MACHINE_STATE, 0, 0, stray))
     return out
 
 
@@ -262,6 +265,16 @@ def _approvals_line(n: int) -> str | None:
     if n == 0:
         return None
     return "1 Claude task waits for your yes." if n == 1 else f"{n} Claude tasks wait for your yes."
+
+
+def _unplaced_line(n: int) -> str | None:
+    """His Claude tasks waiting for him to pick a machine: nothing runs until he does, and
+    `reading.brief` does not count them, so without this the voice says "0 waiting on you"."""
+    if n == 0:
+        return None
+    if n == 1:
+        return "1 Claude task waits for you to pick a machine."
+    return f"{n} Claude tasks wait for you to pick a machine."
 
 
 def _name(repo: str) -> str:
@@ -338,20 +351,22 @@ def build(request, now=None) -> dict:
     read = reading.read(request, now)
     sent = read.row is not None and read.row.received_at is not None
     approvals = list(queue.approval_tasks(request, now).order_by("created_at", "id"))
+    unplaced = _unplaced(request)
     parts = {
         "at": cards.local_at(now, zone),
         "board": "ok" if sent else "never_sent",
         "freshness": reading.freshness_line(request, read),
         "projects": _projects(read),
-        "places": _places(request, now, approvals),
+        "places": _places(request, now, approvals, unplaced),
     }
     brief = reading.brief(request, read)
     # Every database read is above this line: GitHub last, on its own budget (module docstring).
     github = parts["github"] = _github(zone)
     asked = _approvals_line(len(approvals))
+    pick = _unplaced_line(len(unplaced))
     said = _spoken_github(github)
-    spoken = (brief.lines + [line for line in (asked, said) if line])[:SPOKEN_MAX]
-    for_model = [brief.for_model, asked, _model_github(github)]
+    spoken = (brief.lines + [line for line in (asked, pick, said) if line])[:SPOKEN_MAX]
+    for_model = [brief.for_model, asked, pick, _model_github(github)]
     return {
         "lab": parts,
         "spoken": spoken,

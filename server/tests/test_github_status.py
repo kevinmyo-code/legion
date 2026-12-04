@@ -8,6 +8,7 @@ person. `conftest.py` makes `_get` fail unless a test hands it answers.
 from __future__ import annotations
 
 import ast
+import http.client
 import inspect
 import urllib.error
 
@@ -208,6 +209,21 @@ def test_get_sends_get_with_a_timeout_and_words_http_errors(monkeypatch):
         REAL_GET(gh.Config("tok", ("a/b",)), "/repos/a/b/commits")
     assert seen == {"method": "GET", "timeout": gh.TIMEOUT_SECONDS, "auth": "Bearer tok"}
     assert exc.value.status == 403 and "403" in exc.value.message
+
+
+@pytest.mark.parametrize(
+    "error", [http.client.IncompleteRead(b"x"), http.client.BadStatusLine("garbled")]
+)
+def test_get_words_a_cut_short_or_garbled_answer_as_unreachable(monkeypatch, error):
+    """http.client errors are not OSError: they used to escape `GitHubFailed` altogether."""
+
+    def fake_urlopen(req, timeout):
+        raise error
+
+    monkeypatch.setattr(gh.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(gh.GitHubFailed) as exc:
+        REAL_GET(gh.Config("tok", ("a/b",)), "/repos/a/b/commits")
+    assert "could not be reached" in exc.value.message
 
 
 def test_read_only_by_construction():

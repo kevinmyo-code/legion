@@ -55,8 +55,9 @@ fun LabContent(state: LabUiState, actions: LabActions, modifier: Modifier = Modi
             state.placesNote?.let { note(it) }
             state.places.forEach { p ->
                 item { Ruled(p.name, p.line, flag = p.flag, onClick = { onOpen(LabTarget.CLAUDE) }) }
-                tasks(p.tasks, actions.onOpenTask)
+                // What waits on him first, then the task rows: he should not scroll past ten rows to it.
                 needs(p.needs, onOpen)
+                tasks(p.tasks, actions.onOpenTask)
             }
             item { Ruled(OPEN_CLAUDE, onClick = { onOpen(LabTarget.CLAUDE) }) }
         }

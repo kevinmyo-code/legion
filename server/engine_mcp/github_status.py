@@ -33,6 +33,7 @@ API: GitHub REST v3, `https://api.github.com`, `X-GitHub-Api-Version: 2022-11-28
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -133,7 +134,9 @@ def _get(cfg: Config, path: str):
             raw = response.read()
     except urllib.error.HTTPError as exc:
         raise GitHubFailed(_http_sentence(exc.code), exc.code) from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    # http.client's errors (a body cut short, a garbled status line) are not OSError: one bad repo
+    # must read as "could not be reached" for that repo, not escape as a 500 for the whole read.
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
         raise GitHubFailed(
             f"GitHub could not be reached ({type(exc).__name__}), so nothing is known."
         ) from exc

@@ -1,11 +1,9 @@
 package com.kevin.legion.ui.claudesession
 
 import com.kevin.legion.claude.ClaudeOutcome
-import com.kevin.legion.claude.ClaudeOverview
 import com.kevin.legion.claude.ClaudeSessionController
 import com.kevin.legion.claude.ClaudeTask
 import com.kevin.legion.claude.ClaudeWording
-import com.kevin.legion.claude.LaptopHealthWording
 import java.time.Duration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -94,16 +92,12 @@ object ClaudeQuickRows {
         }
     }
 
-    /** The sheet's task row: the live step while it runs, else the request in a few words. */
+    /** A task's row in the Lab (the header sheet that first drew it is gone): the live step while it runs, else the request in a few words. */
     fun taskRow(t: ClaudeTask, wording: ClaudeWording): ClaudeTaskRowUi {
         val step = if (t.status == ClaudeTask.RUNNING) currentStep(t) else null
         val doing = step ?: fewWords(t.request)
         return ClaudeTaskRowUi(t.id, doing, ClaudeSessionRows.statusText(t), wording.age(t.createdAt))
     }
-
-    /** "Alienware: online, CPU 61 C, ..." for each machine that sends health. */
-    fun laptops(o: ClaudeOverview, wording: ClaudeWording): List<String> =
-        o.status.machines.mapNotNull { LaptopHealthWording.summary(it, wording) }
 
     /**
      * Reads task [id] every [every] and emits each outcome, until the task is finished and has no
