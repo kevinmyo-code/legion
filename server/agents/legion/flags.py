@@ -117,6 +117,8 @@ def prompt_cache_enabled() -> bool:
 # A keep-alive transport to Gemini on the agents voice door (`agents/runtime/model.py`,
 # `KeepAliveTransport`): one HTTPS connection per thread, reused across rounds, instead of a new
 # TCP and TLS handshake per round. Off unless `on`: with it off the door uses `urlopen` as before.
+# A cloud ship carries `on` from `deploy/ship_checks.py` `SWITCHED_ON` (2026-12-04); the rollback is
+# `--remove-env-vars` on the service and the job, then the name back to `SWITCHES`.
 KEEPALIVE_ENV = "LEGION_AGENTS_KEEPALIVE"
 
 

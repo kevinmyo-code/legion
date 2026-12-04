@@ -156,6 +156,9 @@ OPTIONAL_PLAIN_ENV_VARS = (
     # door's model in `CachingModel`. A cloud ship carries `on` from `deploy/ship_checks.py`
     # SWITCHED_ON.
     "LEGION_AGENTS_PROMPT_CACHE",
+    # The agents voice door's keep-alive transport to Gemini (`server/agents/runtime/model.py`):
+    # `on` reuses one HTTPS connection per thread. A cloud ship carries `on` from SWITCHED_ON.
+    "LEGION_AGENTS_KEEPALIVE",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because
