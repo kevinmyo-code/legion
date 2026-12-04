@@ -172,11 +172,28 @@ object WakePhrases {
         "excuse me",
     )
 
-    /** [transcript] is, as a whole, one of the [INTERRUPTS] or the companion's [companionName] alone. */
+    /**
+     * [transcript] is, as a whole, one of the [INTERRUPTS] or the companion's [companionName] alone. A
+     * name of fewer than [MIN_NAME_LETTERS] letters never counts: "Al" or "J" is a sound noise makes.
+     */
     fun isInterrupt(transcript: String, companionName: String): Boolean {
         val t = normalise(transcript)
-        return t.isNotEmpty() && (t in INTERRUPTS || t == normalise(companionName))
+        if (t.isEmpty()) return false
+        val name = normalise(companionName)
+        return t in INTERRUPTS || (t == name && name.count { it.isLetter() } >= MIN_NAME_LETTERS)
     }
+
+    /** The fewest letters a companion name needs to stop a reply alone ([isInterrupt]). */
+    const val MIN_NAME_LETTERS = 3
+
+    /**
+     * The [INTERRUPTS] that answer a question: a quiet one is his answer, not noise, while one is
+     * awaited ([com.kevin.legion.service.cascade.SttGuard.verdict]). Each only ever declines.
+     */
+    val DECLINES: Set<String> = setOf("no", "nope", "nah")
+
+    /** [transcript] is, as a whole, one of the [DECLINES]. */
+    fun isDecline(transcript: String): Boolean = normalise(transcript) in DECLINES
 
     /**
      * The whole turn is [closers], courtesy aside: one or more of them back to back

@@ -37,6 +37,7 @@ class BargeHoldTest {
             did += "play_on ${u.name}"
         }
         override fun cut(reason: String) = interrupt(reason)
+        override fun said(u: Utt) = interrupt(BargeHold.SAID)
 
         /** [CascadeSession.interrupt]'s part in a hold: the cut, then his held turn replayed. */
         fun interrupt(source: String) {
@@ -73,6 +74,8 @@ class BargeHoldTest {
     }
 
     private val cut = listOf("cut ${BargeHold.WORDS}", "start", "end his")
+    /** Cut by a stop phrase or an interrupt word: the same cut, known to be his (review M1). */
+    private val said = listOf("cut ${BargeHold.SAID}", "start", "end his")
     private val playedOn = listOf("play_on his")
 
     /** A transcript as the phone measures it: [voicedMs] of voice above the clip's own floor. */
@@ -115,7 +118,7 @@ class BargeHoldTest {
         s.end(u)
         s.say(u, quiet)
         runCurrent()
-        assertEquals(listOf("cut ${BargeHold.WORDS}", "start", "end stop"), s.did)
+        assertEquals(listOf("cut ${BargeHold.SAID}", "start", "end stop"), s.did)
     }
 
     @Test
@@ -226,29 +229,34 @@ class BargeHoldTest {
 
     @Test
     fun `what plays the reply on, from transcripts the phone can hear`() {
-        fun nothing(stt: SttResult) = BargeHold.nothingSaid(
+        fun decide(stt: SttResult?) = BargeHold.decision(
             stt,
             { WakePhrases.isSleepPhrase(it, "Alfred") },
             { SttGuard.verdict(it.text, it.voicedMs) },
             "Alfred",
         )
+        val nothing = BargeHold.Decision.NOTHING
+        val said = BargeHold.Decision.SAID
+        val words = BargeHold.Decision.WORDS
         // Nothing said: the reply plays on.
-        assertTrue("blank", nothing(text("", voicedMs = 0)))
-        assertTrue("spaces", nothing(text("   ", voicedMs = 0)))
-        assertTrue("one quiet word", nothing(text("Mm.", voicedMs = 20)))
-        assertTrue("cancelled under it", nothing(SttResult.Failed(BargeHold.CANCELLED)))
-        // Anything of his: the reply is cut.
-        assertFalse("words", nothing(text("wait, what time?")))
-        assertFalse("a quiet one-word stop", nothing(text("Stop.", voicedMs = 20)))
-        assertFalse("a voiced stop", nothing(text("Stop.", voicedMs = 300)))
-        assertFalse("a quiet goodbye", nothing(text("Bye.", voicedMs = 10)))
-        assertFalse("a quiet no", nothing(text("No.", voicedMs = 20)))
-        assertFalse("a quiet wait", nothing(text("Wait.", voicedMs = 20)))
-        assertFalse("his companion's name alone", nothing(text("Alfred?", voicedMs = 20)))
-        assertFalse("two quiet words are words", nothing(text("hang on", voicedMs = 20)))
-        assertFalse("a language the guard will not take", nothing(text("hola, que tal")))
-        assertFalse("a transcriber timeout", nothing(SttResult.Failed("timeout")))
-        assertFalse("an engine out of reach", nothing(SttResult.Failed("unreachable")))
+        assertEquals("blank", nothing, decide(text("", voicedMs = 0)))
+        assertEquals("spaces", nothing, decide(text("   ", voicedMs = 0)))
+        assertEquals("one quiet word", nothing, decide(text("Mm.", voicedMs = 20)))
+        assertEquals("cancelled under it", nothing, decide(SttResult.Failed(BargeHold.CANCELLED)))
+        // A stop phrase or an interrupt word: cut, and his.
+        assertEquals("a quiet one-word stop", said, decide(text("Stop.", voicedMs = 20)))
+        assertEquals("a voiced stop", said, decide(text("Stop.", voicedMs = 300)))
+        assertEquals("a quiet goodbye", said, decide(text("Bye.", voicedMs = 10)))
+        assertEquals("a quiet no", said, decide(text("No.", voicedMs = 20)))
+        assertEquals("a quiet wait", said, decide(text("Wait.", voicedMs = 20)))
+        assertEquals("his companion's name alone", said, decide(text("Alfred?", voicedMs = 20)))
+        assertEquals("two quiet words", said, decide(text("hang on", voicedMs = 20)))
+        // Anything else of his: cut, and the gate's verdict on the fire stands.
+        assertEquals("words", words, decide(text("wait, what time?")))
+        assertEquals("a language the guard will not take", words, decide(text("hola, que tal")))
+        assertEquals("a transcriber timeout", words, decide(SttResult.Failed("timeout")))
+        assertEquals("an engine out of reach", words, decide(SttResult.Failed("unreachable")))
+        assertEquals("a draft took his words", words, decide(null))
     }
 
     @Test
@@ -259,24 +267,35 @@ class BargeHoldTest {
             if (!word.contains(' ')) {
                 assertEquals(word, SttGuard.Verdict.Drop(SttGuard.NOISE), SttGuard.verdict(quiet.text, quiet.voicedMs))
             }
-            assertEquals(word, cut, heldOver(quiet))
+            assertEquals(word, said, heldOver(quiet))
         }
     }
 
     @Test
     fun `an interrupt word cuts however it is cased or punctuated, quiet or loud`() = runTest {
         for (heard in listOf("NO!", "wait...", "Wait, ", "Hold on.", "hang-on", "Nope")) {
-            assertEquals(heard, cut, heldOver(text(heard, voicedMs = 20)))
-            assertEquals(heard, cut, heldOver(text(heard, voicedMs = 400)))
+            assertEquals(heard, said, heldOver(text(heard, voicedMs = 20)))
+            assertEquals(heard, said, heldOver(text(heard, voicedMs = 400)))
         }
     }
 
     @Test
     fun `the companion's name alone cuts, as he has named it`() = runTest {
-        assertEquals(cut, heldOver(text("Alfred.", voicedMs = 20)))
-        assertEquals(cut, heldOver(text("Jeeves?", voicedMs = 20), name = "Jeeves"))
+        assertEquals(said, heldOver(text("Alfred.", voicedMs = 20)))
+        assertEquals(said, heldOver(text("Jeeves?", voicedMs = 20), name = "Jeeves"))
         // Renamed, the old name is any other quiet word.
         assertEquals(playedOn, heldOver(text("Alfred.", voicedMs = 20), name = "Jeeves"))
+        assertEquals(said, heldOver(text("Max!", voicedMs = 20), name = "Max"))
+    }
+
+    @Test
+    fun `a name of under three letters never cuts alone, so noise heard as it plays on`() {
+        for (name in listOf("Al", "J", "B2", "  ")) {
+            assertEquals(name, playedOn, heldOver(text("$name.", voicedMs = 20), name = name))
+            assertFalse(name, WakePhrases.isInterrupt(name, name))
+        }
+        // The interrupt words themselves still cut under such a name.
+        assertEquals(said, heldOver(text("No.", voicedMs = 20), name = "Al"))
     }
 
     @Test
@@ -290,10 +309,13 @@ class BargeHoldTest {
         assertEquals(cut, heldOver(text("no, the other one")))
     }
 
+    /**
+     * The hold only ever decides an utterance a fire held. What keeps Alfred's own "No." from firing at
+     * all is the gate's echo floor, tested where it lives (BargeInGateTest, "confident speech at echo
+     * level never fires"); this is the hold's half of that.
+     */
     @Test
-    fun `an interrupt word the gate never fired on cuts nothing`() = runTest {
-        // The echo guard is the gate's echo floor, ahead of the hold: an echo of Alfred's own "No." that
-        // never fires the gate is never held, so its words decide nothing here.
+    fun `an utterance no fire held decides nothing, whatever its words`() = runTest {
         val s = session()
         val echo = Utt("echo")
         assertFalse(s.end(echo))

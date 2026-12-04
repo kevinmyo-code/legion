@@ -1,6 +1,7 @@
 package com.kevin.legion.service.turn
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -19,6 +20,9 @@ class TurnTakerTest {
         val ended = CountDownLatch(1)
         @Volatile var endReason: EndOfTurnPolicy.Reason? = null
         var barged = 0
+        /** Run inside [onBargeIn], as the cascade holds a fire there. */
+        var onFire: () -> Unit = {}
+        val disabled = mutableListOf<Int>()
         override fun sendActivityStart() { wire += "start" }
         override fun sendAudio(pcm: ByteArray, offset: Int, length: Int) {
             wire += "audio"
@@ -30,8 +34,11 @@ class TurnTakerTest {
             endReason = end.reason
             ended.countDown()
         }
-        override fun onBargeIn(fire: BargeInGate.Event.Fire) { barged++ }
-        override fun onBargeInDisabled(selfInterrupts: Int) = Unit
+        override fun onBargeIn(fire: BargeInGate.Event.Fire) {
+            barged++
+            onFire()
+        }
+        override fun onBargeInDisabled(selfInterrupts: Int) { disabled += selfInterrupts }
         override fun onLocalSpeech() = Unit
         override fun onSileroFailed(reason: String) = Unit
         override fun onSmartTurnFailed(reason: String) = Unit
@@ -314,6 +321,40 @@ class TurnTakerTest {
         vad.next = 0.95f
         repeat(4) { t.feed(loud(), 3_200, playing = true) }
         assertEquals(1, sink.barged)
+    }
+
+    /**
+     * Review M1: the cascade holds each fire from inside [TurnTaker.Sink.onBargeIn], and his words
+     * decide after the verdict. A cut on his words takes the count back; any other end keeps it.
+     */
+    @Test
+    fun `held fires turn barge-in off only when the hold keeps their count`() {
+        for (words in listOf(true, false)) {
+            val vad = ScriptedVad()
+            val sink = RecordingSink()
+            val t = TurnTaker(TurnConfig(false, true, false, "test"), vad, null, sink)
+            sink.onFire = { t.holdVerdict() }
+            repeat(3) {
+                if (!t.bargeIn) return@repeat
+                t.onReplyStart()
+                val before = sink.barged
+                vad.next = 0.95f
+                repeat(MAX_FEEDS) { if (sink.barged == before) t.feed(loud(), 3_200, playing = true) }
+                assertEquals(before + 1, sink.barged)
+                vad.next = 0.05f
+                repeat(VERDICT_FEEDS) { t.feed(quiet, quiet.size, playing = true) }
+                assertTrue("the verdict is in, and turned nothing off", sink.disabled.isEmpty())
+                t.settleHold(words)
+                t.settleHold(words = false) // the cut's own release: a no-op once settled
+            }
+            if (words) {
+                assertTrue(t.bargeIn)
+                assertTrue(sink.disabled.isEmpty())
+            } else {
+                assertFalse(t.bargeIn)
+                assertEquals(listOf(BargeInGate.MAX_SELF_INTERRUPTS), sink.disabled.toList())
+            }
+        }
     }
 
     private companion object {

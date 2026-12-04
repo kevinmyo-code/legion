@@ -146,7 +146,18 @@ none (Kevin, 2026-11-19, Q2).
 - **An interrupt word cuts by its words alone, however quiet** (Kevin's ruling, 2026-12-04; review r2
   M1): the whole utterance is "no", "wait", "hold on", the companion's name or another of
   `WakePhrases.INTERRUPTS`. After the cut his turn reads it like any other utterance: a quiet one is
-  dropped as noise, so the phone says nothing and listens; a loud one is his turn, as before.
+  dropped as noise, so the phone says nothing and listens; a loud one is his turn, as before. A
+  name of fewer than three letters never counts, and a blank name is the persona's own.
+- **A cut on his words is never a self-interrupt** (2026-12-04 review follow-up M1). A quiet "no"
+  leaves little speech after the fire, so its verdict reads as echo, and two of them turned barge-in
+  off. A held fire's verdict still counts, but nothing turns off until the hold decides: a cut on a
+  stop phrase or an interrupt word takes that fire's count back (`BargeInGate.settle`); a resume, a
+  stale hold, a tap or any other cut keeps it. Echo and noise fires still count, and an unheld fire
+  counts at its verdict as before. That quiet word is not a noise strike toward closing either (L3).
+- **A quiet "no", "nope" or "nah" is his answer while one is awaited** (L2): after a question or
+  while the engine holds a write for his yes, the noise drop keeps it, so it goes to the engine as his
+  turn and the waiting write is dropped (`confirm_reply`: only a yes releases it). It only ever
+  declines. "wait" and the name stay a cut and a listen.
 - **A fire while the reply is still being written cuts at once**, as before.
 - **After a resume the gate listens again** (`rearmed`), on the floor the reply has learned, so a
   real interruption over the rest of the reply still fires and is held and decided the same way.
