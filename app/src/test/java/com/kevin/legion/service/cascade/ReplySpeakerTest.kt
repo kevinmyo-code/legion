@@ -22,7 +22,11 @@ class ReplySpeakerTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** A fake voice. Each clip sends one frame per word (the word's bytes) and then completes. */
+    /**
+     * A fake voice. Each clip sends one frame per word (the word's bytes) and then completes. With
+     * [streamLive] a streamed clip speaks each word as it is appended, as the laptop's does, so its
+     * audio plays while its text is still growing.
+     */
     private class FakeVoice(
         override val streamsText: Boolean = false,
         val silentFor: Set<String> = emptySet(),
@@ -30,6 +34,7 @@ class ReplySpeakerTest {
         val refuseStream: Boolean = false,
         val frameDelayMs: Long = 0,
         groups: Boolean = false,
+        val streamLive: Boolean = false,
     ) : TextToSpeech {
         override val sampleRate = 24_000
         override val groupsSentences = groups
@@ -61,10 +66,13 @@ class ReplySpeakerTest {
 
             override fun append(text: String) {
                 sb.append(text)
+                if (streamLive) text.split(" ").filter { it.isNotBlank() }.forEach { frames.trySend(it.toByteArray()) }
             }
 
             override fun finish() {
-                if (refuseStream) {
+                if (streamLive) {
+                    if (done.complete(TtsOutcome.Done(10, 5))) frames.close()
+                } else if (refuseStream) {
                     done.complete(TtsOutcome.Failed("bad_request"))
                     frames.close()
                 } else {
@@ -444,6 +452,49 @@ class ReplySpeakerTest {
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
         assertEquals(listOf("<stream>"), voice.asked)
         assertEquals(listOf("It", "is", "\$1,284.17", "today."), ear.heard)
+    }
+
+    @Test
+    fun `a streamed clip heard while its text still grows is heard whole, played out or cut off`() = runBlocking<Unit> {
+        for (cut in listOf(false, true)) {
+            val voice = FakeVoice(streamsText = true, streamLive = true)
+            val ear = Ear()
+            val captions = Collections.synchronizedList(mutableListOf<String>())
+            val s = ReplySpeaker(
+                tts = voice, scope = scope, play = { ear.play(it) }, firstFrameTimeoutMs = 500,
+                onFirstAudio = { _, _ -> }, onClipStarted = { captions.add(it) }, normalise = { it },
+            )
+            s.text("Your balance is ")
+            // Its first words are out of the speaker before the rest of its text is written.
+            withTimeout(2_000) { while (ear.heard.size < 3) delay(5) }
+            s.text("four dollars. ")
+            withTimeout(2_000) { while (ear.heard.size < 5) delay(5) }
+            if (cut) {
+                s.interrupt()
+                s.text("Never said. ")
+                s.finishText()
+                assertEquals(ReplySpeaker.Outcome.Interrupted, withTimeout(2_000) { s.await() })
+            } else {
+                s.finishText()
+                assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+            }
+            assertEquals(listOf("<stream>"), voice.asked.toList())
+            assertEquals(listOf("Your", "balance", "is", "four", "dollars."), ear.heard.toList())
+            assertEquals("cut=$cut", "Your balance is four dollars.", s.spoken())
+            assertEquals(1, captions.size)
+        }
+    }
+
+    @Test
+    fun `a grouped sentence counts as heard only once the audio is a little past its estimated start`() {
+        // Ten bytes a char: the second sentence starts at char 6 (the joining space counts), byte 60
+        // by the pace, about 69 placed late (SentencePlayhead.LATE).
+        val head = SentencePlayhead(listOf("Abcd.", "Efgh."), bytesPerChar = 10.0)
+        assertEquals(listOf("Abcd."), head.advance(0))
+        assertEquals(emptyList<String>(), head.advance(61))
+        assertEquals(emptyList<String>(), head.advance(67))
+        assertEquals(listOf("Efgh."), head.advance(70))
+        assertEquals(emptyList<String>(), head.finish())
     }
 
     @Test
