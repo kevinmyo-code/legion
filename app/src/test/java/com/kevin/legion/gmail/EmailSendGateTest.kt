@@ -99,5 +99,15 @@ class EmailSendGateTest {
         assertFalse(EmailSendGate.isExplicitSend("can you send it"))
         assertFalse(EmailSendGate.isExplicitSend("no wait"))
         assertFalse(EmailSendGate.isExplicitSend("send it to Bob instead"))
+        assertTrue(EmailSendGate.isExplicitSend("send"))
+        assertTrue(EmailSendGate.isExplicitSend("yes send it"))
+        assertTrue(EmailSendGate.isExplicitSend("send it"))
+    }
+
+    @Test
+    fun `send plus a number or other object is not a send`() {
+        for (words in listOf("send $20", "send 20", "send 2", "send it 555-1234", "send two", "send $5")) {
+            assertFalse(words, EmailSendGate.isExplicitSend(words))
+        }
     }
 }

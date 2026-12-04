@@ -119,22 +119,61 @@ class EmailSendGate(private val clock: () -> Long = System::currentTimeMillis) {
         )
         private val QUESTION_OPENERS = setOf("can", "could", "would", "will", "should", "is", "are", "did", "does")
 
+        // "send" counts only when it refers to the pending draft (mirrors the engine's
+        // server/agents/legion/mail/send_gate.py `_names_the_draft`). Before it only filler may
+        // stand; after it, only the draft ("it", "that", "the email", "my reply") and a closing
+        // nicety. Anything else names another object or amount ("send $20", "send 2", "send it
+        // 555-1234", "send two") and is not a send. Before this, tokens() dropped digits and
+        // currency as spaces, so those read as a bare "send" and released the draft.
+        private val LEAD = setOf(
+            "yes", "yeah", "yep", "yup", "ok", "okay", "alright", "sure", "go", "ahead", "and",
+            "please", "just", "then", "now", "so", "well", "kindly", "on",
+        )
+        private val ITSELF = setOf("it", "that", "this")
+        private val DETERMINERS = setOf("the", "that", "this", "my")
+        private val DRAFT_NOUNS = setOf("email", "mail", "reply", "draft", "message", "one")
+        private val CLOSERS = setOf("now", "please", "off", "out", "away", "already", "then")
+        private val THANKS = setOf("thanks", "thank", "you")
+
+        private fun namesTheDraft(found: List<String>): Boolean {
+            val at = found.indexOf("send")
+            val once = found.count { it in SEND_WORDS } == 1
+            val rest = found.drop(at + 1)
+            val head = rest.firstOrNull()
+            // Words that may follow the draft reference, and how many words the reference takes.
+            val tail = when {
+                head in ITSELF -> rest.drop(1) to (CLOSERS + THANKS)
+                head in DETERMINERS ->
+                    if (rest.getOrNull(1) in DRAFT_NOUNS) rest.drop(2) to (CLOSERS + THANKS) else null
+                else -> rest to CLOSERS
+            }
+            return once && found.take(at).all { it in LEAD } &&
+                tail != null && tail.first.all { it in tail.second }
+        }
+
         /**
-         * True only for an explicit send: the word "send", nothing that hedges, negates or asks for
-         * something else, no question mark, not phrased as a question. Errs to false: a refused
-         * send costs Kevin one more "send", a wrong one sends mail he did not mean to.
+         * True only for an explicit send of the draft: the word "send" referring to it, nothing
+         * that hedges, negates or asks for something else, no question mark, not phrased as a
+         * question. Errs to false: a refused send costs Kevin one more "send", a wrong one sends
+         * mail he did not mean to.
          */
         fun isExplicitSend(text: String): Boolean {
             val tokens = tokens(text)
             val askedBack = tokens.firstOrNull() in QUESTION_OPENERS ||
                 (tokens.firstOrNull() == "do" && tokens.getOrNull(1) in setOf("you", "we", "i"))
             val hedged = text.contains('?') || askedBack || tokens.any { it in NOT_SEND_WORDS }
-            return tokens.any { it in SEND_WORDS } && !hedged
+            return namesTheDraft(tokens) && !hedged
         }
 
+        // Only whitespace and plain punctuation stand BETWEEN words. Every other character (a
+        // digit, a currency sign, "+", "#", a non-Latin letter, an emoji) stays IN its token, so
+        // the token matches no word above and the line is not a send. Same rule as the engine's
+        // `_BETWEEN_WORDS`. The old split dropped everything outside a-z and apostrophe as a space.
+        private val BETWEEN_WORDS = Regex("[\\s.,!?;:\"()\\-\u201C\u201D\u2026\u2013\u2014]+")
+
         private fun tokens(text: String): List<String> =
-            text.lowercase().replace('’', '\'').replace(Regex("[^a-z' ]"), " ")
-                .split(' ').map { it.trim('\'') }.filter { it.isNotEmpty() }
+            text.lowercase().replace('\u2019', '\'').split(BETWEEN_WORDS)
+                .map { it.trim('\'') }.filter { it.isNotEmpty() }
 
         private fun normalise(text: String?): String = tokens(text.orEmpty()).joinToString(" ")
     }
