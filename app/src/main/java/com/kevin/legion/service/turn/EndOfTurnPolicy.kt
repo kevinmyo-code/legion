@@ -294,7 +294,7 @@ internal class EndOfTurnPolicy(
         const val BASE_MS = 700
 
         /** The cascade's end after a Smart Turn "done" (the web's rule, 2026-11-19). */
-        const val FINISHED_MS = 500
+        const val FINISHED_MS = 600
         const val CAP_MS = 2_500
         const val THRESHOLD = 0.5f
 
