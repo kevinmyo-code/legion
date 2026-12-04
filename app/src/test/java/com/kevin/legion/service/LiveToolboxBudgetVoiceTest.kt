@@ -85,17 +85,19 @@ class LiveToolboxBudgetVoiceTest {
     // Kevin, 2026-11-19: "whats left means how much net cash i have left." A bare "what's left" is
     // get_balance's net cash; the budget view is only for a budget he names.
     @Test
-    fun `a bare what's left is net cash, the budget view only when he names a budget`() {
+    fun `a bare what's left is net cash, budget left only for what is left, already spent is the total`() {
         val decls = LiveToolbox.sourceDeclarations()
         val byName = (0 until decls.length()).map { decls.getJSONObject(it) }.associateBy { it.getString("name") }
         val spend = byName.getValue("get_monthly_spend").getString("description")
         val balance = byName.getValue("get_balance").getString("description")
-        assertTrue(spend, spend.contains("view=left only when he names a budget"))
-        assertTrue(spend, spend.contains("a bare \"what's left\" is net cash: get_balance"))
+        assertTrue(spend, spend.contains("A bare \"what's left\" is net cash: get_balance"))
         assertTrue(balance, balance.contains("\"what's left\""))
-        // Kevin, 2026-11-20 ("2 yes"): "spend" or "this month" in it makes it budget left.
-        assertTrue(spend, spend.contains("or he says spend or this month"))
+        // Kevin, 2026-11-20 ("2 yes"): "spend" or "this month" with what is left makes it budget left.
+        assertTrue(spend, spend.contains("view=left only when he asks what is left or what he can still spend"))
+        assertTrue(spend, spend.contains("for a budget, spending or this month"))
         assertTrue(balance, balance.contains("not when he says spend or this month"))
+        // 2026-12-03 money eval: "how much have I spent this month" went to left. Spent is the total.
+        assertTrue(spend, spend.contains("what he already spent is view=total"))
     }
 
     // flash-lite probe 2026-11-19: "how much is left in my grocery budget" came as view=left with
