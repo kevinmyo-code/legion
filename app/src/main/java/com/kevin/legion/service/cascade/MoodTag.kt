@@ -65,6 +65,8 @@ internal object MoodTag {
     private const val WORD = "mood"
     private const val SEPARATORS = ":=_-"
     private const val SENTENCE_ENDS = ".!?"
+    /** After an unclosed tag's `mood`: its separators (a `-` before a figure is the figure's sign), then a word. */
+    private val AFTER_HEAD = Regex("""(?:\s|[:=_]|-(?![\d$]))*(\p{L}*)""")
     private val SENTENCE_END = Regex("""[.!?]["')]*\s""")
 
     /** One stretch of model text in order: words outside any tag exactly as written, and each tag's mood. */
@@ -175,16 +177,12 @@ internal object MoodTag {
      * of a mood word ("[mood:dr") goes too. Everything else is words.
      */
     private fun unclosed(text: String, head: Int, final: Boolean): Opened.Tag {
-        val start = (head until text.length).firstOrNull { i ->
-            val sign = text[i] == '-' && text.getOrNull(i + 1)?.let { it.isDigit() || it == '$' } == true
-            sign || !(text[i].isWhitespace() || text[i] in SEPARATORS)
-        } ?: text.length
-        val end = (start until text.length).firstOrNull { !text[it].isLetter() } ?: text.length
-        val word = text.substring(start, end)
-        val mood = Mood.of(word)?.takeIf { end == text.length || !text[end].isDigit() }
-        val partial = final && end == text.length && word.isNotEmpty() &&
-            Mood.entries.any { it.word.startsWith(word, ignoreCase = true) }
-        return Opened.Tag(if (mood != null || partial) end else start, mood ?: Mood.NEUTRAL)
+        val word = AFTER_HEAD.matchAt(text, head)?.groups?.get(1) ?: return Opened.Tag(head, Mood.NEUTRAL)
+        val end = word.range.last + 1
+        val mood = Mood.of(word.value)?.takeUnless { text.getOrNull(end)?.isDigit() == true }
+        val partial = final && end == text.length &&
+            Mood.entries.any { it.word.startsWith(word.value, ignoreCase = true) }
+        return Opened.Tag(if (mood != null || partial) end else word.range.first, mood ?: Mood.NEUTRAL)
     }
 
     /**
@@ -237,7 +235,7 @@ internal object MoodTag {
  * One turn's model text with its mood tags taken off, before anything else reads it ([GeminiTextLoop]).
  * - [MoodTag.scan] removes every tag, wherever it is; only one before the reply's first words sets the mood.
  * - Text goes on as soon as the mood is known; until then, and while a tag is open, it waits.
- * - No tag first, or an unknown or malformed one, is neutral.
+ * - No tag first, or an unknown or malformed one, is neutral; an unclosed one that names a mood sets it.
  * - Dry and upbeat are held to the first sentence and checked there ([MoodTag.guard]).
  * The mood is known before the first word is let through ([takeMood], once). Not thread-safe; one per turn.
  */

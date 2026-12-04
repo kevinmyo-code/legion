@@ -266,22 +266,44 @@ class MoodTagTest {
      */
     @Test
     fun `no tag of any shape is said and no word after it is lost, at any position, however it streams`() {
-        val rnd = Random(1204)
-        val vocab = listOf(
+        val cases = TagCases(Random(1204))
+        repeat(300) { n ->
+            val (before, lead, tag, said) = cases.make(n)
+            val text = lead + tag + said
+            val case = "#$n ${before + text}"
+            val outside = before.joinToString("") + lead
+            val streams = everySplit(before, text)
+            for ((mood, words) in streams) {
+                assertFalse("$case -> $words", words.contains("mood", ignoreCase = true))
+                assertEquals(case, heard(streams.first().second), heard(words))
+                assertEquals(case, guarded(streams.first().first), guarded(mood))
+                assertTrue("$case -> $words", words.startsWith(outside) && words.endsWith(said.trimStart()))
+                assertEquals(case, heard(outside + said), heard(words))
+            }
+        }
+    }
+
+    /**
+     * The property's inputs: case n is (earlier rounds, the words before the tag, the tag, the words after it).
+     * Its position is n % 3 (head, after words, round 2's head); its kind n / 3 % 3 (closed within
+     * [MoodTag.CAP], closed within [MoodTag.RUNAWAY], unclosed).
+     */
+    private class TagCases(private val rnd: Random) {
+        private val vocab = listOf(
             "Done.", "The car is fine.", "Your quiz is due tonight, sir.", "Sure,", "it", "passed",
             "You spent \$42.17 on groceries.", "Your balance is \$1,234.56.", "Dr. Lee moved it to 3 p.m. Friday.",
             "I can't send that, sir.\nAnything else?", "Pick [1] or [2].", "call 988 now",
         )
-        val bits = listOf("very", "warm,", "up-beat", "ex03_happy", "42", "\$42.17", "-", ",", "Dr", "p.m", "1,234.56")
-        val shortBodies = Mood.entries.map { it.word } +
+
+        /** No line break, `[`, `]` or sentence end: a tag of these closes only at its own `]`. */
+        private val bits =
+            listOf("very", "warm,", "up-beat", "ex03_happy", "42", "\$42.17", "-", ",", "Dr", "p.m", "1,234.56")
+        private val shortBodies = Mood.entries.map { it.word } +
             listOf("", "very warm", "so warm. yes", "upbeat!", "up-beat", "ex03_happy", "warm, dry", "\$42.17")
-        fun sentence() = List(rnd.nextInt(1, 4)) { vocab.random(rnd) }.joinToString(" ")
-        // No line break, `[`, `]` or sentence end: a tag of these closes only at its own `]`.
-        fun words(atLeast: Int) = buildString { while (length < atLeast) append(bits.random(rnd)).append(' ') }.trim()
-        fun head() = "[" + List(rnd.nextInt(0, 7)) { listOf(" ", "\t").random(rnd) }.joinToString("") +
-            "mood".map { if (rnd.nextBoolean()) it.uppercaseChar() else it }.joinToString("") +
-            listOf(":", "=", " : ", ": ", " ", "_", " - ").random(rnd)
-        repeat(300) { n ->
+
+        data class Case(val before: List<String>, val lead: String, val tag: String, val said: String)
+
+        fun make(n: Int): Case {
             val (before, lead) = when (n % 3) {
                 0 -> emptyList<String>() to ""
                 1 -> emptyList<String>() to sentence() + " "
@@ -291,25 +313,20 @@ class MoodTagTest {
                 0 -> head() + shortBodies.random(rnd) + "]" to " " + sentence()
                 1 -> head().let { it + words(rnd.nextInt(MoodTag.CAP, MoodTag.RUNAWAY) - it.length) }
                     .take(MoodTag.RUNAWAY - 1) + "]" to " " + sentence()
-                else -> {
-                    val mood = listOf("", "warm ", "dry ", "neutral ").random(rnd)
-                    val tail = sentence() + if (rnd.nextBoolean()) " " + words(rnd.nextInt(20, 220)) else ""
-                    head() + mood to tail
-                }
+                else -> head() + listOf("", "warm ", "dry ", "neutral ").random(rnd) to
+                    sentence() + if (rnd.nextBoolean()) " " + words(rnd.nextInt(20, 220)) else ""
             }
-            val text = lead + tag + said
-            val case = "#$n ${before + text}"
-            val outside = before.joinToString("") + lead
-            val streams = everySplit(before, text)
-            for ((mood, words) in streams) {
-                assertFalse("$case -> $words", words.contains("mood", ignoreCase = true))
-                assertEquals(case, heard(streams.first().second), heard(words))
-                assertEquals(case, guarded(streams.first().first), guarded(mood))
-                assertTrue("$case -> $words", words.startsWith(outside))
-                assertTrue("$case -> $words", words.endsWith(said.trimStart()))
-                assertEquals(case, heard(outside + said), heard(words))
-            }
+            return Case(before, lead, tag, said)
         }
+
+        private fun sentence() = List(rnd.nextInt(1, 4)) { vocab.random(rnd) }.joinToString(" ")
+
+        private fun words(atLeast: Int) =
+            buildString { while (length < atLeast) append(bits.random(rnd)).append(' ') }.trim()
+
+        private fun head() = "[" + List(rnd.nextInt(0, 7)) { listOf(" ", "\t").random(rnd) }.joinToString("") +
+            "mood".map { if (rnd.nextBoolean()) it.uppercaseChar() else it }.joinToString("") +
+            listOf(":", "=", " : ", ": ", " ", "_", " - ").random(rnd)
     }
 
     @Test
