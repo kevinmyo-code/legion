@@ -18,7 +18,10 @@ from __future__ import annotations
 
 import http.client
 import json
+import ssl
+import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -187,6 +190,104 @@ class UrllibTransport:
             return exc.code, b""
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             raise ModelFailure(f"Gemini could not be reached ({type(exc).__name__})") from None
+
+
+class KeepAliveTransport:
+    """The same two calls as `UrllibTransport` over one reused HTTPS connection per thread (flag
+    `LEGION_AGENTS_KEEPALIVE`), so a round after the first skips the TCP and TLS handshake.
+
+    A connection is checked OUT of its thread's slot for the length of a call and put back only
+    after the response was read to its end on a connection the server did not close; a stream
+    abandoned half-way, an error status or a server `Connection: close` closes it instead, so a
+    half-read response is never reused. Each thread has its own slot, so gunicorn threads never
+    share a socket. A reused connection the server dropped while idle fails before any response
+    byte: that one case is sent again, once, on a fresh connection (a timeout is never retried:
+    it would double the wait). The key is in `headers` only and never in an error."""
+
+    def __init__(self, connect: Callable[[str, float], http.client.HTTPSConnection] | None = None):
+        self._connect = connect or (
+            lambda host, timeout: http.client.HTTPSConnection(host, timeout=timeout)
+        )
+        self._local = threading.local()
+
+    def _take(self, host: str, timeout: float):
+        """`(connection, reused)`: this thread's idle connection to `host`, or a fresh one."""
+        slots = self._local.__dict__.setdefault("slots", {})
+        conn = slots.pop(host, None)
+        if conn is None:
+            return self._connect(host, timeout), False
+        conn.timeout = timeout
+        if getattr(conn, "sock", None) is not None:
+            conn.sock.settimeout(timeout)
+        return conn, True
+
+    def _give_back(self, host: str, conn) -> None:
+        slots = self._local.__dict__.setdefault("slots", {})
+        old = slots.pop(host, None)
+        if old is not None and old is not conn:
+            old.close()
+        slots[host] = conn
+
+    def _open(self, method: str, url: str, headers: dict, body: bytes | None, timeout: float):
+        """`(host, connection, response)` with the status line read, or `ModelFailure`."""
+        parts = urllib.parse.urlsplit(url)
+        host = parts.netloc
+        path = parts.path + (f"?{parts.query}" if parts.query else "")
+        for attempt in (0, 1):
+            conn, reused = self._take(host, timeout)
+            try:
+                conn.request(method, path, body=body, headers=headers)
+                return host, conn, conn.getresponse()
+            except (OSError, http.client.HTTPException) as exc:
+                conn.close()
+                stale = isinstance(exc, (ConnectionError, http.client.HTTPException, ssl.SSLError))
+                if reused and attempt == 0 and stale and not isinstance(exc, TimeoutError):
+                    continue
+                raise ModelFailure(f"Gemini could not be reached ({type(exc).__name__})") from None
+        raise ModelFailure("Gemini could not be reached")  # pragma: no cover - loop always returns
+
+    def lines(self, url: str, headers: dict, body: bytes, timeout: float) -> Iterable[bytes]:
+        host, conn, resp = self._open("POST", url, headers, body, timeout)
+        clean = False
+        try:
+            if resp.status != 200:
+                raise ModelFailure(f"Gemini answered HTTP {resp.status}{_error_words(resp)}")
+            try:
+                yield from resp
+            except (OSError, http.client.HTTPException) as exc:
+                raise ModelFailure(f"Gemini stopped answering ({type(exc).__name__})") from None
+            clean = True
+        finally:
+            if clean and not resp.will_close:
+                self._give_back(host, conn)
+            else:
+                conn.close()
+
+    def request(
+        self, method: str, url: str, headers: dict, body: bytes | None, timeout: float
+    ) -> tuple[int, bytes]:
+        host, conn, resp = self._open(method, url, headers, body, timeout)
+        clean = False
+        try:
+            try:
+                raw = resp.read()
+            except (OSError, http.client.HTTPException) as exc:
+                raise ModelFailure(f"Gemini stopped answering ({type(exc).__name__})") from None
+            clean = True
+            return resp.status, (raw if 200 <= resp.status < 300 else b"")
+        finally:
+            if clean and not resp.will_close:
+                self._give_back(host, conn)
+            else:
+                conn.close()
+
+
+_SHARED_KEEPALIVE = KeepAliveTransport()
+
+
+def shared_keepalive() -> KeepAliveTransport:
+    """The process's one keep-alive transport (its connections are per thread inside)."""
+    return _SHARED_KEEPALIVE
 
 
 def request_body(req: ModelRequest) -> dict:
