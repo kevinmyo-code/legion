@@ -215,6 +215,11 @@ UNRECORDED_SUITES: dict[str, str] = {
         "laptop that built it, so it needs one live run on a laptop with the key to record "
         "(about $0.30, estimate). The door's behaviour is covered by test_agents_prompt_kinds.py."
     ),
+    "chat": (
+        "an OPEN FINDING, not a gate: live 2026-12-04 on the invented household, 4 of 6 runs "
+        "called web_search for today's news and 2 refused with no call; the generalist prompt "
+        "and the web_search description belong to the voice-natural branch"
+    ),
     "garage_gate": (
         "the web cascade's live gate for show_part (switch off until it passes); this runner "
         "drives the agents door, which never declares show_part"
