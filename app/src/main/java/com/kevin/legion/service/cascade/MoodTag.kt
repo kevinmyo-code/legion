@@ -214,17 +214,17 @@ internal object MoodTag {
     /** Where the last sentence end in [text] (its `.`, `!` or `?`, any closing quote and a space) ends; 0 with none. */
     fun lastSentenceEnd(text: String): Int = SENTENCE_END.findAll(text).lastOrNull()?.range?.last?.plus(1) ?: 0
 
-    /** The moods [guard] checks: no figure or bad news is ever said in them. */
+    /** The moods [guard] checks: no bad news is ever said in them, and no figure is said dry. */
     val GUARDED = setOf(Mood.DRY, Mood.UPBEAT)
 
     /**
      * The model's [mood] checked against words about to be said in it, [bare]: upbeat on bad news is
-     * sympathetic, and dry or upbeat on any other figure or bad news is neutral (the same words [TtsTags]
-     * keeps tags off).
+     * sympathetic, and dry on a figure or bad news is neutral (the same words [TtsTags] keeps tags off).
+     * Upbeat on a figure with no bad news (a good-morning count, a birthday age) stays upbeat.
      */
     fun guard(mood: Mood, bare: String): Mood = when {
         mood !in GUARDED -> mood
-        mood == Mood.UPBEAT && TtsTags.badNews(bare) -> Mood.SYMPATHETIC
+        mood == Mood.UPBEAT -> if (TtsTags.badNews(bare)) Mood.SYMPATHETIC else mood
         TtsTags.mustBePlain(bare) -> Mood.NEUTRAL
         else -> mood
     }
@@ -250,9 +250,9 @@ internal object MoodTag {
  * - Text goes on as soon as the mood is known; until then, and while a tag is open, it waits.
  * - No tag first, or an unknown or malformed one, is neutral; an unclosed one that names a mood sets it.
  * - While the tone is dry or upbeat ([MoodTag.GUARDED]), words go on a whole sentence at a time, each
- *   batch checked first ([MoodTag.guard]), every round included. The first batch sets the mood; a figure
- *   or bad news in a later one turns the rest of the reply neutral (a reply's tone may change only to
- *   neutral once words are out), reported before that batch goes on.
+ *   batch checked first ([MoodTag.guard]), every round included. The first batch sets the mood; bad news
+ *   (or, after dry, a figure) in a later one turns the rest of the reply neutral (a reply's tone may change
+ *   only to neutral once words are out), reported before that batch goes on.
  * The mood is known before the first word is let through ([takeMood]). Not thread-safe; one per turn.
  */
 internal class MoodHold {
