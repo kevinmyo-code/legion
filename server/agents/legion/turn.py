@@ -282,8 +282,9 @@ def run_turn(
         relay_turn.close_paused(conversation, seq)
         relay_turn.close_stale(conversation.household_id, conversation.owner_user_id)
         board_ideas.set_turn(request, conversation.id, seq, transcript)
-    # What he heard of an earlier answer, before that history is read into this turn.
-    facts_of.trim_heard(conversation, facts)
+    # What he heard of an earlier answer: this turn reads that history cut (below), and the cut is
+    # stored once the turn is the engine's (`client_facts.heard_until`).
+    heard = facts_of.heard_cut(conversation, facts)
     if facts.get("test_mode"):
         # The conversation is a test from its first turn row on, so the scrub reaches a turn that
         # dies before it finishes and the resumed half of a relayed one (`test_scrub.py`).
@@ -317,9 +318,11 @@ def run_turn(
     if hold.needed:
         store.held = hold
         store.transcript = transcript
+    if heard is not None:
+        store.on_go(lambda: facts_of.save_cut(heard))
     history: list[dict] = []
     for earlier in conversation.turns.filter(seq__lt=seq).order_by("seq"):
-        history.extend(earlier.history or [])
+        history.extend(heard[1] if heard and earlier.pk == heard[0] else earlier.history or [])
     conversation.refresh_from_db(fields=["pending_confirm", "mail_draft"])
     # The confirm window counts his turns only (`prompt_turn.pending_window`). A prompt turn holds
     # the waiting write aside, so the graph's confirm step never drops it, and puts it back

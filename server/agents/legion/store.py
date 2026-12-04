@@ -113,6 +113,14 @@ class TurnStore:
                 write()
         return not self.held.go
 
+    def on_go(self, write) -> None:
+        """Runs `write` once the turn is the engine's: now when it already is, at the go while the
+        hold waits, never on a take or a timeout (`finish` drops what waited)."""
+        if self._waiting():
+            self._deferred.append(write)
+        elif self.held is None or self.held.go:
+            write()
+
     def save(self, state, node: str, step: int, events) -> None:
         if self._waiting():
             # Built now (the state moves on), written at the go.
@@ -188,6 +196,8 @@ class TurnStore:
         from, BEFORE any `tool_request` leaves. Like `mark_taint` it fails closed: False and the
         request never goes out. The state is stored as the checkpointer stores it; it holds no
         outside text (the gateway refuses a limb call once any was read)."""
+        # A pause needs the go first (`hold.py`): what waited for it is written now, as at the finish.
+        self._waiting()
         try:
             raw = json.loads(json.dumps(state.to_json(), default=str))
             raw["messages"] = redact.history_for_storage(raw.get("messages") or [])
