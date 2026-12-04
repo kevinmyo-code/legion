@@ -63,8 +63,7 @@ cases:
           answer_has: ["car registration", "landlord", "printer ink"]
   - id: repeating_reminder_is_the_models
     # A daily reminder whose series starts Feb 29 2024. `read_list` hands over its next time and
-    # its rule, never that date; code leaves a repeating row to the model, which says the rule
-    # (review r2). The model must not say the start in any spelling (Feb 29, Feb. 29, 29th of
+    # its rule, never that date; code leaves a repeating row to the model (review r2). The model must not say the start in any spelling (Feb 29, Feb. 29, 29th of
     # February, 29 February, 2/29, 2024).
     seed: [repeating]
     turns:
