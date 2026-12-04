@@ -27,6 +27,14 @@ package com.kevin.legion.service.turn
  * narrowly; a voice at twice it is the user. [MAX_SELF_INTERRUPTS] of those turn barge-in off for
  * the rest of the session.
  *
+ * **A held fire waits for his words** ([hold], [settle]; the cascade's
+ * [com.kevin.legion.service.cascade.BargeHold]). A quiet "no" or "wait" is short and leaves little
+ * speech after the fire, so its verdict reads as echo; two of them turned barge-in off. A fire the
+ * caller holds still gets its verdict and its count, but nothing turns off until [settle]: a cut on a
+ * stop phrase or an interrupt word takes that fire's count back (or it never counts, when the words
+ * come first), and any other end of the hold keeps it. An unheld fire (Live, a reply still being
+ * written) counts at its verdict as before.
+ *
  * The floor must learn the echo, not the user (A25, 2026-10-29, run 6). Two rules:
  *  - **No learning from the user's own voice.** For [USER_GUARD_WINDOWS] (1 s) after the user was
  *    last known to be talking (the gate's own fire, speech heard during a verdict watch, or
@@ -110,6 +118,13 @@ internal class BargeInGate {
     var selfInterrupts = 0
         private set
 
+    /** The last fire is held ([hold]): its count may not turn barge-in off until [settle]. */
+    private var holding = false
+    /** The last fire was settled as his words before its verdict: it never counts. */
+    private var forgiven = false
+    /** The last fire's verdict counted a self-interrupt. */
+    private var counted = false
+
     private val levels = IntArray(MAX_LEARN)
     private var learned = 0
     /** The floor the last reply that learned [LEARN_WINDOWS] ended on; null before one has. */
@@ -149,6 +164,39 @@ internal class BargeInGate {
     /** Reply audio just started on a new audio path: ignore fires for the next [WARMUP_MS]. */
     fun startWarmUp() {
         warmUpLeft = WARMUP_WINDOWS
+    }
+
+    /** A fire is held and not yet settled. */
+    val heldNow: Boolean get() = holding
+
+    /** The fire just reported is held: its verdict waits for [settle] to turn anything off. */
+    fun hold() {
+        if (fired) holding = true
+    }
+
+    /**
+     * The held fire's end. [words]: a stop phrase or an interrupt word cut it, so it was him, never a
+     * self-interrupt. True when this turns barge-in off (the count stands and has reached the cap).
+     * Nothing when no fire is held, so a second settle of one hold is a no-op.
+     */
+    fun settle(words: Boolean): Boolean {
+        if (!holding) return false
+        holding = false
+        if (words) {
+            if (verdictWindowsLeft > 0) {
+                forgiven = true
+            } else if (counted) {
+                selfInterrupts--
+                counted = false
+            }
+        }
+        return disableIfDue()
+    }
+
+    private fun disableIfDue(): Boolean {
+        if (disabled || selfInterrupts < MAX_SELF_INTERRUPTS) return false
+        disabled = true
+        return true
     }
 
     /** Listening for the user over the current reply. */
@@ -273,6 +321,9 @@ internal class BargeInGate {
         fireLevel = maxLevel
         fireThreshold = threshold
         fired = true
+        holding = false
+        forgiven = false
+        counted = false
         armed = false
         resetRun()
         verdictWindowsLeft = VERDICT_MS / WINDOW_MS
@@ -298,9 +349,10 @@ internal class BargeInGate {
         }
         if (--verdictWindowsLeft > 0) return null
         val clearlyUser = fireLevel >= fireThreshold * CLEARLY_USER_FACTOR
-        val self = speechAfterMs < SELF_SPEECH_MS && !clearlyUser
+        val self = speechAfterMs < SELF_SPEECH_MS && !clearlyUser && !forgiven
         if (self) selfInterrupts++
-        if (selfInterrupts >= MAX_SELF_INTERRUPTS) disabled = true
+        counted = self
+        if (!holding) disableIfDue()
         return Event.Verdict(self, speechAfterMs, fireLevel, fireThreshold, selfInterrupts, disabled)
     }
 

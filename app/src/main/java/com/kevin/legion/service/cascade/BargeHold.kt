@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
  * utterance the fire started decide:
  *
  * ```
- * PLAYING --fire, the reply's text all written--> HELD --nothing said ([nothingSaid])--> RESUMED
+ * PLAYING --fire, the reply's text all written--> HELD --nothing said ([decide])-------> RESUMED
+ *                                                      --a stop or interrupt word-------> CANCELLED (his)
  *                                                      --anything else, or stale--------> CANCELLED
  * PLAYING --fire, the reply still being written--------------------------------------> CANCELLED
  * RESUMED --the gate listens again, a later fire--> HELD
@@ -27,7 +28,9 @@ import kotlinx.coroutines.launch
  *   buffer); his utterance is dropped as if never heard; the gate listens again, so a real
  *   interruption over the rest of the reply still fires (review r1 H1).
  * - **CANCELLED** ([Port.cut]): today's cut, then his turn as an unheld barge-in's: its start, then
- *   its end, in that order, both held until now ([Released.replay]).
+ *   its end, in that order, both held until now ([Released.replay]). A stop phrase or an interrupt
+ *   word cuts through [Port.said] instead: the same cut, known to be his, so the gate never counts
+ *   that fire as the reply's own echo (review M1).
  * - **Stale** (review r1 L5): a hold with no utterance of his [CascadeTimings.BARGE_ATTACH_MS] after
  *   the fire, or no decision by [CascadeTimings.UTTERANCE_CAP_MS], cuts, so a reply is never left
  *   paused until a tap.
@@ -56,6 +59,12 @@ internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val
 
         /** Anything else, or a stale hold ([reason]): today's cut, which [release]s this hold. */
         fun cut(reason: String)
+
+        /**
+         * A stop phrase or an interrupt word on [u]: his, however quiet. Today's cut, as [cut] with
+         * [SAID], and the fire was not the reply's echo.
+         */
+        fun said(u: U)
     }
 
     /** What a cut must replay: his utterance, whether its start waited, and its end if it came. */
@@ -138,11 +147,23 @@ internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val
         val stt = port.words(u)
         // A tap, the gate turning off or the watchdog cut it while the words were on their way.
         if (!holds(u)) return
-        if (stt != null && nothingSaid(stt, port::stopWords, port::verdict, port.companionName())) {
-            if (release() != null) port.playOn(u)
-        } else {
-            port.cut(WORDS)
+        when (decision(stt, port::stopWords, port::verdict, port.companionName())) {
+            Decision.NOTHING -> if (release() != null) port.playOn(u)
+            Decision.SAID -> port.said(u)
+            Decision.WORDS -> port.cut(WORDS)
         }
+    }
+
+    /** What a held utterance's words decide ([decision]). */
+    enum class Decision {
+        /** Nothing said: the reply plays on. */
+        NOTHING,
+
+        /** A stop phrase or an interrupt word alone: cut, and it was him. */
+        SAID,
+
+        /** Anything else: cut. */
+        WORDS,
     }
 
     /** Closes the hold; what it held, or null when none was open. */
@@ -164,28 +185,33 @@ internal class BargeHold<U : Any>(private val scope: CoroutineScope, private val
 
         /** [Port.cut]'s reasons, for the log. */
         const val WORDS = "words"
+        const val SAID = "said"
         const val NO_UTTERANCE = "no_utterance"
         const val NO_DECISION = "no_decision"
 
         /**
-         * Whether the held utterance said nothing, so the reply plays on: a blank transcript, one the
-         * guard drops as noise ([SttGuard.SILENT_REASONS], the drops the phone already answers with
-         * silence), or an utterance cancelled under it. A stop phrase ([stopWords]) or an interrupt
-         * word ([WakePhrases.isInterrupt]: "no", "wait", [name] alone) is a cut by its words alone,
-         * voiced or not (review r1 H2 and r2 M1: a quiet one-word "Stop." or "No." is exactly what the
-         * noise drop catches); [CascadeSession.runTurn] then reads the utterance as it reads any other.
-         * [verdict] is the guard's. Anything else is his: words, a language the guard will not take, a
-         * transcriber that failed or timed out.
+         * What the held utterance's words decide ([stt] null: a draft took them, so they were words).
+         * [Decision.NOTHING], the reply plays on: a blank transcript, one the guard drops as noise
+         * ([SttGuard.SILENT_REASONS], the drops the phone already answers with silence), or an
+         * utterance cancelled under it. [Decision.SAID]: a stop phrase ([stopWords]) or an interrupt
+         * word ([WakePhrases.isInterrupt]: "no", "wait", [name] alone) cuts by its words alone, voiced
+         * or not (review r1 H2 and r2 M1: a quiet one-word "Stop." or "No." is exactly what the noise
+         * drop catches); [CascadeSession.runTurn] then reads the utterance as it reads any other.
+         * [verdict] is the guard's. [Decision.WORDS] for anything else: words, a language the guard
+         * will not take, a transcriber that failed or timed out.
          */
-        fun nothingSaid(
-            stt: SttResult,
+        fun decision(
+            stt: SttResult?,
             stopWords: (String) -> Boolean,
             verdict: (SttResult.Text) -> SttGuard.Verdict,
             name: String,
-        ): Boolean = when (stt) {
-            is SttResult.Failed -> stt.reason == CANCELLED
-            is SttResult.Text ->
-                stt.text.isBlank() || (!cutsAlone(stt.text, stopWords, name) && silent(verdict(stt)))
+        ): Decision = when {
+            stt is SttResult.Failed -> if (stt.reason == CANCELLED) Decision.NOTHING else Decision.WORDS
+            stt !is SttResult.Text -> Decision.WORDS
+            stt.text.isBlank() -> Decision.NOTHING
+            cutsAlone(stt.text, stopWords, name) -> Decision.SAID
+            silent(verdict(stt)) -> Decision.NOTHING
+            else -> Decision.WORDS
         }
 
         /** [words] cut the reply whatever the guard says of them: a stop phrase or an interrupt word. */

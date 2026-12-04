@@ -198,6 +198,81 @@ class BargeInGateTest {
     }
 
     /**
+     * One fire the caller holds, quiet after it as a short "no" is, so its verdict reads as echo. The
+     * hold ends on his words ([words]: a stop phrase or an interrupt word) or anything else, before or
+     * after the verdict ([wordsFirst]). True when that end turned barge-in off.
+     */
+    private fun heldFire(g: BargeInGate, words: Boolean, wordsFirst: Boolean = false): Boolean {
+        g.onReplyStart()
+        assertTrue(feed(g, windows, 0.95f, loud).single() is Event.Fire)
+        g.hold()
+        assertTrue(g.heldNow)
+        if (wordsFirst) {
+            val off = g.settle(words)
+            val verdict = feed(g, 60, 0.05f, 300).filterIsInstance<Event.Verdict>().single()
+            return off || verdict.nowDisabled
+        }
+        val verdict = feed(g, 60, 0.05f, 300).filterIsInstance<Event.Verdict>().single()
+        assertFalse("a held fire turns nothing off at its verdict", verdict.nowDisabled)
+        return g.settle(words)
+    }
+
+    /** Review M1: a quiet "no" leaves little speech after its fire, so its verdict reads as echo. */
+    @Test
+    fun `three quiet interrupt words in a row leave barge-in on, whether the words or the verdict come first`() {
+        for (wordsFirst in listOf(false, true)) {
+            val g = BargeInGate()
+            repeat(3) { assertFalse(heldFire(g, words = true, wordsFirst = wordsFirst)) }
+            assertFalse(g.disabled)
+            assertEquals(0, g.selfInterrupts)
+            g.onReplyStart()
+            assertTrue(g.armedNow)
+        }
+    }
+
+    @Test
+    fun `an echo, then a quiet no cut on its words, leaves barge-in on and the echo counted`() {
+        val g = gate()
+        feed(g, windows, 0.95f, loud)
+        assertTrue(feed(g, 60, 0.05f, 300).filterIsInstance<Event.Verdict>().single().selfInterrupt)
+        assertEquals(1, g.selfInterrupts)
+        assertFalse(heldFire(g, words = true))
+        assertEquals(1, g.selfInterrupts)
+        assertFalse(g.disabled)
+    }
+
+    @Test
+    fun `held fires that were nothing still count, and the second turns barge-in off when it ends`() {
+        for (wordsFirst in listOf(false, true)) {
+            val g = BargeInGate()
+            assertFalse(heldFire(g, words = false, wordsFirst = wordsFirst))
+            assertEquals(1, g.selfInterrupts)
+            assertTrue(heldFire(g, words = false, wordsFirst = wordsFirst))
+            assertTrue(g.disabled)
+        }
+    }
+
+    @Test
+    fun `an unheld echo and a held one that played on are two real self-interrupts`() {
+        val g = gate()
+        feed(g, windows, 0.95f, loud)
+        feed(g, 60, 0.05f, 300)
+        assertTrue(heldFire(g, words = false))
+        assertTrue(g.disabled)
+    }
+
+    @Test
+    fun `nothing is held without a fire, and a hold settles once`() {
+        val g = gate()
+        g.hold()
+        assertFalse(g.heldNow)
+        assertFalse(g.settle(words = true))
+        assertFalse(heldFire(g, words = true))
+        assertFalse("already settled", g.settle(words = false))
+        assertEquals(0, g.selfInterrupts)
+    }
+
+    /**
      * A25, 2026-10-27, Kevin's second real barge-in: `fire prob=1.00 level=22914 echo_floor=0
      * threshold=3000`, then `speech_after_ms=128`. A short "stop" leaves little speech after the
      * fire, but a peak at seven times the threshold is not echo.

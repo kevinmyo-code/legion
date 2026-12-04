@@ -10,6 +10,7 @@ import android.util.Log
 import com.kevin.legion.BuildConfig
 import com.kevin.legion.ai.ALFRED
 import com.kevin.legion.ai.AriaBrain
+import com.kevin.legion.ai.AssistantIdentity
 import com.kevin.legion.ai.CompanionProfile
 import com.kevin.legion.clock.RingControl
 import com.kevin.legion.clock.RingStopReason
@@ -358,6 +359,9 @@ internal class CascadeSession(
 
     /** The engine turn a held barge-in noted as cut ([EnginePhoneContext.cutOff]), undone on a resume. */
     @Volatile private var heldCut: String? = null
+
+    /** The utterance a stop or interrupt word cut the reply on ([HeldBargePort.said]): never a noise strike. */
+    @Volatile private var saidUtt: TurnUtterance? = null
 
     /** What waits for the reply now playing to end: barge-in turned off under a resumed reply. */
     private val atReplyEnd = AtReplyEnd { speaking }
@@ -1368,6 +1372,8 @@ internal class CascadeSession(
                 // no-op, and the fire then cuts as before, which closes the hold (review r2 L2).
                 val gen = p.generation()
                 if (bargeHold.hold(currentUtt) && p.pause(gen)) {
+                    // Its verdict turns nothing off until his words decide ([BargeInGate.hold], review M1).
+                    turnTaker?.holdVerdict()
                     // What he heard goes with the utterance this fire starts, as it does after a cut: a
                     // stream opened before the decision carries it. A resume takes it back ([HeldBargePort]).
                     heldCut = speaker?.let { s -> engineBrain?.context?.cutOff(s.spoken().length) }
@@ -1417,7 +1423,7 @@ internal class CascadeSession(
         override fun log(tag: String, message: String) = LiveLatency.log(tag, message)
 
         // His "yes" to a question or a confirm ends as fast as before the short start's wait (r1 F3).
-        override fun answerExpected(): Boolean = awaitingAnswer() || engineBrain?.lastEnd?.pendingConfirm == true
+        override fun answerExpected(): Boolean = expectsAnswer()
     }
 
     /** He spoke over "Starting the recording": the ask is abandoned, with the dismissal it set. */
@@ -2801,7 +2807,10 @@ internal class CascadeSession(
     }
 
     private fun verdictOf(stt: SttResult.Text): SttGuard.Verdict =
-        SttGuard.verdict(stt.text, stt.voicedMs, SttHintStore.known, languages)
+        SttGuard.verdict(stt.text, stt.voicedMs, SttHintStore.known, languages, answerExpected = expectsAnswer())
+
+    /** Alfred waits for an answer: his question, or a write the engine holds for his yes ([awaitingAnswer]). */
+    private fun expectsAnswer(): Boolean = awaitingAnswer() || engineBrain?.lastEnd?.pendingConfirm == true
 
     /**
      * A transcript was not believed. With words still waiting from before (a request he made, then a
@@ -2814,8 +2823,11 @@ internal class CascadeSession(
         if (reason in SttGuard.SILENT_REASONS) {
             // Nothing real was said (noise, an echo): silence. No line, no filler; the follow-up
             // window starts over in full, as after a statement. Steady noise that keeps opening turns
-            // closes the conversation rather than keep the mic open and the transcriber billed.
-            if (!closedOnNoise()) {
+            // closes the conversation rather than keep the mic open and the transcriber billed. A quiet
+            // word that cut a reply was his, not noise: no strike (review L3).
+            val said = saidUtt === u
+            if (said) saidUtt = null
+            if (said || !closedOnNoise()) {
                 lastClipText = null
                 backToListening()
             }
@@ -3437,7 +3449,7 @@ internal class CascadeSession(
 
         override fun stopWords(words: String): Boolean = endsConversation(words)
 
-        override fun companionName(): String = CompanionProfile.name(ctx)
+        override fun companionName(): String = AssistantIdentity.name(ctx)
 
         override fun verdict(stt: SttResult.Text): SttGuard.Verdict = verdictOf(stt)
 
@@ -3452,8 +3464,10 @@ internal class CascadeSession(
             heldCut = null
             u.engine?.release()
             if (currentUtt === u) currentUtt = null
-            // Playing again before the gate listens again (review r2 L3).
+            // Playing again before the gate listens again (review r2 L3). The fire was nothing: its
+            // count stands, and may turn barge-in off, before the gate would listen again.
             val playing = player?.resume() == true
+            turnTaker?.settleHold(words = false)
             turnTaker?.rearm()
             LiveLatency.log(TurnTaker.BARGE_TAG, "barge_resumed played_on=$playing")
         }
@@ -3462,13 +3476,22 @@ internal class CascadeSession(
             LiveLatency.log(TurnTaker.BARGE_TAG, "barge_decided cut=$reason")
             interrupt("barge_in")
         }
+
+        /** His stop or interrupt word: the fire was his, so the gate takes back its count (review M1). */
+        override fun said(u: TurnUtterance) {
+            turnTaker?.settleHold(words = true)
+            saidUtt = u
+            cut(BargeHold.SAID)
+        }
     }
 
     /** Tap or barge-in: stop the reply now. A tool already running finishes and is reported. */
     private fun interrupt(source: String) {
         if (closing.get()) return
-        // A held barge-in is cut here (his words, a tap, the gate turning off).
+        // A held barge-in is cut here (his words, a tap, the gate turning off). Its fire's count stands,
+        // unless [HeldBargePort.said] settled it first.
         val held = bargeHold.release()
+        if (held != null) turnTaker?.settleHold(words = false)
         val wasSpeaking = speaking
         speaker?.interrupt()
         player?.flush()

@@ -364,6 +364,24 @@ def test_a_yes_releases_the_waiting_write_and_anything_else_drops_it():
         assert after["confirmed"] == released and after["pending_confirm"] is None
 
 
+@pytest.mark.parametrize("said", ["no", "No.", "nope", "Nah!"])
+def test_a_bare_no_to_a_waiting_write_drops_it_and_releases_nothing(said):
+    """The phone sends a quiet decline while a write waits for his yes (ADR 0064, review L2): the
+    real yes rule never reads it as a yes, so the write is dropped, not released."""
+    from dataclasses import replace
+
+    from agents.legion.guards import is_yes
+
+    assert not is_yes(said)
+    st = _state(said)
+    st.pending_confirm = {"tool": "write_y", "args_sha256": "abc"}
+    store = MemoryCheckpointStore()
+    ctx = replace(_ctx(m.FakeModel([m.say("Okay, I won't.")]), FakeGateway()), is_yes=is_yes)
+    _drive(turn_graph().run(st, ctx, store))
+    after = store.last("confirm_reply")["state"]
+    assert after["confirmed"] is None and after["pending_confirm"] is None
+
+
 def test_the_honesty_flag_is_set_at_finish_and_blocks_nothing():
     ctx = _ctx(m.FakeModel([m.say("Done. Added.")]), FakeGateway(), honesty=lambda s: True)
     events, state = _drive(turn_graph().run(_state(), ctx, MemoryCheckpointStore()))

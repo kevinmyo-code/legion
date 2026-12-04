@@ -135,6 +135,27 @@ internal class TurnTaker(
         sink.log(BARGE_TAG, "rearmed armed=${gate.armedNow}")
     }
 
+    /**
+     * The fire just reported ([Sink.onBargeIn]) is held: its self-interrupt count turns nothing off
+     * until [settleHold] ([BargeInGate.hold]). Called from inside [Sink.onBargeIn], on the mic thread.
+     */
+    fun holdVerdict() = synchronized(lock) { if (bargeIn) gate.hold() }
+
+    /**
+     * The held fire's end: [words] when a stop phrase or an interrupt word cut it, which takes its
+     * self-interrupt count back ([BargeInGate.settle]). Turns barge-in off, as a verdict does, when the
+     * count it keeps has reached the cap. A no-op once settled.
+     */
+    fun settleHold(words: Boolean) = synchronized(lock) {
+        if (!bargeIn || !gate.heldNow) return@synchronized
+        val off = gate.settle(words)
+        sink.log(BARGE_TAG, "verdict_settled words=$words self_interrupts=${gate.selfInterrupts} disabled=$off")
+        if (off) {
+            bargeIn = false
+            sink.onBargeInDisabled(gate.selfInterrupts)
+        }
+    }
+
     /** The reply finished playing, or was flushed. Logs its [BargeInGate.ReplyStats] once. */
     fun onReplyEnd() = synchronized(lock) { endReply() }
 

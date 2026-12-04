@@ -62,10 +62,17 @@ object AssistantIdentity {
      */
     fun anchor(context: Context): String {
         val persona = personaFor(CompanionProfile.persona(context))
-        val name = CompanionProfile.name(context).trim().ifBlank { persona.defaultName }
+        val name = nameOr(CompanionProfile.name(context), persona)
         return "Unless the crisis rule applies, you remain $name throughout: " +
             withName(persona.shortClause, persona, name)
     }
+
+    /** The name he calls the companion: the profile's, or the persona's own when none is saved. */
+    fun name(context: Context): String =
+        nameOr(CompanionProfile.name(context), personaFor(CompanionProfile.persona(context)))
+
+    /** [saved] trimmed, or [persona]'s default name when it is blank. */
+    internal fun nameOr(saved: String, persona: Persona): String = saved.trim().ifBlank { persona.defaultName }
 
     /** An in-character first hello for the active persona. */
     fun greeting(context: Context): String {

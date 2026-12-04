@@ -107,4 +107,15 @@ class CompanionProfileTest {
 
         assertEquals("", CompanionProfile.persona(context))
     }
+
+    /** Review L1: never saved, the name he calls the companion is the persona's own, as the prompt says it. */
+    @Test
+    fun `the companion's name is the persona's own until one is saved`() {
+        assertEquals("", CompanionProfile.name(context))
+        assertEquals(ALFRED.defaultName, AssistantIdentity.name(context))
+        CompanionProfile.saveProfile(context, "Jeeves", "alfred")
+        assertEquals("Jeeves", AssistantIdentity.name(context))
+        assertEquals(ALFRED.defaultName, AssistantIdentity.nameOr("   ", ALFRED))
+        assertEquals("Jeeves", AssistantIdentity.nameOr(" Jeeves ", ALFRED))
+    }
 }

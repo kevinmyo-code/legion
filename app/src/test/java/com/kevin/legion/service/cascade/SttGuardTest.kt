@@ -2,6 +2,7 @@
 
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.service.WakePhrases
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -87,6 +88,22 @@ class SttGuardTest {
         // Level-free: the same shapes 30 dB quieter score the same (this phone's speech is -51 to -74 dBFS).
         assertTrue(SttGuard.voicedMs(audio(3_000, 6, 1_200 to 350)) in 300L..400L)
         assertEquals(setOf(SttGuard.NOISE), SttGuard.SILENT_REASONS)
+    }
+
+    /** Review L2: while an answer is awaited a quiet decline is his answer; nothing else changes. */
+    @Test
+    fun `a quiet no, nope or nah is his answer while one is awaited, and noise otherwise`() {
+        fun verdict(t: String, expected: Boolean) = SttGuard.verdict(t, 20, answerExpected = expected)
+        for (t in listOf("No.", "nope", "Nah!", "NO")) {
+            assertEquals(t, SttGuard.Verdict.Keep(t.trim()), verdict(t, expected = true))
+            assertEquals(t, SttGuard.Verdict.Drop(SttGuard.NOISE), verdict(t, expected = false))
+        }
+        // Only a decline: "wait", the name, "yes", and words that sound like "no" stay noise.
+        for (t in listOf("Wait.", "Alfred.", "Yes.", "Know.", "Now.", "Mm.")) {
+            assertEquals(t, SttGuard.Verdict.Drop(SttGuard.NOISE), verdict(t, expected = true))
+        }
+        assertEquals(setOf("no", "nope", "nah"), WakePhrases.DECLINES)
+        assertTrue(WakePhrases.INTERRUPTS.containsAll(WakePhrases.DECLINES))
     }
 
     @Test

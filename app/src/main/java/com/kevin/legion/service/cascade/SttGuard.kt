@@ -1,6 +1,7 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.Farewells
+import com.kevin.legion.service.WakePhrases
 
 /**
  * What the cloud transcriber is told, and what of its answer is believed (2026-11-17 phone logs:
@@ -55,7 +56,9 @@ internal object SttGuard {
      * - noise (`noise`, silence): BOTH the transcript is a single word AND under [MIN_VOICED_MS] of
      *   its audio stood above its own floor. Two or more words, or that much voice, always stand
      *   (2026-11-18 review r2: at highway noise a real "Yes." scored about 60 ms at 12 dB; the words
-     *   alone never decide, as "clear codes" and "oil change" once were dropped).
+     *   alone never decide, as "clear codes" and "oil change" once were dropped). Not a decline
+     *   ([WakePhrases.isDecline]: "no", "nope", "nah") while [answerExpected]: then it is his answer
+     *   (review L2). It only ever declines, so believing a noise heard as "no" can cost nothing.
      */
     @Suppress("ReturnCount") // one exit per reason
     fun verdict(
@@ -64,10 +67,12 @@ internal object SttGuard {
         known: Set<String> = emptySet(),
         /** His languages ([SpokenLanguages]); English alone is the pin. */
         accepted: List<SpokenLanguages.Language> = listOf(SpokenLanguages.ENGLISH),
+        /** Alfred waits for an answer (his question, a write held for a yes). */
+        answerExpected: Boolean = false,
     ): Verdict {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return Verdict.Keep("")
-        if (oneWord(trimmed) && voicedMs != null && voicedMs < MIN_VOICED_MS) return Verdict.Drop(NOISE)
+        if (noise(trimmed, voicedMs, answerExpected)) return Verdict.Drop(NOISE)
         // Scripts none of his languages use (CJK, Cyrillic, Arabic...) are removed word by word; words in
         // his languages' scripts stay.
         val scripts = accepted.map { it.script }.toSet() + Character.UnicodeScript.LATIN
@@ -117,6 +122,12 @@ internal object SttGuard {
 
     /** A single word over less than this much voice is noise (2026-11-18 r2: kept low, to be tuned on car audio). */
     const val MIN_VOICED_MS = 60L
+
+    /** One word over almost no voice, and not a decline he owes while [answerExpected] ([verdict]). */
+    private fun noise(text: String, voicedMs: Long?, answerExpected: Boolean): Boolean {
+        val quiet = oneWord(text) && voicedMs != null && voicedMs < MIN_VOICED_MS
+        return quiet && !(answerExpected && WakePhrases.isDecline(text))
+    }
 
     /**
      * One word, by the same count [verdict]'s noise rule and [stopVoiced] both use.
