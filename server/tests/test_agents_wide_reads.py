@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import random
+import re
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -1123,8 +1125,8 @@ def test_three_daily_series_over_a_year_list_the_cap_and_name_the_rest(seeded, h
     assert items[-1]["due"] == "Thu May 14, 2026 08:00"
     # Each series stopped at 201 of its 365: 603 seen, 198 listed.
     assert (
-        "Could not read at least 405 more items from Fri 2026-05-15 on (a read lists at most 200)"
-        in out["due"]["says"]
+        "At least 405 more items from Fri 2026-05-15 on not listed (a read lists at most 200): "
+        "say so." in out["due"]["says"]
     )
     _not_said_by_code(out, "2026-03-10", "2027-03-09")
 
@@ -1174,10 +1176,10 @@ def test_a_window_of_exactly_the_cap_names_no_overflow(seeded, household_a, monk
     monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 6)
     out = _read(seeded, "today", "tomorrow")
     assert len(out["due"]["open_items"]) == 6
-    assert "Could not read" not in out["due"]["says"]
+    assert twins.NOT_LISTED not in out["due"]["says"]
     out = _read(seeded, "today", "2026-03-12")
     assert len(out["due"]["open_items"]) == 6
-    assert "Could not read 3 more items from Thu 2026-03-12 on" in out["due"]["says"]
+    assert "3 more items from Thu 2026-03-12 on not listed" in out["due"]["says"]
 
 
 @pytest.mark.django_db
@@ -1195,13 +1197,13 @@ def test_one_offs_past_the_cap_are_counted_and_named(seeded, household_a, monkey
         "Lab 1 at 9",
         "Lab 1 at 15",
     ]
-    assert "Could not read 2 more items from Thu 2026-03-12 on" in out["due"]["says"]
+    assert "2 more items from Thu 2026-03-12 on not listed" in out["due"]["says"]
     # One day alone past the cap keeps its first; the cut sends the turn to the model, and with
     # room for both code says it.
     monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 1)
     out = _read(seeded, DAY, DAY)
     assert [i["title"] for i in out["due"]["open_items"]] == ["Lab 0 at 9"]
-    assert "Could not read 1 more items from today (Tue 2026-03-10) on" in out["due"]["says"]
+    assert "1 more item from today (Tue 2026-03-10) on not listed" in out["due"]["says"]
     _not_said_by_code(out, DAY, DAY)
     monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 2)
     out = _read(seeded, DAY, DAY)
@@ -1217,7 +1219,7 @@ def test_past_rows_never_crowd_out_the_windows_own(seeded, household_a, monkeypa
     monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 3)
     out = _read(seeded, "today", "today")
     assert [i["title"] for i in out["due"]["open_items"]] == ["Reading quiz"]
-    assert "Could not read" not in out["due"]["says"]
+    assert twins.NOT_LISTED not in out["due"]["says"]
 
 
 @pytest.mark.django_db
@@ -1228,7 +1230,203 @@ def test_earlier_open_reminders_past_the_cap_are_named(seeded, household_a, monk
     monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 2)
     out = _read(seeded, "today", "today")
     assert [i["title"] for i in out["due"]["open_items"]] == ["Renew 60", "Renew 50"]
-    assert "Could not read 1 more earlier tasks and reminders" in out["due"]["says"]
+    assert "1 more earlier task or reminder not listed" in out["due"]["says"]
+
+
+def _no_rows():
+    from legacy.models.dates import Event
+
+    Event.objects.all().delete()
+
+
+def _done(row):
+    from legacy.models.dates import Event
+
+    Event.objects.filter(id=row.id).update(done=True)
+
+
+FOUR_EVENTS = ((0, 9), (0, 15), (1, 9), (1, 15))
+
+
+@pytest.mark.django_db
+def test_a_cut_read_says_nothing_is_due_only_before_the_cut(seeded, household_a, monkeypatch):
+    """Review r3 (3): events filled the listed rows and "Nothing open is due in this window" was
+    said with a task due past the cut."""
+    _no_rows()
+    for day, hour in FOUR_EVENTS:
+        _one_off(household_a, "event", _days_ago(-day, hour), f"Shift {day} at {hour}")
+    _one_off(household_a, "task", _days_ago(-3, 23), "Essay")
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 3)
+    says = _read(seeded, "today", "2026-03-16")["due"]["says"]
+    assert "Nothing open is due before tomorrow (Wed 2026-03-11)." in says
+    assert "in this window" not in says
+    assert "3 more items from tomorrow (Wed 2026-03-11) on not listed" in says
+    # Nothing past the cut can be overdue, so the read still saw every overdue row.
+    assert twins.NOTHING_OVERDUE in says
+
+
+@pytest.mark.django_db
+def test_a_cut_on_the_first_day_says_nothing_is_empty(seeded, household_a, monkeypatch):
+    _no_rows()
+    for day, hour in FOUR_EVENTS:
+        _one_off(household_a, "event", _days_ago(-day, hour), f"Shift {day} at {hour}")
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 1)
+    out = _read(seeded, "today", "2026-03-16")
+    says = out["due"]["says"]
+    assert "Nothing" not in says
+    assert "3 more items from today (Tue 2026-03-10) on not listed" in says
+    assert out["message"].startswith("Not everything in this window is listed: 3 more items")
+
+
+@pytest.mark.django_db
+def test_an_unreadable_rule_says_no_stretch_is_empty(seeded, household_a):
+    _no_rows()
+    _daily(household_a, "reminder", _days_ago(40), repeat_kind="WEEKLY", repeat_days_of_week=None)
+    out = _read(seeded, "today", "today")
+    assert "Nothing" not in out["due"]["says"]
+    assert "Could not read the repeat rule of 'Take vitamins'" in out["due"]["says"]
+    assert out["message"] == (
+        "Not everything in this window could be read: answer from `due.says`."
+    )
+
+
+@pytest.mark.django_db
+def test_done_tasks_never_take_an_open_ones_place(seeded, household_a, monkeypatch):
+    """Review r3 (4): the newest earlier rows were read first, done or not, and filled the cap."""
+    _no_rows()
+    for day in range(1, 6):
+        _done(_one_off(household_a, "task", _days_ago(day), f"Lab {day}"))
+    _one_off(household_a, "task", _days_ago(8), "Problem set")
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 2)
+    says = _read(seeded, "today", "today")["due"]["says"]
+    assert says.startswith("1 OVERDUE (past due, not done): Problem set (due Mon Mar 2")
+    assert twins.NOT_LISTED not in says
+
+
+@pytest.mark.django_db
+def test_a_ticked_task_still_settles_its_same_day_reminder(seeded, household_a):
+    _no_rows()
+    _done(_one_off(household_a, "task", _days_ago(2), "Lab report"))
+    _one_off(household_a, "reminder", _days_ago(2), "Lab report")
+    assert _read(seeded, "today", "today")["due"]["open_items"] == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "cap, listed, words",
+    [
+        (3, ["Quiz 1", "Quiz 2", "Quiz 3"], "2 more earlier tasks and reminders not listed"),
+        (
+            4,
+            ["Renew 2", "Quiz 1", "Quiz 2", "Quiz 3"],
+            "1 more earlier task or reminder not listed",
+        ),
+    ],
+    ids=["window_fills_the_bound", "room_for_the_newest_earlier"],
+)
+def test_open_items_have_one_bound_and_every_overflow_is_named(
+    seeded, household_a, monkeypatch, cap, listed, words
+):
+    """Review r3 (2): the window and the earlier rows each had their own cap, twice in all."""
+    _no_rows()
+    for n in (1, 2, 3):
+        _one_off(household_a, "task", _days_ago(0, 20 + n), f"Quiz {n}")
+    for day in (2, 4):
+        _one_off(household_a, "reminder", _days_ago(day), f"Renew {day}")
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", cap)
+    out = _read(seeded, "today", "today")
+    assert [i["title"] for i in out["due"]["open_items"]] == listed
+    assert words in out["due"]["says"]
+    # Some overdue rows were left out, so the read cannot say none is overdue.
+    assert twins.NOTHING_OVERDUE not in out["due"]["says"]
+    assert read_words.due_words(out, {"from": DAY, "to": DAY}, TODAY) is None
+
+
+@pytest.mark.django_db
+def test_a_count_past_unread_series_is_at_least(seeded, household_a, monkeypatch):
+    """Review r3 (5): series past the series cap add rows nobody counted."""
+    _only_series()
+    for title in THREE_DAILY:
+        _daily(household_a, "reminder", _days_ago(40), title=title)
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 2)
+    says = _read(seeded, "today", "tomorrow")["due"]["says"]
+    assert "At least 2 more items from tomorrow (Wed 2026-03-11) on not listed" in says
+    assert "Could not read 1 more repeating series" in says
+
+
+@pytest.mark.django_db
+def test_read_list_names_the_reminders_past_the_cap(seeded, household_a, monkeypatch):
+    """Review r3 (7): read_list stopped at the cap and said nothing."""
+    _no_rows()
+    for day in (1, 2, 3):
+        _one_off(household_a, "reminder", _days_ago(-day), f"Call {day}")
+    _done(_one_off(household_a, "reminder", _days_ago(5), "Paid rent"))
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 2)
+    out = _read(seeded, None, None, twins.READ_LIST)
+    assert [i["text"] for i in out["items"]] == ["Call 1", "Call 2"]
+    assert out["message"] == (
+        "2 more reminders not listed, 1 of them open (a read lists at most 2). Say so."
+    )
+    assert read_words.list_words(out, {}, TODAY) is None
+    monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 4)
+    assert "message" not in _read(seeded, None, None, twins.READ_LIST)
+
+
+def _due_day(due: str) -> dt.date:
+    m = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (\d{4})", due)
+    return dt.datetime.strptime(f"{m[1]} {m[2]} {m[3]}", "%b %d %Y").date()
+
+
+@pytest.mark.django_db
+def test_probe_a_capped_read_says_nothing_only_of_what_it_listed(seeded, household_a, monkeypatch):
+    """Review r3 (3), as a probe: random households, each read with a small cap and with no cap.
+    Every "nothing" the capped read says holds for the uncapped one over the stretch it names,
+    and every open item in a stretch it lists whole is listed."""
+    rng = random.Random(1204)
+    for trial in range(80):
+        _no_rows()
+        for n in range(rng.randint(1, 12)):
+            kind = rng.choice(("task", "event", "reminder"))
+            at = _days_ago(rng.randint(-8, 3), rng.choice((7, 9, 15, 23)))
+            row = _one_off(household_a, kind, at, f"{kind} {n}")
+            if rng.random() < 0.2:
+                _done(row)
+        if rng.random() < 0.3:
+            kind = rng.choice(("task", "event", "reminder"))
+            _daily(household_a, kind, _days_ago(rng.randint(-2, 5)), title="Daily")
+        start = TODAY + dt.timedelta(days=rng.randint(-1, 2))
+        end = start + dt.timedelta(days=rng.randint(0, 6))
+        args = (seeded, start.isoformat(), end.isoformat())
+        monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", 10_000)
+        whole = _read(*args)["due"]["open_items"]
+        cap = rng.randint(1, 6)
+        monkeypatch.setattr("engine_mcp.tools.READ_LIMIT_MAX", cap)
+        part = _read(*args)["due"]
+        says, seen = part["says"], (trial, cap, part["says"])
+        assert len(part["open_items"]) <= cap, seen
+        nothing = re.search(
+            r"Nothing (?:else )?open is due (in this window|before \D*([\d-]{10}))", says
+        )
+        if nothing:
+            until = (
+                end + dt.timedelta(days=1)
+                if nothing[2] is None
+                else dt.date.fromisoformat(nothing[2])
+            )
+            assert not [
+                i for i in whole if not i["overdue"] and start <= _due_day(i["due"]) < until
+            ], seen
+        if twins.NOTHING_OVERDUE in says:
+            assert not any(i["overdue"] for i in whole), seen
+        cut = re.search(r"more items? from \D*([\d-]{10})\)? on ", says)
+        until = dt.date.fromisoformat(cut[1]) if cut else end + dt.timedelta(days=1)
+        whole_before = "earlier task" not in says and "Could not read" not in says
+        want = {
+            (i["id"], i["due"])
+            for i in whole
+            if start <= _due_day(i["due"]) < until or (_due_day(i["due"]) < start and whole_before)
+        }
+        assert want <= {(i["id"], i["due"]) for i in part["open_items"]}, seen
 
 
 @pytest.mark.django_db
