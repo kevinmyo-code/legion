@@ -44,6 +44,13 @@ class SentenceSplitter(private val firstClauseWords: Int = FIRST_CLAUSE_WORDS) {
         return rest
     }
 
+    /**
+     * The model's text stops here for a round of tools: what is left goes now (a "Let me check." with
+     * no space after it yet is a whole sentence), and the first sentence after the tools is a first
+     * sentence again, so it may be cut at a clause.
+     */
+    fun endRound(): String? = flush().also { emitted = 0 }
+
     /** The end index (exclusive) of the next complete sentence in [buf], or null. */
     @Suppress("ReturnCount")
     private fun nextCut(): Int? {
@@ -135,21 +142,30 @@ class BreathGroups(
     private val held = mutableListOf<String>()
     private var firstOut = false
 
-    /** One speakable sentence; returns what goes to the voice now, or null while it is held. */
-    fun add(sentence: String): String? {
+    /**
+     * One speakable sentence; returns the piece that goes to the voice now (its sentences, in order),
+     * or null while it is held.
+     */
+    fun add(sentence: String): List<String>? {
         if (!firstOut) {
             firstOut = true
-            return sentence
+            return listOf(sentence)
         }
         held.add(sentence)
         return if (held.size >= maxSentences || held.sumOf { it.length } >= maxChars) flush() else null
     }
 
     /** Everything held, as one piece; null when nothing is. */
-    fun flush(): String? {
+    fun flush(): List<String>? {
         if (held.isEmpty()) return null
-        return held.joinToString(" ").also { held.clear() }
+        return held.toList().also { held.clear() }
     }
+
+    /**
+     * A round of tools starts: what is held goes now, and the first sentence after the tools goes
+     * alone again, so he is not kept waiting twice for a group to fill.
+     */
+    fun endRound(): List<String>? = flush().also { firstOut = false }
 
     companion object {
         /** The web's numbers (`GROUP_SENTENCES`, `GROUP_CHARS` in `speaker.py`). */

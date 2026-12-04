@@ -3085,6 +3085,8 @@ internal class CascadeSession(
             play = { pcm -> playGate.withLock { answerGotGate(); p.write(pcm, gen) } },
             firstFrameTimeoutMs = b.ttsFirstAudioTimeoutMs,
             groupSentences = grouped,
+            // A grouped clip's caption, audit and history move by what is out of the speaker.
+            aheadMs = { p.aheadMs() },
             onFirstAudio = { _, filler ->
                 turnAudioStarted = true
                 val now = System.currentTimeMillis()
@@ -3102,6 +3104,7 @@ internal class CascadeSession(
                     scope.launch(loop) { if (first || !speaking) onReplyAudible() }
                 }
             },
+            // Once per sentence as its audio starts, a grouped clip's too ([SentencePlayhead]).
             onClipStarted = { text ->
                 lastClipText = text
                 // The call is answered when its first audio starts, as a phone's timer is: idempotent,
@@ -3156,11 +3159,9 @@ internal class CascadeSession(
             answerAskedAtMs?.let { asked -> lastFirstAudioMs = now - asked }
             turnGap?.answerHeard(now)
             logFirstSound()
+            // tts_first_ms rides on this line, from the reply's first clip asked of the voice.
             turnGap?.line(now, askedAtMs)?.let { line -> LiveLatency.log(LiveLatency.TAG, line) }
         }
-        // From the reply's first clip asked of the voice (it was timed from the clip's own first
-        // audio, so it read about 0); a clip queued behind a task line counts that wait too.
-        askedAtMs?.let { LiveLatency.log(LiveLatency.TAG, "tts_first_ms=${now - it}") }
     }
 
     /** A turn of his ([eotAtMs]): its first answer clip was asked of the voice now ([DeadAir]). */
