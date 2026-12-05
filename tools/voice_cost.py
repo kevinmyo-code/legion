@@ -51,6 +51,9 @@ STT_TOKENS_PER_SECOND = Decimal(32)  # Gemini audio input, audio-understanding d
 # Models that meter audio at another rate. The streaming transcriber: 25 a second, the pricing
 # page's footnote (read 2026-12-04).
 STT_TOKENS_PER_SECOND_BY_MODEL = {"gemini-3.5-transcribe-live": Decimal(25)}
+# A transcription with no usage counts, priced on the text it wrote: about 4 characters a token, plus
+# one (the engine's estimate in server/agents/voice/live_stt.py).
+CHARS_PER_TOKEN = 4
 TTS_TOKENS_PER_SECOND = Decimal(25)  # Gemini TTS audio output, as the 2026-11-10 cost audit read it
 ESTIMATE = (
     "ESTIMATE from published prices x the token counts the phone logged. Not a bill: the "
@@ -279,6 +282,9 @@ def price_call(c: Call, prices: list[Price], day: datetime.date) -> Priced:
             out.derived = True
             per_s = STT_TOKENS_PER_SECOND_BY_MODEL.get(c.model, STT_TOKENS_PER_SECOND)
             add("input_audio", (c.audio_s * per_s).to_integral_value())
+            chars = n.get("chars", 0)
+            if chars:
+                add("output", chars // CHARS_PER_TOKEN + 1)
     elif c.kind == "tts":
         if c.present:
             add("input", n.get("prompt", 0))

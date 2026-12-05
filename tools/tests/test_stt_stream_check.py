@@ -57,12 +57,38 @@ def test_fallbacks_are_counted_by_reason():
     assert "  final_timeout: 1" in report
 
 
-def test_a_conversation_kept_whole_for_his_languages_says_so():
+def test_a_conversation_kept_whole_for_his_languages_says_so_and_proves_nothing():
     lines = [
         PREFIX + "spec_config on=true backend=cloud maybe_end=false stream_stt=languages",
         PREFIX + "stt_stream_skip id=1 reason=languages",
     ]
     report, code = sc.check(lines)
-    assert code == 0
+    assert code == 1
     assert "conversations: languages=1" in report
     assert "skipped (not streamed): languages=1" in report
+
+
+def test_an_empty_capture_proves_nothing():
+    report, code = sc.check([])
+    assert code == 1
+    assert "NOT PROVEN: no stt_stream line in the capture" in report
+
+
+def test_a_cloud_conversation_streaming_on_with_no_lines_fails():
+    on = PREFIX + "spec_config on=true backend=cloud maybe_end=false stream_stt=on"
+    laptop = PREFIX + "spec_config on=true backend=laptop maybe_end=true stream_stt=on"
+    report, code = sc.check([STREAMED, on])
+    assert code == 1
+    assert any(line.startswith("NOT PROVEN: 1 cloud conversation") for line in report)
+    # A laptop conversation writes no stt_stream line, and that is not a failure.
+    assert sc.check([on, STREAMED, laptop])[1] == 0
+    assert sc.check([laptop, STREAMED])[1] == 0
+
+
+def test_frames_sent_only_after_the_end_fail_whatever_the_percent_says():
+    late = STREAMED.replace("first_sent_ms=-2100", "first_sent_ms=3").replace("span_ms=1300", "span_ms=1")
+    report, code = sc.check([late])
+    assert code == 1
+    assert any(line.startswith("NOT STREAMED: id=1") for line in report)
+    burst = STREAMED.replace("span_ms=1300", "span_ms=0")
+    assert sc.check([burst])[1] == 1

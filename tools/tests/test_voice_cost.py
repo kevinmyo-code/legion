@@ -156,3 +156,23 @@ def test_an_absent_usage_streamed_transcription_is_priced_at_25_tokens_a_second(
     flash = vc.Call("stt", M, {}, present=False, audio_s=Decimal("4.00"))
     flash_usd = Decimal(128) * Decimal("0.30") / Decimal(1_000_000)
     assert vc.price_call(flash, PRICES, DAY).usd == flash_usd
+
+
+def test_an_absent_usage_transcription_prices_its_text_as_output():
+    live = "gemini-3.5-transcribe-live"
+    msg = (
+        f"gemini_usage kind=stt model={live} usage=absent prompt=0 prompt_text=0 prompt_audio=0 "
+        "cached=0 out=0 out_text=0 out_audio=0 thoughts=0 audio_s=4.00 chars=40 discarded=false"
+    )
+    lines = [
+        line("10:00:00", "LIVE_AUDIT", f"session_start model=cloud+{M} pack=1/remote"),
+        line("10:00:01", "LIVE_LATENCY", msg),
+        line("10:00:02", "LIVE_AUDIT", 'session_end reason="stopped"'),
+    ]
+    call = vc.parse(lines, 2026)[0].calls[0]
+    priced = vc.price_call(call, PRICES, DAY)
+    assert priced.derived
+    # 100 audio tokens at $3.50 per million, and 40 characters as 11 output tokens at $21.00.
+    audio = Decimal(100) * Decimal("3.50") / Decimal(1_000_000)
+    output = Decimal(11) * Decimal("21.00") / Decimal(1_000_000)
+    assert priced.usd == audio + output

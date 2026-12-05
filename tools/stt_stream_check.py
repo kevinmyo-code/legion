@@ -16,8 +16,12 @@ Two more lines say why a conversation did not stream at all:
                                                          speaks more than English
 
 Prints one row per utterance, the medians of final_ms, open_ms and setup_ms, and the fallbacks
-counted by reason. Exits 1 when any utterance of 1 s or more sent under half its audio before the
-end of turn: that utterance was not streamed, whatever else the line says.
+counted by reason. Exits 1 when the capture proves nothing or shows a turn that did not stream:
+
+- an utterance of 1 s or more that sent under half its audio before the end of turn, sent its first
+  frame at or after the end (first_sent_ms >= 0), or sent it all at one instant (span_ms <= 0);
+- no stt_stream line at all;
+- a cloud conversation with stream_stt=on and no stt_stream line after it.
 
     adb logcat -d -s LIVE_LATENCY > capture.txt
     python tools/stt_stream_check.py capture.txt
@@ -60,20 +64,32 @@ def median(values: list[int]) -> str:
 
 
 def not_streamed(row: dict[str, str]) -> bool:
-    audio, pct = number(row.get("audio_ms")), number(row.get("sent_before_end_pct"))
-    return audio is not None and audio >= MIN_AUDIO_MS and (pct is None or pct < MIN_SENT_PCT)
+    audio = number(row.get("audio_ms"))
+    if audio is None or audio < MIN_AUDIO_MS:
+        return False
+    pct, first, span = (number(row.get(k)) for k in ("sent_before_end_pct", "first_sent_ms", "span_ms"))
+    return pct is None or pct < MIN_SENT_PCT or first is None or first >= 0 or span is None or span <= 0
 
 
 def check(lines: list[str]) -> tuple[list[str], int]:
     """(report lines, exit code)."""
     rows, configs, skips = [], [], Counter()
+    # Cloud conversations with streaming on, each with the count of stt_stream lines after it.
+    on_cloud: list[int] = []
     for line in lines:
         if (row := fields(line, "stt_stream ")) is not None:
             rows.append(row)
+            if on_cloud and on_cloud[-1] >= 0:
+                on_cloud[-1] += 1
         elif (skip := fields(line, "stt_stream_skip ")) is not None:
             skips[skip.get("reason", "?")] += 1
         elif (config := fields(line, "spec_config ")) is not None and "stream_stt" in config:
             configs.append(config["stream_stt"])
+            if config["stream_stt"] == "on" and config.get("backend") == "cloud":
+                on_cloud.append(0)
+            else:
+                # A later conversation on another backend or with streaming off: its lines are not counted.
+                on_cloud.append(-1)
     out = ["\t".join(COLUMNS)]
     out += ["\t".join(row.get(c, "na") for c in COLUMNS) for row in rows]
     for name in ("final_ms", "open_ms", "setup_ms"):
@@ -89,9 +105,15 @@ def check(lines: list[str]) -> tuple[list[str], int]:
     for row in bad:
         out.append(
             f"NOT STREAMED: id={row.get('id')} audio_ms={row.get('audio_ms')} "
-            f"sent_before_end_pct={row.get('sent_before_end_pct')}"
+            f"sent_before_end_pct={row.get('sent_before_end_pct')} "
+            f"first_sent_ms={row.get('first_sent_ms')} span_ms={row.get('span_ms')}"
         )
-    return out, 1 if bad else 0
+    silent = sum(1 for n in on_cloud if n == 0)
+    if silent:
+        out.append(f"NOT PROVEN: {silent} cloud conversation(s) with stream_stt=on have no stt_stream line")
+    if not rows:
+        out.append("NOT PROVEN: no stt_stream line in the capture")
+    return out, 1 if bad or silent or not rows else 0
 
 
 def main(argv: list[str]) -> int:
