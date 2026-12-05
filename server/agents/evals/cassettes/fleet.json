@@ -309,134 +309,7 @@
     ]
    ]
   ],
-  "due_for_service": [
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "There is"
-      }
-     },
-     {
-      "t": "text",
-      "text": "There is"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " no maintenance schedule logged for the Ranger, so nothing can be timed."
-      }
-     },
-     {
-      "t": "text",
-      "text": " no maintenance schedule logged for the Ranger, so nothing can be timed."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3urYfFqemFzsW5iAR5c8W9POmlGFeFghuMZ2c09M2dibNScPpzXwRjtUlA+oZ16+poacgJj7oQrhftD2B9HQ289s+IgRDt/boaHrKFw6skWTMLmiacyScOT0V1AXOLKGI83tRC6WpDQAYWpTuf7WphphE1yfIUW48LHO6c+IqYqjRJ9lgZCQsizJeundb3+bLNOsmMahW0TEGeFoBI="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 2913,
-      "cached": 0,
-      "output": 16,
-      "total": 2929
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "There"
-      }
-     },
-     {
-      "t": "text",
-      "text": "There"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " is no maintenance schedule logged for the Ranger, so nothing can be timed."
-      }
-     },
-     {
-      "t": "text",
-      "text": " is no maintenance schedule logged for the Ranger, so nothing can be timed."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3tJ0mjovYQr5pdnQfszH767c0FJLvG5oxSdLz/5vnucjLY0uZUKnZbTfb5ZzsE2TEuatKn79kSt9Ot15COTdoGpfcRLe0qnfMKfPoMTc75F6CSp0XfW71dwV8RUb+1NEiXxt+Pgi84k1R1pWfxB9thJp3lN+pHr/A0Ty/kGL6yPe5ewkQCAdMCPIx9f8390SK2tcMDIh9JH/GFN3B8="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 2913,
-      "cached": 0,
-      "output": 16,
-      "total": 2929
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ],
-   [
-    [
-     {
-      "t": "part",
-      "part": {
-       "text": "There"
-      }
-     },
-     {
-      "t": "text",
-      "text": "There"
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": " is no maintenance schedule logged for the Ranger, so nothing can be timed."
-      }
-     },
-     {
-      "t": "text",
-      "text": " is no maintenance schedule logged for the Ranger, so nothing can be timed."
-     },
-     {
-      "t": "part",
-      "part": {
-       "text": "",
-       "thoughtSignature": "EqQBCqEBAVjVB3v+FCO2FGdGnHyNpRIQW/gvSxSJaAwmMnEAylisoxcGiGqM21bjtx9Bw/byrNLXpDWMuXP14oN2t+4tDyjxSEgJUY6xLH91nj97gdkBpehTaz9DK0nrUUfOTp8ClmxEU+YIXqrk3ydZVuo4AkPOKEHHWatv9KHwRjzr7wMXy09LLZw5pRdnu1GZ+Wi3z87pK8PwXU8ttNt19dYHqmg="
-      }
-     },
-     {
-      "t": "usage",
-      "prompt": 2913,
-      "cached": 0,
-      "output": 16,
-      "total": 2929
-     },
-     {
-      "t": "finish",
-      "reason": "STOP"
-     }
-    ]
-   ]
-  ],
+  "due_for_service": [],
   "cars_on_file": [
    [
     [
@@ -976,9 +849,7 @@
    true
   ],
   "due_for_service": [
-   true,
-   true,
-   true
+   false
   ],
   "cars_on_file": [
    true,

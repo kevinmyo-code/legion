@@ -8,16 +8,21 @@ reads and the words that ask for them; `router.run_reads` runs what `picks` chos
 **The allow shape (narrowed 2026-12-05, ADR 0097).** A read is picked only when the words are
 wholly one known question, followed by nothing or by one day code resolves exactly (`_window`):
 today or a part of it, tonight, tomorrow or a part of it, this week, or a weekday that is not
-today's. Any other word left over (a past tense, a number, a month, a holiday, "after", someone
-else's name, another domain's word, a clause that is not a question) means no read, and the
-model answers with the same tool. Two asks joined by "and" read only when each is wholly a
-question of a different spec or a question of its own left to the model that does not ask a read
-spec's subject again; a day said outside the day's ask is the day read, and a read of today's
-figure does not run beside another day (`picks`). Before five on his clock, "tonight" and
-"tomorrow" read nothing. A car in a service ask is a car word or a name he capitalises. No read
-runs when any word asks to change something. A missed read costs one model round; a wrong one is
-a wrong answer the model gives with confidence, so every doubtful sentence reads nothing.
-`tests/data/router_reads_misroutes.txt` holds the sentences.
+today's. A greeting, a filler word, a name and a comma, "tell me" or "show me" may open it, and
+"please" or "thanks" close it, where the rule before the narrowing read with them (`_bare`,
+`ReadRule.opens`/`closes`). Any other word left over (a past tense, a number, a month, a holiday,
+"after", someone else's name, another domain's word, a clause that is not a question) means no
+read, and the model answers with the same tool. Two asks joined by "and" read only when each is
+wholly a question of a different spec or a question of its own left to the model that does not
+ask a read spec's subject again or reach for someone else's ("and what's on hers"); a day said
+outside the day's ask is the day read, and a read of today's figure beside a day ask that reads
+another day is dropped (`picks`). Before five on his clock, "tonight" and "tomorrow" read
+nothing. A car in a service ask is said as a car: the router cannot see the household's cars. No
+read runs when any word asks to change something. A missed read costs one model round; a wrong
+one is a wrong answer the model gives with confidence, so every doubtful sentence reads nothing.
+`tests/data/router_reads_misroutes.txt` holds the sentences. The narrowing only takes reads away:
+`tests/test_router_reads_no_widening.py` runs a generated grammar of some 43,000 sentences and
+fails on any read the rule before it (b5822c153) did not make for the same words.
 
 What may never be a router read (`check_router_reads`): a tool the spec does not hold, a write, a
 read of third-party text (ADR 0090), a read that sends his words out of the engine
@@ -40,10 +45,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from agents.legion import flags, read_words, relay
+from agents.legion.remember_ask import _LEAD as ADDRESS_LEAD
+from agents.legion.remember_ask import _NAME_COMMA as NAME_COMMA
+from agents.legion.remember_ask import _TAIL as COURTESY_TAIL
 from agents.legion.speech_rules import VERBATIM_TOOLS
 from assistant.read_through import THIRD_PARTY_TOOLS
 
@@ -55,12 +63,10 @@ class ReadRuleError(ValueError):
 @dataclass(frozen=True)
 class When:
     """The turn's own day and hour on his clock (the device's offset, else the household's zone:
-    `turn._local_fact`); `names`: words his own words capitalise after the first (`picks`), so a
-    car named "the Ranger" is told from "the dishwasher"."""
+    `turn._local_fact`)."""
 
     day: date
     hour: int
-    names: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -72,13 +78,18 @@ class ReadRule:
     args: Callable[[str, When], dict | None]
     # Code says the read's whole answer (`read_words.WORDS`), with no model round, when it can.
     speaks: bool = False
-    # Which ask of two it may claim (`picks`): any, only a whole utterance (ALONE), or the last.
+    # Which ask it may claim (`picks`): any, only a whole utterance (ALONE), or the first or the
+    # last of two (FIRST, LAST: a whole utterance too).
     where: str = "any"
+    # Whether a greeting, a name or "tell me" may open its ask, and "please" or "thanks" close it
+    # (`_bare`): only where the base's rule read with them.
+    opens: bool = True
+    closes: bool = True
     # Its read is today's figure: beside a day ask that reads another day it reads nothing.
     today: bool = False
 
 
-ALONE, LAST = "alone", "last"
+ALONE, FIRST, LAST = "alone", "first", "last"
 
 
 # Words that ask to change something: no read runs ahead of a write the person is asking for.
@@ -90,19 +101,21 @@ _ACTS = re.compile(
 # Two asks: "what do I have today and can I afford lunch" (`picks`).
 _JOINT = re.compile(r",? and |, ")
 # An ask no rule claims is the model's when it is a question of its own ("what's due today and
-# how are my grades"); anything else ("and Mia's", "also I need milk") may change the other ask.
+# how are my grades"); anything else ("and another member's", "also I need milk") may change the
+# other ask.
 _QUESTION = re.compile(
     r"(what|what's|whats|how|how's|when|when's|where|who|which|why|is|are|am|can|could|do|does|"
     r"did|will|would|should|any) \S+ \S+.*"
 )
-# An ask left to the model may not reach back into a read one ("and what about Mia's") or ask the
-# read's own subject again ("and what does Mia have" beside his calendar): the read would be
-# taken for its answer.
-_REACHES_BACK = re.compile(r"(what|how) about .*")
+# An ask left to the model may not reach back into a read one ("and what about hers", "and
+# what's on his": someone else's, the thing unsaid) or ask the read's own subject again ("and
+# what does another member have", "and when do I see the dentist" beside his calendar): the read
+# would be taken for its answer.
+_REACHES_BACK = re.compile(r"(what|how) about .*|.* (\S+'s|hers|his|theirs|yours|ours)")
 _SUBJECT = {
     "day": re.compile(
         r"\b(due|overdue|calendar|schedule|agenda|have|has|homework|assignments?|reminders?"
-        r"|to-?do|meetings?|appointments?|events?|busy|free)\b"
+        r"|to-?do|meetings?|appointments?|events?|busy|free|see|seeing|meet)\b|^(when|what time) "
     ),
     "money": re.compile(r"\b(afford|spend|spent|budgets?|money|cash)\b"),
     "fleet": re.compile(r"\b(service|maintenance|oil|cars?)\b"),
@@ -115,6 +128,8 @@ _DAY_WORD = re.compile(
     r"year|next|last|later|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d"
 )
 _END = re.compile(r"[?.!]+$")
+# "Tell me" and "show me" open an ask (`_bare`); "tell" anywhere else is an act.
+_TELL_ME = re.compile(r"^(tell|show) me ")
 
 
 def calm(text: str) -> str:
@@ -126,7 +141,15 @@ def calm(text: str) -> str:
 # ---- the day -------------------------------------------------------------------------------
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 _WEEKDAY = "(" + "|".join(_WEEKDAYS) + ")"
-_TODAY_WORDS = ("today", "this morning", "this afternoon", "this evening")
+_TODAY_WORDS = (
+    "today",
+    "this morning",
+    "this afternoon",
+    "this evening",
+    "the day",
+    "the rest of the day",
+    "the rest of today",
+)
 _TOMORROW_WORDS = (
     "tomorrow",
     "tomorrow morning",
@@ -141,12 +164,18 @@ _DAYS_AFTER_TODAY_IN_WEEK = 6
 # The days a rule takes, as said: each rule names the ones its read was built for.
 _TODAY_OR_TOMORROW = (
     r"((for|on) )?(today|tonight|tomorrow|this (morning|afternoon|evening)"
-    r"|tomorrow (morning|afternoon|evening|night))"
+    r"|tomorrow (morning|afternoon|evening|night)|the (rest of (the day|today)|day))"
 )
+# The school asks the base read with a day: "due today" and "due tomorrow", as said.
+_BARE_TODAY_OR_TOMORROW = r"today|tomorrow"
+# A weekday, or a part of it: its whole day is read.
+_WEEKDAY_SAID = r"(this (coming )?)?" + _WEEKDAY + r"( (morning|afternoon|evening|night))?"
 _ANY_DAY = r"((for|on) )?(today|tonight|tomorrow|this (morning|afternoon|evening)" + (
-    r"|tomorrow (morning|afternoon|evening|night)|this week|" + _WEEKDAY + ")"
+    r"|tomorrow (morning|afternoon|evening|night)|the (rest of (the day|today)|day)|this week|"
+    + _WEEKDAY_SAID
+    + ")"
 )
-_A_WEEK_DAY = r"((for|on) )?(this week|" + _WEEKDAY + ")"
+_A_WEEK_DAY = r"((for|on) )?(this week|" + _WEEKDAY_SAID + ")"
 # A day code says the answer for, and a follow-up's day: the words they were built on.
 _SPOKEN_DAY = r"(today|tonight|tomorrow|this week|(on )?" + _WEEKDAY + ")"
 _FOLLOW_DAY = r"((for|on) )?(today|tonight|tomorrow|this week|" + _WEEKDAY + ")"
@@ -160,6 +189,8 @@ def _window(said: str, when: When, days: str) -> dict | None:
     if not re.fullmatch(days, said):
         return None
     day = re.sub(r"^(for|on) ", "", said)
+    if re.fullmatch(_WEEKDAY_SAID, day):
+        day = re.search(_WEEKDAY, day).group(0)
     small = when.hour < _SMALL_HOURS_END
     today = when.day
     if day in _TODAY_WORDS or (day == "tonight" and not small):
@@ -178,11 +209,13 @@ def _window(said: str, when: When, days: str) -> dict | None:
 @dataclass(frozen=True)
 class _Ask:
     """A question form (a regex of the whole ask, a day aside); `bare`: the day it means with none
-    said, or None when it must name one; `dated`: a day may follow it, else nothing may."""
+    said, or None when it must name one; `dated`: a day may follow it, else nothing may; `days`:
+    the days it takes, when fewer than its rule's."""
 
     form: str
     bare: str | None
     dated: bool = True
+    days: str | None = None
 
 
 _ask = _Ask
@@ -193,31 +226,46 @@ _CAL = r"(calendar|schedule|agenda)"
 # His calendar, and nothing but a day after it (no day: today).
 _CALENDAR = _ask(
     _WHATS
-    + r" on my "
+    + r" on (my|our|the) "
     + _CAL
-    + r"|(is there|do i have) anything on my "
+    + r"|(is there |do i have )?anything on my "
     + _CAL
+    + r"|is my "
+    + _CAL
+    + r" free"
     + r"|(can you )?(check|read me|read) my "
     + _CAL
     + r"|"
     + _WHATS
     + r" my (schedule|agenda)"
+    + r"|my "
+    + _CAL
     + r"|("
     + _WHATS
     + r"|what does) my (day|schedule|calendar|agenda) look(ing)? like",
     "today",
 )
 # "What do I have" alone could be dinner or the pantry: the day must be named.
-_HAVE = _ask(r"what do i have|what have i got( on)?", None)
+_HAVE = _ask(
+    r"what do i have( going on| scheduled| planned)?|what have i got( on| going on)?", None
+)
 _MEETINGS = _ask(r"(any|what) (meetings|appointments|events)( do i have)?", None)
 _DUE = _ask(_WHATS + r" due|what do i have due|(is |do i have )?anything due", "today")
 # The due asks code says the answer to: the words that rule was built on.
 _SAID_DUE = _ask(_WHATS + r" due|what do i have due|(is )?anything due", "today")
-# Overdue work, and nothing after it.
-_OVERDUE = _ask(r"(is )?anything overdue|" + _WHATS + r" overdue", "today", dated=False)
+# Overdue work, and nothing after it but "today".
+_OVERDUE = _ask(r"(is )?anything overdue|" + _WHATS + r" overdue", "today", days="today")
 # An ask that names school: read, never said by code; the day must be named.
 _SCHOOL = _ask(
     _WHATS + r" due for school|what homework is due|any (assignments|homework) due", None
+)
+# The same, read without wide reads: "what's due for school" with today or tomorrow; the homework
+# and assignment asks with "today" or "tomorrow" bare after them (the base's "due today").
+_SCHOOL_NARROW = (
+    _ask(_WHATS + r" due for school", None),
+    _ask(
+        r"what homework is due|any (assignments|homework) due", None, days=_BARE_TODAY_OR_TOMORROW
+    ),
 )
 _HOMEWORK_OVERDUE = _ask(r"what homework is overdue", "today", dated=False)
 
@@ -227,7 +275,12 @@ def _calendar(asks: tuple[_Ask, ...], days: str) -> Callable[[str, When], dict |
     (`days` takes it), or the form's bare day."""
 
     patterns = [
-        (re.compile(f"(?:{ask.form})" + (f"(?: (?P<day>{days}))?" if ask.dated else "")), ask)
+        (
+            re.compile(
+                f"(?:{ask.form})" + (f"(?: (?P<day>{ask.days or days}))?" if ask.dated else "")
+            ),
+            ask,
+        )
         for ask in asks
     ]
 
@@ -235,7 +288,7 @@ def _calendar(asks: tuple[_Ask, ...], days: str) -> Callable[[str, When], dict |
         for pattern, ask in patterns:
             match = pattern.fullmatch(words)
             said = match and (match.groupdict().get("day") or ask.bare)
-            window = _window(said, when, days) if said else None
+            window = _window(said, when, ask.days or days) if said else None
             if window:
                 return window
         return None
@@ -251,13 +304,17 @@ def follow_up_day(words: str, when: When) -> dict | None:
 
 
 # ---- the other reads: whole questions -------------------------------------------------------
-# What a thing he may afford is never: a day or time (the read is today's figure), "to" a deed
-# ("afford to miss the gym"), or a clause.
+# What a thing he may afford is never: a day, a time, a month, a season or a holiday (the read is
+# today's figure: "a trip in June" is not today's), "to" a deed ("afford to miss the gym"), or a
+# clause. "Tonight" or "today" may end it ("dinner tonight"): that is today's figure.
 _NOT_AN_OBJECT = frozenset(
     "to if when after before until till by since today tonight tomorrow yesterday morning "
-    "afternoon evening night week weekend month year next last later soon time ago".split()
+    "afternoon evening night week weekend month year days weeks months years next last later "
+    "soon time ago january february march april may june july august september october november "
+    "december spring summer fall autumn winter christmas thanksgiving easter halloween".split()
     + list(_WEEKDAYS)
 )
+_TODAY_AFTER = re.compile(r" (today|tonight)$")
 _OBJECT_WORD = re.compile(r"[a-z0-9$][a-z0-9$.'-]*")
 _MAX_OBJECT_WORDS = 4
 
@@ -286,7 +343,7 @@ def _money(words: str, when: When) -> dict | None:
     if match is None:
         return None
     said = match.group(4) or match.group(5) or match.group(8)
-    return {} if _object(said) else None
+    return {} if _object(_TODAY_AFTER.sub("", said or "")) else None
 
 
 def _whole(form: str) -> Callable[[str, When], dict | None]:
@@ -299,14 +356,12 @@ def _whole(form: str) -> Callable[[str, When], dict | None]:
     return args
 
 
-# The next service, of every car or one named in a word ("the Ranger"): the read lists each car.
-_A_CAR = r"(my|our|the) [a-z]+"
-# A word after my, our or the in a service ask: the ask's own words, a car said as a car, or a
-# name his words capitalise (`When.names`); "the dishwasher", "the house" read nothing.
-_THE_NOUN = re.compile(r"\b(?:my|our|the) ([a-z]+)")
-_CAR_WORDS = frozenset("next oil car cars truck trucks vehicle vehicles suv".split())
+# The next service of every car: the read lists each. A car is said as a car ("my truck"): the
+# router cannot see which cars the household has, so a name ("the Ranger") reads nothing, as does
+# anything else with a service ("the dishwasher").
+_A_CAR = r"(my|our|the) (car|truck|vehicle|suv)s?"
 _SERVICE = (
-    r"when('s| is) (my|the) next service( due)?|what('s| is) (my|the) next service"
+    r"when('s| is) (my|our|the) next service( due)?|what('s| is) (my|our|the) next service"
     r"|when('s| is) my (next )?oil change( due)?|when do (i|we) need (an|my next) oil change"
     r"|(when is|is) " + _A_CAR + r" due for (a )?service"
     r"|(is )?(any )?(service|maintenance) due( on " + _A_CAR + r")?|what maintenance is due"
@@ -314,14 +369,10 @@ _SERVICE = (
 )
 
 
-def _service(words: str, when: When) -> dict | None:
-    if not re.fullmatch(_SERVICE, words):
-        return None
-    nouns = _THE_NOUN.findall(words)
-    return {} if all(n in _CAR_WORDS or n in when.names for n in nouns) else None
-
-
-_WORKOUT = r"what('s| is) my workout( today)?|(today's|todays) workout|what am i training today"
+_WORKOUT = (
+    r"what('s| is) my workout( today)?|(what('s| is) )?(today's|todays) workout"
+    r"|what am i training today"
+)
 _WEIGHT = (
     r"how('s| is) my weight|((what|how)('s| is) )?(my |the )?weight trend"
     r"|am i (losing|gaining) weight"
@@ -345,7 +396,9 @@ _CASH_FLOW = r"(what('s| is) )?my cash flow( this month)?"
 _GOALS = r"what are my goals|what goals do i have|how am i doing on my goals"
 _MEMORY = r"what('s| is) in (your|my) memory"
 
-_DAY = _calendar((_CALENDAR, _HAVE, _DUE, _OVERDUE, _SCHOOL, _HOMEWORK_OVERDUE), _TODAY_OR_TOMORROW)
+_DAY = _calendar(
+    (_CALENDAR, _HAVE, _DUE, _OVERDUE, *_SCHOOL_NARROW, _HOMEWORK_OVERDUE), _TODAY_OR_TOMORROW
+)
 
 
 # Keyed by the specialist that holds the tool; a spec's rules are tried in order and the first that
@@ -353,10 +406,10 @@ _DAY = _calendar((_CALENDAR, _HAVE, _DUE, _OVERDUE, _SCHOOL, _HOMEWORK_OVERDUE),
 READS: dict[str, tuple[ReadRule, ...]] = {
     "day": (ReadRule("read_calendar", _DAY),),
     "money": (ReadRule("safe_to_spend", _money, today=True),),
-    "fleet": (ReadRule("next_service", _service),),
+    "fleet": (ReadRule("next_service", _whole(_SERVICE)),),
     "body": (
-        ReadRule("get_todays_workout", _whole(_WORKOUT), where=LAST, today=True),
-        ReadRule("get_weight_trend", _whole(_WEIGHT), where=LAST),
+        ReadRule("get_todays_workout", _whole(_WORKOUT), where=LAST, today=True, closes=False),
+        ReadRule("get_weight_trend", _whole(_WEIGHT), where=LAST, today=True, closes=False),
     ),
     "concierge": (ReadRule("list_memories", _whole(_MEMORIES)),),
 }
@@ -366,35 +419,39 @@ READS: dict[str, tuple[ReadRule, ...]] = {
 # rules, so nothing it picked before is lost). Order is the choice: a rule that speaks comes before
 # the same ask read for the model.
 FOLLOW_UP = ReadRule("read_calendar", follow_up_day)
+# A wide rule that reads only the words of its ask, with nothing to open or close them.
+_SOLE = {"where": ALONE, "opens": False, "closes": False}
 WIDE_READS: dict[str, tuple[ReadRule, ...]] = {
     "day": (
-        ReadRule("read_list", _whole(_LIST), speaks=True, where=ALONE),
+        ReadRule("read_list", _whole(_LIST), speaks=True, **_SOLE),
         ReadRule(
-            "read_calendar", _calendar((_SAID_DUE, _OVERDUE), _SPOKEN_DAY), speaks=True, where=ALONE
+            "read_calendar", _calendar((_SAID_DUE, _OVERDUE), _SPOKEN_DAY), speaks=True, **_SOLE
         ),
         ReadRule(
-            "read_calendar", _calendar((_DUE, _OVERDUE, _SCHOOL, _HOMEWORK_OVERDUE), _ANY_DAY)
+            "read_calendar", _calendar((_DUE, _OVERDUE, _HOMEWORK_OVERDUE), _ANY_DAY), opens=False
         ),
+        # The base read a school ask with any day only when the sentence opened with it.
+        ReadRule("read_calendar", _calendar((_SCHOOL,), _ANY_DAY), where=FIRST, opens=False),
         *READS["day"],
         ReadRule("read_calendar", _calendar((_CALENDAR, _HAVE, _MEETINGS), _A_WEEK_DAY)),
     ),
     "money": (
         *READS["money"],
-        ReadRule("monthly_spend", _whole(_MONTH_SPEND), where=ALONE),
-        ReadRule("budgets", _whole(_BUDGETS), where=ALONE),
-        ReadRule("list_pending_transactions", _whole(_PENDING), where=ALONE),
-        ReadRule("net_worth", _whole(_NET_WORTH), where=ALONE),
-        ReadRule("runway", _whole(_RUNWAY), where=ALONE),
-        ReadRule("cash_flow", _whole(_CASH_FLOW), where=ALONE),
+        ReadRule("monthly_spend", _whole(_MONTH_SPEND), **_SOLE),
+        ReadRule("budgets", _whole(_BUDGETS), **_SOLE),
+        ReadRule("list_pending_transactions", _whole(_PENDING), **_SOLE),
+        ReadRule("net_worth", _whole(_NET_WORTH), **_SOLE),
+        ReadRule("runway", _whole(_RUNWAY), **_SOLE),
+        ReadRule("cash_flow", _whole(_CASH_FLOW), **_SOLE),
     ),
     "fleet": READS["fleet"],
     "body": (
         *READS["body"],
-        ReadRule("list_goals", _whole(_GOALS), where=ALONE),
+        ReadRule("list_goals", _whole(_GOALS), **_SOLE),
     ),
     "concierge": (
         *READS["concierge"],
-        ReadRule("list_memories", _whole(_MEMORY), where=ALONE),
+        ReadRule("list_memories", _whole(_MEMORY), **_SOLE),
     ),
 }
 
@@ -413,8 +470,7 @@ def picks(
     each claimed by a different spec or a question of its own left to the model, one claimed at
     least. Nothing when a word asks to change something, a part is neither, or a day said outside
     the day's own ask is not the day it reads."""
-    words = calm(transcript)
-    when = replace(when, names=_names(transcript))
+    opened, words, closed = _bare(calm(transcript))
     if _ACTS.search(words):
         return ()
     asks = _JOINT.split(words)
@@ -423,8 +479,9 @@ def picks(
     claimed: dict[str, tuple[ReadRule, dict, str]] = {}
     left: list[str] = []
     for i, ask in enumerate(asks):
-        where = ALONE if len(asks) == 1 else LAST if i == len(asks) - 1 else "any"
-        found = _claim(domains, ask, when, where)
+        where = ALONE if len(asks) == 1 else FIRST if i == 0 else LAST
+        frame = (opened and i == 0, closed and i == len(asks) - 1)
+        found = _claim(domains, ask, when, where, frame)
         if found is None:
             if len(asks) == 1 or not _QUESTION.fullmatch(ask) or _REACHES_BACK.fullmatch(ask):
                 return ()
@@ -437,30 +494,40 @@ def picks(
         return ()
     if len(asks) == 2:
         day = claimed.get("day")
-        same = _same_day(day[1], when) if day else frozenset()
+        same = _same_day(day[1], day[2], when) if day else frozenset()
         others = left + [ask for name, (_r, _a, ask) in claimed.items() if name != "day"]
         if any(w.group(0) not in same for ask in others for w in _DAY_WORD.finditer(ask)):
             return ()
         today = when.day.isoformat()
         if day and day[1] != {"from": today, "to": today}:
-            if any(rule.today for name, (rule, _a, _ask) in claimed.items() if name != "day"):
-                return ()
+            claimed = {name: c for name, c in claimed.items() if name == "day" or not c[0].today}
     return tuple(claimed[name][:2] for name in domains if name in claimed)
 
 
-def _names(transcript: str) -> frozenset[str]:
-    """The words after the first that `transcript` capitalises ("the Ranger"), lower-cased."""
-    words = re.findall(
-        r"[A-Za-z]+", (transcript or "").replace("\N{RIGHT SINGLE QUOTATION MARK}", "'")
-    )
-    return frozenset(w.lower() for w in words[1:] if w[0].isupper() and w != "I")
+def _bare(words: str) -> tuple[bool, str, bool]:
+    """`words` without what may open or close an ask and changes nothing, and whether each was
+    there: a greeting or a filler word, a name and a comma (`remember_ask`'s own: the router knows
+    no companion's name) and "tell me" or "show me" open it; "please" or "thanks" close it. A day
+    and a comma stay ("Friday, what's due")."""
+    bare = ADDRESS_LEAD.sub("", words)
+    name = NAME_COMMA.match(bare)
+    if name and not _DAY_WORD.search(name.group(0)):
+        bare = ADDRESS_LEAD.sub("", bare[name.end() :])
+    bare = _TELL_ME.sub("", bare)
+    opened = bare != words
+    closed = COURTESY_TAIL.search(bare) is not None
+    return opened, COURTESY_TAIL.sub("", bare).strip(), closed
 
 
-def _claim(domains, ask: str, when: When, where: str):
-    """The first rule of a spec in `domains` that may claim `ask` at `where` and does."""
+def _claim(domains, ask: str, when: When, where: str, frame: tuple[bool, bool]):
+    """The first rule of a spec in `domains` that may claim `ask` at `where`, opened and closed as
+    `frame` says (`_bare`), and does."""
+    opened, closed = frame
     for name in domains:
         for rule in rules_for(name):
-            if rule.where not in ("any", where) and (rule.where, where) != (LAST, ALONE):
+            if rule.where not in ("any", where) and not (where == ALONE and rule.where != ALONE):
+                continue
+            if (opened and not rule.opens) or (closed and not rule.closes):
                 continue
             args = rule.args(ask, when)
             if args is not None:
@@ -468,9 +535,10 @@ def _claim(domains, ask: str, when: When, where: str):
     return None
 
 
-def _same_day(args: dict, when: When) -> frozenset[str]:
-    """The day words that name the one day `args` reads (today's or tomorrow's), else none."""
-    if "from" not in args or args["from"] != args["to"]:
+def _same_day(args: dict, ask: str, when: When) -> frozenset[str]:
+    """The day words that name the one day `args` reads (today's or tomorrow's), else none; none
+    when `ask` names it by its weekday ("Friday" and "tomorrow" are two days said)."""
+    if "from" not in args or args["from"] != args["to"] or re.search(_WEEKDAY, ask):
         return frozenset()
     parts = {"morning", "afternoon", "evening", "night"}
     if args["from"] == when.day.isoformat():

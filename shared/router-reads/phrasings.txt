@@ -97,7 +97,7 @@ what's on my calendar over the holidays | none
 what do I have tomorrow night after work | none
 what's on my calendar for New Year's Eve | none
 what do I have on Thanksgiving | none
-what's on my calendar for the rest of today | none
+what's on my calendar for the rest of today | none | engine=read_calendar 2026-12-03
 what do I have this afternoon | day 2026-12-03
 
 # ---- due, as reviewed ----
@@ -176,14 +176,14 @@ what do I have tonight | day 2026-12-03
 what do I have tonight | none | at=01:30
 what do I have tomorrow | none | at=02:00
 what do I have tomorrow | day 2026-12-04 | at=05:00
-what's on my calendar today please | none
-hey what's on my calendar today | none
-so what do I have tomorrow | none
-okay, what's on my calendar today | none
+what's on my calendar today please | none | engine=read_calendar 2026-12-03
+hey what's on my calendar today | none | engine=read_calendar 2026-12-03
+so what do I have tomorrow | none | engine=read_calendar 2026-12-04
+okay, what's on my calendar today | none | engine=read_calendar 2026-12-03
 what's on my calendar today and tomorrow | none
 what do I have friday or saturday | none
 what do I have on the 3rd | none
-what's on my calendar this Friday | none
+what's on my calendar this Friday | none | engine=read_calendar 2026-12-04
 what do I have next week | none
 what do I have tomorrow at 3 | none
 what time is my meeting tomorrow | none
@@ -191,7 +191,7 @@ when is my dentist appointment | none
 add a dentist appointment to my calendar tomorrow | none
 cancel my meeting tomorrow | none
 move my meeting to Friday | none
-what's on the calendar today | none
+what's on the calendar today | none | engine=read_calendar 2026-12-03
 what's on today | none
 what's on my calendar in December | none
 what's on my calendar tomorrow evening | day 2026-12-04
@@ -212,7 +212,7 @@ what's on my calendar, also remind me to call mom | none
 # ---- other people ----
 what does Mia have tomorrow | none
 what do the kids have today | none
-what's on our calendar today | none
+what's on our calendar today | none | engine=read_calendar 2026-12-03
 what do we have tomorrow | none
 does Mia have any meetings Friday | none
 
@@ -229,7 +229,7 @@ what's on my calendar on the twentieth | none
 what do I have on New Year's Day | none
 what's due next week | none
 what's due in December | none
-what's due Monday morning | none
+what's due Monday morning | none | engine=read_calendar 2026-12-07
 
 # ---- more due ----
 what's due today | due 2026-12-03
@@ -240,7 +240,7 @@ what do I have due | due 2026-12-03
 anything due tomorrow | due 2026-12-04
 is anything due today | due 2026-12-03
 what's overdue | due 2026-12-03
-what's overdue today | none
+what's overdue today | none | engine=read_calendar 2026-12-03
 what homework is due tomorrow | due 2026-12-04
 any assignments due Friday | due 2026-12-04
 what homework is overdue | due 2026-12-03

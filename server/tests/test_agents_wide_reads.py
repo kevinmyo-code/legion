@@ -4,8 +4,9 @@ two reads whose answer code says with no model round, all behind LEGION_AGENTS_W
 
 1. **Off is what it was.** `router_reads_flag_off.json` is every corpus and eval sentence's route
    AND reads as the router decided them before this change (written from the base commit, less
-   the five reads of another question the 2026-12-05 narrowing dropped); with the switch off the
-   router decides each the same, follow-up reads included.
+   the five reads of another question the 2026-12-05 narrowing dropped and three service reads of
+   a car named, not said as a car); with the switch off the router decides each the same,
+   follow-up reads included.
 2. **On changes reads, never a route.** The same sentences route identically with it on.
 3. **The new reads**, each pinned to the sentence that asks for it, and what still picks none.
 4. **The loader** refuses a wide rule it must not run, as it does the old table.

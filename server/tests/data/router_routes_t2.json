@@ -16,9 +16,7 @@
  "fleet/due_for_service/0": [
   "is the Ranger due for service?",
   "fleet",
-  [
-   "next_service"
-  ]
+  []
  ],
  "fleet/cars_on_file/0": [
   "what maintenance cars do I have on file?",

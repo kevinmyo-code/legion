@@ -49,8 +49,8 @@ His words, in order: *"Engine for data. Voice on phone ? The same cascade , stre
 
 - **Two router rule tables.** The phone has one in Kotlin and the engine has one in Python. The plan pick Kevin accepted (plan Q1(d)) was one table, served by the engine as data. The phone build ported the rule to Kotlin instead; that is the builder's deviation, not a ruling. One fixture, `shared/router-reads/phrasings.txt`, is read by tests on both sides. It does not keep them fully in step:
   - the engine's test runs the fixture with wide reads on only; the engine's own sentences (`server/tests/data/router_reads_misroutes.txt`) run with wide reads on and off;
-  - rows marked `engine=` record where the engine reads something else today: since 2026-12-05, only reads the engine does not run (`engine=none`).
-- **Fixed 2026-12-05: the engine's live narrow rule read the wrong thing** (review `phone-router-reads-review-r2.md`, F1; [[0097-router-run-reads]]'s 2026-12-05 fix). Each of these now reads nothing:
+  - rows marked `engine=` record where the engine reads something else today: a read the phone runs and the engine does not (`engine=none`), or one the engine runs and the phone does not (a greeting or "please" around the ask, "the calendar", "this Friday").
+- **Fixed 2026-12-05: the engine's live narrow rule read the wrong thing** (review `phone-router-reads-review-r2.md`, F1; [[0097-router-run-reads]]'s 2026-12-05 fix). None of these reads the wrong thing now; each reads nothing, but for the to-do list and reminders, which with wide reads on read the list:
   - "day after tomorrow" reads tomorrow;
   - a named date, "Christmas" or "in two days" reads today;
   - "what's on my to-do list" and "reminders" read the calendar;

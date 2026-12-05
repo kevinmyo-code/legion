@@ -413,12 +413,7 @@
    "domains": [
     "fleet"
    ],
-   "reads": [
-    {
-     "name": "next_service",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -465,12 +460,7 @@
    "domains": [
     "fleet"
    ],
-   "reads": [
-    {
-     "name": "next_service",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -3425,12 +3415,7 @@
    "domains": [
     "fleet"
    ],
-   "reads": [
-    {
-     "name": "next_service",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [

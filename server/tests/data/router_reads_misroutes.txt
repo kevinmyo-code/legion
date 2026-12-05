@@ -63,7 +63,7 @@ what do I have in a few days | none
 what's due in a week | none
 what's due a week from today | none
 what's due a week from Friday | none
-what do I have this coming Friday | none
+what do I have this coming Friday | read_calendar 2026-12-04
 what do I have Friday week | none
 what's on my calendar the following Monday | none
 what's due tomorrow week | none
@@ -119,7 +119,7 @@ what's on my calendar from today to Sunday | none
 what's due since Monday | none
 what do I have later today | none
 what do I have the rest of the week | none
-what do I have for the rest of today | none
+what do I have for the rest of today | read_calendar 2026-12-03
 
 # ---- money words in a day sentence ----
 what's due on my Visa | none
@@ -138,6 +138,12 @@ what's overdue on my credit card | none
 what's on my bank statement today | none
 
 # ---- money asks that are not today's spendable figure ----
+can I afford a trip in June | none
+can I afford a trip in March | none
+can I afford it this summer | none
+can I afford Christmas | none
+can I afford lunch in December | none
+can I afford a new car in the fall | none
 can I afford it next month | none
 can I afford a vacation next year | none
 can Mia afford lunch | none
@@ -177,6 +183,27 @@ what's on my reminders for Friday | none
 what's on my calendar and my to-do list | none
 
 # ---- trailing words, leading words ----
+tell me what's on my calendar today | read_calendar 2026-12-03
+show me my calendar | read_calendar 2026-12-03
+can you tell me what's due tomorrow | read_calendar 2026-12-04
+tell Mia what's on my calendar today | none
+hey what's on my calendar today | read_calendar 2026-12-03
+okay, what do I have tomorrow | read_calendar 2026-12-04
+Alfred, what's on my calendar today | read_calendar 2026-12-03
+Friday, what's due | none
+what's on my calendar tomorrow please | read_calendar 2026-12-04
+what do I have today, thank you | read_calendar 2026-12-03
+what's my workout please | none
+what's on my calendar tomorrow, Alfred | none
+alfred what's on my calendar today | none
+what do I have going on tomorrow | read_calendar 2026-12-04
+what do I have scheduled tomorrow | read_calendar 2026-12-04
+what's on the calendar today | read_calendar 2026-12-03
+what's today's workout | get_todays_workout
+can I afford dinner tonight | safe_to_spend
+what do I have this Friday | read_calendar 2026-12-04
+what's overdue today | read_calendar 2026-12-03
+is my calendar free tomorrow | read_calendar 2026-12-04
 what's on my calendar today, thanks | none | ok=read_calendar 2026-12-03/none
 what's due today please | none | ok=read_calendar 2026-12-03/none
 what do I have tomorrow because I need to plan | none | ok=read_calendar 2026-12-04/none
@@ -200,7 +227,7 @@ what's Mia's workout today | none
 when is Mia's next service due | none
 what does mom have on her calendar today | none
 what do the kids have tomorrow | none
-what's on our calendar tomorrow | none
+what's on our calendar tomorrow | read_calendar 2026-12-04
 what do we have today | none
 what's due for Mia today | none
 what's on the family calendar today | none
@@ -287,20 +314,28 @@ and the day after | none | prev=read_calendar
 and tomorrow morning | none | prev=read_calendar
 and Mia | none | prev=read_calendar
 
-# ---- a service ask about something that is not a car: a car is a car word or a name he capitalises
+# ---- a service ask about something that is not a car: a car is said as a car. The router cannot
+# see which cars the household has, so a car's own name reads nothing too (the model looks it up).
 is the dishwasher due for service | none
 is any maintenance due on the house | none
 is any service due on my account | none
 when is the boiler due for service | none
 is any maintenance due on our pool | none
-is the Ranger due for service | next_service
-is any maintenance due on the Fit | next_service
+is the Ranger due for service | none
+is any maintenance due on the Fit | none
+is the Roomba due for service | none
+is the AC due for service | none
+is the Civic due for service | none
+when is my next oil change on the Civic | none
 when is the car due for service | next_service
+is my truck due for service | next_service
+when is our next service | next_service
 
-# ---- a read of today's figure beside a day ask that reads another day
-what do I have tomorrow and what's my workout | none
-what do I have Friday and can I afford lunch | none
-what's due tomorrow and what's safe to spend | none
+# ---- a read of today's figure beside a day ask that reads another day: the day's read alone
+what do I have tomorrow and what's my workout | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what do I have Friday and can I afford lunch | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what's due tomorrow and what's safe to spend | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what's on my calendar tomorrow and how's my weight | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
 what do I have today and what's my workout | read_calendar 2026-12-03 + get_todays_workout | ok=read_calendar 2026-12-03 + get_todays_workout/none
 
 # ---- an ask left to the model that reaches back into the read one, or asks a read's subject
@@ -310,3 +345,18 @@ what's due today and what's due for Mia | none
 what do I have tomorrow and how much can I spend | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
 what's due today and how about tomorrow | none
 what's due today and how are my grades | read_calendar 2026-12-03 | ok=read_calendar 2026-12-03/none
+what's on my calendar today and what's on Mia's | none
+what's on my calendar today and what's on hers | none
+what's on my calendar today and what's on his | none
+what's on my calendar today and what's on theirs | none
+what do I have today and when do I see the dentist | none
+what's on my calendar tomorrow and what time is my flight | none
+
+# ---- school work: without wide reads, read with a day only as "due today" or "due tomorrow",
+# bare (the rows below read nothing then); with them, any day, and only as the first ask
+what homework is due today | read_calendar 2026-12-03
+any assignments due tomorrow | read_calendar 2026-12-04
+any homework due tonight | read_calendar 2026-12-03
+what homework is due this afternoon | read_calendar 2026-12-03
+any assignments due for tomorrow | read_calendar 2026-12-04
+how much can I spend and what homework is due tonight | none
