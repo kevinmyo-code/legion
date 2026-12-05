@@ -214,17 +214,19 @@ private fun FirstSoundBlock(line: FirstSoundLine) {
 
 @Composable
 private fun SplitTable(s: TurnReadout.Split) {
+    // Which rows are a model round or a tool under "thinking": they give way first (12-05 fit review).
+    val detail = listOf(false, false, false) + s.thinkingDetail.map { true } + listOf(false, false)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        SplitRow(stringResource(R.string.turn_timing_row_deciding), s.deciding)
-        SplitRow(stringResource(R.string.turn_timing_row_transcript), s.transcript)
-        SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
-        // Measured last, in what the rows below leave: on a short window the rounds and tools give way,
-        // whole rows at a time, and the answer row and the path line never do (12-05 fit review).
-        if (s.thinkingDetail.isNotEmpty()) {
-            WholeRows(Modifier.weight(1f, fill = false)) { s.thinkingDetail.forEach { DetailRow(it) } }
+        // Measured after the answer row and the path line, in what they leave: on a short window these
+        // rows give way whole, and the answer row and the path line never do.
+        GiveWayRows(detail, Modifier.weight(1f, fill = false)) {
+            SplitRow(stringResource(R.string.turn_timing_row_deciding), s.deciding)
+            SplitRow(stringResource(R.string.turn_timing_row_transcript), s.transcript)
+            SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
+            s.thinkingDetail.forEach { DetailRow(it) }
+            SplitRow(stringResource(R.string.turn_timing_row_voice), s.voice)
+            SplitRow(stringResource(R.string.turn_timing_row_rest), s.rest)
         }
-        SplitRow(stringResource(R.string.turn_timing_row_voice), s.voice)
-        SplitRow(stringResource(R.string.turn_timing_row_rest), s.rest)
         SplitRow(stringResource(R.string.turn_timing_row_answer), s.answerMs, sum = true)
         Text(
             pathWords(s.path),
@@ -235,32 +237,38 @@ private fun SplitTable(s: TurnReadout.Split) {
     }
 }
 
-/** [rows] top to bottom, each placed only whole: from the first that does not fit on, none is drawn. */
+/**
+ * [rows] in order, each whole or not at all. When they do not all fit, the rows marked in [detail]
+ * go first, from the last up, then the others from the last up: no row is ever cut through.
+ */
 @Composable
-private fun WholeRows(modifier: Modifier, rows: @Composable () -> Unit) {
+private fun GiveWayRows(detail: List<Boolean>, modifier: Modifier, rows: @Composable () -> Unit) {
     Layout(rows, modifier) { measurables, constraints ->
         val each = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-        var used = 0
-        val fit = buildList {
-            for (m in measurables) {
-                val row = m.measure(each)
-                if (used + row.height > constraints.maxHeight) break
-                used += row.height
-                add(row)
-            }
+        val placed = measurables.map { it.measure(each) }
+        val marked = placed.indices.partition { detail.getOrElse(it) { false } }
+        var height = placed.sumOf { it.height }
+        val dropped = mutableSetOf<Int>()
+        for (i in marked.first.reversed() + marked.second.reversed()) {
+            if (height <= constraints.maxHeight) break
+            dropped += i
+            height -= placed[i].height
         }
-        layout(constraints.constrainWidth(fit.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(used)) {
+        layout(constraints.constrainWidth(placed.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(height)) {
             var y = 0
-            fit.forEach {
-                it.placeRelative(0, y)
-                y += it.height
+            placed.forEachIndexed { i, row ->
+                if (i !in dropped) {
+                    row.placeRelative(0, y)
+                    y += row.height
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) {
+private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) = Column {
+    // One child, rule and row together, so a row that gives way ([GiveWayRows]) takes its rule with it.
     HorizontalDivider(thickness = 1.dp, color = if (sum) SoftColors.text else SoftColors.barRule)
     val weight = if (sum) FontWeight.SemiBold else FontWeight.Normal
     val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))

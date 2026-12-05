@@ -1,13 +1,16 @@
 package com.kevin.legion.ui.typeset
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -19,6 +22,7 @@ import com.kevin.legion.ui.assistant.TurnReadouts
 import com.kevin.legion.ui.assistant.TurnTimingUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,10 +119,20 @@ class TurnTimingFrontPageTest {
         ).assertIsDisplayed().assertHeightIsAtLeast(120.dp)
         rule.onNodeWithText("Asked again: the transcript").assertIsDisplayed()
         rule.onNodeWithText("Fell back: the cloud voice's default voice").assertIsDisplayed()
-        rule.onNodeWithContentDescription("answer: 3.10 seconds").assertIsDisplayed().assertHeightIsAtLeast(20.dp)
+        val answer = rule.onNodeWithContentDescription("answer: 3.10 seconds")
+        assertTrue(placesOnThePage(), answer.isDisplayed())
+        answer.assertHeightIsAtLeast(20.dp)
         // The path line is measured after every row above it: whole, it means none of them was cut.
         val path = rule.onNodeWithText("phone loop, cloud transcript, cloud voice").assertIsDisplayed()
         assertFalse("the path line is cut through", layoutOf(path).didOverflowHeight)
+    }
+
+    /** Where each block landed, said when the answer row is not drawn, so a miss names its cause. */
+    private fun placesOnThePage(): String = listOf(
+        "Talk to Alfred", "Call, earpiece", "answer, first word heard: 3.10 seconds, from the end of your speech",
+        "first sound: 0.48 seconds, acknowledgement", "deciding you had finished: 0.36 seconds", "answer: 3.10 seconds",
+    ).joinToString("; ", prefix = "root ${rule.onRoot().getUnclippedBoundsInRoot()}; ") { d ->
+        "$d at " + runCatching { rule.onNodeWithContentDescription(d).getUnclippedBoundsInRoot() }.getOrNull()
     }
 
     private fun layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
