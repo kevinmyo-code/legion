@@ -44,7 +44,12 @@ class TurnReadoutsTest {
         assertEquals(DECIDED - 340, r.zeroAtMs)
         assertEquals(Counter.Running(Stage.TRANSCRIBING), r.counter)
         assertEquals(FirstSoundLine.NothingYet, r.firstSound)
-        assertNull(r.split)
+        // Only the decision's part is marked yet: every other value is still null, never a guess.
+        val s = r.split
+        assertEquals(340L, s.deciding)
+        val rest = listOf(s.transcript, s.thinking, s.voice, s.rest, s.answerMs)
+        assertEquals(listOf(null, null, null, null, null), rest)
+        assertTrue(s.thinkingDetail.isEmpty())
 
         val thinking = TurnReadouts.readout(live { it.copy(transcriptAfterDecisionMs = 450) })
         assertEquals(Counter.Running(Stage.THINKING), thinking.counter)
@@ -62,19 +67,19 @@ class TurnReadoutsTest {
         )
         assertEquals("heard, at a time the clock cannot vouch for", Counter.Answer(null), back.counter)
         assertEquals(FirstSoundLine.NotMeasured, back.firstSound)
-        val split = back.split!!
+        val split = back.split
         assertNull(split.answerMs)
         assertNull(split.rest)
         assertEquals(450L, split.transcript)
         val ahead = TurnReadouts.readout(chat.copy(firstTextAfterDecisionMs = 3_601_000, voiceFirstAudioMs = 3_600_000))
-        assertNull("an hour of thinking is a clock step", ahead.split!!.thinking)
-        assertNull(ahead.split!!.voice)
+        assertNull("an hour of thinking is a clock step", ahead.split.thinking)
+        assertNull(ahead.split.voice)
         assertEquals(Counter.Answer(1_800), ahead.counter)
         // A step between his speech and the decision: the zero falls back to the decision, said as such.
         val early = TurnReadouts.readout(chat.copy(speechToDecisionMs = -2_000))
         assertEquals(Origin.DECISION, early.origin)
         assertEquals(DECIDED, early.zeroAtMs)
-        assertNull(early.split!!.deciding)
+        assertNull(early.split.deciding)
         assertEquals(Counter.Answer(1_460), early.counter)
         val earlier = TurnReadouts.of(listOf(chat.copy(answerHeardAfterDecisionMs = 9_000_000), chat)).earlier.single()
         assertTrue(earlier.answered)
@@ -85,7 +90,7 @@ class TurnReadoutsTest {
     fun `the counter stops when the answer is heard, before the turn is final, and not when it is written`() {
         val r = TurnReadouts.readout(chat.copy(replyEndAfterDecisionMs = null, outcome = null))
         assertEquals(Counter.Answer(1_800), r.counter)
-        assertTrue(r.split != null)
+        assertEquals(1_800L, r.split.answerMs)
         // Written to the player behind a working line, not heard yet: still running.
         val behind = TurnReadouts.readout(
             chat.copy(answerHeardAfterDecisionMs = null, replyEndAfterDecisionMs = null, outcome = null),
@@ -104,7 +109,7 @@ class TurnReadoutsTest {
         val r = TurnReadouts.readout(chat)
         assertEquals(Counter.Answer(1_800), r.counter)
         assertEquals(FirstSoundLine.Heard(SoundKind.ACKNOWLEDGEMENT, 450), r.firstSound)
-        val s = r.split!!
+        val s = r.split
         assertEquals(340L, s.deciding)
         assertEquals(450L, s.transcript)
         assertEquals(550L, s.thinking)
@@ -135,9 +140,39 @@ class TurnReadoutsTest {
                 Detail.Tool("read_calendar", 40), Detail.Round(1, 420),
                 Detail.Tool("add_checklist_item", 380), Detail.Round(2, 550),
             ),
-            r.split!!.thinkingDetail,
+            r.split.thinkingDetail,
         )
         assertEquals(FirstSoundLine.Heard(SoundKind.WORKING_LINE, 1_980), r.firstSound)
+    }
+
+    @Test
+    fun `live, each value fills in only when its mark has come`() {
+        val transcribed = live { it.copy(transcriptAfterDecisionMs = 480, speechBackend = "cloud") }
+        assertEquals(480L, TurnReadouts.readout(transcribed).split.transcript)
+        assertNull(TurnReadouts.readout(transcribed).split.thinking)
+        // A tool turn's round 1 first token is a tool call, not the reply's text: thinking is not over.
+        val firstToken = transcribed.copy(thinking = listOf(TurnTiming.ModelRound(1, 420)))
+        val s = TurnReadouts.readout(firstToken).split
+        assertEquals(listOf(Detail.Round(1, 420)), s.thinkingDetail)
+        assertNull(s.thinking)
+        assertNull(s.voice)
+        val voiced = firstToken.copy(firstTextAfterDecisionMs = 2_250, voiceFirstAudioMs = 410)
+        assertEquals(1_770L, TurnReadouts.readout(voiced).split.thinking)
+        assertEquals(410L, TurnReadouts.readout(voiced).split.voice)
+        assertNull("the rest waits for the answer to be heard", TurnReadouts.readout(voiced).split.rest)
+    }
+
+    @Test
+    fun `the five parts add up to the answer to the millisecond, whatever the figures round to`() {
+        val odd = chat.copy(
+            speechToDecisionMs = 347, transcriptAfterDecisionMs = 453, firstTextAfterDecisionMs = 1_006,
+            voiceFirstAudioMs = 418, answerHeardAfterDecisionMs = 1_467,
+        )
+        val s = TurnReadouts.readout(odd).split
+        val parts = listOf(s.deciding, s.transcript, s.thinking, s.voice, s.rest).map { it!! }
+        assertEquals(listOf(347L, 453L, 553L, 418L, 43L), parts)
+        assertEquals(1_814L, s.answerMs)
+        assertEquals(s.answerMs, parts.sum())
     }
 
     @Test
@@ -157,7 +192,7 @@ class TurnReadoutsTest {
         )
         assertEquals(
             listOf(Detail.Round(1, null, drafted = true), Detail.Round(2, 300)),
-            r.split!!.thinkingDetail,
+            r.split.thinkingDetail,
         )
     }
 
@@ -173,7 +208,7 @@ class TurnReadoutsTest {
                 )
             },
         )
-        val s = r.split!!
+        val s = r.split
         assertNull(s.thinking)
         assertNull(s.voice)
         assertNull(s.rest)
@@ -188,7 +223,7 @@ class TurnReadoutsTest {
         assertEquals(Origin.DECISION, r.origin)
         assertEquals(DECIDED, r.zeroAtMs)
         assertEquals(Counter.Answer(1_460), r.counter)
-        assertNull(r.split!!.deciding)
+        assertNull(r.split.deciding)
         assertEquals(FirstSoundLine.Heard(SoundKind.ACKNOWLEDGEMENT, 110), r.firstSound)
     }
 
@@ -201,7 +236,7 @@ class TurnReadoutsTest {
         )
         assertEquals(Counter.NoAnswer(NoAnswerWhy.CUT), r.counter)
         assertEquals(listOf<Flag>(Flag.Cut("barge_in")), r.flags)
-        assertNull(r.split!!.answerMs)
+        assertNull(r.split.answerMs)
     }
 
     @Test
@@ -226,7 +261,7 @@ class TurnReadoutsTest {
             listOf(Flag.Retried("transcript"), Flag.FellBack("voice_default"), Flag.Failed("engine_lost")),
             r.flags,
         )
-        assertNull(r.split!!.transcript)
+        assertNull(r.split.transcript)
     }
 
     @Test
@@ -239,7 +274,7 @@ class TurnReadoutsTest {
     @Test
     fun `marks out of order never show as a negative time`() {
         val r = TurnReadouts.readout(chat.copy(firstTextAfterDecisionMs = 300))
-        assertNull(r.split!!.thinking)
+        assertNull(r.split.thinking)
     }
 
     @Test
