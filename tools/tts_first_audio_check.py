@@ -20,6 +20,7 @@ Rows left out, and counted as left out:
   reached the player late.
 - no_model_text: `text_ms=none` or `voice_ms=none` (a scripted line, or nothing asked).
 - old_line: no `from_memory`/`filler` field (a build before they were logged): cannot be judged.
+- not_cloud: `model=other`, a voice that is not one of the cloud models (the laptop voice).
 
 The verdict needs at least 30 usable rows for each of exactly two models. The bar comes from the
 capture itself: a bootstrap 95% interval on the difference of the two medians (resampled with a
@@ -45,6 +46,7 @@ from pathlib import Path
 TAG = "tts_first_audio "
 _FIELD = re.compile(r"(\w+)=(\S+)")
 STANDARD = "gemini-3.8-flash-tts"
+NOT_CLOUD = "other"
 MIN_ROWS = 30
 RESAMPLES = 2000
 SEED = 20261204
@@ -73,6 +75,8 @@ def _int(v: str | None) -> int | None:
 
 
 def _why_left(f: dict[str, str], voice: int | None) -> str:
+    if f.get("model") == NOT_CLOUD:
+        return "not_cloud"
     if f.get("fallback", "none") != "none":
         return "fallback"
     if "from_memory" not in f or "filler" not in f:

@@ -158,7 +158,7 @@ class CloudTtsModelTest {
     }
 
     @Test
-    fun `a refused lighter model is remembered: the next conversations skip it, saying so once each`() =
+    fun `a refused lighter model is remembered, and the next conversations skip it, saying so once each`() =
         runBlocking<Unit> {
             val fake = FakeGemini { c -> if (c.model == lite) StreamOutcome.HttpError(404, "not found") else null }
             val logs = Collections.synchronizedList(mutableListOf<String>())

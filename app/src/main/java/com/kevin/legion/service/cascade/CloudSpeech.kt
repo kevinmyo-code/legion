@@ -544,17 +544,11 @@ internal class GeminiTts(
 
     /**
      * Why the chosen model gave way to Standard for the rest of the conversation, or null: Google
-     * refused it ([CloudSpeechWire.token] of the refusal) or a clip was in a language it lacks.
+     * refused it ([CloudSpeechWire.token] of the refusal) or a clip was in a language it lacks. Set from
+     * the start, and said once, when Google refused this model in this voice lately ([refusedModel]).
      */
-    @Volatile private var modelFallback: String? = refusedModelRecently()
-
-    /** Google refused [model] in [voice] lately ([refusedModel]): this conversation starts on Standard, said once. */
-    private fun refusedModelRecently(): String? {
-        val (key, reason, at) = refusedModel ?: return null
-        val skip = allowFallback && model != CloudTtsModel.STANDARD && key == "${model.wire}|$voice" &&
-            now() - at in 0 until REFUSED_FOR_MS
-        if (skip) log("tts_model_skip model=${model.wire} to=${CloudSpeechWire.TTS_MODEL} reason=$reason")
-        return reason.takeIf { skip }
+    @Volatile private var modelFallback: String? = refusedModelRecently(model, voice, now(), allowFallback)?.also {
+        log("tts_model_skip model=${model.wire} to=${CloudSpeechWire.TTS_MODEL} reason=$it")
     }
 
     private val modelNow: String get() = if (modelFallback != null) CloudSpeechWire.TTS_MODEL else model.wire
@@ -904,6 +898,14 @@ internal class GeminiTts(
          */
         @Volatile private var refusedModel: Triple<String, String, Long>? = null
         private const val REFUSED_FOR_MS = 6L * 60 * 60 * 1000
+
+        /** Why Google refused [model] in [voice] within [REFUSED_FOR_MS], or null; never for Settings' test. */
+        private fun refusedModelRecently(model: CloudTtsModel, voice: String, now: Long, fallback: Boolean): String? {
+            val (key, reason, at) = refusedModel ?: return null
+            val skip = fallback && model != CloudTtsModel.STANDARD && key == "${model.wire}|$voice" &&
+                now - at in 0 until REFUSED_FOR_MS
+            return reason.takeIf { skip }
+        }
 
         private fun refusedRecently(voice: String, now: Long): Boolean =
             refusedVoice?.let { (v, at) -> v == voice && now - at in 0 until REFUSED_FOR_MS } == true

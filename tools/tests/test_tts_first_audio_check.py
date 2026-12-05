@@ -109,9 +109,18 @@ def test_a_capture_of_one_model_says_so():
 
 def test_a_third_model_gives_no_verdict_and_names_them():
     lines = drawn(STD, 40, 650, 100, 6) + drawn(LITE, 40, 450, 100, 7)
-    out = run(lines + drawn("other", 40, 300, 50, 8))
-    assert out[-1] == (f"3 models in the capture ({LITE}, {STD}, other): no verdict; "
+    out = run(lines + drawn("gemini-9-tts", 40, 300, 50, 8))
+    assert out[-1] == (f"3 models in the capture ({LITE}, {STD}, gemini-9-tts): no verdict; "
                        "capture two at a time")
+
+
+def test_the_laptop_voice_is_left_out_and_never_stands_in_for_the_lighter_model():
+    lines = drawn(STD, 40, 650, 100, 13) + drawn("other", 40, 300, 50, 14)
+    lines += [line(STD, 700, fallback="model_http_404")] * 5
+    out = run(lines)
+    assert out[-2] == "left out: fallback=5, not_cloud=40"
+    assert out[-1] == ("the lighter model did not speak: every reply chosen for it fell back to "
+                       "Standard (http_404=5). No comparison.")
 
 
 def test_when_every_lighter_reply_fell_back_it_says_the_lighter_model_did_not_speak():
