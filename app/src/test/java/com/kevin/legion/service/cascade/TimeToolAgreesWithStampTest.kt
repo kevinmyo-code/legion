@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 12-04 review, finding 5: a spoken turn carries its own time ([CascadeRules.STAMP_CLAUSE]), and every
+ * 12-04 review, finding 5: a spoken turn carries its own time ([CascadePrompt.STAMP_CLAUSE]), and every
  * tool the voice loop declares must agree: none tells the model to call the time tool before it knows
  * today, and the time tool itself says the stamp answers. Read off the declarations the model is sent.
  * Robolectric for org.json.
@@ -43,6 +43,6 @@ class TimeToolAgreesWithStampTest {
         assertTrue("the time tool is declared", time.isNotEmpty())
         assertTrue(time.toString(), time.any { it.contains("[Said at") })
         // The words the tool names are the stamp's own.
-        assertTrue(CascadeRules.stamp(java.time.ZonedDateTime.now()).startsWith("[Said at "))
+        assertTrue(CascadePrompt.stamp(java.time.ZonedDateTime.now()).startsWith("[Said at "))
     }
 }

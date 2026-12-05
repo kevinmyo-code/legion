@@ -49,14 +49,18 @@ internal object ChecklistAdds {
         val added = outcomes.filterIsInstance<Added>().map { it.line }
         val missed = outcomes.filterIsInstance<NotAdded>()
         val single = outcomes.singleOrNull()
-        if (single is NotAdded && single.asks) {
-            return failure("Nothing was added: \"${single.line}\" names nothing. What should I add?")
-                .put("needs_answer", true)
-        }
-        if (added.isEmpty()) {
-            return failure("Nothing was added to \"$list\": ${missedWords(missed)}.")
+        return when {
+            single is NotAdded && single.asks ->
+                failure("Nothing was added: \"${single.line}\" names nothing. What should I add?")
+                    .put("needs_answer", true)
+            added.isEmpty() -> failure("Nothing was added to \"$list\": ${missedWords(missed)}.")
                 .apply { if (missed.all { it.asks }) put("needs_answer", true) }
+            else -> someIn(list, added, missed)
         }
+    }
+
+    /** Some line went in: what did, and what did not. */
+    private fun someIn(list: String, added: List<String>, missed: List<NotAdded>): JSONObject {
         val out = JSONObject()
             .put("success", true)
             .put("message", "Added ${added.joinToString(", ") { "\"$it\"" }} to \"$list\"." +
@@ -78,6 +82,23 @@ internal object ChecklistAdds {
             else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
         }
         return if (names.size > 1 && joined.length > MAX_NAMED_CHARS) "${names.size} items" else joined
+    }
+
+    /** A result's lines that did not go in (its [NOT_ADDED]), in order. */
+    fun missedOf(response: JSONObject): List<String> {
+        val arr = response.optJSONArray(NOT_ADDED) ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.optString("item")?.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    /** What code says for the lines of a call that did not go in: by name, or counted when too long. */
+    fun missedLine(missed: List<String>): String {
+        val names = spoken(missed)
+        return if (missed.size > 1 && names == "${missed.size} items") {
+            "${missed.size} of them didn't go in."
+        } else {
+            "${names.replaceFirstChar { it.uppercase() }} didn't go in."
+        }
     }
 
     private fun missedWords(missed: List<NotAdded>) = missed.joinToString("; ") { "\"${it.line}\" ${it.why}" }

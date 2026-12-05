@@ -525,25 +525,8 @@ object ScriptedLines {
             silent = name in SILENT || "$name/$action" in SILENT,
             confirmed = confirmed,
             router = router,
-            missed = missedOf(response),
+            missed = ChecklistAdds.missedOf(response),
         )
-    }
-
-    /** The result's lines that did not go in (its `not_added`, [ChecklistAdds.NOT_ADDED]), in order. */
-    private fun missedOf(response: org.json.JSONObject): List<String> {
-        val arr = response.optJSONArray(ChecklistAdds.NOT_ADDED) ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.optString("item")?.trim() }
-            .filter { it.isNotEmpty() }
-    }
-
-    /** What code says for the lines of a call that did not go in: by name, or counted when too long. */
-    private fun missedLine(missed: List<String>): String {
-        val names = ChecklistAdds.spoken(missed)
-        return if (missed.size > 1 && names == "${missed.size} items") {
-            "${missed.size} of them didn't go in."
-        } else {
-            "${names.replaceFirstChar { it.uppercase() }} didn't go in."
-        }
     }
 
     /** [writeFact] for a call as the model sent it, judged on the tool it stands for. */
@@ -581,7 +564,7 @@ object ScriptedLines {
         if (kept.isNotEmpty()) parts += doneText(kept + listOfNotNull("and $more more".takeIf { more > 0 }))
         if (generic) parts += GENERIC_DONE
         // A several-line add that went in only in part: what did not go in is said too, never left to the model.
-        said.filter { it.missed.isNotEmpty() }.forEach { parts += missedLine(it.missed) }
+        said.filter { it.missed.isNotEmpty() }.forEach { parts += ChecklistAdds.missedLine(it.missed) }
         unconfirmedLine(unsure)?.let { parts += it }
         return parts.joinToString(" ").replace("?", "").ifEmpty { null }
     }
