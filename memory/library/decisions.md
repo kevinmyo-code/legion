@@ -8352,7 +8352,7 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
   default until it has run on the phone.
 - **Recorded by the orchestrator, not ruled** (its reading, in ADR 0088's 2026-12-05 amendment),
   after a blind review of the first build found three wrong-action paths ("open the garage" opened
-  the Fleet screen; "alarm for 12 tonight" set 12:00; "Skip it." after a greeting's question skipped
+  the Fleet screen; "alarm for 12 tonight" set an alarm for noon; "Skip it." after a greeting's question skipped
   a track):
   - what replaced the recogniser's 0.8 confidence: the speech guard every transcript passes, plus a
     voiced clip for a one-word command;

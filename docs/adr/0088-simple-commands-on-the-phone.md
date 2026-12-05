@@ -45,7 +45,7 @@ first build; each doubtful class was taken out rather than patched:
   closes in code and leaves "never mind" after a question to the model.
 - **Misses on top of the shared matcher (reading).** The shared matcher is untouched, so Live reads
   as before; on the cascade these also miss (`service/cascade/PhoneCommandDoubts.kt`): a night word
-  ("tonight", "at night") with an hour that would read as 12:00 to 17:00; a transcript ending in a
+  ("tonight", "at night") with an hour that would read as noon to 5 pm; a transcript ending in a
   question mark unless it starts with can, could, would or will; any untick wording ("remove the
   tick from groceries"); "again" ("play that again"); two or three words said twice in a row ("ten
   minutes ten minutes"); a bare "go back".

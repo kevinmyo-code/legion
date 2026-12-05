@@ -26,7 +26,7 @@ internal object PhoneCommandDoubts {
         // "Open the garage" is the garage door's sentence and "show me my agenda" another tool's; a
         // screen said "Opening X." with nothing observed and skipped the executor and its audit row.
         is LocalCommand.OpenScreen -> true
-        // "Alarm for 12 tonight" set 12:00 and "2 at night" 14:00: a night word with an hour that
+        // "Alarm for 12 tonight" set noon and "2 at night" 2 pm: a night word with an hour that
         // reads as afternoon is not a clear time.
         is LocalCommand.Alarm -> words.any { it in NIGHT } && command.hour in AFTERNOON_FROM..AFTERNOON_TO
         // "Play that again" is not resume; "go back" alone may be the app, not the music.
@@ -55,7 +55,7 @@ internal object PhoneCommandDoubts {
 
     private val NIGHT = setOf("tonight", "night")
 
-    /** 12 and 1 to 5 o'clock, which the matcher's "tonight is pm" reads as 12:00 to 17:00. */
+    /** 12 and 1 to 5 o'clock, which the matcher's "tonight is pm" reads as noon to 5 pm (hours 12 to 17). */
     private const val AFTERNOON_FROM = 12
     private const val AFTERNOON_TO = 17
     private const val LONGEST_STUTTER = 3
