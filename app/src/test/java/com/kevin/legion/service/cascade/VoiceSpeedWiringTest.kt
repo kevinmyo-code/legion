@@ -183,7 +183,8 @@ class VoiceSpeedWiringTest {
         val missed = bodyOf(s, "cloudMissed")
         assertTrue(missed.contains("SttGuard.voicedMs("))
         assertTrue(missed.contains("MissedLine.onFailure("))
-        assertTrue(missed.indexOf("closedOnNoise()") < missed.indexOf("b.stt.begin()"))
+        // The retry is a whole clip: the cloud's batch transcriber, never the live stream.
+        assertTrue(missed.indexOf("closedOnNoise()") in 0 until missed.indexOf("wholeClipStt(b).begin()"))
         val words = bodyOf(s, "missedWords")
         assertTrue(words.indexOf("MissedLine.hold(") in 0 until words.indexOf("host.notice(MISSED_NOTICE)"))
         assertTrue(bodyOf(s, "afterReply").contains("lastReplyEndAtMs = System.currentTimeMillis()"))
