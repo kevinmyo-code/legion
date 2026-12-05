@@ -55,12 +55,48 @@ class SeveralLinesHoldClaimsTest {
         state.noteWrite("manage_checklist", several("it", "milk"), result(listOf("milk"), listOf(unclear)), true)
         assertTrue(state.undone.blocking)
         assertEquals("That didn't go through.", state.undone.notDoneWords())
-        assertEquals("", spoken(state, "All set."))
-        // 12-05 follow-ups (writes review r2, F5): a claim about the line that went in is true, and kept.
-        assertEquals("Milk is on the list.", spoken(state, "Milk is on the list."))
+        assertEquals("", spoken(state, "Milk is on the list."))
         // A later add that names its line and goes in answers the question: the hold is lifted.
         state.noteWrite("manage_checklist", one("eggs"), result(listOf("eggs"), emptyList()), true)
         assertFalse(state.undone.blocking)
+    }
+
+    // Review r1 B1: a claim that names a line that went in is still dropped while another failure
+    // stands. Kept, each of these says more than went in; a rare dropped true claim is the stated cost.
+
+    @Test
+    fun `a claim naming the line that went in and the one not understood is not spoken`() {
+        val state = TurnState()
+        val unclear = ChecklistAdds.NotAdded("it", ChecklistAdds.NAMES_NOTHING, asks = true)
+        state.noteWrite("manage_checklist", several("milk", "it"), result(listOf("milk"), listOf(unclear)), true)
+        assertEquals("", spoken(state, "Added milk and it to your list."))
+    }
+
+    @Test
+    fun `a claim naming the line that went in and part of one that did not is not spoken`() {
+        val state = TurnState()
+        val notSaved = ChecklistAdds.NotAdded("organic eggs", ChecklistAdds.NOT_SAVED)
+        val partial = result(listOf("milk"), listOf(notSaved))
+        state.noteWrite("manage_checklist", several("milk", "organic eggs"), partial, true)
+        assertEquals("", spoken(state, "Added milk and eggs."))
+    }
+
+    @Test
+    fun `a claim naming the line that went in and a reminder that failed is not spoken`() {
+        val state = TurnState()
+        state.noteWrite("manage_checklist", one("milk"), result(listOf("milk"), emptyList()), true)
+        val reminder = JSONObject().put("action", "set").put("text", "call the dentist")
+        state.noteWrite("set_reminder", reminder, JSONObject().put("success", false), true)
+        assertEquals("", spoken(state, "Milk's on your list and I've set your reminder."))
+    }
+
+    @Test
+    fun `a claim naming the line that went in and everything else is not spoken`() {
+        val state = TurnState()
+        val notSaved = ChecklistAdds.NotAdded("peanut butter", ChecklistAdds.NOT_SAVED)
+        val partial = result(listOf("milk"), listOf(notSaved))
+        state.noteWrite("manage_checklist", several("milk", "peanut butter"), partial, true)
+        assertEquals("", spoken(state, "Milk and everything else is on your list."))
     }
 
     @Test

@@ -5,7 +5,6 @@ package com.kevin.legion.service.cascade
 import com.kevin.legion.ai.AgentResult
 import com.kevin.legion.service.TextFailure
 import com.kevin.legion.service.TextToolExecutor
-import com.kevin.legion.service.tools.day.ChecklistAdds
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -243,33 +242,6 @@ class UndoneClaimFilterTest {
         assertEquals("", model)
         assertEquals(TextFailure.NO_TEXT, r.failure)
         assertEquals("I couldn't confirm that went through: dinner with Sam, good thing.", r.failureWords)
-    }
-
-    @Test
-    fun `15 a line not understood holds no claim about the line that went in, and the rest stay held`() {
-        val w = UndoneWrites()
-        val add = JSONObject().put("action", "add").put("list", "Groceries")
-            .put("items", JSONArray(listOf("milk", "it")))
-        w.record("manage_checklist", add, done = true, missed = ChecklistAdds.Missed(emptyList(), listOf("it")))
-        assertTrue(w.blocking)
-        val f = UndoneClaimFilter(w)
-        val said = f.feed("Milk is on your list. Both are in. What did you mean by it?") + f.flush()
-        assertTrue(said, said.contains("Milk is on your list."))
-        assertFalse("nothing names what this claims", said.contains("Both are in."))
-        assertTrue(said, said.contains("What did you mean by it?"))
-        assertEquals(1, f.dropped)
-    }
-
-    @Test
-    fun `16 a claim naming an item that failed is held even beside one that went in`() {
-        val w = UndoneWrites()
-        w.record("manage_item", JSONObject().put("action", "add").put("item", "bad thing"), done = false)
-        w.record("manage_item", JSONObject().put("action", "add").put("item", "good thing"), done = true)
-        val f = UndoneClaimFilter(w)
-        val said = f.feed("Good thing is in. Good thing and bad thing are in.") + f.flush()
-        assertTrue(said, said.contains("Good thing is in."))
-        assertFalse(said, said.contains("bad thing are in"))
-        assertEquals(1, f.dropped)
     }
 
     @Test
