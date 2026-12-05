@@ -55,7 +55,9 @@ class SeveralLinesHoldClaimsTest {
         state.noteWrite("manage_checklist", several("it", "milk"), result(listOf("milk"), listOf(unclear)), true)
         assertTrue(state.undone.blocking)
         assertEquals("That didn't go through.", state.undone.notDoneWords())
-        assertEquals("", spoken(state, "Milk is on the list."))
+        assertEquals("", spoken(state, "All set."))
+        // 12-05 follow-ups (writes review r2, F5): a claim about the line that went in is true, and kept.
+        assertEquals("Milk is on the list.", spoken(state, "Milk is on the list."))
         // A later add that names its line and goes in answers the question: the hold is lifted.
         state.noteWrite("manage_checklist", one("eggs"), result(listOf("eggs"), emptyList()), true)
         assertFalse(state.undone.blocking)
