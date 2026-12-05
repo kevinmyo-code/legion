@@ -42,10 +42,9 @@ internal object PhoneCommandDoubts {
      * music?"): "Next week?" or "Pause?" answers or asks something, which only the model can tell.
      */
     private fun asks(heard: String, words: List<String>, companionName: String): Boolean {
-        if (!heard.trimEnd().endsWith('?')) return false
         val name = LocalCommandMatcher.tokens(companionName).toSet()
-        val first = words.firstOrNull { it !in name } ?: return true
-        return first !in POLITE
+        val first = words.firstOrNull { it !in name }
+        return heard.trimEnd().endsWith('?') && (first == null || first !in POLITE)
     }
 
     /** Two or three words said twice in a row ("ten minutes ten minutes"): a stutter, never twice the timer. */
