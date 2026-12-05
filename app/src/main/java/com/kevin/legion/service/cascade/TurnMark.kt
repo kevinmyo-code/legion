@@ -72,8 +72,9 @@ internal sealed interface TurnMark {
      */
     data class Heard(val kind: String?, val atMs: Long?) : TurnMark {
         override fun applyTo(t: TurnTiming): TurnTiming {
-            val k = KINDS[kind] ?: return t
-            val ms = (atMs ?: return t) - t.decisionAtMs
+            val k = KINDS[kind]
+            if (k == null || atMs == null) return t
+            val ms = atMs - t.decisionAtMs
             val before = t.firstSound
             return if (before == null || ms < before.heardAfterDecisionMs) t.copy(firstSound = FirstSound(k, ms)) else t
         }

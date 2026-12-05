@@ -149,9 +149,9 @@ class VoiceSpeedWiringTest {
         assertTrue(clips.contains("Backchannel.trimSilence("))
         // The answer's writes take the same gate; its first audio marks the turn as answered.
         val speaker = bodyOf(s, "newSpeaker")
-        val play = speaker.substring(speaker.indexOf("play = { pcm ->"), speaker.indexOf("p.write(pcm, gen)"))
-        assertTrue(play.contains("playGate.withLock {"))
-        assertTrue(play.contains("answerGotGate()"))
+        val answerPlay = speaker.substring(speaker.indexOf("play = { pcm ->"), speaker.indexOf("p.write(pcm, gen)"))
+        assertTrue(answerPlay.contains("playGate.withLock {"))
+        assertTrue(answerPlay.contains("answerGotGate()"))
         assertTrue(speaker.contains("turnAudioStarted = true"))
         // The task line is audited and joins the turn's said words (WaitFillers); its slot was taken
         // when it was decided (sayToolFiller), not here as it starts (review r2).
