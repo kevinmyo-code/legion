@@ -67,8 +67,11 @@ def not_streamed(row: dict[str, str]) -> bool:
     audio = number(row.get("audio_ms"))
     if audio is None or audio < MIN_AUDIO_MS:
         return False
-    pct, first, span = (number(row.get(k)) for k in ("sent_before_end_pct", "first_sent_ms", "span_ms"))
-    return pct is None or pct < MIN_SENT_PCT or first is None or first >= 0 or span is None or span <= 0
+    keys = ("sent_before_end_pct", "first_sent_ms", "span_ms")
+    pct, first, span = (number(row.get(k)) for k in keys)
+    if pct is None or first is None or span is None:
+        return True
+    return pct < MIN_SENT_PCT or first >= 0 or span <= 0
 
 
 def check(lines: list[str]) -> tuple[list[str], int]:
@@ -88,7 +91,7 @@ def check(lines: list[str]) -> tuple[list[str], int]:
             if config["stream_stt"] == "on" and config.get("backend") == "cloud":
                 on_cloud.append(0)
             else:
-                # A later conversation on another backend or with streaming off: its lines are not counted.
+                # Another backend, or streaming off: its lines are not counted.
                 on_cloud.append(-1)
     out = ["\t".join(COLUMNS)]
     out += ["\t".join(row.get(c, "na") for c in COLUMNS) for row in rows]
@@ -110,7 +113,9 @@ def check(lines: list[str]) -> tuple[list[str], int]:
         )
     silent = sum(1 for n in on_cloud if n == 0)
     if silent:
-        out.append(f"NOT PROVEN: {silent} cloud conversation(s) with stream_stt=on have no stt_stream line")
+        out.append(
+            f"NOT PROVEN: {silent} cloud conversation(s) with stream_stt=on have no stt_stream line"
+        )
     if not rows:
         out.append("NOT PROVEN: no stt_stream line in the capture")
     return out, 1 if bad or silent or not rows else 0

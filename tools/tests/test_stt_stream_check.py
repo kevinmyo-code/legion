@@ -86,7 +86,8 @@ def test_a_cloud_conversation_streaming_on_with_no_lines_fails():
 
 
 def test_frames_sent_only_after_the_end_fail_whatever_the_percent_says():
-    late = STREAMED.replace("first_sent_ms=-2100", "first_sent_ms=3").replace("span_ms=1300", "span_ms=1")
+    late = STREAMED.replace("first_sent_ms=-2100", "first_sent_ms=3")
+    late = late.replace("span_ms=1300", "span_ms=1")
     report, code = sc.check([late])
     assert code == 1
     assert any(line.startswith("NOT STREAMED: id=1") for line in report)
