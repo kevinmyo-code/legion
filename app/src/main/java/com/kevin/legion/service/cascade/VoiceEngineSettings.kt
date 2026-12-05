@@ -107,6 +107,7 @@ object VoiceEngineSettings {
     private const val KEY_STATUS = "last_status"
     private const val KEY_STATUS_AT = "last_status_at"
     private const val KEY_SPECULATE = "speculate"
+    private const val KEY_STREAM_STT = "stream_stt"
     private const val KEY_LAST_BACKCHANNEL = "last_backchannel"
     private const val KEY_TIME_OF_DAY_LINES = "time_of_day_lines"
     private const val KEY_SPEED = "speech_speed"
@@ -149,6 +150,17 @@ object VoiceEngineSettings {
     fun speculate(context: Context): Boolean = prefs(context).getBoolean(KEY_SPECULATE, true)
 
     fun setSpeculate(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_SPECULATE, on).apply()
+
+    /**
+     * The cloud voice transcribes his words while he speaks ([StreamingGeminiStt]) instead of after
+     * the end of his turn. On by default (12-04), so an install that never touched the switch streams.
+     * Any failure sends the whole clip the usual way, and a misbehaving service turns streaming off for
+     * the conversation. Streams only when English is his one language ([CascadeRules.streamStt]).
+     * Replaces the "Answer sooner" drafts on the cloud voice. Read once per conversation.
+     */
+    fun streamStt(context: Context): Boolean = prefs(context).getBoolean(KEY_STREAM_STT, true)
+
+    fun setStreamStt(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_STREAM_STT, on).apply()
 
     /**
      * Time-of-day wait lines ("Up late, then.", [WaitLinePools.TOD]; Kevin, 12-04: on by default). Off,

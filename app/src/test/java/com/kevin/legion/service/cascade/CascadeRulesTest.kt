@@ -15,6 +15,29 @@ import org.junit.Test
 /** The cascade's pure decisions: open, turn plan, prompt split, hand-over wording, settings words. */
 class CascadeRulesTest {
 
+    @Test
+    fun `cloud drafts never run for a streamed utterance, and are unchanged otherwise`() {
+        for (speculate in listOf(true, false)) {
+            for (cloud in listOf(true, false)) {
+                for (engine in listOf(true, false)) {
+                    assertFalse(CascadeRules.cloudDrafts(speculate, cloud, engine, streamed = true))
+                    assertEquals(
+                        speculate && cloud && !engine,
+                        CascadeRules.cloudDrafts(speculate, cloud, engine, streamed = false),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `streaming runs only with the switch on and English as his one language`() {
+        assertEquals(CascadeRules.STREAM_ON, CascadeRules.streamStt(settingOn = true, languageCount = 1))
+        assertEquals(CascadeRules.STREAM_LANGUAGES, CascadeRules.streamStt(settingOn = true, languageCount = 2))
+        assertEquals(CascadeRules.STREAM_OFF, CascadeRules.streamStt(settingOn = false, languageCount = 1))
+        assertEquals(CascadeRules.STREAM_OFF, CascadeRules.streamStt(settingOn = false, languageCount = 3))
+    }
+
     // --- open ---------------------------------------------------------------------------------
 
     @Test

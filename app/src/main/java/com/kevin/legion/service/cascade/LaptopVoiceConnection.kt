@@ -18,6 +18,9 @@ interface WireSocket {
     fun sendText(text: String): Boolean
     fun sendBinary(bytes: ByteArray): Boolean
     fun close(code: Int, reason: String)
+
+    /** Drops the connection at once, with no close handshake: for an upgrade that never answered. */
+    fun cancel() = close(LaptopVoiceConnection.NORMAL_CLOSE, "")
 }
 
 interface WireListener {

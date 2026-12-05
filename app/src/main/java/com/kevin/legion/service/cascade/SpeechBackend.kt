@@ -90,6 +90,9 @@ internal class TurnUtterance(
     /** The engine hears this utterance ([EngineBrain]), else null (the phone's own transcriber). */
     val engine: EngineUtterance? get() = inner as? EngineUtterance
 
+    /** Transcribed while he speaks ([StreamingGeminiStt]): no cloud draft may race it ([CascadeRules.cloudDrafts]). */
+    val streamed: Boolean get() = (inner as? StreamingGeminiStt.Utterance)?.streaming == true
+
     /** The audio sent so far, or null when this utterance keeps none. */
     fun keptAudio(): ByteArray? = if (keepAudio) synchronized(kept) { kept.toByteArray() } else null
 

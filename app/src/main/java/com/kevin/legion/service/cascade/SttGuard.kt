@@ -123,6 +123,24 @@ internal object SttGuard {
     /** A single word over less than this much voice is noise (2026-11-18 r2: kept low, to be tuned on car audio). */
     const val MIN_VOICED_MS = 60L
 
+    /**
+     * A streamed final ([StreamingGeminiStt]) the whole-clip path must hear again before it is believed:
+     * under [SECOND_OPINION_FLOOR_MS] of voice in all, or under [MIN_VOICED_MS] of voice per word.
+     *
+     * The stream has no "the audio may hold no voice, never guess" instruction (the Live transcriber
+     * takes none), and without it the batch model invented commands on 20 of 21 noise clips; with it,
+     * 0 of 21 ([CloudSpeechWire.STT_INSTRUCTION]). So words that the audio's voice cannot carry go to
+     * that path, on the same audio, and its answer is the transcript. It never drops a word on its own
+     * and only ever costs a second request. The floor sits at the whole-clip path's own "nothing was
+     * said" length ([GeminiStt.MIN_AUDIO_BYTES], 200 ms), above a cough's burst. Not caught: long voiced
+     * sound that is not speech (music, a television), which carries any number of words.
+     */
+    fun wantsSecondOpinion(text: String, voicedMs: Long): Boolean =
+        voicedMs < maxOf(SECOND_OPINION_FLOOR_MS, wordCount(text) * MIN_VOICED_MS)
+
+    /** Under this much voice a streamed final is checked by the whole-clip path ([wantsSecondOpinion]). */
+    const val SECOND_OPINION_FLOOR_MS = 200L
+
     /** One word over almost no voice, and not a decline he owes while [answerExpected] ([verdict]). */
     private fun noise(text: String, voicedMs: Long?, answerExpected: Boolean): Boolean {
         val quiet = oneWord(text) && voicedMs != null && voicedMs < MIN_VOICED_MS
@@ -143,8 +161,9 @@ internal object SttGuard {
      * hearing him, and the two rules still agree with each other, which is the invariant
      * [stopVoiced] rests on.
      */
-    private fun oneWord(text: String): Boolean =
-        Farewells.normalise(text).split(' ').count { it.isNotEmpty() } <= 1
+    private fun oneWord(text: String): Boolean = wordCount(text) <= 1
+
+    private fun wordCount(text: String): Int = Farewells.normalise(text).split(' ').count { it.isNotEmpty() }
 
     /**
      * A stop may end the conversation: its audio carried a voice by the same measure as any speech

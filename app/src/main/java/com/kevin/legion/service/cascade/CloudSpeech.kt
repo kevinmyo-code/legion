@@ -32,12 +32,21 @@ import java.util.concurrent.atomic.AtomicInteger
  * key), the same transport the text loop uses, so a test fakes all three with one fake.
  */
 internal class CloudSpeech(
-    override val stt: GeminiStt,
+    /** What the mic feeds live: [batch], or the streaming transcriber ([StreamingGeminiStt]). */
+    override val stt: SpeechToText,
+    /**
+     * The whole-clip transcriber. Callers that push kept audio at once (a draft, a recovery, a retry)
+     * use this one, never [stt]: a stream is only ever fed live by the mic.
+     */
+    val batch: GeminiStt,
     override val tts: GeminiTts,
     private val ownScope: CoroutineScope,
 ) : SpeechBackend {
     override val kind = SpeechBackend.Kind.CLOUD
-    override val sttFinalTimeoutMs = CascadeTimings.CLOUD_STT_FINAL_TIMEOUT_MS
+
+    /** A streamed utterance may wait out its final ([LiveSttWire.FINAL_TIMEOUT_MS]), then still need batch. */
+    override val sttFinalTimeoutMs = CascadeTimings.CLOUD_STT_FINAL_TIMEOUT_MS +
+        if (stt !== batch) LiveSttWire.FINAL_TIMEOUT_MS else 0L
     override val ttsFirstAudioTimeoutMs = CascadeTimings.CLOUD_TTS_FIRST_AUDIO_TIMEOUT_MS
     private val closed = AtomicBoolean(false)
 
@@ -63,12 +72,25 @@ internal class CloudSpeech(
             hint: () -> String = { "" },
             /** The STT instruction ([SpokenLanguages.sttInstruction]), read per request. */
             instruction: () -> String = { CloudSpeechWire.STT_INSTRUCTION },
+            /** Transcribe while he speaks ([StreamingGeminiStt]); false sends each clip whole. */
+            streaming: Boolean = false,
+            connector: WireConnector = OkHttpWire(),
+            /** The household's own key, read as each socket opens ([GeminiKeyProvider.key]). */
+            key: () -> String = { "" },
+            /** Whether streaming is off, across conversations: production passes [SttStreamBreaker.PROCESS]. */
+            breaker: SttStreamBreaker = SttStreamBreaker(),
         ): CloudSpeech {
             val own = CoroutineScope(
                 parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO,
             )
+            val batch = GeminiStt(transport, own, meter, log, usage = usage, hint = hint, instruction = instruction)
             return CloudSpeech(
-                stt = GeminiStt(transport, own, meter, log, usage = usage, hint = hint, instruction = instruction),
+                stt = if (streaming) {
+                    StreamingGeminiStt(connector, own, batch, key, log, usage, meter, breaker)
+                } else {
+                    batch
+                },
+                batch = batch,
                 tts = GeminiTts(transport, own, meter, log, keepLines = keepLines, voice = voice, usage = usage),
                 ownScope = own,
             )

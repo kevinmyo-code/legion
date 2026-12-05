@@ -147,16 +147,21 @@ internal class CascadeSession(
     private val opener: CascadeOpener? = null,
     /** Who holds the mic: a tapped conversation, or a ring window a real conversation may take. */
     private val micClaimant: MicArbiter.Claimant = MicArbiter.Claimant.LIVE_TURN,
-    /** The cloud voice, in the companion's own voice (a fake in a test). */
-    private val cloudSpeech: (CoroutineScope, (CallUsage) -> Unit) -> SpeechBackend = { parent, usage ->
-        defaultCloudSpeech(
-            parent,
-            VoiceEngineSettings.cloudVoice(context),
-            usage,
-            // A renamed persona's pickup lines, which no static set can hold (review F6).
-            keepAlso = CallPickup.renamedKeep(CompanionProfile.name(context), ALFRED.defaultName),
-        )
-    },
+    /**
+     * The cloud voice, in the companion's own voice (a fake in a test); the third argument is whether
+     * it transcribes while he speaks ([streamStt], read once per conversation).
+     */
+    private val cloudSpeech: (CoroutineScope, (CallUsage) -> Unit, Boolean) -> SpeechBackend =
+        { parent, usage, stream ->
+            defaultCloudSpeech(
+                parent,
+                VoiceEngineSettings.cloudVoice(context),
+                usage,
+                // A renamed persona's pickup lines, which no static set can hold (review F6).
+                keepAlso = CallPickup.renamedKeep(CompanionProfile.name(context), ALFRED.defaultName),
+                streaming = stream,
+            )
+        },
     /** Whether the cloud voice can start at all: it runs on the key Kevin pasted in Settings. */
     private val cloudCanStart: () -> Boolean = GeminiKeyProvider::hasKey,
     /** A test conversation from a computer ([TestSession]): test mic, logcat audit, no records kept. */
@@ -535,6 +540,9 @@ internal class CascadeSession(
 
     /** His languages (Settings) and the one this conversation is in; every conversation starts English. */
     private val languages: List<SpokenLanguages.Language> = SpokenLanguages.load(ctx)
+
+    /** Whether the cloud voice transcribes while he speaks this conversation ([CascadeRules.streamStt]). */
+    private val streamStt: String = streamSttState(ctx)
     @Volatile private var conversationLanguage: SpokenLanguages.Language = SpokenLanguages.ENGLISH
 
     /** When the last reply finished playing (0: none yet), for [MissedLine.hold]. */
@@ -1070,7 +1078,7 @@ internal class CascadeSession(
             VoiceEngineSettings.noteStatus(ctx, words)
             if (!quiet) host.notice("Laptop voice: $words")
         }
-        return cloudSpeech(scope, ::noteUsage) to probeMs
+        return cloudSpeech(scope, ::noteUsage, streamStt == CascadeRules.STREAM_ON) to probeMs
     }
 
     /** What asking the laptop gave: its backend, or why not (a [statusWords] token); the probe's time. */
@@ -1316,8 +1324,13 @@ internal class CascadeSession(
                 // A held one neither starts nor drafts: a cough is not worth a speculative answer.
                 if (!held) {
                     onUserTurnStart()
-                    // No drafts for a turn the engine hears (plan 1119 row 25); the phone's own turns keep them.
-                    if (speculate && b.kind == SpeechBackend.Kind.CLOUD && u.engine == null) watchCloudSilence(u)
+                    // No drafts for a turn the engine hears (plan 1119 row 25), nor for one transcribed
+                    // while he speaks: one transcriber per utterance.
+                    val cloud = b.kind == SpeechBackend.Kind.CLOUD
+                    if (CascadeRules.cloudDrafts(speculate, cloud, u.engine != null, u.streamed)) watchCloudSilence(u)
+                    if (cloud && u.engine == null && streamStt == CascadeRules.STREAM_LANGUAGES) {
+                        LiveLatency.log(LiveLatency.TAG, "stt_stream_skip id=${u.id} reason=languages")
+                    }
                 }
                 // A wall-clock cap under the service's 30 s: in steady noise the silence cap never
                 // fires, and a turn must still end.
@@ -2510,7 +2523,7 @@ internal class CascadeSession(
             return null
         }
         val started = System.currentTimeMillis()
-        val again = b.stt.begin()
+        val again = wholeClipStt(b).begin()
         again.audio(audio, 0, audio.size)
         again.end()
         return when (val r = again.result(b.sttFinalTimeoutMs)) {
@@ -2558,7 +2571,7 @@ internal class CascadeSession(
         val b = backend ?: return null
         val pcm = audio ?: return null
         val started = System.currentTimeMillis()
-        val again = b.stt.begin()
+        val again = wholeClipStt(b).begin()
         again.audio(pcm, 0, pcm.size)
         again.end()
         return when (val r = again.result(b.sttFinalTimeoutMs)) {
@@ -4137,7 +4150,8 @@ internal class CascadeSession(
         val c = (b as? LaptopSpeech)?.connection
         LiveLatency.log(
             LiveLatency.TAG,
-            "spec_config on=$speculate backend=${b.kind.token} maybe_end=${c?.sendsMaybeEnd ?: false}",
+            "spec_config on=$speculate backend=${b.kind.token} maybe_end=${c?.sendsMaybeEnd ?: false} " +
+                "stream_stt=$streamStt",
         )
         if (c == null) return
         // The running transcript is kept for the acknowledgement's word gate ([Backchannel.wordsSkip])
@@ -4228,12 +4242,21 @@ internal class CascadeSession(
         }
     }
 
+    /**
+     * The cloud voice's whole-clip transcriber, or null on another backend. Every caller that pushes
+     * kept audio at once uses it: the streaming transcriber is only ever fed live by the mic.
+     */
+    private fun cloudBatch(b: SpeechBackend): GeminiStt? = (b as? CloudSpeech)?.batch
+
+    /** Where kept audio is transcribed again whole: the cloud's batch transcriber, else the backend's own. */
+    private fun wholeClipStt(b: SpeechBackend): SpeechToText = cloudBatch(b) ?: b.stt
+
     /** Another cloud draft may start for [u] now: its cap is not spent and nothing else refuses. */
     private fun cloudDraftAllowed(u: TurnUtterance): Boolean = u.cloudDraftBudgetLeft && draftRefusal() == null
 
     @Suppress("ReturnCount") // one exit per reason not to draft
     private fun startCloudDraft(u: TurnUtterance, speechAt: Long) {
-        val gemini = (u.backend as? CloudSpeech)?.stt ?: return
+        val gemini = cloudBatch(u.backend) ?: return
         val audio = u.keptAudio() ?: return
         if (audio.size < SpeculationRules.CLOUD_MIN_AUDIO_BYTES) return
         if (!u.spendCloudDraft()) return
@@ -4359,7 +4382,7 @@ internal class CascadeSession(
         host.notice(DROPPED_NOTICE)
         discardDraft("backend_swap")
         step("laptop_close") { failed.close(reason) }
-        val next = cloudSpeech(scope, ::noteUsage)
+        val next = cloudSpeech(scope, ::noteUsage, streamStt == CascadeRules.STREAM_ON)
         enginesUsed.add(next.kind.token)
         backend = next
         val p = player
@@ -5208,12 +5231,17 @@ internal class CascadeSession(
             )
         }
 
+        /** [CascadeRules.streamStt] from his settings: the switch and his languages. */
+        fun streamSttState(context: Context): String =
+            CascadeRules.streamStt(VoiceEngineSettings.streamStt(context), SpokenLanguages.load(context).size)
+
         /** The production cloud voice: Gemini on the user's own key, metered and logged like the text loop. */
         fun defaultCloudSpeech(
             parent: CoroutineScope,
             voice: String,
             usage: (CallUsage) -> Unit,
             keepAlso: Set<String> = emptySet(),
+            streaming: Boolean = false,
         ): SpeechBackend =
             CloudSpeech.create(
                 parent = parent,
@@ -5230,6 +5258,10 @@ internal class CascadeSession(
                 // The scripted lines the voice may keep: the static set, plus whatever only this
                 // install's own names make ([CallPickup.renamedKeep]).
                 keepLines = ScriptedLines.KEEP + keepAlso,
+                streaming = streaming,
+                key = GeminiKeyProvider::key,
+                // One for the process: a service that hangs costs one wait, not one per conversation.
+                breaker = SttStreamBreaker.PROCESS,
             )
 
         /** One cache store for the process: the cache outlives any one conversation. */
