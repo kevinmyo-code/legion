@@ -16,12 +16,18 @@ import org.json.JSONObject
  *   a 3 to 6 ms read, was told "Checking your day."). A write can be refused by the guard at once; a
  *   line at its start could describe something that never ran.
  *
+ * A call [WorkingLine] can describe from its arguments says that line instead of its tool's lines.
+ *
  * Every line is a scripted clip ([ScriptedLines.KEEP], warmed and kept on disk like the fillers), so it
  * plays from memory or not at all. Pure: no clock, no Android.
  */
 internal object ToolFillers {
-    /** A local tool still running after this long gets its line. */
-    const val FAST_DELAY_MS = 700L
+    /**
+     * A local tool still running after this long gets its line: the line between an instant call (none)
+     * and a real wait (one). 300, not 700 (12-04 review, finding 1): a 300 to 900 ms call never named
+     * itself, though one more model round still follows it. The 3 to 6 ms time read stays silent.
+     */
+    const val FAST_DELAY_MS = 300L
 
     /** For a tool with no line of its own. */
     val GENERIC = listOf("Working on it.", "On it.")
@@ -189,7 +195,7 @@ internal object ToolFillers {
     )
 
     /** Every line any tool may say, for warming and keeping ([ScriptedLines.KEEP]). */
-    val ALL: List<String> = (LINES.values.flatten() + GENERIC).distinct()
+    val ALL: List<String> = (LINES.values.flatten() + GENERIC + WorkingLine.ALL).distinct()
 
     /** One started call as the filler needs it; [kind] is the engine's class for its own tools, else null. */
     data class Call(val name: String, val args: JSONObject, val write: Boolean, val kind: String? = null)
@@ -223,8 +229,9 @@ internal object ToolFillers {
         val keyed = calls.mapNotNull { c -> keyOf(c.name, c.args)?.let { it to c } }
         if (keyed.isEmpty()) return null
         val slow = keyed.firstOrNull { (_, c) -> !c.write && isSlow(c) }
-        val (key, _) = slow ?: keyed.first()
-        return Plan(key, LINES[key] ?: GENERIC, slow = slow != null)
+        val (key, call) = slow ?: keyed.first()
+        val lines = WorkingLine.of(call.name, call.args)?.let(::listOf) ?: LINES[key] ?: GENERIC
+        return Plan(key, lines, slow = slow != null)
     }
 
     /** Said as it starts: only what the engine calls slow. A phone tool earns its line by running long. */

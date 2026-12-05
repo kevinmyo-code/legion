@@ -8,13 +8,20 @@ package com.kevin.legion.service.cascade
  * |---|---|
  * | Acknowledgement ([Backchannel]) | at eot ([ACK_DELAY_MS]), from memory only |
  * | First holding line | wait line: [FIRST_WAIT_GAP_MS] after the acknowledgement ended (~2.0 s from eot) |
- * | | task line: [SPACING_MS] after the acknowledgement ended, its tool still running |
+ * | | task line: its call still running after [ToolFillers.FAST_DELAY_MS] |
  * | Each further holding line | [NEXT_WAIT_GAP_MS] after the one before ended, a wait line or a task line alike |
  * | Cap, all kinds | [MAX_PER_TURN] a turn |
  *
  * A holding line is a wait line ([WaitFillers]) or a task line ([ToolFillers]): one spacing rule for
  * both ([holdingAtMs]). Before 12-04 each kind had its own clock, so a wait line at 2.1 s was followed
  * 0.2 to 1.3 s later by a task line, three clips inside 4 s on a phone-loop turn.
+ *
+ * The task line is the working line when the call has one ([WorkingLine]). The rule, stated once: a
+ * real wait gets one true line, an instant one gets none. A call done within [ToolFillers.FAST_DELAY_MS]
+ * is instant: its answer, or code's done line for a write, is what comes next. One still running then
+ * is a real wait: one round of the model at least still follows, so its line plays, once a turn,
+ * never after the answer's text, never inside the spacing after another filler, and over a reply too
+ * (where the acknowledgement and the wait lines are skipped, review finding 3).
  */
 internal object FillerTiming {
     /** The acknowledgement starts as soon as his turn is decided over. */
