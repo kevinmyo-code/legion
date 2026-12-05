@@ -153,6 +153,9 @@ fun TypesetHomeHost(
             groups = groups,
             caption = voice.state.subtitle.takeIf { voice.enabled },
             call = call,
+            // The readout takes the page only while a conversation is open; between conversations the
+            // front page is the glance as always.
+            timing = voice.timing.takeIf { voice.enabled && voice.phase != Phase.IDLE },
         )
         if (controlsOpen) ControlsOverlay(controls, onClose = { controlsOpen = false })
         if (voice.panel.open) ChatPanelSheet(voice.typedChat, onTalk = onTalk, onClose = voice.panel::hide)

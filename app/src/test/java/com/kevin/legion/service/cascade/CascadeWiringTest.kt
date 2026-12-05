@@ -783,6 +783,28 @@ class CascadeWiringTest {
     }
 
     @Test
+    fun `each turn's readout marks go through that turn's own handle, never the newest turn's`() {
+        val s = session()
+        // The newest turn's handle is read once, as its job starts, and marked only by a cut, which
+        // cancels that job; every other mark goes through the turn's record, speaker or job.
+        val newest = Regex("""turnGap\?\.timing\?\.mark\([^\n]*""").findAll(s).map { it.value }.toList()
+        assertEquals(listOf("turnGap?.timing?.mark(TurnMark.Cut(source))"), newest)
+        val end = bodyOf(s, "onTurnEnd")
+        assertTrue(end.contains("runTurn(u, eotAtMs, timing, queued)"))
+        assertTrue(end.contains("timing?.mark(TurnMark.Finish)"))
+        val record = "TurnRecord(heard, voicedMs = (stt as? SttResult.Text)?.voicedMs, timing = timing)"
+        assertTrue(bodyOf(s, "runTurn").contains(record))
+        val answer = bodyOf(s, "answerTurn")
+        assertTrue(answer.contains("newSpeaker(eotAtMs, grouped = engineStart == null, timing = record.timing)"))
+        assertTrue(answer.contains("afterReply(record.timing)"))
+        // A reply said again on the other voice is the same turn's answer.
+        assertTrue(bodyOf(s, "revoice").contains("newSpeaker(null, timing = timing)"))
+        // The answer's first write starts the heard watch from every frame already in the track.
+        val heard = bodyOf(s, "watchAnswerHeard")
+        assertTrue(heard.indexOf("p.writtenFrames()") in 0 until heard.indexOf("HeadPast.await("))
+    }
+
+    @Test
     fun `every turn logs its first-sound line, also when the acknowledgement was skipped`() {
         val s = session()
         // Each sound marks the turn and logs the line at once.
@@ -800,7 +822,8 @@ class CascadeWiringTest {
         // A turn with no sound still gets one (kind=none): at the next turn, back to listening, and the close.
         val silent = "turnGap?.silentLine()?.let { LiveLatency.log(LiveLatency.TAG, it) }"
         val schedule = bodyOf(s, "scheduleBackchannel")
-        assertTrue(schedule.indexOf(silent) in 0 until schedule.indexOf("turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs)"))
+        val tracker = schedule.indexOf("turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs, timing)")
+        assertTrue(schedule.indexOf(silent) in 0 until tracker)
         assertTrue(bodyOf(s, "backToListening").contains(silent))
         assertTrue(bodyOf(s, "releaseNow").contains(silent))
         // Every skip names itself in that line.

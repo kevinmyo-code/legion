@@ -36,6 +36,7 @@ import com.kevin.legion.service.WakeEngineKind
 import com.kevin.legion.service.WakeWordEngine
 import com.kevin.legion.service.WakeWordPreferences
 import com.kevin.legion.service.cascade.RouterReadSettings
+import com.kevin.legion.service.cascade.TurnTimingSettings
 import com.kevin.legion.service.cascade.VoiceEngineSettings
 import com.kevin.legion.service.conversationlog.ConversationLog
 import com.kevin.legion.service.conversationlog.TurnLog
@@ -117,6 +118,7 @@ fun AssistantSettingsScreen(
     val turnsHeld by TurnLog.held.collectAsState()
     var editedPlaybookCount by remember { mutableStateOf(0) }
     var testTurns by remember { mutableStateOf(TestTurnSettings.allowed(context)) }
+    var showTurnTiming by remember { mutableStateOf(TurnTimingSettings.show(context)) }
 
     suspend fun reloadActiveProfile() {
         val profile = CompanionProfileStore.activeProfile(context)
@@ -470,6 +472,22 @@ fun AssistantSettingsScreen(
                     onSelect = { unit ->
                         Temp.setUnit(context, unit)
                         temperatureUnit = unit
+                    },
+                )
+
+                // The phone's own per-turn timing on the front page (TurnTimingPage). Off by default.
+                Spacer(Modifier.height(8.dp))
+                VoiceTurnRow(
+                    title = "Show turn timing",
+                    explanation = "during a conversation the front page shows a large counter from when you " +
+                        "stop speaking until you hear the first word of the answer, then the first sound and " +
+                        "where the time went, as measured on this phone. The figures stop when the phone plays " +
+                        "the sound, so a Bluetooth speaker's own delay is not in them. Takes effect from " +
+                        "your next turn, in a conversation already open too.",
+                    enabled = showTurnTiming,
+                    onToggle = { on ->
+                        TurnTimingSettings.setShow(context, on)
+                        showTurnTiming = on
                     },
                 )
 

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The turn-timing readout on the front page (Settings > Assistant > Show turn timing). -->
+<resources>
+    <string name="turn_timing_starts_next">Timing starts with your next turn.</string>
+
+    <string name="turn_timing_since_speech">since you stopped speaking</string>
+    <string name="turn_timing_since_decision">since the phone decided you had finished</string>
+    <string name="turn_timing_answer_label">answer, first word heard</string>
+    <string name="turn_timing_no_answer_label">no answer</string>
+    <string name="turn_timing_from_speech">from the end of your speech</string>
+    <string name="turn_timing_from_decision">from the phone\'s decision that you had finished</string>
+
+    <string name="turn_timing_stage_transcribing">transcribing</string>
+    <string name="turn_timing_stage_thinking">thinking</string>
+    <string name="turn_timing_stage_voicing">voicing the answer</string>
+
+    <string name="turn_timing_no_answer_cut">cut before the answer started</string>
+    <string name="turn_timing_no_answer_failed">the turn failed before the answer</string>
+    <string name="turn_timing_no_answer_unanswered">the turn ended without a reply</string>
+
+    <string name="turn_timing_first_sound">first sound</string>
+    <string name="turn_timing_kind_ack">acknowledgement</string>
+    <string name="turn_timing_kind_working">working line</string>
+    <string name="turn_timing_kind_wait">wait line</string>
+    <string name="turn_timing_first_was_answer">was the answer: nothing played before it</string>
+    <string name="turn_timing_first_nothing_yet">nothing yet</string>
+    <string name="turn_timing_first_not_measured">not measured</string>
+
+    <string name="turn_timing_row_deciding">deciding you had finished</string>
+    <string name="turn_timing_row_transcript">transcript</string>
+    <string name="turn_timing_row_thinking">thinking</string>
+    <string name="turn_timing_row_voice">voice</string>
+    <string name="turn_timing_row_rest">sentence wait and playback</string>
+    <string name="turn_timing_row_answer">answer</string>
+    <string name="turn_timing_sub_round">model round %1$d, first token</string>
+    <string name="turn_timing_sub_round_drafted">model round %1$d, early draft</string>
+    <string name="turn_timing_sub_engine_rounds">model rounds, on the engine</string>
+
+    <string name="turn_timing_path_line">%1$s, %2$s transcript, %3$s voice</string>
+    <string name="turn_timing_path_phone">phone loop</string>
+    <string name="turn_timing_path_phone_draft">phone loop, early draft kept</string>
+    <string name="turn_timing_path_engine">engine</string>
+    <string name="turn_timing_speech_draft">early cloud</string>
+
+    <string name="turn_timing_flag_retried">Asked again: %1$s</string>
+    <string name="turn_timing_flag_fell_back">Fell back: %1$s</string>
+    <string name="turn_timing_flag_cut">Cut: %1$s</string>
+    <string name="turn_timing_flag_failed">Failed: %1$s</string>
+    <string name="turn_timing_retried_transcript">the transcript</string>
+    <string name="turn_timing_retried_transcript_hedge">a second transcript request</string>
+    <string name="turn_timing_retried_voice">the voice</string>
+    <string name="turn_timing_fell_back_voice_default">the cloud voice\'s default voice</string>
+    <string name="turn_timing_fell_back_voice_to_cloud">the reply said again on the cloud voice</string>
+    <string name="turn_timing_cut_barge_in">you spoke over it</string>
+    <string name="turn_timing_cut_tap">a tap</string>
+    <string name="turn_timing_cut_speech_during_tools">you spoke while it was working</string>
+    <string name="turn_timing_bare_retried">Asked again</string>
+    <string name="turn_timing_bare_fell_back">Fell back</string>
+    <string name="turn_timing_bare_cut">Cut</string>
+    <string name="turn_timing_bare_failed">Failed</string>
+    <string name="turn_timing_failed_engine_lost">lost the engine</string>
+    <string name="turn_timing_failed_voice_lost">lost the voice</string>
+    <string name="turn_timing_failed_transcript">no transcript</string>
+
+    <string name="turn_timing_earlier_both">first sound %1$s · answer %2$s</string>
+    <string name="turn_timing_earlier_answer">answer %1$s</string>
+    <string name="turn_timing_earlier_none">no answer</string>
+    <string name="turn_timing_earlier_flagged">%1$s · %2$s</string>
+    <string name="turn_timing_short_retried">retried</string>
+    <string name="turn_timing_short_fell_back">fell back</string>
+    <string name="turn_timing_short_cut">cut</string>
+    <string name="turn_timing_short_failed">failed</string>
+    <string name="turn_timing_earlier_from_decision">%1$s, from the decision</string>
+
+    <string name="turn_timing_unit">s</string>
+    <string name="turn_timing_seconds">%1$s s</string>
+    <string name="turn_timing_seconds_spoken">%1$s seconds</string>
+    <string name="turn_timing_not_measured">not measured</string>
+    <string name="turn_timing_a11y_pair">%1$s: %2$s</string>
+    <string name="turn_timing_a11y_counter">%1$s: %2$s, %3$s</string>
+</resources>

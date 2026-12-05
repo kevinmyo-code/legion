@@ -18,7 +18,12 @@ package com.kevin.legion.service.cascade
  * first_sound_ms when the first sound was heard (the playback head moved, [heard]), handed_ms when it
  * was handed to the player, from the end-of-turn decision; after_speech from his last voiced frame.
  */
-internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Long = 0L) {
+internal class TurnGap(
+    private val eotAtMs: Long,
+    private val speechEndAtMs: Long = 0L,
+    /** The turn's on-screen readout ([TurnTimingMarks]): its first filler heard. Null while it is off. */
+    val timing: TurnTimingMarks? = null,
+) {
     private class Sound(val kind: String, val startMs: Long, var endMs: Long?)
 
     /** The turn's first tool and first text ([TurnFacts]), for its filler lines and [line]. */
@@ -28,6 +33,9 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
     private var logged = false
     private var firstKind: String? = null
     private var firstAtMs = 0L
+
+    /** The first sound came from another turn's reply: not this turn's first sound on the readout. */
+    private var firstForeign = false
     private var heardAtMs: Long? = null
     private var firstLogged = false
     private var skip: String? = null
@@ -78,6 +86,7 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
     }
 
     private fun soundLine(heard: Long?): String {
+        if (!firstForeign) timing?.mark(TurnMark.Heard(firstKind, heard))
         val kind = firstKind?.let { if (it == BACKCHANNEL) "ack" else it } ?: "none"
         val handed = firstKind?.let { "${firstAtMs - eotAtMs}" } ?: "none"
         val afterSpeech = if (heard != null && speechEndAtMs > 0) "${heard - speechEndAtMs}" else "none"
@@ -85,12 +94,16 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
             "first_sound_after_speech_ms=$afterSpeech kind=$kind skip=${skip ?: "-"}"
     }
 
-    /** A filler clip of [kind] started at [atMs]; the returned id ends it ([ended]). */
+    /**
+     * A filler clip of [kind] started at [atMs]; the returned id ends it ([ended]). [foreign]: a working
+     * line of the turn before, still answering after this turn was decided.
+     */
     @Synchronized
-    fun started(kind: String, atMs: Long): Int {
+    fun started(kind: String, atMs: Long, foreign: Boolean = false): Int {
         if (firstKind == null) {
             firstKind = kind
             firstAtMs = atMs
+            firstForeign = foreign
         }
         sounds += Sound(kind, atMs, null)
         return sounds.size - 1

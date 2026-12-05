@@ -640,7 +640,8 @@ internal class GeminiTts(
                     // One retry for a dropped, hung or server-failed request, only before any audio
                     // played (a retry after that would say the start of the sentence twice).
                     if (CloudSpeechWire.worthRetry(o) && bytes == 0L) {
-                        log("tts_cloud_retry after=${CloudSpeechWire.token(o)}")
+                        // A warm-up's says so: no turn's reply waited on it ([TurnMark.ofSpeechLine]).
+                        log("tts_cloud_retry after=${CloudSpeechWire.token(o)}" + if (warmUp) " warm=1" else "")
                         o = request(asked, sentStyle)
                     }
                     finish(
