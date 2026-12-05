@@ -107,6 +107,6 @@ Asked three numbered points on the phone's full set of router reads, Kevin: *"ye
 
 - **Cars and body are not phone router reads** until each has a read-only path. This narrows the 2026-12-04 full set.
 - **A free-text search is not a phone router read**: last bought by item, memory recall by subject. Code cannot know what the model would have searched for.
-- **A read whose argument is checked against stored data is allowed**, such as a list by its exact name.
-- **A read that fails or finds nothing is never seeded.** The model answers as before.
+- **A read whose argument is checked against stored data is allowed**, such as a list by its name, as stored.
+- **A read that fails is never seeded; an empty one is handed over as it came.** After a failed read the model answers as before.
 - **The full set as it lands:** the calendar and the day, named lists, groceries, to-dos, reminders, the brief, the list of all memories, budget names, and money through the helper.

@@ -8332,8 +8332,8 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Recorded by the orchestrator, not ruled** (its reading of the standing limits):
   - cars and body are not phone router reads until each has a read-only path;
   - a free-text search (last bought by item, memory recall by subject) is not a phone router read, because code cannot know what the model would have searched for;
-  - a read whose argument is checked against stored data (a list by its exact name) is allowed;
-  - a read that fails or finds nothing is never seeded;
+  - a read whose argument is checked against stored data (a list by its name, as stored) is allowed;
+  - a read that fails is never seeded; an empty one is handed over as it came;
   - so the full set as it lands is the calendar and the day, named lists, groceries, to-dos, reminders, the brief, the list of all memories, budget names, and money through the helper.
 - **Correction to the 2026-12-04 entry:** its full-set line lists cars and body among the phone's router reads; they are not, for the reason above. Its shopping and memory are the grocery list and the list of all memories, never last bought by item or recall by subject. Its "never mail, web or news" now has the brief as its one exception.
 - **Text replaced, kept here:** ADR 0097's 2026-12-04 amendment said *"Never third-party text. No mail, web or news read runs this way"* and listed cars and body in the full set with no condition; its 2026-12-03 limits said *"never a tool code already speaks verbatim"* with no scope. ADR 0105 restated the full set. CLAUDE.md section 7 said *"Reads only, never third-party text"*.
