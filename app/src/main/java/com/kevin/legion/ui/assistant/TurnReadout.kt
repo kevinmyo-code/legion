@@ -25,8 +25,8 @@ data class TurnReadout(
     val zeroAtMs: Long,
     val counter: Counter,
     val firstSound: FirstSoundLine,
-    /** Where the time went; null while the turn is live and the answer has not started. */
-    val split: Split?,
+    /** Where the time went, filled in as its marks arrive: a value not yet marked is null. */
+    val split: Split,
     val flags: List<Flag>,
 ) {
     enum class Origin { SPEECH_END, DECISION }
@@ -153,14 +153,13 @@ object TurnReadouts {
         val offset = deciding ?: 0L
         val origin = if (deciding != null) TurnReadout.Origin.SPEECH_END else TurnReadout.Origin.DECISION
         val answer = sane(t.answerHeardAfterDecisionMs?.plus(offset))
-        val heard = t.answerHeardAfterDecisionMs != null
         return TurnReadout(
             id = t.id,
             origin = origin,
             zeroAtMs = t.decisionAtMs - offset,
             counter = counter(t, answer),
             firstSound = firstSound(t, offset),
-            split = if (heard || t.isFinal) split(t, answer, deciding) else null,
+            split = split(t, answer, deciding),
             flags = flags(t),
         )
     }

@@ -79,6 +79,7 @@
     <string name="turn_timing_seconds">%1$s s</string>
     <string name="turn_timing_seconds_spoken">%1$s seconds</string>
     <string name="turn_timing_not_measured">not measured</string>
+    <string name="turn_timing_not_yet">not yet</string>
     <string name="turn_timing_a11y_pair">%1$s: %2$s</string>
     <string name="turn_timing_a11y_counter">%1$s: %2$s, %3$s</string>
 </resources>

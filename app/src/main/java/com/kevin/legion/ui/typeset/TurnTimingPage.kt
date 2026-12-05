@@ -2,39 +2,40 @@
 
 package com.kevin.legion.ui.typeset
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.kevin.legion.R
 import com.kevin.legion.service.cascade.TurnTiming
@@ -55,14 +56,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * The turn-timing readout (Settings > Assistant > Show turn timing; `.scratch/lab/turn-timing/c-counter.html`,
- * prototype C): the reply's caption, shrunk, then one big counter from the end of his speech that
- * stops when the answer's first word is heard, the first sound on its own ruled line, where the time went, and
- * one line for each older turn at the foot. Every figure is the phone's own measurement
- * ([TurnTiming]); one it did not take is a dash. The accent is only for a cut, a retry, a fallback or
- * a failure, always with the words.
+ * The turn-timing readout (Settings > Assistant > Show turn timing; `.scratch/lab/turn-timing-fit/b.html`,
+ * prototype B): the reply's caption, shrunk, then one big counter from the end of his speech that stops
+ * when the answer's first word is heard, the first sound beside it, one bar whose whole width is the
+ * answer cut into its five parts with a numbered legend that ends "= answer", the rounds and tools under
+ * thinking two to a line, the path, and one line for each older turn at the foot. Every figure is the
+ * phone's own measurement ([TurnTiming]); one it did not take is a dash, one not marked yet is blank. The
+ * accent is only for a cut, a retry, a fallback or a failure, always with the words.
  *
- * [clock] is the wall clock (the record's own), read once a frame for the live counter.
+ * [clock] is the wall clock (the record's own), read once a frame for the live counter and bar.
  */
 @Composable
 internal fun ColumnScope.TurnTimingPage(
@@ -80,8 +82,6 @@ internal fun ColumnScope.TurnTimingPage(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     )
-    // Column measures its children in order, so when a long turn does not fit, the older turns at the
-    // foot give way first and the counter never does.
     Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
         HorizontalDivider(thickness = 1.dp, color = SoftColors.text)
         val latest = timing.latest
@@ -92,18 +92,39 @@ internal fun ColumnScope.TurnTimingPage(
                 color = SoftColors.text2,
                 modifier = Modifier.padding(top = 12.dp),
             )
+            Spacer(Modifier.weight(1f))
+            timing.earlier.forEach { EarlierLine(it) }
         } else {
             key(latest.id) {
+                // The counter, the flags and the bar never give way; the rows under them do, whole lines
+                // at a time, the earlier turns first ([TimingRows]).
                 CounterBlock(latest, clock)
-                FirstSoundBlock(latest.firstSound)
-                latest.split?.let { SplitTable(it) }
+                val s = latest.split
+                val live = latest.counter is Counter.Running
+                val now = if (live) rememberFrameClock(latest.zeroAtMs, clock) else null
+                SumBar(
+                    listOf(s.deciding, s.transcript, s.thinking, s.voice, s.rest),
+                    s.answerMs,
+                    now?.let { LiveClock(latest.zeroAtMs, it) },
+                    Modifier.padding(top = 8.dp),
+                )
+                TimingRows(
+                    legend = { Legend(s, live) },
+                    underThinking = { s.thinkingDetail.forEach { DetailRow(it) } },
+                    path = { PathLine(s.path) },
+                    earlier = { timing.earlier.forEach { Column { EarlierLine(it) } } },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
-        Spacer(Modifier.weight(1f))
-        timing.earlier.forEach { EarlierLine(it) }
     }
 }
 
+/**
+ * The label, the counter with the first sound beside it, and the line under it, then the flags. The
+ * counter is one node for the screen reader and the first sound its own: live, it says its label and
+ * stage once and never its ticking number; stopped, all of it.
+ */
 @Composable
 private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
     val counter = r.counter
@@ -111,36 +132,56 @@ private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
     val label = stringResource(labelRes)
     val what = stringResource(whatRes)
     val figure = (counter as? Counter.Answer)?.ms
-    val spokenFigure = spoken(figure)
-    // Live, the counter says its label and stage once and never its ticking number; stopped, all of it.
     val description = when (counter) {
         is Counter.Running -> stringResource(R.string.turn_timing_a11y_pair, label, what)
-        else -> stringResource(R.string.turn_timing_a11y_counter, label, spokenFigure, what)
+        else -> stringResource(R.string.turn_timing_a11y_counter, label, spoken(figure), what)
     }
+    val hidden = Modifier.clearAndSetSemantics {}
     Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics { contentDescription = description },
+        Modifier.fillMaxWidth().padding(top = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
-        Text(label.uppercase(Locale.US), style = LABEL, color = SoftColors.text2)
-        Row {
-            val color = if (counter is Counter.Running) SoftColors.text2 else SoftColors.text
-            val style = COUNTER.copy(color = color)
-            if (counter is Counter.Running) {
-                LiveFigure(r.zeroAtMs, clock, style, Modifier.alignByBaseline())
-            } else {
-                Text(seconds(figure), style = style, modifier = Modifier.alignByBaseline())
+        Text(label.uppercase(Locale.US), style = LABEL, color = SoftColors.text2, modifier = hidden)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(hidden.counterLine()) {
+                val color = if (counter is Counter.Running) SoftColors.text2 else SoftColors.text
+                val style = COUNTER.copy(color = color)
+                if (counter is Counter.Running) {
+                    LiveFigure(r.zeroAtMs, clock, style, Modifier.alignByBaseline())
+                } else {
+                    Text(seconds(figure), style = style, modifier = Modifier.alignByBaseline())
+                }
+                // No unit after a dash: "no answer" is not a number of seconds.
+                if (counter is Counter.Running || figure != null) {
+                    Text(
+                        stringResource(R.string.turn_timing_unit),
+                        style = UNIT.copy(color = color),
+                        modifier = Modifier.alignByBaseline().padding(start = 6.dp),
+                    )
+                }
             }
-            // No unit after a dash: "no answer" is not a number of seconds.
-            if (counter is Counter.Running || figure != null) {
-                Text(
-                    stringResource(R.string.turn_timing_unit),
-                    style = UNIT.copy(color = color),
-                    modifier = Modifier.alignByBaseline().padding(start = 6.dp),
-                )
-            }
+            FirstSoundBeside(r.firstSound, Modifier.padding(start = 8.dp).weight(1f, fill = false))
         }
-        Text(what, style = ITALIC_BODY, color = SoftColors.text2)
+        Text(what, style = ITALIC_BODY, color = SoftColors.text2, modifier = hidden)
     }
     r.flags.forEach { Text(flagWords(it), style = TypesetType.small, color = SoftColors.caution) }
+}
+
+/**
+ * The counter in a box as tall as its line height (92), not its font's (about 127 dp): the font's
+ * ascent and descent are shared out in proportion, so the baseline sits where a 92 line puts it and
+ * only empty ascent above the figures' tops hangs outside the box. Nothing is drawn there.
+ */
+private fun Modifier.counterLine(): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val box = COUNTER.lineHeight.roundToPx()
+    val baseline = p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: p.height
+    val below = if (p.height > 0) box * (p.height - baseline) / p.height else 0
+    layout(p.width, box) { p.place(0, box - below - baseline) }
 }
 
 /** The counter's label and the line under it, as string resources. */
@@ -163,21 +204,19 @@ private fun counterWords(r: TurnReadout): Pair<Int, Int> {
  */
 @Composable
 internal fun LiveFigure(zeroAtMs: Long, clock: () -> Long, style: TextStyle, modifier: Modifier = Modifier) {
-    var now by remember { mutableLongStateOf(clock()) }
-    LaunchedEffect(zeroAtMs) {
-        while (true) withFrameMillis { now = clock() }
-    }
+    val now by rememberFrameClock(zeroAtMs, clock)
     Text(runningSeconds(now - zeroAtMs), style = style, modifier = modifier)
 }
 
 /** The running counter's text for [elapsedMs]: tenths, rounded down, [RUNNING_HOLD_MS] behind. */
 internal fun runningSeconds(elapsedMs: Long): String {
-    val tenths = (elapsedMs - RUNNING_HOLD_MS).coerceAtLeast(0) / MS_PER_TENTH
+    val tenths = heldMs(elapsedMs) / MS_PER_TENTH
     return String.format(Locale.US, "%.1f", tenths / TENTHS_PER_S)
 }
 
+/** The first sound, beside the counter behind a rule: its label, its figure, and what it was. */
 @Composable
-private fun FirstSoundBlock(line: FirstSoundLine) {
+private fun FirstSoundBeside(line: FirstSoundLine, modifier: Modifier) {
     val what = when (line) {
         is FirstSoundLine.Heard -> stringResource(KINDS.getValue(line.kind))
         is FirstSoundLine.WasTheAnswer -> stringResource(R.string.turn_timing_first_was_answer)
@@ -200,113 +239,63 @@ private fun FirstSoundBlock(line: FirstSoundLine) {
     } else {
         stringResource(R.string.turn_timing_a11y_pair, label, what)
     }
-    HorizontalDivider(Modifier.padding(top = 10.dp), thickness = 1.dp, color = SoftColors.barRule)
     Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
+        modifier.widthIn(max = FIRST_SOUND_WIDTH).height(IntrinsicSize.Min)
+            .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(label.uppercase(Locale.US), style = LABEL, color = SoftColors.text2)
-            Text(what, style = TypesetType.smallItalic, color = SoftColors.text2)
+        VerticalDivider(thickness = 1.dp, color = SoftColors.barRule)
+        Column(Modifier.padding(start = 12.dp).clearAndSetSemantics {}, horizontalAlignment = Alignment.End) {
+            Text(label.uppercase(Locale.US), style = TypesetType.caps, color = SoftColors.text2)
+            Text(figure, style = TypesetType.fig, color = SoftColors.text)
+            Text(what, style = TypesetType.smallItalic, color = SoftColors.text2, textAlign = TextAlign.End)
         }
-        Text(figure, style = TypesetType.fig, color = SoftColors.text)
-    }
-}
-
-@Composable
-private fun SplitTable(s: TurnReadout.Split) {
-    // Which rows are a model round or a tool under "thinking": they give way first (12-05 fit review).
-    val detail = listOf(false, false, false) + s.thinkingDetail.map { true } + listOf(false, false)
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        // Measured after the answer row and the path line, in what they leave: on a short window these
-        // rows give way whole, and the answer row and the path line never do.
-        GiveWayRows(detail, Modifier.weight(1f, fill = false)) {
-            SplitRow(stringResource(R.string.turn_timing_row_deciding), s.deciding)
-            SplitRow(stringResource(R.string.turn_timing_row_transcript), s.transcript)
-            SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
-            s.thinkingDetail.forEach { DetailRow(it) }
-            SplitRow(stringResource(R.string.turn_timing_row_voice), s.voice)
-            SplitRow(stringResource(R.string.turn_timing_row_rest), s.rest)
-        }
-        SplitRow(stringResource(R.string.turn_timing_row_answer), s.answerMs, sum = true)
-        Text(
-            pathWords(s.path),
-            style = TypesetType.smallItalic,
-            color = SoftColors.text2,
-            modifier = Modifier.padding(start = 14.dp),
-        )
     }
 }
 
 /**
- * [rows] in order, each whole or not at all. When they do not all fit, the rows marked in [detail]
- * go first, from the last up, then the others from the last up: no row is ever cut through. A row
- * left out is said in one line under the rest, so the rows shown are never read as the whole sum.
- * That line is placed only where it fits in the slot, and the slot clips to its bounds, so it never
- * draws over the answer row under it.
+ * The five parts in a numbered legend that ends "= answer": each the same measured value its span in
+ * the bar is drawn from, and the answer the measured answer, never a sum of the figures shown. Live, a
+ * part whose mark has not come is blank; a part that will never come is a dash.
  */
 @Composable
-private fun GiveWayRows(detail: List<Boolean>, modifier: Modifier, rows: @Composable () -> Unit) {
-    val leftOut: @Composable () -> Unit = {
-        Text(
-            stringResource(R.string.turn_timing_rows_left_out),
-            style = TypesetType.smallItalic,
-            color = SoftColors.text2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+private fun Legend(s: TurnReadout.Split, live: Boolean) {
+    val parts = listOf(
+        R.string.turn_timing_row_deciding to s.deciding,
+        R.string.turn_timing_row_transcript to s.transcript,
+        R.string.turn_timing_row_thinking to s.thinking,
+        R.string.turn_timing_row_voice to s.voice,
+        R.string.turn_timing_row_rest to s.rest,
+    )
+    parts.forEachIndexed { i, (res, ms) ->
+        // The decision's part is known when the turn starts, or never.
+        val pending = live && i > 0 && ms == null
+        val label = stringResource(res)
+        LegendEntry(
+            mark = { NumberChip(i + 1) },
+            label = label,
+            figure = if (pending) "" else seconds(ms),
+            spoken = stringResource(R.string.turn_timing_a11y_pair, label, if (pending) notYet() else spoken(ms)),
+            sum = false,
         )
     }
-    Layout(listOf(rows, leftOut), modifier.clipToBounds()) { (measurables, notes), constraints ->
-        val each = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-        val placed = measurables.map { it.measure(each) }
-        val note = notes.single().measure(each)
-        val marked = placed.indices.partition { detail.getOrElse(it) { false } }
-        var height = placed.sumOf { it.height }
-        // When any row must go, the line that says so takes its room first.
-        val room = if (height > constraints.maxHeight) constraints.maxHeight - note.height else constraints.maxHeight
-        val dropped = mutableSetOf<Int>()
-        for (i in marked.first.reversed() + marked.second.reversed()) {
-            if (height <= room) break
-            dropped += i
-            height -= placed[i].height
-        }
-        if (dropped.isNotEmpty()) height += note.height
-        val slot = constraints.constrainHeight(height)
-        layout(constraints.constrainWidth(placed.maxOfOrNull { it.width } ?: 0), slot) {
-            var y = 0
-            placed.forEachIndexed { i, row ->
-                if (i !in dropped) {
-                    row.placeRelative(0, y)
-                    y += row.height
-                }
-            }
-            if (dropped.isNotEmpty() && y + note.height <= slot) note.placeRelative(0, y)
-        }
-    }
+    val answer = stringResource(R.string.turn_timing_row_answer)
+    LegendEntry(
+        mark = { EqualsMark() },
+        label = answer,
+        figure = if (live) "" else withUnit(s.answerMs),
+        spoken = stringResource(R.string.turn_timing_a11y_pair, answer, if (live) notYet() else spoken(s.answerMs)),
+        sum = true,
+    )
 }
 
 @Composable
-private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) = Column {
-    // One child, rule and row together, so a row that gives way ([GiveWayRows]) takes its rule with it.
-    HorizontalDivider(thickness = 1.dp, color = if (sum) SoftColors.text else SoftColors.barRule)
-    val weight = if (sum) FontWeight.SemiBold else FontWeight.Normal
-    val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))
-    Row(
-        // 2 dp, not more: with the voice's own row and the one around it, the answer row must still fit the A25.
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clearAndSetSemantics { contentDescription = description },
-    ) {
-        Text(
-            label,
-            style = TypesetType.small.copy(fontWeight = weight),
-            color = SoftColors.text,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            withUnit(ms),
-            style = FIGURES.copy(fontWeight = FontWeight.SemiBold),
-            color = SoftColors.text,
-        )
-    }
+private fun PathLine(p: TurnReadout.Path) {
+    Text(
+        pathWords(p),
+        style = TypesetType.smallItalic,
+        color = SoftColors.text2,
+        modifier = Modifier.padding(start = 14.dp),
+    )
 }
 
 @Composable
@@ -415,6 +404,10 @@ private fun withUnit(ms: Long?): String = ms?.let { withUnitText(it) } ?: DASH
 @Composable
 private fun withUnitText(ms: Long): String = stringResource(R.string.turn_timing_seconds, seconds(ms))
 
+/** Said for a part whose mark has not come yet, on a live turn. */
+@Composable
+private fun notYet(): String = stringResource(R.string.turn_timing_not_yet)
+
 @Composable
 private fun spoken(ms: Long?): String =
     ms?.let { stringResource(R.string.turn_timing_seconds_spoken, seconds(it)) }
@@ -431,6 +424,9 @@ private const val MS_PER_TENTH = 100L
 private const val TENTHS_PER_S = 10.0
 private const val CAPTION_LINES = 2
 
+/** The first sound's block beside the counter: no wider than this, and narrower when the counter needs it. */
+private val FIRST_SOUND_WIDTH = 150.dp
+
 /**
  * How far the running counter stays behind the clock: longer than the heard watch's poll plus the
  * frames it takes the mark to reach the screen, so the counter only ever rises to its final figure.
@@ -438,7 +434,7 @@ private const val CAPTION_LINES = 2
 internal const val RUNNING_HOLD_MS = 150L
 
 /** Lining, tabular figures, so a column of numbers and the ticking counter hold still. */
-private const val TABULAR = "lnum, tnum"
+internal const val TABULAR = "lnum, tnum"
 
 /** The hero size of the scale (92, Display cut), tabular so its digits do not jitter as it runs. */
 private val COUNTER = TypesetType.time.copy(fontFeatureSettings = TABULAR)
