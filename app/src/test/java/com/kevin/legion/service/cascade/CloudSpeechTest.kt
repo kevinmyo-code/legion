@@ -35,17 +35,6 @@ class CloudSpeechTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** A transport that answers each POST through [answer] and records model and body. */
-    private class FakeGemini(
-        val answer: suspend (model: String, body: JSONObject, onEvent: (JSONObject) -> Unit) -> StreamOutcome,
-    ) : GeminiStreamTransport {
-        val calls = Collections.synchronizedList(mutableListOf<Pair<String, JSONObject>>())
-        override suspend fun stream(model: String, body: JSONObject, onEvent: (JSONObject) -> Unit): StreamOutcome {
-            calls.add(model to JSONObject(body.toString()))
-            return answer(model, body, onEvent)
-        }
-    }
-
     private fun textEv(t: String) = JSONObject().put(
         "candidates",
         JSONArray().put(JSONObject().put("content", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", t))))),

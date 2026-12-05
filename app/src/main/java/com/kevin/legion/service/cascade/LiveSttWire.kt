@@ -139,6 +139,7 @@ internal object LiveSttWire {
      * the Live API reports usage: counts that never fall are running totals (`last`), counts that fall
      * somewhere are per message (`sum`), and `none` when no usage came.
      */
+    @Suppress("ReturnCount") // one exit per fold mode
     fun usageTotal(usages: List<JSONObject>): Triple<Int, Int, String> {
         val counts = usages.map { u ->
             val out = u.optInt("candidatesTokenCount").takeIf { it != 0 } ?: u.optInt("responseTokenCount")
