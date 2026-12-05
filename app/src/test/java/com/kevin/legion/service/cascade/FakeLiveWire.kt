@@ -15,6 +15,9 @@ internal class FakeLiveWire(
     @Volatile var headers: List<Pair<String, String>> = emptyList()
     @Volatile var connects = 0
     @Volatile var closed = false
+
+    /** The last socket was cancelled (no close handshake), not closed. */
+    @Volatile var cancelled = false
     val sent: MutableList<Pair<Long, JSONObject>> = Collections.synchronizedList(mutableListOf())
     private var listener: WireListener? = null
 
@@ -24,6 +27,7 @@ internal class FakeLiveWire(
         this.headers = headers
         this.listener = listener
         closed = false
+        cancelled = false
         return object : WireSocket {
             override fun sendText(text: String): Boolean {
                 if (closed) return false
@@ -37,6 +41,11 @@ internal class FakeLiveWire(
 
             override fun close(code: Int, reason: String) {
                 closed = true
+            }
+
+            override fun cancel() {
+                closed = true
+                cancelled = true
             }
         }
     }

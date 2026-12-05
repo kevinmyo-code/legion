@@ -5230,6 +5230,8 @@ internal class CascadeSession(
                 keepLines = ScriptedLines.KEEP + keepAlso,
                 streaming = streaming,
                 key = GeminiKeyProvider::key,
+                // One for the process: a service that hangs costs one wait, not one per conversation.
+                breaker = SttStreamBreaker.PROCESS,
             )
 
         /** One cache store for the process: the cache outlives any one conversation. */

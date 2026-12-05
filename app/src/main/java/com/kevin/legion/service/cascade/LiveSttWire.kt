@@ -20,8 +20,8 @@ import java.net.URLEncoder
  * The key rides as `?key=` on the URL ([url]): the guide's raw-socket example does that, and it names
  * no header for the socket. `inputAudioTranscription.languageCodes` and `customVocabulary` are fields
  * of the API reference's `AudioTranscriptionConfig` (read 2026-12-04); no live call from this code
- * has yet shown the service accepts them, so a refused setup sends the turn whole at once and turns
- * streaming off ([StreamingGeminiStt]).
+ * has yet shown the service accepts them, so a refused setup goes again once without
+ * `customVocabulary`, and only a refused plain one turns streaming off ([SttStreamBreaker]).
  */
 internal object LiveSttWire {
     const val MODEL = "gemini-3.5-transcribe-live"
@@ -35,8 +35,8 @@ internal object LiveSttWire {
     const val FINAL_TIMEOUT_MS = 2_500L
 
     /**
-     * A final later than this is slower than the whole-clip path usually is, and after the first
-     * stream fault of a conversation it is the whole wait ([StreamingGeminiStt]). Reasoned, not yet
+     * A final later than this is slower than the whole-clip path usually is, and after a stream
+     * fault it is the whole wait ([SttStreamBreaker.shortWait]). Reasoned, not yet
      * measured on the phone: the engine's streamed turns finalised 570 to 680 ms after the end, its
      * paced spike in 307 ms or less, and the whole-clip path takes 600 to 900 ms; this is about 1.75
      * times the slowest of those streamed figures. A shorter wait only sends a slow final's audio to

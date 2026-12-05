@@ -124,6 +124,8 @@ class StreamingGeminiSttTest {
         assertTrue(line, line.contains("sent_before_end_pct=100 "))
         assertTrue(line, line.contains("fallback=0 reason=-"))
         assertTrue(line, line.contains("first_sent_ms=-1000 "))
+        assertTrue(line, line.contains("setup=vocabulary "))
+        assertTrue("a socket that set up closes with the handshake", r.wire.closed && !r.wire.cancelled)
         assertEquals(listOf(LiveSttWire.MODEL), r.metered.toList())
         val stream = r.usages.single()
         assertEquals(LiveSttWire.MODEL, stream.model)
@@ -189,10 +191,12 @@ class StreamingGeminiSttTest {
         assertEquals(BATCH_WORDS, (u.result(30_000) as SttResult.Text).text)
         assertTrue(r.line(), r.line().contains("reason=setup_timeout"))
         assertTrue(r.metered.isEmpty())
+        // An upgrade that never answered is cancelled, not closed: a close would wait on it forever.
+        assertTrue(r.wire.cancelled)
     }
 
     @Test
-    fun `a quota error falls back and turns streaming off for the conversation`() = runTest {
+    fun `a quota error falls back and turns streaming off`() = runTest {
         val r = rig {
             if (isSetup(it)) server(SETUP_COMPLETE)
             if (isAudio(it)) server("""{"error":{"code":429,"message":"invented"}}""")
@@ -204,7 +208,7 @@ class StreamingGeminiSttTest {
         u.end()
         assertEquals(BATCH_WORDS, (u.result(30_000) as SttResult.Text).text)
         assertTrue(r.line(), r.line().contains("reason=server_error_quota"))
-        assertTrue(r.logs.contains("stt_stream_off reason=server_error_quota"))
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_quota off_s=3600"))
         val next = r.stt.begin() as StreamingGeminiStt.Utterance
         assertFalse(next.streaming)
         say(next, *speech())
@@ -398,7 +402,8 @@ class StreamingGeminiSttTest {
             u.result(30_000)
         }
         assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
-        assertEquals(listOf("stt_stream_off reason=socket_closed"), r.logs.filter { it.startsWith("stt_stream_off ") })
+        val off = r.logs.filter { it.startsWith("stt_stream_off ") }
+        assertEquals(listOf("stt_stream_off reason=socket_closed off_s=3600"), off)
     }
 
     @Test
@@ -441,7 +446,7 @@ class StreamingGeminiSttTest {
         val (u2, end2) = turn(r)
         assertEquals(BATCH_WORDS, (u2.result(30_000) as SttResult.Text).text)
         assertEquals(end2 + LiveSttWire.PROMPT_FINAL_MS, r.batchAt.last())
-        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout off_s=3600"))
         assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
     }
 
@@ -452,11 +457,11 @@ class StreamingGeminiSttTest {
         turn(r, arrayOf(quiet(), quiet(), quiet())).first.result(30_000)
         assertTrue("one fault, then quiet: still on", r.logs.none { it.startsWith("stt_stream_off ") })
         turn(r).first.result(30_000)
-        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout off_s=3600"))
     }
 
     @Test
-    fun `a prompt final resets the run, and a third fault in the conversation still turns it off`() = runTest {
+    fun `a prompt final resets the run, and a third fault within the hour still turns it off`() = runTest {
         var answer = false
         val r = rig {
             if (isSetup(it)) server(SETUP_COMPLETE)
@@ -469,19 +474,20 @@ class StreamingGeminiSttTest {
         assertTrue("faults, never two in a row: still on", r.logs.none { it.startsWith("stt_stream_off ") })
         answer = false
         turn(r).first.result(30_000)
-        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout off_s=3600"))
     }
 
     @Test
-    fun `a setup the server refuses with a close falls back at once and turns streaming off`() = runTest {
+    fun `a setup the server refuses with a close, plain too, falls back at once and turns streaming off`() = runTest {
         val r = rig { if (isSetup(it)) drop(1011) }
         val (u, endAt) = turn(r)
         val res = async { u.result(30_000) }
         runCurrent()
         assertEquals("batch at once, no wait", listOf(endAt), r.batchAt.toList())
+        assertEquals("once with the vocabulary, once without", 2, r.wire.connects)
         assertEquals(BATCH_WORDS, (res.await() as SttResult.Text).text)
         assertTrue(r.line(), r.line().contains("reason=setup_refused"))
-        assertTrue(r.logs.contains("stt_stream_off reason=setup_refused"))
+        assertTrue(r.logs.contains("stt_stream_off reason=setup_refused off_s=3600"))
         assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
     }
 
@@ -493,7 +499,7 @@ class StreamingGeminiSttTest {
         }
         turn(r).first.result(30_000)
         assertTrue(r.line(), r.line().contains("reason=server_error_auth"))
-        assertTrue(r.logs.contains("stt_stream_off reason=server_error_auth"))
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_auth off_s=3600"))
     }
 
     @Test
@@ -501,7 +507,7 @@ class StreamingGeminiSttTest {
         val r = rig { if (isSetup(it)) drop(401) }
         val (u, _) = turn(r, arrayOf(loud()))
         assertEquals("", (u.result(30_000) as SttResult.Text).text)
-        assertTrue(r.logs.contains("stt_stream_off reason=server_error_auth"))
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_auth off_s=3600"))
     }
 
     @Test
@@ -516,7 +522,7 @@ class StreamingGeminiSttTest {
         val (u2, end2) = turn(r)
         u2.result(30_000)
         assertEquals(end2 + LiveSttWire.PROMPT_FINAL_MS, r.batchAt.single())
-        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout off_s=3600"))
     }
 
     // --- words the audio's voice cannot carry ----------------------------------------------------
@@ -553,12 +559,25 @@ class StreamingGeminiSttTest {
     }
 
     @Test
-    fun `final segments are joined with a space`() = runTest {
+    fun `final segments that carry their own spaces are joined as sent, runs made one space`() = runTest {
         val r = rig {
             if (isSetup(it)) server(SETUP_COMPLETE)
             if (isEnd(it)) {
-                server(segment("Invented"))
-                server(final("words."))
+                server(segment("Invented "))
+                server(segment(" spoken"))
+                server(final(" words."))
+            }
+        }
+        assertEquals("Invented spoken words.", (turn(r).first.result(30_000) as SttResult.Text).text)
+    }
+
+    @Test
+    fun `a word split across two segments stays whole`() = runTest {
+        val r = rig {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isEnd(it)) {
+                server(segment("Inven"))
+                server(final("ted words."))
             }
         }
         assertEquals("Invented words.", (turn(r).first.result(30_000) as SttResult.Text).text)

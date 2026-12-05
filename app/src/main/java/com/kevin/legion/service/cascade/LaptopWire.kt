@@ -46,6 +46,9 @@ class OkHttpWire(private val client: OkHttpClient = DEFAULT_CLIENT) : WireConnec
             override fun close(code: Int, reason: String) {
                 ws.close(code, reason)
             }
+
+            // Cancels the call too: a close on an upgrade that never answered waits forever on it.
+            override fun cancel() = ws.cancel()
         }
     }
 

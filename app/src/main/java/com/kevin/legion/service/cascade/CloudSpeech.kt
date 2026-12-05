@@ -77,6 +77,8 @@ internal class CloudSpeech(
             connector: WireConnector = OkHttpWire(),
             /** The household's own key, read as each socket opens ([GeminiKeyProvider.key]). */
             key: () -> String = { "" },
+            /** Whether streaming is off, across conversations: production passes [SttStreamBreaker.PROCESS]. */
+            breaker: SttStreamBreaker = SttStreamBreaker(),
         ): CloudSpeech {
             val own = CoroutineScope(
                 parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO,
@@ -84,7 +86,7 @@ internal class CloudSpeech(
             val batch = GeminiStt(transport, own, meter, log, usage = usage, hint = hint, instruction = instruction)
             return CloudSpeech(
                 stt = if (streaming) {
-                    StreamingGeminiStt(connector, own, batch, key, log, usage, meter)
+                    StreamingGeminiStt(connector, own, batch, key, log, usage, meter, breaker)
                 } else {
                     batch
                 },
