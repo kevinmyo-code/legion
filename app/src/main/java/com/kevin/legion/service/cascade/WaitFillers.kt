@@ -2,10 +2,11 @@ package com.kevin.legion.service.cascade
 
 /**
  * Chained holding lines on a long wait (Kevin, 2026-11-20: another voice client "sometimes two or
- * more" fillers when the answer takes long; he wants that feel). After the backchannel ([Backchannel])
- * and any task line ([ToolFillers]), if no answer audio has started [FIRST_GAP_MS] after the last
- * filler ended, one of these plays; if still nothing [NEXT_GAP_MS] after that one ended, one more.
- * At most [MAX_PER_TURN] fillers in a turn, all kinds counted. Every waiting turn, tool or no tool.
+ * more" fillers when the answer takes long; he wants that feel). If no answer audio has started
+ * [FIRST_GAP_MS] after the backchannel ([Backchannel]) ended, one of these plays; if still nothing
+ * [NEXT_GAP_MS] after that one ended, one more. A task line ([ToolFillers]) is a holding line too: the
+ * next line of either kind waits [NEXT_GAP_MS] after it ([FillerTiming.holdingAtMs]). At most
+ * [MAX_PER_TURN] fillers in a turn, all kinds counted. Every waiting turn, tool or no tool.
  *
  * Holding lines that promise nothing and claim nothing ("Still on it.", never "Almost done."), under
  * about a second, shipped in the APK, played by code from memory or not at all. [LINES] are the
@@ -53,13 +54,14 @@ internal object WaitFillers {
     )
 
     /**
-     * When the next wait line is due: [FIRST_GAP_MS] after [lastFillerEndAtMs] for the first,
-     * [NEXT_GAP_MS] for any later one. Null once [fillersSaid] reached [MAX_PER_TURN] or every line was said.
+     * When the next wait line is due ([FillerTiming.holdingAtMs]): [FIRST_GAP_MS] after
+     * [lastFillerEndAtMs] when no holding line was said yet, [NEXT_GAP_MS] after a wait line or a task
+     * line ([holdingSaid] counts both). Null once [fillersSaid] reached [MAX_PER_TURN] or every line was said.
      */
-    fun nextAtMs(lastFillerEndAtMs: Long, waitSaid: Int, fillersSaid: Int): Long? {
+    fun nextAtMs(lastFillerEndAtMs: Long, holdingSaid: Int, fillersSaid: Int): Long? {
         // Every wait line at most once a turn, and the hard cap on all fillers.
-        if (fillersSaid >= MAX_PER_TURN || waitSaid >= LINES.size) return null
-        return lastFillerEndAtMs + if (waitSaid == 0) FIRST_GAP_MS else NEXT_GAP_MS
+        if (fillersSaid >= MAX_PER_TURN || holdingSaid >= LINES.size) return null
+        return FillerTiming.holdingAtMs(lastFillerEndAtMs, holdingSaid, task = false)
     }
 
     /**
@@ -67,8 +69,13 @@ internal object WaitFillers {
      * playing ([fillerPlaying], a task line queued or running) and its gap from the last filler's END has
      * passed ([nextAtMs]).
      */
-    fun dueNow(nowMs: Long, lastFillerEndAtMs: Long, waitSaid: Int, fillersSaid: Int, fillerPlaying: Boolean): Boolean =
-        !fillerPlaying && nextAtMs(lastFillerEndAtMs, waitSaid, fillersSaid)?.let { nowMs >= it } == true
+    fun dueNow(
+        nowMs: Long,
+        lastFillerEndAtMs: Long,
+        holdingSaid: Int,
+        fillersSaid: Int,
+        fillerPlaying: Boolean,
+    ): Boolean = !fillerPlaying && nextAtMs(lastFillerEndAtMs, holdingSaid, fillersSaid)?.let { nowMs >= it } == true
 
     fun clipFits(ms: Long): Boolean = ms in MIN_CLIP_MS..MAX_CLIP_MS
 

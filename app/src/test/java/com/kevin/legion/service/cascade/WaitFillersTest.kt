@@ -40,16 +40,18 @@ class WaitFillersTest {
     }
 
     // Review of 546cce67 (F5): a wait line due while a task line was queued played right after it.
-    // Under the play lock it is due only FIRST_GAP_MS after the END of the last filler of any kind.
+    // 12-04: a task line is a holding line, so the wait line after it waits NEXT_GAP_MS from its end.
     @Test
     fun `a wait line is due only after the gap from the last filler's end, never during a task line`() {
-        // A task line ended at 4,000: not before 5,500.
-        assertFalse(WaitFillers.dueNow(nowMs = 4_100, lastFillerEndAtMs = 4_000, waitSaid = 0, fillersSaid = 2, fillerPlaying = false))
-        assertTrue(WaitFillers.dueNow(nowMs = 5_500, lastFillerEndAtMs = 4_000, waitSaid = 0, fillersSaid = 2, fillerPlaying = false))
+        // A task line (a holding line) ended at 4,000: not before 6,500.
+        fun due(now: Long, end: Long, holding: Int, fillers: Int, playing: Boolean) =
+            WaitFillers.dueNow(now, end, holding, fillers, playing)
+        assertFalse(due(now = 5_500, end = 4_000, holding = 1, fillers = 2, playing = false))
+        assertTrue(due(now = 6_500, end = 4_000, holding = 1, fillers = 2, playing = false))
         // A task line still playing: never.
-        assertFalse(WaitFillers.dueNow(nowMs = 9_000, lastFillerEndAtMs = 1_000, waitSaid = 0, fillersSaid = 2, fillerPlaying = true))
+        assertFalse(due(now = 9_000, end = 1_000, holding = 0, fillers = 2, playing = true))
         // The cap: never.
-        assertFalse(WaitFillers.dueNow(nowMs = 60_000, lastFillerEndAtMs = 0, waitSaid = 0, fillersSaid = WaitFillers.MAX_PER_TURN, fillerPlaying = false))
+        assertFalse(due(now = 60_000, end = 0, holding = 0, fillers = WaitFillers.MAX_PER_TURN, playing = false))
     }
 
     @Test
@@ -57,11 +59,11 @@ class WaitFillersTest {
         // Backchannel and a task line already played: up to the hard cap of 4 fillers in all (Kevin, 12-04).
         assertEquals(4, WaitFillers.MAX_PER_TURN)
         assertEquals(2, WaitFillers.timeline(3_000, fillersBefore = 2, answerAtMs = 60_000, clipMs = clip).size)
-        assertNull(WaitFillers.nextAtMs(3_000, waitSaid = 0, fillersSaid = WaitFillers.MAX_PER_TURN))
+        assertNull(WaitFillers.nextAtMs(3_000, holdingSaid = 0, fillersSaid = WaitFillers.MAX_PER_TURN))
         // Never a wait line twice in a turn: once every line was said, none more.
-        assertNull(WaitFillers.nextAtMs(3_000, waitSaid = WaitFillers.LINES.size, fillersSaid = 1))
+        assertNull(WaitFillers.nextAtMs(3_000, holdingSaid = WaitFillers.LINES.size, fillersSaid = 1))
         // No backchannel (a skip): the first wait line counts from his end of speech.
-        assertEquals(FillerTiming.FIRST_WAIT_GAP_MS, WaitFillers.nextAtMs(0, waitSaid = 0, fillersSaid = 0))
+        assertEquals(FillerTiming.FIRST_WAIT_GAP_MS, WaitFillers.nextAtMs(0, holdingSaid = 0, fillersSaid = 0))
     }
 
     @Test

@@ -64,6 +64,7 @@ import com.kevin.legion.service.tools.day.DateCarry
 import com.kevin.legion.service.tools.day.EventRemoval
 import com.kevin.legion.service.tools.day.ListRouting
 import com.kevin.legion.service.tools.day.RelativeDay
+import com.kevin.legion.service.tools.day.SpokenClock
 import com.kevin.legion.checklists.ChecklistItemMatch
 import com.kevin.legion.checklists.checklistScheduleLabel
 import com.kevin.legion.checklists.matchChecklistItem
@@ -3791,30 +3792,12 @@ object LiveToolbox {
      * only one that stays correct in a long conversation: a time baked into the prompt is stale
      * the moment it is uploaded, whereas this is read at the moment it is asked.
      *
-     * The zone's name is returned alongside the time, not just the offset, so the model can say
-     * "central time" rather than reciting a number, and so a wrong DEVICE timezone (the one thing
-     * this tool cannot fix) is visible in the answer rather than silently baked into it.
-     *
-     * **The DISPLAY name, never the IANA id (2026-08-20).** This returned `America/Chicago`, and
-     * Kevin - who lives in Houston - started hearing about Chicago. A zone id is a database key
-     * that happens to contain a city, and handing one to a model that speaks is handing it a place
-     * name to mention. "Central Daylight Time" serves this doc's own stated purpose better anyway:
-     * it is what the doc says it wants the model to say, and it names no city to get wrong.
+     * **No zone name at all (12-04).** It returned `zone.getDisplayName(...)`, meant to be "Central
+     * Standard Time"; on the phone that call gave `America/Chicago`, the IANA id CLAUDE.md forbids. With
+     * the prompt's clock in a UTC offset beside it, the model once said the UTC hour. The reading is now
+     * [SpokenClock.reading]: the words to say, his local time, its UTC offset, nothing to convert.
      */
-    private fun getCurrentTime(): JSONObject {
-        val now = RelativeDay.now()
-        val zone = now.zone
-        val stamp = now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy 'at' h:mm a"))
-        val zoneName = zone.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
-        // The day as a date too, with tomorrow's (2026-11-15: no date arithmetic left to the model).
-        val tomorrow = now.toLocalDate().plusDays(1)
-        val tomorrowDay = tomorrow.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.US)
-        return result(
-            true,
-            "$stamp ($zoneName, the phone's own clock). Today is ${now.toLocalDate()}; " +
-                "tomorrow is $tomorrowDay $tomorrow.",
-        )
-    }
+    private fun getCurrentTime(): JSONObject = result(true, SpokenClock.message(RelativeDay.now()))
 
     /**
      * Gates, then delegates to a specialist and maps its [AgentResult] to the

@@ -23,7 +23,9 @@ class AudioFirstRoundTest {
         assertEquals("user", turn.getString("role"))
         val parts = turn.getJSONArray("parts")
         assertEquals(AudioFirstRound.AUDIO_NOTE, parts.getJSONObject(0).getString("text"))
-        val audio = parts.getJSONObject(1).getJSONObject("inlineData")
+        // Then the turn's clock stamp (CascadePrompt.stamp), then the audio.
+        assertTrue(parts.getJSONObject(1).getString("text").startsWith("[Said at "))
+        val audio = parts.getJSONObject(2).getJSONObject("inlineData")
         assertEquals("audio/wav", audio.getString("mimeType"))
         val wav = CloudSpeechWire.unbase64(audio.getString("data"))!!
         assertEquals("RIFF", String(wav, 0, 4))

@@ -19,6 +19,7 @@ import com.kevin.legion.ai.GeminiKeyProvider
 import com.kevin.legion.ai.GeminiUsageMeter
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.ai.VerbatimSpeech
+import com.kevin.legion.ai.withoutClockNote
 import com.kevin.legion.data.local.LastTalked
 import com.kevin.legion.data.local.VoiceNoteKind
 import com.kevin.legion.voice.VoiceNoteController
@@ -903,7 +904,8 @@ internal class CascadeSession(
             val agenda = async { loadAgenda() }
             val split = base.await()
             val t = System.currentTimeMillis()
-            val live = runCatching { brain.buildLiveContext() }.getOrDefault("")
+            // No clock note: every turn of his carries its own stamp ([CascadePrompt.contents]).
+            val live = runCatching { withoutClockNote(brain.buildLiveContext()) }.getOrDefault("")
             LiveLatency.log(LiveLatency.TAG, "open_live_context_ms=${System.currentTimeMillis() - t}")
             preamble = CascadePrompt.preamble(split.volatile, live)
             agendaRead = agenda.await()
@@ -1680,8 +1682,8 @@ internal class CascadeSession(
         listenThroughClip("backchannel", Backchannel.LINES.indexOf(line))
         recentBackchannels.add(line)
         VoiceEngineSettings.setLastBackchannel(ctx, line)
-        // The turn's first filler: it always has a slot.
-        fillerSlots.take()
+        // The turn's first filler: it always has a slot, and it is not a holding line.
+        fillerSlots.take(holding = false)
         LiveLatency.log(
             LiveLatency.TAG,
             // The word as its index in Backchannel.LINES (a number, never the word), and how many
@@ -1774,7 +1776,8 @@ internal class CascadeSession(
         fillerJobs.startWait {
             var said = 0
             while (seq == backchannelSeq.get() && !closing.get()) {
-                val at = WaitFillers.nextAtMs(lastFillerEndAtMs, said, fillerSlots.count) ?: return@startWait
+                val at = WaitFillers.nextAtMs(lastFillerEndAtMs, fillerSlots.holding, fillerSlots.count)
+                    ?: return@startWait
                 val wait = at - System.currentTimeMillis()
                 if (wait > 0) {
                     delay(minOf(wait, WAIT_POLL_MS))
@@ -1831,7 +1834,7 @@ internal class CascadeSession(
             if (DeadAir.waitLine(deadAir(seq), chosen.ms) != null) return WaitPlay.NOT_YET
             // A task line queued on the gate, or one that just ended, moves this one back (F5).
             val now = System.currentTimeMillis()
-            if (!WaitFillers.dueNow(now, lastFillerEndAtMs, said, fillerSlots.count, taskLinePlaying)) {
+            if (!WaitFillers.dueNow(now, lastFillerEndAtMs, fillerSlots.holding, fillerSlots.count, taskLinePlaying)) {
                 return WaitPlay.NOT_YET
             }
             // Its slot is taken before it plays: a task line deciding now cannot make a fifth (review r2).
@@ -1848,6 +1851,8 @@ internal class CascadeSession(
             // Half-duplex (Bluetooth): his audio through the line is kept and handed on, as for a backchannel.
             listenThroughClip("wait", WaitLinePools.ALL.indexOf(chosen.line))
             clipPlayback.during { playPacedWait(p, pcm, b.tts.sampleRate) }
+            // A task line waiting on the gate spaces itself from this line's end, not the one before.
+            lastFillerEndAtMs = System.currentTimeMillis()
         }
         // The Bluetooth tail settles before his audio counts again; the mark clears even if cut.
         clipPlayback.during { delay(MicReopen.settleMs(CallAudioMode.route(audioManager))) }
@@ -3142,14 +3147,27 @@ internal class CascadeSession(
             scope.launch(loop) {
                 if (!plan.slow) delay(ToolFillers.FAST_DELAY_MS)
                 awaitBackchannelSpacing()
-                val due = ToolFillers.stillDue(
-                    slow = plan.slow,
-                    sameTurn = turn === record,
-                    toolsRunning = toolsInFlight.get() > 0 || record.engineToolsOpen.get() > 0,
-                    answerStarted = reply.anyText,
-                    played = record.fillerPlayed,
-                )
-                if (due) sayToolFiller(plan, reply, record)
+                // A holding line like a wait line ([FillerTiming.holdingAtMs]): never on a wait line's heels.
+                // Once it has had to wait, it plays only while its tool still runs, slow or not.
+                var waited = false
+                while (true) {
+                    val done = playGate.withLock {
+                        val due = ToolFillers.stillDue(
+                            slow = plan.slow && !waited,
+                            sameTurn = turn === record,
+                            toolsRunning = toolsInFlight.get() > 0 || record.engineToolsOpen.get() > 0,
+                            answerStarted = reply.anyText,
+                            played = record.fillerPlayed,
+                        )
+                        val at = FillerTiming.holdingAtMs(lastFillerEndAtMs, fillerSlots.holding, task = true)
+                        val spaced = !taskLinePlaying && System.currentTimeMillis() >= at
+                        if (due && spaced) sayToolFiller(plan, reply, record)
+                        !due || spaced
+                    }
+                    if (done) break
+                    waited = true
+                    delay(WAIT_POLL_MS)
+                }
             }
         }
 
@@ -3229,9 +3247,15 @@ internal class CascadeSession(
         lastToolFiller = line
         val duplex = if (turnTaker?.bargeIn == true) "full" else "half"
         val timing = if (plan.slow) "start" else "late"
-        if (!reply.filler(line) { fillerSlots.giveBack(slot) }) {
+        val unheard = {
+            fillerSlots.giveBack(slot)
+            taskLinePlaying = false
+        }
+        if (!reply.filler(line, unheard)) {
             fillerSlots.giveBack(slot)
         } else {
+            // Queued: no wait line starts until it has played or dropped unheard.
+            taskLinePlaying = true
             record.fillerPlayed = true
             // #521 T1: line_key is the said line's key, `generic` when the tool has no lines of its own;
             // fallback=1 when its own line was not in memory and a generic one stood in.
