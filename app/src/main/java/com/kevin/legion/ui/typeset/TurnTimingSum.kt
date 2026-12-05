@@ -301,7 +301,7 @@ internal fun NumberChip(number: Int) {
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
-        Text(number.toString(), style = CHIP, color = SoftColors.text, textAlign = TextAlign.Center)
+        Text(number.toString(), style = SumType.CHIP, color = SoftColors.text, textAlign = TextAlign.Center)
     }
 }
 
@@ -325,7 +325,7 @@ internal fun LegendEntry(mark: @Composable () -> Unit, label: String, figure: St
         // A floor under the figure, so the columns hold still as a live turn's figures come in.
         Text(
             figure,
-            style = LEGEND_FIGURES,
+            style = SumType.LEGEND_FIGURES,
             color = SoftColors.text,
             textAlign = TextAlign.End,
             modifier = Modifier.widthIn(min = if (sum) ANSWER_FIGURE_MIN else FIGURE_MIN),
@@ -465,11 +465,17 @@ private val RULED_STROKE = 2.dp
 private val HATCH_STEP = 5.dp
 private val HATCH_STROKE = 1.5.dp
 
-/** The chip's numeral: 12, semibold, set in a 14 line so it centres in its square. */
-private val CHIP = TypesetType.caps.copy(
-    letterSpacing = 0.sp,
-    lineHeight = 14.sp,
-    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-)
+/**
+ * The two type styles, in their own object so the bar's arithmetic loads without the type scale: a
+ * plain test of [barSpans] that touched [TypesetType] before the theme would meet it half built.
+ */
+private object SumType {
+    /** The chip's numeral: 12, semibold, set in a 14 line so it centres in its square. */
+    val CHIP = TypesetType.caps.copy(
+        letterSpacing = 0.sp,
+        lineHeight = 14.sp,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    )
 
-private val LEGEND_FIGURES = TypesetType.small.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
+    val LEGEND_FIGURES = TypesetType.small.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TABULAR)
+}
