@@ -44,9 +44,10 @@ class VoiceQuickwinsWiringTest {
         assertTrue(speaker.contains("onAnswerAsked = { answerAsked(eotAtMs) }"))
         assertTrue(bodyOf(s, "answerAsked").contains("answerAskedAtMs == null"))
         // tts_first_ms counts from the reply's first clip asked, not from that clip's own first audio.
-        assertTrue(speaker.contains("answerAudioIn(eotAtMs, now, self?.firstAskedAtMs)"))
+        assertTrue(speaker.contains("answerAudioIn(eotAtMs, now, self)"))
         assertFalse(speaker.contains("ttsAskedAtMs"))
         val audio = bodyOf(s, "answerAudioIn")
+        assertTrue(audio.contains("val askedAtMs = reply?.firstAskedAtMs"))
         assertTrue(audio.indexOf("answerAudioStarted = true") in 0 until audio.indexOf("turnGap?.line(now, askedAtMs)"))
         assertTrue(bodyOf(s, "answerGotGate").contains("answer_hold_ms="))
         // Every turn of his starts a fresh timeline and clears the last turn's marks.
