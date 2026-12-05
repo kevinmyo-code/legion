@@ -1,0 +1,7 @@
+# Local Terraform working files. State lives in the S3 backend, never here.
+.terraform/
+.build/
+*.tfplan
+*.tfvars
+*.tfstate
+*.tfstate.*
