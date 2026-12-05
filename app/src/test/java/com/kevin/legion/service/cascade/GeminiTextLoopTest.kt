@@ -227,12 +227,12 @@ class GeminiTextLoopTest {
     }
 
     @Test
-    fun `parallel calls run at the same time and all results go back in one turn`() = runBlocking<Unit> {
-        val t = Scripted(ok(callEv("add_item", "get_weather")), ok(textEv("Done, and it is mild.")))
+    fun `parallel reads run at the same time and all results go back in one turn`() = runBlocking<Unit> {
+        val t = Scripted(ok(callEv("get_weather", "get_weather")), ok(textEv("It is mild here and there.")))
         val bothStarted = CompletableDeferred<Unit>()
-        val started = Collections.synchronizedSet(mutableSetOf<String>())
-        val exec = TextToolExecutor { name, _, _ ->
-            started.add(name)
+        val started = Collections.synchronizedList(mutableListOf<Int>())
+        val exec = TextToolExecutor { _, args, _ ->
+            started.add(args.getInt("k"))
             if (started.size == 2) bothStarted.complete(Unit)
             // Each waits for the other: only possible if they run concurrently.
             withTimeout(2_000) { bothStarted.await() }
@@ -241,14 +241,57 @@ class GeminiTextLoopTest {
         val l = Collect()
         val r = loop(t).answer(prefix, contents, exec, l)
         assertNull(r.failure)
-        assertEquals(listOf(listOf("add_item", "get_weather")), l.calls)
-        assertEquals(listOf("add_item"), r.writesDone)
+        assertEquals(listOf(listOf("get_weather", "get_weather")), l.calls)
         val second = t.bodies[1].getJSONArray("contents")
         assertEquals(3, second.length()) // user, model (echoed), one user turn with both responses
         val responses = second.getJSONObject(2).getJSONArray("parts")
         assertEquals(2, responses.length())
         assertEquals("id0", responses.getJSONObject(0).getJSONObject("functionResponse").getString("id"))
         assertEquals("model", second.getJSONObject(1).getString("role"))
+    }
+
+    @Test
+    fun `a round with a write runs every call one at a time in the model's order, all results in one turn`() = runBlocking<Unit> {
+        val t = Scripted(ok(callEv("add_item", "get_weather", "add_item")), ok(textEv("Both are in, and it is mild.")))
+        val log = Collections.synchronizedList(mutableListOf<String>())
+        val exec = TextToolExecutor { name, args, _ ->
+            log.add("start $name ${args.getInt("k")}")
+            delay(20)
+            log.add("end $name ${args.getInt("k")}")
+            JSONObject().put("success", true)
+        }
+        val l = Collect()
+        val r = loop(t).answer(prefix, contents, exec, l)
+        assertNull(r.failure)
+        assertEquals(
+            listOf("start add_item 0", "end add_item 0", "start get_weather 1", "end get_weather 1", "start add_item 2", "end add_item 2"),
+            log.toList(),
+        )
+        assertEquals(listOf("add_item", "add_item"), r.writesDone)
+        // Two rounds in all: one of calls, one of words.
+        assertEquals(2, t.bodies.size)
+        val responses = t.bodies[1].getJSONArray("contents").getJSONObject(2).getJSONArray("parts")
+        assertEquals(listOf("id0", "id1", "id2"), (0 until responses.length()).map { responses.getJSONObject(it).getJSONObject("functionResponse").getString("id") })
+    }
+
+    @Test
+    fun `cancelled between the writes of a round, the started one finishes and the rest never run`() = runBlocking<Unit> {
+        val t = Scripted(ok(callEv("add_item", "add_item")), ok(textEv("Never asked.")))
+        val firstStarted = CompletableDeferred<Unit>()
+        val ran = Collections.synchronizedList(mutableListOf<Int>())
+        val exec = TextToolExecutor { _, args, _ ->
+            firstStarted.complete(Unit)
+            delay(200)
+            ran.add(args.getInt("k"))
+            JSONObject().put("success", true)
+        }
+        val job = async(Dispatchers.Default) { loop(t).answer(prefix, contents, exec, Collect()) }
+        firstStarted.await()
+        job.cancelAndJoin()
+        assertTrue(job.isCancelled)
+        // The first write was not cut in half; the second never started.
+        assertEquals(listOf(0), ran.toList())
+        assertEquals(1, t.bodies.size)
     }
 
     @Test

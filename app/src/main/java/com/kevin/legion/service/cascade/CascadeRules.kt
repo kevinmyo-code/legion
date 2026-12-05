@@ -7,6 +7,7 @@ import com.kevin.legion.service.TextChatEngine
 import com.kevin.legion.service.checkin.ClosingLines
 import com.kevin.legion.service.tools.LiveSurface
 import com.kevin.legion.service.tools.ToolReads
+import com.kevin.legion.service.tools.day.ChecklistAdds
 import com.kevin.legion.service.tools.day.RelativeDay
 import com.kevin.legion.service.tools.day.SpokenClock
 import com.kevin.legion.service.turn.AudioRoute
@@ -477,6 +478,8 @@ object ScriptedLines {
         val confirmed: Boolean = true,
         /** A router's write (`ask_*`): its own words may carry more than the change ([ClosingRound]). */
         val router: Boolean = false,
+        /** The lines of a several-line add that did not go in (the result's `not_added`), said by name. */
+        val missed: List<String> = emptyList(),
     ) {
         /** What code says for it when it went through: a phrase, the generic line, or nothing. */
         val said: Boolean get() = ok && changed && !silent
@@ -522,7 +525,25 @@ object ScriptedLines {
             silent = name in SILENT || "$name/$action" in SILENT,
             confirmed = confirmed,
             router = router,
+            missed = missedOf(response),
         )
+    }
+
+    /** The result's lines that did not go in (its `not_added`, [ChecklistAdds.NOT_ADDED]), in order. */
+    private fun missedOf(response: org.json.JSONObject): List<String> {
+        val arr = response.optJSONArray(ChecklistAdds.NOT_ADDED) ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.optString("item")?.trim() }
+            .filter { it.isNotEmpty() }
+    }
+
+    /** What code says for the lines of a call that did not go in: by name, or counted when too long. */
+    private fun missedLine(missed: List<String>): String {
+        val names = ChecklistAdds.spoken(missed)
+        return if (missed.size > 1 && names == "${missed.size} items") {
+            "${missed.size} of them didn't go in."
+        } else {
+            "${names.replaceFirstChar { it.uppercase() }} didn't go in."
+        }
     }
 
     /** [writeFact] for a call as the model sent it, judged on the tool it stands for. */
@@ -559,6 +580,8 @@ object ScriptedLines {
         val parts = mutableListOf<String>()
         if (kept.isNotEmpty()) parts += doneText(kept + listOfNotNull("and $more more".takeIf { more > 0 }))
         if (generic) parts += GENERIC_DONE
+        // A several-line add that went in only in part: what did not go in is said too, never left to the model.
+        said.filter { it.missed.isNotEmpty() }.forEach { parts += missedLine(it.missed) }
         unconfirmedLine(unsure)?.let { parts += it }
         return parts.joinToString(" ").replace("?", "").ifEmpty { null }
     }

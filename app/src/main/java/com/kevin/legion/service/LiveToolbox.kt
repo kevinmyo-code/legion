@@ -60,6 +60,7 @@ import com.kevin.legion.gmail.GmailAuth
 import com.kevin.legion.gmail.GmailClient
 import com.kevin.legion.gmail.GmailToolLogic
 import com.kevin.legion.checklists.ChecklistController
+import com.kevin.legion.service.tools.day.ChecklistAdds
 import com.kevin.legion.service.tools.day.DateCarry
 import com.kevin.legion.service.tools.day.EventRemoval
 import com.kevin.legion.service.tools.day.ListRouting
@@ -3497,9 +3498,9 @@ object LiveToolbox {
                 // `add` carrying only `item` is not in doubt, so it is taken; the tool description
                 // says so in one clause, because an alias the description hides is a rule the
                 // model can only find by failing.
-                val itemAlias = args.optString("item").trim()
-                val textArg = args.optString("text").trim().ifBlank { itemAlias }
-                if (textArg.isBlank()) {
+                // 12-04: several lines are one call (`items`), so "add A, B and C" is one model round.
+                val lines = ChecklistAdds.lines(args)
+                if (lines.isEmpty()) {
                     // Says the parameter, not just the question - CLAUDE.md section 7 wants a
                     // failure that states what did NOT happen AND what would fix it. The "you
                     // sent" clause appears only when the key really was present (empty, since a
@@ -3512,12 +3513,6 @@ object LiveToolbox {
                             "\"${checklist.name}\".",
                     )
                 }
-                // Phone audit 2026-11-19: a line literally named "it" was added. A closed word list,
-                // matched on the whole item only, never a reading of what he meant.
-                if (isBareReference(textArg)) {
-                    return result(false, "Nothing was added: \"$textArg\" names nothing. What should I add?")
-                        .put("needs_answer", true)
-                }
                 val unit = args.optString("unit").trim().ifBlank { null }
                 val target = if (args.has("target") && !args.isNull("target")) args.optDouble("target") else null
                 val direction = when (args.optString("direction").trim().lowercase()) {
@@ -3525,19 +3520,34 @@ object LiveToolbox {
                     "at_most" -> MeasureDirection.AT_MOST.name
                     else -> null
                 }
-                val sortOrder = ChecklistController.itemsFor(context, checklist.id).size
-                val added = ChecklistController.addItem(
-                    context,
-                    checklistId = checklist.id,
-                    text = textArg,
-                    sortOrder = sortOrder,
-                    measureUnit = unit,
-                    measureTarget = target,
-                    measureDirection = direction,
-                )
+                // One line after another, in his order, each at the next position on the list.
+                val first = ChecklistController.itemsFor(context, checklist.id).size
+                val outcomes = lines.mapIndexed { i, line ->
+                    // Phone audit 2026-11-19: a line literally named "it" was added. A closed word list,
+                    // matched on the whole item only, never a reading of what he meant.
+                    if (isBareReference(line)) {
+                        ChecklistAdds.NotAdded(line, ChecklistAdds.NAMES_NOTHING, asks = true)
+                    } else {
+                        try {
+                            val added = ChecklistController.addItem(
+                                context,
+                                checklistId = checklist.id,
+                                text = line,
+                                sortOrder = first + i,
+                                measureUnit = unit,
+                                measureTarget = target,
+                                measureDirection = direction,
+                            )
+                            ChecklistAdds.Added(added.text)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception) {
+                            ChecklistAdds.NotAdded(line, ChecklistAdds.NOT_SAVED)
+                        }
+                    }
+                }
                 // `item` and `list`: what the phone's done line names (2026-11-19), never the message.
-                return result(true, "Added \"${added.text}\" to \"${checklist.name}\".")
-                    .put("item", added.text).put("list", checklist.name)
+                return ChecklistAdds.result(checklist.name, outcomes)
             }
 
             "read" -> {

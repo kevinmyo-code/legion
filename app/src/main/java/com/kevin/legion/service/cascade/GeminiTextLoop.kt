@@ -10,11 +10,7 @@ import com.kevin.legion.service.TextChatEngine
 import com.kevin.legion.service.TextFailure
 import com.kevin.legion.service.TextToolExecutor
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -36,7 +32,8 @@ typealias WriteFacts = (name: String, args: JSONObject, response: JSONObject, ok
  * What it adds:
  * - **Streaming** (`streamGenerateContent?alt=sse`): text reaches [Listener.onText] as it arrives,
  *   so the first sentence can be spoken while the model is still writing.
- * - **Parallel tools**: every call of a round runs at once, and all results go back in one turn.
+ * - **Every call of a round** runs, and all results go back in one turn: reads at once, a round
+ *   with a write one call at a time in the model's order ([RoundCalls]).
  * - **Explicit cache** ([ContextCacheStore]) with an inline fallback: a cache that is not ready yet
  *   or that a request reports broken costs one inline request, never a failed turn.
  * - **Google Search** with function calling (`includeServerSideToolInvocations`); a reply grounded
@@ -418,15 +415,9 @@ class GeminiTextLoop(
                 listener.onToolCalls(live.map { it.name })
                 listener.onToolsStarting(live.map { it.name to it.args })
             }
-            val ran = coroutineScope {
-                calls.map { call ->
-                    val no = refused[call]
-                    if (no != null) {
-                        CompletableDeferred(Ran(AgentProtocol.ToolResult(call.name, call.id, no), null))
-                    } else {
-                        async { runOne(call, executor, listener, state) }
-                    }
-                }.awaitAll()
+            val ran = RoundCalls.run(calls, { isMutating(it.name, it.args) }) { call ->
+                refused[call]?.let { Ran(AgentProtocol.ToolResult(call.name, call.id, it), null) }
+                    ?: runOne(call, executor, listener, state)
             }
             if (settleAfterCalls) endRound()
             sayWrites(ran, state, listener)
