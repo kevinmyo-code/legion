@@ -309,7 +309,9 @@ class CascadeWiringTest {
         for (check in listOf("CrisisDetector.detect(heard)", "endsConversation(stt.text)", "heard.isBlank()")) {
             assertTrue("$check must come before a draft is taken", run.indexOf(check) in 0 until take)
         }
-        assertTrue(bodyOf(s, "answerTurn").contains("it.adopt(executorFor(record, seq, it.offered), listenerFor(record, reply))"))
+        // The draft's tools run through the router's watch (its reads are his last turn's, ADR 0097).
+        val adopt = "it.adopt(router.watch(executorFor(record, seq, it.offered)), listenerFor(record, reply))"
+        assertTrue(bodyOf(s, "answerTurn").contains(adopt))
         // The draft path never speaks and never reaches a tool runner: both come only with adopt().
         for (name in listOf("onMaybeEnd", "startDraftAnswer", "watchCloudSilence", "startCloudDraft", "onPartialText")) {
             val body = bodyOf(s, name)

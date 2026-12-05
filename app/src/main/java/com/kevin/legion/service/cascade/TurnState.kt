@@ -50,4 +50,9 @@ internal class TurnState {
 
     /** A closing round's text was not spoken: it followed confirmed writes alone ([ClosingRound]). */
     var closingDropped = false
+
+    /** Code's read ahead of round 1 ([GeminiTextLoop.answer]'s `routed`), and where it sits in the contents. */
+    var router: RouterReads.Outcome? = null
+    var seedAt = -1
+    val seeded: Boolean get() = router?.seeded == true
 }
