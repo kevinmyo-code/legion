@@ -101,7 +101,7 @@ Format and the test for whether something deserves an ADR:
 | 0094 | [[0094-net-cash\|Net cash: checking minus every card, pending counted as spent]] | accepted | 2026-11-16 | - |
 | 0095 | [[0095-alfreds-brain-runs-on-the-engine\|Alfred's model loop runs on the engine; the phone is a thin limb]] | accepted | 2026-11-17 | 2026-12-04 |
 | 0096 | [[0096-agent-graph-router-and-specialists\|The agent graph: a code router, a specialist per domain, a generalist for misses]] | accepted | 2026-11-17 | - |
-| 0097 | [[0097-router-run-reads\|Router-run reads: code may run the read a question plainly asks for]] | accepted | 2026-11-17 | 2026-12-04 |
+| 0097 | [[0097-router-run-reads\|Router-run reads: code may run the read a question plainly asks for]] | accepted | 2026-11-17 | 2026-12-05 |
 | 0098 | [[0098-limbs-device-contract-and-relay\|Limbs: one device contract, and a relay for what only a device can do]] | accepted | 2026-11-17 | 2026-12-04 |
 | 0099 | [[0099-engine-mail-read-draft-send\|The engine reads, drafts and sends Kevin's mail, read-through only]] | accepted | 2026-11-17 | - |
 | 0100 | [[0100-agent-runtime-traces-and-eval-gates\|The agent runtime is a reusable package; traces and eval suites gate every release]] | accepted | 2026-11-17 | - |
@@ -109,7 +109,7 @@ Format and the test for whether something deserves an ADR:
 | 0102 | [[0102-web-assistant-voice-on-the-engine-cascade\|The web assistant's voice runs on the engine's cascade, with the phone's behaviour]] | accepted | 2026-11-17 | - |
 | 0103 | [[0103-demo-voice-first-and-browser-turn-taking\|The demo is voice-first, and the browser takes turns the way the phone does]] | accepted | 2026-11-17 | - |
 | 0104 | [[0104-one-voice-speech-on-the-engine-shared-voice-module\|One voice: speech on the engine, a shared Android voice module, persona by surface]] | accepted | 2026-11-19 | 2026-12-04 |
-| 0105 | [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone\|On the phone, Alfred's brain and speech stay on the phone; the engine is data]] | accepted | 2026-12-04 | - |
+| 0105 | [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone\|On the phone, Alfred's brain and speech stay on the phone; the engine is data]] | accepted | 2026-12-04 | 2026-12-05 |
 
 ## Superseded
 
