@@ -18,7 +18,12 @@ package com.kevin.legion.service.cascade
  * first_sound_ms when the first sound was heard (the playback head moved, [heard]), handed_ms when it
  * was handed to the player, from the end-of-turn decision; after_speech from his last voiced frame.
  */
-internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Long = 0L) {
+internal class TurnGap(
+    private val eotAtMs: Long,
+    private val speechEndAtMs: Long = 0L,
+    /** The turn's on-screen readout ([TurnTimingMarks]), null while it is off. */
+    val timing: TurnTimingMarks? = null,
+) {
     private class Sound(val kind: String, val startMs: Long, var endMs: Long?)
 
     /** The turn's first tool and first text ([TurnFacts]), for its filler lines and [line]. */
@@ -78,6 +83,7 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
     }
 
     private fun soundLine(heard: Long?): String {
+        timing?.mark(TurnMark.Heard(firstKind, heard))
         val kind = firstKind?.let { if (it == BACKCHANNEL) "ack" else it } ?: "none"
         val handed = firstKind?.let { "${firstAtMs - eotAtMs}" } ?: "none"
         val afterSpeech = if (heard != null && speechEndAtMs > 0) "${heard - speechEndAtMs}" else "none"
@@ -109,6 +115,7 @@ internal class TurnGap(private val eotAtMs: Long, private val speechEndAtMs: Lon
     fun line(answerAtMs: Long, ttsAskedAtMs: Long? = null): String? {
         if (logged) return null
         logged = true
+        timing?.mark(TurnMark.AnswerInHand(answerAtMs, ttsAskedAtMs))
         var cursor = eotAtMs
         var after = EOT
         var maxGap = 0L

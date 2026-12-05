@@ -35,6 +35,7 @@ import com.kevin.legion.service.AssistantIgnition
 import com.kevin.legion.service.WakeEngineKind
 import com.kevin.legion.service.WakeWordEngine
 import com.kevin.legion.service.WakeWordPreferences
+import com.kevin.legion.service.cascade.TurnTimingSettings
 import com.kevin.legion.service.cascade.VoiceEngineSettings
 import com.kevin.legion.service.conversationlog.ConversationLog
 import com.kevin.legion.service.conversationlog.TurnLog
@@ -114,6 +115,7 @@ fun AssistantSettingsScreen(
     val turnsHeld by TurnLog.held.collectAsState()
     var editedPlaybookCount by remember { mutableStateOf(0) }
     var testTurns by remember { mutableStateOf(TestTurnSettings.allowed(context)) }
+    var showTurnTiming by remember { mutableStateOf(TurnTimingSettings.show(context)) }
 
     suspend fun reloadActiveProfile() {
         val profile = CompanionProfileStore.activeProfile(context)
@@ -436,6 +438,19 @@ fun AssistantSettingsScreen(
                     onSelect = { unit ->
                         Temp.setUnit(context, unit)
                         temperatureUnit = unit
+                    },
+                )
+
+                // The phone's own per-turn timing on the conversation screen (TurnTiming). Off by default.
+                Spacer(Modifier.height(8.dp))
+                VoiceTurnRow(
+                    title = "Show turn timing",
+                    explanation = "after each thing you say, show how long it took until the first sound and " +
+                        "until the answer, as measured on this phone. Applies from the next conversation.",
+                    enabled = showTurnTiming,
+                    onToggle = { on ->
+                        TurnTimingSettings.setShow(context, on)
+                        showTurnTiming = on
                     },
                 )
 
