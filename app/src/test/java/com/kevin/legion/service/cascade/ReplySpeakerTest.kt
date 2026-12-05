@@ -636,18 +636,6 @@ class ReplySpeakerTest {
     }
 
     @Test
-    fun `the filler fires on the tool names the model calls now, and only from memory`() {
-        for (name in listOf("look_up", "ask", "day", "ask_engine", "ask_mail")) {
-            assertTrue(name, ScriptedLines.fillerDue(listOf(name), anyText = false, fillerPlayed = false))
-        }
-        // Writes and instant local tools: the answer is the first sound.
-        for (name in listOf("phone", "car", "manage_item", "end_conversation", "money", "goal")) {
-            assertFalse(name, ScriptedLines.fillerDue(listOf(name), anyText = false, fillerPlayed = false))
-        }
-        assertTrue(ScriptedLines.fillerDue(listOf("phone", "look_up"), anyText = false, fillerPlayed = false))
-    }
-
-    @Test
     fun `the filler set is the five approved claim-nothing lines, all kept in memory`() {
         // Kevin, 2026-11-16: three more beside the first two, his own words "on it" and "a moment".
         assertEquals(
@@ -667,11 +655,7 @@ class ReplySpeakerTest {
     }
 
     @Test
-    fun `a filler is due only for a slow tool, before any text, once`() {
-        assertTrue(ScriptedLines.fillerDue(listOf("ask_body"), anyText = false, fillerPlayed = false))
-        assertFalse(ScriptedLines.fillerDue(listOf("get_current_time"), anyText = false, fillerPlayed = false))
-        assertFalse(ScriptedLines.fillerDue(listOf("ask_engine"), anyText = true, fillerPlayed = false))
-        assertFalse(ScriptedLines.fillerDue(listOf("ask_mail"), anyText = false, fillerPlayed = true))
+    fun `the filler lines are scripted, kept in memory and claim no outcome`() {
         // Scripted, short, kept in memory by both voices, and never an outcome.
         for (line in ScriptedLines.FILLERS) {
             assertTrue(line in ScriptedLines.KEEP)

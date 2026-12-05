@@ -256,10 +256,8 @@ class AriaBrain private constructor(context: Context) {
         // ([localDates]), so "tomorrow" or "Sunday" never rests on the model's own date arithmetic.
         sb.append("\n\n").append(localDates(RelativeDay.now()))
             .append(" ").append(whereAndWhen())
-        sb.append(" You do NOT have a clock and cannot tell the time on your own. " +
-            "Whenever the user asks the time, or the answer depends on it, call the " +
-            "day tool (get_current_time) and use what it returns. Never guess a time - a confidently " +
-            "wrong one is worse than a moment's pause.")
+        // The voice cascade swaps this sentence for its per-turn stamp ([CascadePrompt.STAMP_CLAUSE]).
+        sb.append(NO_CLOCK_CLAUSE)
 
         // Driver's self-set profile (control panel -> About You): name + anything
         // they chose to share. Kept prominent near the top so the assistant addresses them
@@ -441,6 +439,7 @@ class AriaBrain private constructor(context: Context) {
         // only accurate as of the moment a conversation opens, which is why
         // get_current_time exists as well - a long conversation must re-read
         // the clock rather than trust this note.
+        // The voice cascade takes it off again ([withoutClockNote]): it stamps every turn of his instead.
         sb.appendSection(clockNote(RelativeDay.now()))
 
         // Issue #452: the last chats, read beside the continuity note's own engine read so the two
@@ -1121,9 +1120,11 @@ internal const val CHAT_FIRST_CLAUSE =
  * segments without a second copy of this text. Never in the pack: it carries [CANNOT_CLAUSE].
  */
 internal val SHARED_TOOL_RULES =
-    "Use your search tool for anything current or specific - news, scores, prices, weather " +
+    // 12-04: "anything current or specific" sent a chat question (an octopus fact) to Google Search on
+    // every run; a fact that does not change is the model's own to answer.
+    "Use your search tool only for what changes - news, scores, prices, weather " +
     "and forecasts - and whenever the user asks you to look something up, " +
-    "and base your answer on what it finds. " +
+    "and base your answer on what it finds. General knowledge needs no search. " +
     CHAT_FIRST_CLAUSE +
     // 2026-10-27 (Kevin): tool results are written as plain facts, and read out word for word
     // they break the register. The facts, including "nothing was written", must still arrive.
@@ -1205,9 +1206,29 @@ internal fun localDates(now: java.time.ZonedDateTime): String {
         "Every date you say or pass to a tool is his local date, never a UTC one."
 }
 
+/**
+ * The base instruction's clock sentence: no clock, ask the tool. The voice cascade replaces it with its
+ * per-turn stamp rule ([com.kevin.legion.service.cascade.CascadePrompt.split]).
+ */
+internal const val NO_CLOCK_CLAUSE = " You do NOT have a clock and cannot tell the time on your own. " +
+    "Whenever the user asks the time, or the answer depends on it, call the " +
+    "day tool (get_current_time) and use what it returns. Never guess a time - a confidently " +
+    "wrong one is worse than a moment's pause."
+
+private const val CLOCK_NOTE_HEAD = "Right now it is "
+
+/**
+ * [AriaBrain.buildLiveContext] with its first section, the [clockNote], taken off. The voice cascade
+ * builds the live context once per conversation and stamps every turn of his with the time instead
+ * ([com.kevin.legion.service.cascade.CascadePrompt.contents]), so a note read at the opening would only
+ * go stale beside the stamps.
+ */
+internal fun withoutClockNote(live: String): String =
+    if (live.startsWith(CLOCK_NOTE_HEAD)) live.substringAfter("\n\n", "") else live
+
 /** The live context's clock line, read on [now]'s own clock with its UTC offset. */
 internal fun clockNote(now: java.time.ZonedDateTime): String =
-    "Right now it is ${now.format(CLOCK_STAMP)}, his local time (UTC${offsetText(now)}). Call day " +
+    "$CLOCK_NOTE_HEAD${now.format(CLOCK_STAMP)}, his local time (UTC${offsetText(now)}). Call day " +
         "get_current_time rather than reusing this if the conversation has been going a while."
 
 /** The shared rules between [RECORD_FACTS] and [CURRENCY_CLAUSE]. Fixed in code, see [SHARED_TOOL_RULES]. */

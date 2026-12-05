@@ -362,7 +362,8 @@ class VoiceSpeedWiringTest {
         // back if it is not queued or is dropped unheard...
         val task = bodyOf(s, "sayToolFiller")
         assertTrue(task.indexOf("fillerSlots.take()") in 0 until task.indexOf("reply.filler("))
-        assertTrue(task.contains("reply.filler(line) { fillerSlots.giveBack(slot) }"))
+        assertTrue(task.contains("reply.filler(line, unheard)"))
+        assertTrue(task.substringAfter("val unheard = {").substringBefore("}").contains("fillerSlots.giveBack(slot)"))
         // ...and a wait line takes its slot under the play gate, before it is said.
         val play = bodyOf(s, "playWaitFiller")
         val gate = play.substring(play.indexOf("playGate.withLock"))
