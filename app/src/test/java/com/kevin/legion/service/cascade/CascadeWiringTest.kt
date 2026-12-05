@@ -324,6 +324,14 @@ class CascadeWiringTest {
         assertTrue(bodyOf(s, "swapToCloud").contains("discardDraft("))
     }
 
+    @Test
+    fun `a router read not put in the turn is marked not used on the timing page, dropped or taken back`() {
+        // The loop's side (GeminiTextLoopRouterReadTest) and the page's (TurnTimingTest) are run; this is the join.
+        val s = session()
+        assertTrue(bodyOf(s, "onRouterReadDropped").contains("record.timing?.mark(TurnMark.ToolUnused(read.name))"))
+        assertTrue(bodyOf(s, "onRouterUnseed").contains("onRouterReadDropped(read)"))
+    }
+
     // --- voice quick wins (2026-11-16) -------------------------------------------------------------
 
     @Test

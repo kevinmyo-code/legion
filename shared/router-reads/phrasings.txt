@@ -6,16 +6,17 @@
 #
 # The rule: a read runs only when the whole sentence is one known question, optionally followed
 # by exactly one day the code resolves itself (today, tonight, tomorrow, a part of either, this
-# week, or a weekday that is not today's). Any other word left over means no read. A rule with a
-# slot (a list's name, a subject, an item) takes one to three bare words there: no joint, no second
-# clause, no time, no change, no filler after the item ("again", "thanks"), nothing from the ID vault.
-# An item's own name may hold one of those words (half and half, Just Egg): it reads nothing, and the
-# model searches itself; a filler searched as part of the item would find another purchase. A subject
-# with no word a recall scores (a pronoun, two letters) reads nothing. An item or a subject is
-# searched for, and a search that finds nothing is never put in the turn (phone:
-# GeminiTextLoopRouterReadTest), so an item said with a word too many costs one search, never a false
-# "no record". This file says which read runs, not what it finds. A sentence that says the
-# companion's name (the `companion:` line below) reads nothing.
+# week, or a weekday that is not today's). Any other word left over means no read. A list's name
+# is one to three bare words: no joint, no second clause, no time, no change, no filler ("again",
+# "thanks"), nothing from the ID vault. An item or a subject is searched for, so it reads only when
+# it is ONE word of letters (a leading article dropped), none of those words: the one case where his
+# words are what the model's own search would send. Any more words and the model would search a
+# cleaned-up item his words need not find ("our coffee" finds only an older "Our Family coffee"), so
+# nothing is read and the model searches itself. A subject must also be the one word a recall scores
+# (not a pronoun, two letters, or a possessive). A search that finds nothing is never put in the turn
+# (phone: GeminiTextLoopRouterReadTest), never a false "no record". This file says which read runs,
+# not what it finds. A sentence that says the companion's name (the `companion:` line below) reads
+# nothing.
 #
 # Row:   sentence | expected | flag | flag ...
 # expected:
@@ -393,7 +394,14 @@ what's in your memory | memories
 what do you know about me | memories
 what do you remember about Mia | recall mia
 what do you remember about the trip | recall trip
-what do you remember about Mia's birthday | recall mia's birthday
+what do you remember about Mia's birthday | none
+what do you remember about Mia's | none
+what do you remember about her mom | none
+what do you remember about her though | none
+what do you remember about her garden | none
+what do you remember about my morning routine | none
+what do you remember about passport | none
+what do you remember about SSN | none
 what do you know about black holes | none
 what do you remember about my passport | none
 what do you remember about my passport number | none
@@ -427,9 +435,12 @@ what does Mia remember about me | none
 
 # ---- when something was last bought ----
 when did I last buy milk | last_bought milk
-when did we last buy paper towels | last_bought paper towels
+when did I last buy eggs | last_bought eggs
+when did we last buy the coffee | last_bought coffee
 when was the last time we bought coffee | last_bought coffee
-when did I last buy a printer cartridge | last_bought printer cartridge
+when did we last buy paper towels | none
+when did I last buy a printer cartridge | none
+when did I last buy t-shirts | none
 when did I last buy milk at Costco | none
 when did I last buy milk and eggs | none
 when did I last buy something | none
@@ -457,20 +468,22 @@ buy milk | none
 when did Mia last buy milk | none
 how much did I pay for milk | none
 
-# ---- an item said with a word the bought log does not hold (B4): the read runs as said, finds no
-# purchase on a real log, and is not put in the turn; the model may search cleaner words itself ----
-when did I last buy my vitamins | last_bought my vitamins
-when was the last time I bought any eggs | last_bought any eggs
-when did I last buy any coffee | last_bought any coffee
-when did we last buy our coffee | last_bought our coffee
-when did I last buy milk though | last_bought milk though
-when did we last buy more milk | last_bought more milk
-when did I last buy her flowers | last_bought her flowers
-when did I last buy uh milk | last_bought uh milk
-when did I last buy Mia a present | last_bought mia a present
-
-# ---- a filler inside the item would narrow the search to another purchase (milk and eggs to a
-# custard tart): no read, the model decides; an item's own name with such a word reads nothing too ----
+# ---- an item of more than one word: a word the model would drop narrows the search to another
+# purchase ("our coffee" to "Our Family coffee", "new shoes" to "New Balance shoes", "milk and eggs"
+# to a custard tart). No read; the model searches the item it makes of his words ----
+when did I last buy my vitamins | none
+when was the last time I bought any eggs | none
+when did I last buy any coffee | none
+when did we last buy our coffee | none
+when did I last buy new shoes | none
+when did I last buy good eggs | none
+when did I last buy milk though | none
+when did we last buy more milk | none
+when did I last buy her flowers | none
+when did I last buy uh milk | none
+when did I last buy Mia a present | none
+when did I last buy simply juice | none
+when did I last buy my ice cream | none
 when did I last buy vitamins now | none
 when did I last buy just eggs | none
 when did I last buy eggs and bacon | none

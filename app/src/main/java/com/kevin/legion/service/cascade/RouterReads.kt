@@ -46,11 +46,13 @@ class RouterRead(
  * bought, the budget names, and the day follow-up "and tomorrow?" after a calendar read. Balances,
  * what is left in the budgets and a month's spend have no direct read on the phone: their read is the
  * money helper the model would ask (`look_up` `ask_money`), asked in his own words, to read only. A
- * slot (a list's name, an item, a subject) is one to three bare words ([slot]); a list that does not
- * exist fails its read, and a failed read is never put in the turn. Nor is a search of his words that
- * found nothing ([found]): an item said with a word too many finds no purchase, and "no record" is
- * never the model's first round. A sentence that names the companion has a word left over, so it
- * reads nothing. Not here: the engine's guard
+ * list's name is one to three bare words ([slot]), and a list that does not exist fails its read; a
+ * failed read is never put in the turn. An item or a subject is searched for, so it reads only when
+ * it is one clean word ([word]): the one case where his words are the words the model's own call
+ * would search. Any more and the model would search a cleaned-up subject his words need not find, so
+ * nothing is read. Nor is a search that found nothing put in the turn ([found]): "no record" is never
+ * the model's first round. A sentence that names the companion has a word left over, so it reads
+ * nothing. Not here: the engine's guard
  * (`router_guard.py`), its code-said answers, the time.
  *
  * What may never be a router read (`RouterReadsTest` checks every rule's call): a write, mail, web
@@ -184,14 +186,15 @@ object RouterReads {
         Plain(
             Regex("^(?:what do you (?:remember|know) about me|what do you remember|what(?:'s| is) in your memory)$"),
         ) { _, _ -> RouterRead("memories", MEMORY, JSONObject().put("action", "list")) },
-        // A subject with no word a recall scores (a pronoun, a two-letter name) would read the newest memories.
+        // One word, and the one word a recall scores: a pronoun or a two-letter name scores none and would
+        // read the newest memories, a possessive scores another word.
         Plain(Regex("^what do you remember about (.+)$")) { said, _ ->
-            slot(said)?.takeIf { MemoryScore.terms(it).isNotEmpty() }?.let {
+            word(said)?.takeIf { MemoryScore.terms(it) == listOf(it) }?.let {
                 RouterRead("recall", MEMORY, JSONObject().put("action", "recall").put("query", it), it, "count")
             }
         },
         Plain(Regex("^(?:when did $WE last buy|when was the last time $WE bought) (.+)$")) { said, _ ->
-            slot(said)?.let {
+            word(said)?.let {
                 val args = JSONObject().put("action", "last_bought").put("item", it)
                 RouterRead("last_bought", MONEY, args, it, PurchaseToolbox.MATCHES)
             }
@@ -233,6 +236,9 @@ object RouterReads {
 
     /** A slot word: letters, an apostrophe or a hyphen, nothing else. */
     private val SLOT_WORD = Regex("[a-z][a-z'-]*")
+
+    /** A searched slot ([word]): letters only, nothing else. */
+    private val CLEAN_WORD = Regex("[a-z]+")
     private val ARTICLE = Regex("^(?:a|an|the|some) ")
 
     /**
@@ -262,6 +268,13 @@ object RouterReads {
         val words = bare.split(' ')
         return bare.takeIf { words.size <= MAX_SLOT_WORDS && words.all { SLOT_WORD.matches(it) && it !in NOT_A_SLOT } }
     }
+
+    /**
+     * [said] as a searched slot (an item, a subject): one word of letters, a leading article dropped, and
+     * none of [NOT_A_SLOT]. Only then is it what the model's own search would send.
+     */
+    private fun word(said: String): String? =
+        said.replaceFirst(ARTICLE, "").takeIf { CLEAN_WORD.matches(it) && it !in NOT_A_SLOT }
 
     private val FOLLOW_UP = Regex("^(?:and|what about|how about)$REST")
 

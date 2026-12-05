@@ -166,7 +166,7 @@ class RouterReadsTest {
         val list = pick("What's on my Packing list?")!!
         assertEquals("packing", list.args.getString("list"))
         assertEquals("milk", pick("when did I last buy the milk")!!.args.getString("item"))
-        assertEquals("mia's birthday", pick("what do you remember about Mia's birthday")!!.args.getString("query"))
+        assertEquals("trip", pick("what do you remember about the trip")!!.args.getString("query"))
         for (words in listOf(
             "what's on my work to-do list", "what's on my packing and camping list", "what's on my Friday list",
             "when did I last buy milk at Costco", "when did I last buy something",
@@ -181,16 +181,20 @@ class RouterReadsTest {
     }
 
     @Test
-    fun `a filler inside the item reads nothing, and a search counts what it found`() {
-        // Searched whole, a filler narrows the search to another purchase ("milk and eggs" finds a custard tart).
+    fun `an item of more than one word reads nothing, and a search counts what it found`() {
+        // Searched whole, a word the model would drop narrows the search to another purchase: "our coffee"
+        // finds only an older "Our Family coffee", "new shoes" finds "New Balance shoes".
         for (words in listOf(
-            "when did I last buy milk and eggs", "when did I last buy vitamins now", "when did I last buy just eggs",
-            "when did I last buy eggs and bacon", "when did I last buy milk and cookies",
-            "when did I last buy half and half",
+            "when did we last buy our coffee", "when did I last buy new shoes", "when did I last buy milk and eggs",
+            "when did I last buy vitamins now", "when did I last buy just eggs", "when did I last buy half and half",
+            "when did we last buy paper towels", "when did I last buy my vitamins", "when did I last buy t-shirts",
         )) {
             assertNull(words, pick(words))
         }
-        assertEquals(PurchaseToolbox.MATCHES, pick("when did I last buy cream cheese")!!.found)
+        for (item in listOf("milk", "eggs", "coffee")) {
+            assertEquals(item, pick("when did I last buy $item")!!.args.getString("item"))
+        }
+        assertEquals(PurchaseToolbox.MATCHES, pick("when did I last buy coffee")!!.found)
         assertEquals("count", pick("what do you remember about Mia")!!.found)
         // Not a search: an empty list or an empty day is the answer, and is handed over as it came.
         for (words in listOf("what's on my packing list", "what's on my calendar today", "what do you remember")) {
@@ -199,17 +203,20 @@ class RouterReadsTest {
     }
 
     @Test
-    fun `a subject with no word a recall scores reads nothing`() {
-        for (subject in listOf("her", "him", "his", "hers", "she", "he", "us", "we", "them", "they", "it", "Al")) {
+    fun `a subject reads only when it is the one word a recall scores`() {
+        for (subject in listOf(
+            "her", "him", "his", "hers", "she", "he", "us", "we", "them", "they", "it", "Al", "Mia's", "passport",
+            "SSN", "her garden", "her mom", "her though", "my morning routine", "Mia's birthday",
+        )) {
             assertNull(subject, pick("what do you remember about $subject"))
         }
-        assertEquals("her garden", pick("what do you remember about her garden")!!.args.getString("query"))
+        assertEquals("mia", pick("what do you remember about Mia")!!.args.getString("query"))
         assertEquals("amy", pick("what do you remember about Amy")!!.args.getString("query"))
     }
 
     @Test
     fun `a search with nothing found, or no count, is not a find`() {
-        val read = pick("when did I last buy milk though")!!
+        val read = pick("when did I last buy milk")!!
         assertFalse(RouterReads.found(read, JSONObject().put("success", true).put(PurchaseToolbox.MATCHES, 0)))
         assertFalse(RouterReads.found(read, JSONObject().put("success", true)))
         assertTrue(RouterReads.found(read, JSONObject().put("success", true).put(PurchaseToolbox.MATCHES, 2)))

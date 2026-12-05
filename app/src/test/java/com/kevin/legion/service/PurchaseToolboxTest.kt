@@ -179,9 +179,9 @@ class PurchaseToolboxTest {
 
     @Test
     fun `last counts the entries it matched, so the router seeds a find and never a no record`() {
-        // The read the router runs for an item said with a word too many, through the real tool.
-        val read = RouterReads.pick("when did I last buy shampoo though", LocalDate.of(2026, 10, 4))!!
-        val none = call("action" to "last", "item" to "shampoo though")
+        // The read the router runs for a one-word item, through the real tool: first a log that holds none.
+        val read = RouterReads.pick("when did I last buy shampoo", LocalDate.of(2026, 10, 4))!!
+        val none = call("action" to "last", "item" to "shampoo")
         assertEquals(0, none.getInt(PurchaseToolbox.MATCHES))
         assertFalse(RouterReads.found(read, none))
         backend.last = PurchaseOutcome.Ok(

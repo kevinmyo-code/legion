@@ -210,13 +210,13 @@ class GeminiTextLoopRouterReadTest {
     @Test
     fun `a search that found nothing is not put in the turn - the model searches cleaner words itself`() =
         runBlocking {
-            val routed = searched("when did I last buy milk though")
-            val milk = JSONObject().put("action", "last_bought").put("item", "milk")
-            val found = JSONObject().put("success", true).put("message", "You logged \"milk\" on Nov 30 (Mia).")
+            val routed = searched("when did I last buy oatmilk")
+            val milk = JSONObject().put("action", "last_bought").put("item", "oat milk")
+            val found = JSONObject().put("success", true).put("message", "You logged \"oat milk\" on Nov 30 (Mia).")
                 .put(PurchaseToolbox.MATCHES, 1)
-            val noRecord = "I have no record of buying milk though."
+            val noRecord = "I have no record of buying oatmilk."
             for (miss in listOf(
-                // The search needs every word, so the word too many finds no purchase.
+                // The log spells it otherwise, so his one word finds no purchase.
                 JSONObject().put("success", true).put("message", noRecord).put(PurchaseToolbox.MATCHES, 0),
                 // A result that says nothing of what it found is not taken as a find.
                 JSONObject().put("success", true).put("message", noRecord),
@@ -230,15 +230,15 @@ class GeminiTextLoopRouterReadTest {
                         found
                     }
                 }
-                val t = Scripted(ok(call("money", milk)), ok(text("You last bought milk on Nov 30.")))
+                val t = Scripted(ok(call("money", milk)), ok(text("You last bought oat milk on Nov 30.")))
                 val heard = Heard()
                 val r = loop(t).answer(prefix, asked, tools, heard, routed = routed)
 
                 assertEquals("round 1 is sent as without a read", asked.toString(), contentsOf(t.bodies[0]).toString())
                 // The model's own call runs, once, with its own words: not refused, not taken for the code's.
-                assertEquals(listOf("milk though", "milk"), tools.calls.map { it.second.getString("item") })
+                assertEquals(listOf("oatmilk", "oat milk"), tools.calls.map { it.second.getString("item") })
                 assertEquals(listOf("money"), r.toolsRan)
-                assertEquals("You last bought milk on Nov 30.", r.text)
+                assertEquals("You last bought oat milk on Nov 30.", r.text)
                 assertTrue(heard.routerReads.isEmpty())
                 assertEquals(listOf(routed), heard.dropped)
                 val o = r.router!!
@@ -252,7 +252,7 @@ class GeminiTextLoopRouterReadTest {
     @Test
     fun `a recall that found nothing is not put in the turn either, and one that found a memory is`() =
         runBlocking {
-            val routed = searched("what do you remember about Mia's birthday")
+            val routed = searched("what do you remember about Mia")
             for (count in listOf(0, 1)) {
                 val recalled = JSONObject().put("success", true).put("count", count)
                 val t = Scripted(ok(text("Her birthday is in May.")))
@@ -265,10 +265,10 @@ class GeminiTextLoopRouterReadTest {
     @Test
     fun `a search that found something is the model's first call, and the turn answers in one round`() =
         runBlocking {
-            val routed = searched("when did I last buy cream cheese")
+            val routed = searched("when did I last buy coffee")
             val found = JSONObject().put("success", true)
-                .put("message", "You logged \"cream cheese\" on Nov 30 (Mia).").put(PurchaseToolbox.MATCHES, 1)
-            val t = Scripted(ok(text("You last bought cream cheese on Nov 30.")))
+                .put("message", "You logged \"coffee\" on Nov 30 (Mia).").put(PurchaseToolbox.MATCHES, 1)
+            val t = Scripted(ok(text("You last bought coffee on Nov 30.")))
             val heard = Heard()
             val r = loop(t).answer(prefix, asked, Ran { found }, heard, routed = routed)
             assertEquals("one model round", 1, t.bodies.size)
