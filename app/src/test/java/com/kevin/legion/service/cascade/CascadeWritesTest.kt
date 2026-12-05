@@ -136,11 +136,25 @@ class CascadeWritesTest {
             "clock" to call("action" to "timer_left"),
             "look_up" to call("domain" to "ask_money", "question" to "invented"),
             "ask" to call("domain" to "ask_fleet", "question" to "invented", "intent" to "ask"),
+            // Review r3 (d): the engine router asked only to read is no action, though no read list names it.
+            "ask_engine" to call("question" to "invented"),
+            "ask_engine" to call("question" to "invented", "intent" to "ask"),
         )
         for ((name, args) in reads) {
             for (bargeIn in listOf(true, false)) {
                 assertEquals("$name $args", CascadeRules.NewSpeech.MERGE, newSpeech(name, args, bargeIn))
             }
+        }
+    }
+
+    @Test
+    fun `a router asked to record claims its turn as a write does`() {
+        for ((name, args) in listOf(
+            "ask_engine" to call("question" to "invented", "intent" to "record"),
+            "ask" to call("domain" to "ask_fleet", "question" to "invented", "intent" to "record"),
+        )) {
+            assertEquals("$name $args", CascadeRules.NewSpeech.INTERRUPT, newSpeech(name, args, bargeIn = true))
+            assertEquals("$name $args", CascadeRules.NewSpeech.NONE, newSpeech(name, args, bargeIn = false))
         }
     }
 

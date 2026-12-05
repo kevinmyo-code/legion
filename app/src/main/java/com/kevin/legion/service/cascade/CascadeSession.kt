@@ -2473,7 +2473,12 @@ internal class CascadeSession(
             return true
         }
 
+        // Called only for a result that ran nothing ([PhoneCommands.run]): with no action done there is
+        // nothing to run twice, so the claim goes back under the lock it was taken with, and his next
+        // words join the model turn that answers instead, as before any call. A hit is a first turn
+        // with no draft, so no other call of this turn holds the claim.
         override fun unrun(name: String) {
+            synchronized(turnLock) { record.writeCalled = false }
             synchronized(record) { record.toolsRan.remove(name) }
         }
 
@@ -2840,9 +2845,9 @@ internal class CascadeSession(
      * His last turn asked him something his next word can answer ([lastTurnAsked], out of
      * [LoneWordWriteGuard.asks]), or the turn in hand did. A WRITE may be waiting on his yes
      * (a needs_confirmation, a draft_id, the first step of a two-step write), and often none is:
-     * `needs_answer` covers a question asked BECAUSE nothing was written (a list add with a blank
-     * item, a car write that named no item, a remove that matched nothing, the adapter's "which car
-     * is this?"), so the name says more than the signal does.
+     * `needs_answer` covers a question about what was NOT written (a list add's blank item, its other
+     * lines added or not, a car write that named no item, a remove that matched nothing, the
+     * adapter's "which car is this?"), so the name says more than the signal does.
      *
      * Either way the turn is weighed as one after a question ([WakePhrases.isSleepPhrase]), because a
      * read-back need not end in "?". What a close actually drops is named at [release] and

@@ -78,7 +78,7 @@ internal object PhoneCommands {
         /** Before the tool runs. False when his next words already took the turn over: it does not run. */
         fun starting(name: String): Boolean
 
-        /** A refusal ran nothing: the turn called no tool after all, and the model answers it. */
+        /** A refusal ran nothing: the turn called no tool after all, its claim goes back, and the model answers it. */
         fun unrun(name: String)
 
         /**

@@ -263,7 +263,9 @@ internal class FakeTurnRecord : PhoneCommands.Marks {
         return true
     }
 
+    /** As the session's: a call that ran nothing gives its claim back. */
     override fun unrun(name: String) {
+        writeCalled = false
         toolsRan -= name
     }
 

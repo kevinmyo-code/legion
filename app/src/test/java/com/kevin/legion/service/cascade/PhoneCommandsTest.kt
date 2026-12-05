@@ -220,7 +220,8 @@ class PhoneCommandsTest {
         assertTrue("a failure is not done", record.doneNames.isEmpty())
         assertEquals("Done.", said(JSONObject().put("success", true)))
         assertEquals(listOf("control_music"), record.doneNames)
-        // A refusal that ran nothing takes its mark back: the turn called no tool after all.
+        // A refusal that ran nothing takes its mark and its claim back: the turn called no tool after
+        // all, so his next words join the model turn that answers it (review r3, c).
         for (refusal in listOf(
             fail().put("read_through", true).put("message", "Say so; they can simply ask again."),
             fail().put("needs_yes", true),
@@ -229,6 +230,18 @@ class PhoneCommandsTest {
             record.toolsRan.clear()
             assertNull(said(refusal))
             assertTrue(record.toolsRan.isEmpty())
+            for (bargeIn in listOf(true, false)) assertEquals(CascadeRules.NewSpeech.MERGE, record.newSpeech(bargeIn))
+        }
+        // A tool that ran, done, failed, sent or timed out, keeps the claim: it is never run twice.
+        for (ran in listOf(
+            JSONObject().put("success", true),
+            fail(),
+            fail().put("dispatched", true),
+            fail().put(ActOnce.TIMED_OUT, true),
+        )) {
+            said(ran)
+            assertEquals("$ran", CascadeRules.NewSpeech.INTERRUPT, record.newSpeech(bargeIn = true))
+            assertEquals("$ran", CascadeRules.NewSpeech.NONE, record.newSpeech(bargeIn = false))
         }
     }
 

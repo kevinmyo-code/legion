@@ -12,14 +12,15 @@ import org.json.JSONObject
  */
 internal object ActOnce {
     /**
-     * A call that acts: anything but a pure read ([ToolReads], the one read list), judged on the tool
-     * it stands for. Every write acts, and so does an action that is no write (a skip, the volume, a
-     * timer, an alarm, a screen, a phone call). It claims its turn before it runs (the session's
+     * A call that acts: anything but a pure read ([ToolReads], the one read list) or a router asked
+     * only to read ([routerRead]), judged on the tool it stands for. Every write acts, a router asked
+     * to record among them, and so does an action that is no write (a skip, the volume, a timer, an
+     * alarm, a screen, a phone call). It claims its turn before it runs (the session's
      * `writeCalled`), so his next words never carry that turn into a second run of it
-     * ([CascadeRules.newSpeech]).
+     * ([CascadeRules.newSpeech]); a read claims nothing, and his next words join its turn.
      */
     fun acts(name: String, args: JSONObject): Boolean =
-        LiveSurface.resolve(name, args).let { !ToolReads.isRead(it.name, it.args) }
+        LiveSurface.resolve(name, args).let { !ToolReads.isRead(it.name, it.args) && !routerRead(it.name, it.args) }
 
     /** What a call that came back left behind, as a cut turn's record says it ([cutNote]). */
     enum class Outcome {
@@ -67,7 +68,7 @@ internal object ActOnce {
         return asks || NOT_YET.any { !response.optBoolean(it, true) } || !response.optBoolean("changed", !prose)
     }
 
-    /** A router (`ask_engine`, `ask_*`) not asked to record: one that timed out leaves nothing to tell. */
+    /** A router (`ask_engine`, `ask_*`) not asked to record: it acts on nothing, and a timeout leaves nothing. */
     private fun routerRead(tool: String, args: JSONObject): Boolean =
         tool.startsWith(PROSE_PREFIX) && !LiveToolbox.isMutatingCall(tool, args)
 

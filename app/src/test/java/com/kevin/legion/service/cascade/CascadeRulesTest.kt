@@ -191,11 +191,11 @@ class CascadeRulesTest {
     @Test
     fun `a claimed turn is never merged, whatever else is true`() {
         for (bits in 0 until 16) {
-            val (running, audible, fromUser, bargeIn) = (0 until 4).map { bits shr it and 1 == 1 }
+            val b = (0 until 4).map { bits shr it and 1 == 1 }
             assertNotEquals(
-                "running=$running audible=$audible fromUser=$fromUser bargeIn=$bargeIn",
+                "running=${b[0]} audible=${b[1]} fromUser=${b[2]} bargeIn=${b[3]}",
                 CascadeRules.NewSpeech.MERGE,
-                CascadeRules.newSpeech(running, audible, fromUser, writeCalled = true, bargeIn = bargeIn),
+                CascadeRules.newSpeech(b[0], b[1], b[2], writeCalled = true, bargeIn = b[3]),
             )
         }
     }

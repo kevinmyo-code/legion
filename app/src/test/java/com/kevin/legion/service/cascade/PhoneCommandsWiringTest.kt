@@ -50,6 +50,11 @@ class PhoneCommandsWiringTest {
         for (step in listOf("claimWrite(record, name)", "record.toolsRan.add(name)", "record.ended(name, outcome)")) {
             assertTrue(step, marks.contains(step))
         }
+        // Review r3 (c): a hit that ran nothing gives its claim back under the lock it was claimed with.
+        // A source pin: the session has no seam for its lock. PhoneCommandsTest pins that unrun is told
+        // only for a result that ran nothing.
+        val unrun = marks.substring(marks.indexOf("override fun unrun("), marks.indexOf("override fun ended("))
+        assertTrue(unrun.contains("synchronized(turnLock) { record.writeCalled = false }"))
         val command = bodyOf("phoneCommand")
         assertTrue(command.contains("commandMarks(record)"))
         // The same record a cut model turn leaves in answerTurn: what was owed, his words, what was done.

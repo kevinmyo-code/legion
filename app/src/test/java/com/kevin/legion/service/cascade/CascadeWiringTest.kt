@@ -352,7 +352,7 @@ class CascadeWiringTest {
         // A cut turn's record says what was done, or sent and not confirmed, read from the result alone.
         assertTrue(result.contains("record.ended(name, ActOnce.outcome(name, args, response))"))
         assertTrue(bodyOf(s, "withWrites").contains("ActOnce.cutNote(r.writesDone, r.writesSent)"))
-        assertTrue("a write withdraws it", result.indexOf("noteChange(response)") > result.indexOf("if (write) {"))
+        assertTrue("a write withdraws it", result.contains("if (write) noteChange(response)"))
     }
 
     @Test
