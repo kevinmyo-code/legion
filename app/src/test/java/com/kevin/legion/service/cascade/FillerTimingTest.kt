@@ -62,6 +62,29 @@ class FillerTimingTest {
     }
 
     @Test
+    fun `the session's rule - not judged before the delay, then said only while its call runs`() {
+        fun at(now: Long, running: Boolean, slow: Boolean = false, waited: Boolean = false, playing: Boolean = false,
+               answer: Boolean = false, played: Boolean = false) = FillerTiming.taskStep(
+            FillerTiming.TaskNow(
+                nowMs = now, startAtMs = 1_000, slow = slow, waited = waited, sameTurn = true, toolsRunning = running,
+                answerStarted = answer, played = played, lastFillerEndAtMs = 0, holdingSaid = 0, linePlaying = playing,
+            ),
+        )
+        // Its call may not have reached the executor yet: never dropped inside the delay.
+        assertEquals(FillerTiming.Step.WAIT, at(1_100, running = false))
+        assertEquals(FillerTiming.Step.SAY, at(1_300, running = true))
+        assertEquals(FillerTiming.Step.DROP, at(1_300, running = false))
+        // A line already playing: wait for it.
+        assertEquals(FillerTiming.Step.WAIT, at(1_300, running = true, playing = true))
+        // Never after the answer's text, never twice a turn.
+        assertEquals(FillerTiming.Step.DROP, at(1_300, running = true, answer = true))
+        assertEquals(FillerTiming.Step.DROP, at(1_300, running = true, played = true))
+        // The engine's slow call: at once, running or not; once it has had to wait, only while it runs.
+        assertEquals(FillerTiming.Step.SAY, at(1_000, running = false, slow = true))
+        assertEquals(FillerTiming.Step.DROP, at(1_000, running = false, slow = true, waited = true))
+    }
+
+    @Test
     fun `within 4 s at most one holding line, and no two holding lines inside the gap, for any timing`() {
         for (ack in 300L..700L step 200) {
             for (len in listOf(WaitFillers.MIN_CLIP_MS, clip, WaitFillers.MAX_CLIP_MS)) {

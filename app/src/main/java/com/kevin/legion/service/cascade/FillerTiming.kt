@@ -8,7 +8,7 @@ package com.kevin.legion.service.cascade
  * |---|---|
  * | Acknowledgement ([Backchannel]) | at eot ([ACK_DELAY_MS]), from memory only |
  * | First holding line | wait line: [FIRST_WAIT_GAP_MS] after the acknowledgement ended (~2.0 s from eot) |
- * | | task line: its call still running after [ToolFillers.FAST_DELAY_MS] |
+ * | | task line: its call still running after [ToolFillers.FAST_DELAY_MS] ([taskStep]) |
  * | Each further holding line | [NEXT_WAIT_GAP_MS] after the one before ended, a wait line or a task line alike |
  * | Cap, all kinds | [MAX_PER_TURN] a turn |
  *
@@ -61,6 +61,51 @@ internal object FillerTiming {
         else -> FIRST_WAIT_GAP_MS
     }
 
+    /** What the task line's loop does at one moment ([taskStep]). */
+    enum class Step { SAY, WAIT, DROP }
+
+    /**
+     * One moment of a task line's wait, as the session reads it: when its calls started, whether the
+     * engine called one slow, whether this line already had to wait, and the turn's state. Every time
+     * is ms on one clock.
+     */
+    data class TaskNow(
+        val nowMs: Long,
+        val startAtMs: Long,
+        val slow: Boolean,
+        val waited: Boolean,
+        val sameTurn: Boolean,
+        val toolsRunning: Boolean,
+        val answerStarted: Boolean,
+        val played: Boolean,
+        val lastFillerEndAtMs: Long,
+        val holdingSaid: Int,
+        val linePlaying: Boolean,
+    )
+
+    /**
+     * The task line's rule, the one the session's loop asks at each poll and [turn] asks here. A call
+     * that is not slow is not judged before [ToolFillers.FAST_DELAY_MS] (its call may not have reached
+     * the executor yet); after that it plays only while a call still runs ([ToolFillers.stillDue]), and
+     * only once its spacing from the last filler has passed ([holdingAtMs]) and no line is playing.
+     */
+    fun taskStep(n: TaskNow): Step {
+        val due = ToolFillers.stillDue(n.slow && !n.waited, n.sameTurn, n.toolsRunning, n.answerStarted, n.played)
+        val spaced = !n.linePlaying && n.nowMs >= holdingAtMs(n.lastFillerEndAtMs, n.holdingSaid, task = true)
+        return when {
+            !n.slow && n.nowMs < n.startAtMs + ToolFillers.FAST_DELAY_MS -> Step.WAIT
+            !due -> Step.DROP
+            spaced -> Step.SAY
+            else -> Step.WAIT
+        }
+    }
+
+    /** The first moment [taskStep] can say a line for calls that started at [startAtMs]. */
+    fun taskAtMs(startAtMs: Long, slow: Boolean, lastFillerEndAtMs: Long, holdingSaid: Int): Long {
+        val earliest = if (slow) startAtMs else startAtMs + ToolFillers.FAST_DELAY_MS
+        return maxOf(earliest, holdingAtMs(lastFillerEndAtMs, holdingSaid, task = true))
+    }
+
     enum class Kind { ACK, WAIT, TASK }
 
     /** One filler of a turn: its kind and when it starts, ms from eot. */
@@ -72,33 +117,42 @@ internal object FillerTiming {
     /**
      * The fillers a phone-loop turn plays, as a timeline a test and a reader can check: the
      * acknowledgement at eot, [ackMs] long; [tool] (null: none); the answer's audio ready at
-     * [answerAtMs]; each holding line [clipMs] long. The rules the session runs: a task line only for a
-     * tool still running [ToolFillers.FAST_DELAY_MS] after it started, every holding line by
-     * [holdingAtMs], at most [MAX_PER_TURN] in all, nothing that would start once the answer is ready.
-     * Where a task line and a wait line fall due at once the session plays whichever asks first; this
-     * gives it to the task line.
+     * [answerAtMs]; each holding line [clipMs] long. Driven by the session's own rules: the task line
+     * by [taskStep], the wait line by [WaitFillers.nextAtMs], at most [MAX_PER_TURN] in all, nothing
+     * that would start once the answer is ready. Where a task line and a wait line fall due at once
+     * the session plays whichever asks first; this gives it to the task line.
      */
-    fun turn(ackMs: Long, tool: ToolRun?, answerAtMs: Long, clipMs: Long): List<Heard> {
+    fun turn(ackMs: Long, tool: ToolRun?, answerAtMs: Long, clipMs: Long, slow: Boolean = false): List<Heard> {
         val heard = mutableListOf(Heard(Kind.ACK, 0))
         var lastEnd = ackMs
-        var taskOwed = tool != null
+        var taskOpen = tool != null
         while (heard.size < MAX_PER_TURN) {
-            val next = nextHolding(lastEnd, heard.size - 1, heard.size, tool?.takeIf { taskOwed })
-                ?.takeIf { it.atMs < answerAtMs } ?: break
-            heard += next
-            if (next.kind == Kind.TASK) taskOwed = false
-            lastEnd = next.atMs + clipMs
+            val holding = heard.size - 1
+            val waitAt = WaitFillers.nextAtMs(lastEnd, holding, heard.size)
+            val taskAt = tool?.takeIf { taskOpen }?.let { taskAtMs(it.startAtMs, slow, lastEnd, holding) }
+            val at = listOfNotNull(waitAt, taskAt).minOrNull()?.takeIf { it < answerAtMs } ?: break
+            val step = tool?.takeIf { taskOpen && at >= it.startAtMs }?.let { stepAt(it, at, slow, lastEnd, holding) }
+            if (step == Step.DROP) taskOpen = false
+            val kind = when {
+                step == Step.SAY -> Kind.TASK
+                waitAt != null && at >= waitAt -> Kind.WAIT
+                else -> null
+            }
+            if (kind != null) {
+                heard += Heard(kind, at)
+                if (kind == Kind.TASK) taskOpen = false
+                lastEnd = at + clipMs
+            }
         }
         return heard
     }
 
-    /** The next holding line [turn] would play: the task line while [tool] still runs, else a wait line. */
-    private fun nextHolding(lastEnd: Long, holding: Int, said: Int, tool: ToolRun?): Heard? {
-        val waitAt = WaitFillers.nextAtMs(lastEnd, holding, said) ?: return null
-        val taskAt = tool?.let {
-            maxOf(it.startAtMs + ToolFillers.FAST_DELAY_MS, holdingAtMs(lastEnd, holding, task = true))
-                .takeIf { at -> at < it.endAtMs }
-        }
-        return if (taskAt != null && taskAt <= waitAt) Heard(Kind.TASK, taskAt) else Heard(Kind.WAIT, waitAt)
-    }
+    /** [taskStep] for [tool] at [atMs] in a [turn]: nothing played yet for it, nothing else playing. */
+    private fun stepAt(tool: ToolRun, atMs: Long, slow: Boolean, lastEnd: Long, holding: Int): Step = taskStep(
+        TaskNow(
+            nowMs = atMs, startAtMs = tool.startAtMs, slow = slow, waited = false, sameTurn = true,
+            toolsRunning = atMs < tool.endAtMs, answerStarted = false, played = false,
+            lastFillerEndAtMs = lastEnd, holdingSaid = holding, linePlaying = false,
+        ),
+    )
 }

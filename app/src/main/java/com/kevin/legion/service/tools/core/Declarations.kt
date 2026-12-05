@@ -25,9 +25,10 @@ internal object Declarations {
             name = "get_current_time",
             // Trimmed 2026-11-10 (watches, ADR 0083) to pay for the `watch` declaration; the
             // routing ("whenever the answer depends on it") and the never-guess rule are kept.
-            description = "Read the date and time from the phone's clock, in the user's timezone. " +
-                "Call it whenever the answer depends on the time or date. NEVER state a time or " +
-                "date from your own guess; you have no clock.",
+            // 12-04: a spoken turn carries its own time stamp, so the time needs no tool round there.
+            description = "The date and time from the phone's clock. A [Said at ...] stamp on his " +
+                "turn is the time now: answer from it, no call. Without one, call this whenever the " +
+                "answer depends on the time or date. Never guess one.",
             params = obj(),
             required = listOf(),
         ))

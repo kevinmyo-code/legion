@@ -3116,29 +3116,30 @@ internal class CascadeSession(
             val plan = ToolFillers.plan(calls) ?: return
             // fillerPlayed is set when a line actually plays ([sayToolFiller]): a fast tool in round 1
             // that never got its line leaves the slow one in round 2 free to say its own.
+            val startAt = System.currentTimeMillis()
             scope.launch(loop) {
-                if (!plan.slow) delay(ToolFillers.FAST_DELAY_MS)
                 awaitBackchannelSpacing()
-                // A holding line like a wait line ([FillerTiming.holdingAtMs]): never on a wait line's heels.
-                // Once it has had to wait, it plays only while its tool still runs, slow or not.
+                // The one task-line rule ([FillerTiming.taskStep]), asked at each poll; the tests ask it too.
                 var waited = false
                 while (true) {
-                    val done = playGate.withLock {
-                        val due = ToolFillers.stillDue(
-                            slow = plan.slow && !waited,
+                    val step = playGate.withLock {
+                        val now = FillerTiming.TaskNow(
+                            nowMs = System.currentTimeMillis(), startAtMs = startAt, slow = plan.slow, waited = waited,
                             sameTurn = turn === record,
                             toolsRunning = toolsInFlight.get() > 0 || record.engineToolsOpen.get() > 0,
-                            answerStarted = reply.anyText,
-                            played = record.fillerPlayed,
+                            answerStarted = reply.anyText, played = record.fillerPlayed,
+                            lastFillerEndAtMs = lastFillerEndAtMs, holdingSaid = fillerSlots.holding,
+                            linePlaying = taskLinePlaying,
                         )
-                        val at = FillerTiming.holdingAtMs(lastFillerEndAtMs, fillerSlots.holding, task = true)
-                        val spaced = !taskLinePlaying && System.currentTimeMillis() >= at
-                        if (due && spaced) sayToolFiller(plan, reply, record)
-                        !due || spaced
+                        FillerTiming.taskStep(now).also {
+                            if (it == FillerTiming.Step.SAY) sayToolFiller(plan, reply, record)
+                        }
                     }
-                    if (done) break
+                    if (step != FillerTiming.Step.WAIT) break
                     waited = true
-                    delay(WAIT_POLL_MS)
+                    // Asked again the moment its call may first be judged, then at the usual poll.
+                    val untilJudged = startAt + ToolFillers.FAST_DELAY_MS - System.currentTimeMillis()
+                    delay(if (!plan.slow && untilJudged > 0) minOf(untilJudged, WAIT_POLL_MS) else WAIT_POLL_MS)
                 }
             }
         }
@@ -3209,9 +3210,11 @@ internal class CascadeSession(
         lastToolFiller = line
         val duplex = if (turnTaker?.bargeIn == true) "full" else "half"
         val timing = if (plan.slow) "start" else "late"
+        // Never heard (dropped, or its first audio never came): the slot, the gate and the turn's line are free again.
         val unheard = {
             fillerSlots.giveBack(slot)
             taskLinePlaying = false
+            record.fillerPlayed = false
         }
         if (!reply.filler(line, unheard)) {
             fillerSlots.giveBack(slot)

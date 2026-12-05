@@ -236,8 +236,8 @@ internal object Declarations {
                 "`manage_checklist`. Read-only: use manage_item to change " +
                 "anything. A separate `suggestions` list is ideas, not plans.",
             params = obj(
-                "from" to schema("string", "First day of the window, yyyy-MM-dd. Call " +
-                    "get_current_time first if you need to know what 'today' is."),
+                "from" to schema("string", "First day of the window, yyyy-MM-dd, or today, " +
+                    "tonight, tomorrow or yesterday as he said it."),
                 "to" to schema("string", "Last day of the window, yyyy-MM-dd, inclusive. For a " +
                     "single day, pass the same value as 'from'."),
                 "city" to schema("string", "Suggestions in this city only."),

@@ -617,6 +617,23 @@ class ReplySpeakerTest {
     }
 
     @Test
+    fun `a filler whose voice never starts is dropped unheard at the deadline, and the answer still plays`() = runBlocking<Unit> {
+        // Review finding 4: the timeout failed the whole reply and never told the filler's owner, so the
+        // task line's flags stayed set and no wait line played for the rest of the turn.
+        val voice = FakeVoice(silentFor = setOf("One moment."))
+        val ear = Ear()
+        val s = speaker(voice, ear, timeoutMs = 150)
+        var unheard = 0
+        assertTrue(s.filler("One moment.") { unheard++ })
+        s.text("Invented answer. ")
+        s.finishText()
+        assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
+        assertEquals(1, unheard)
+        assertEquals(listOf("Invented", "answer."), ear.heard)
+        assertEquals(0, ear.fillerAudio)
+    }
+
+    @Test
     fun `a filler whose audio comes after the answer's text is dropped unheard`() = runBlocking<Unit> {
         // Every frame is late: the answer's text is in before the filler's first audio.
         val voice = FakeVoice(frameDelayMs = 150)
