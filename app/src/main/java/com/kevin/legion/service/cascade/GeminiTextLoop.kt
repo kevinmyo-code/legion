@@ -124,6 +124,20 @@ class GeminiTextLoop(
         /** One round's first text or call part arrived, [ms] after its request was sent. */
         fun onFirstPart(round: Int, ms: Long) {}
 
+        /** One round's shape ([RoundTrace]): at its calls' start, or at its stream's end when it has none. */
+        fun onRound(trace: RoundTrace) {}
+
+        /**
+         * Code's read before the model's first round ([RouterReads]) came back and is in the turn as
+         * the model's first call: from now a call of this turn. Its result reached [onToolResult] as any
+         * call's does; no holding line is said for it (no round waits on it), so [onToolCalls] and
+         * [onToolsStarting] are not called. A read that failed is never told here.
+         */
+        fun onRouterRead(read: RouterRead) {}
+
+        /** The request holding [read] was refused and it was taken back out ([onRouterRead] undone). */
+        fun onRouterUnseed(read: RouterRead) {}
+
         /** A write finished: its facts, done or failed (only when the loop was given `writeFact`). */
         fun onWriteFact(fact: ScriptedLines.WriteFact) {}
 
@@ -188,6 +202,8 @@ class GeminiTextLoop(
         val closingDropped: Boolean = false,
         /** Model sentences not spoken because they claimed an outcome after a failed write ([UndoneClaimFilter]). */
         val undoneDropped: Int = 0,
+        /** The read code ran before round 1, and how it went; null when none ran ([RouterReads]). */
+        val router: RouterReads.Outcome? = null,
     )
 
     @Volatile private var searchRejected = false
@@ -200,6 +216,7 @@ class GeminiTextLoop(
      * turn (the context preamble rides in its first user turn); it is copied, never changed.
      * Cancellation propagates (the caller interrupted); everything else ends as a [Result].
      */
+    @Suppress("LongParameterList") // two optional turn inputs, each documented where it is declared
     suspend fun answer(
         prefix: CascadePrefix,
         contents: JSONArray,
@@ -210,10 +227,17 @@ class GeminiTextLoop(
          * announced or run, so nothing is executed before the turn is confirmed. Null: no gate.
          */
         hold: (suspend () -> Unit)? = null,
+        /**
+         * The one read code runs before the model's first round ([RouterReads]): run through [executor]
+         * as a call of this turn and, when it came back, put into the turn as the model's own first
+         * call, so a plain read question is answered in one round. A read that failed is not put in:
+         * the model decides, as without one. Never with [hold] (a draft asks the model first).
+         */
+        routed: RouterRead? = null,
     ): Result {
         val state = TurnState()
         val result = try {
-            withTimeoutOrNull(budgetMs) { loop(prefix, contents, executor, listener, state, hold) }
+            withTimeoutOrNull(budgetMs) { loop(prefix, contents, executor, listener, state, hold, routed) }
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception) {
@@ -236,9 +260,11 @@ class GeminiTextLoop(
         listener: Listener,
         state: TurnState,
         hold: (suspend () -> Unit)?,
+        routed: RouterRead?,
     ): Result {
         val contents = JSONArray()
         for (i in 0 until initial.length()) contents.put(initial.get(i))
+        if (routed != null) seed(routed, contents, executor, listener, state)
         var cacheBroken = false
         var round = 0
         // The one extra round after a filler-only answer ([FillerTurn]) is tool-free.
@@ -299,19 +325,27 @@ class GeminiTextLoop(
                 state.mood.takeMood()?.let(listener::onMood)
                 if (t.isNotEmpty()) pass(held?.feed(t) ?: first?.feed(t) ?: t)
             }
+            var firstEventMs = -1L
+            var firstPartMs = -1L
             val outcome = try {
                 transport.stream(prefix.model, body) { ev ->
+                    if (firstEventMs < 0) firstEventMs = now() - sentAt
                     val before = turn.text.length + turn.calls.size
                     turn.onEvent(ev) { delta -> toned(state.mood.feed(delta)) }
                     if (!firstSeen && turn.text.length + turn.calls.size > before) {
                         firstSeen = true
-                        listener.onFirstPart(round, now() - sentAt)
+                        firstPartMs = now() - sentAt
+                        listener.onFirstPart(round, firstPartMs)
                     }
                 }
             } catch (e: CancellationException) {
                 discarded(prefix.model, turn.usage, turn.text.length)
                 throw e
             }
+            val endMs = now() - sentAt
+            fun trace(dispatchMs: Long) =
+                listener.onRound(RoundTrace(round, turn.kinds.toList(), firstEventMs, firstPartMs, endMs, dispatchMs))
+            if (outcome != StreamOutcome.Ok || turn.calls.isEmpty() || force) trace(-1)
             toned(state.mood.endRound())
             when (outcome) {
                 is StreamOutcome.HttpError -> {
@@ -323,6 +357,13 @@ class GeminiTextLoop(
                     }
                     if (!force && prefix.search && isSearchRejected(outcome)) {
                         searchRejected = true
+                        round--
+                        continue
+                    }
+                    // Google refused the request that held code's read: asked once more without it, as
+                    // the turn would have gone. The read stays a call of this turn; the model may call it.
+                    if (state.seeded && round == 1 && outcome.code == HTTP_BAD_REQUEST) {
+                        unseed(contents, state, listener)
                         round--
                         continue
                     }
@@ -410,6 +451,7 @@ class GeminiTextLoop(
             }
             // A draft waits here for its turn to be confirmed: no tool is announced or run on a guess.
             hold?.invoke()
+            trace(now() - sentAt)
             contents.put(turn.modelContent())
             val offered = undeclared?.let { ToolGate.offered(prefix) }
             val refused = calls.associateWith { call -> offered?.let { undeclared?.invoke(call.name, it) } }
@@ -438,6 +480,43 @@ class GeminiTextLoop(
             val forModel = results.map { it.copy(response = VerbatimSpeech.forModel(it.response)) }
             contents.put(AgentProtocol.functionResponseContent(forModel, nudge))
         }
+    }
+
+    /**
+     * Code's read ahead of round 1 ([answer]'s `routed`): run as a call of this turn, then, when it came
+     * back, the call (with Gemini's stand-in signature, [RouterReads.SIGNATURE]) and its result go into
+     * [contents] as the model's own first round.
+     */
+    private suspend fun seed(
+        read: RouterRead,
+        contents: JSONArray,
+        executor: TextToolExecutor,
+        listener: Listener,
+        state: TurnState,
+    ) {
+        val started = now()
+        val ran = runOne(AgentProtocol.FunctionCall(read.name, read.args, null), executor, listener, state)
+        val ok = RouterReads.cameBack(ran.result.response)
+        if (ok) {
+            state.seedAt = contents.length()
+            contents.put(RouterReads.modelContent(read))
+            val forModel = ran.result.copy(response = VerbatimSpeech.forModel(ran.result.response))
+            contents.put(AgentProtocol.functionResponseContent(listOf(forModel)))
+            listener.onRouterRead(read)
+        } else {
+            // Not in the turn, so not one of its calls: round 1 goes as it would have with no read.
+            synchronized(state) { state.toolsRan.remove(read.name) }
+        }
+        state.router = RouterReads.Outcome(read, now() - started, ok, seeded = ok)
+    }
+
+    /** Takes code's read back out of [contents] ([seed]), uncounted: the request that held it was refused. */
+    private fun unseed(contents: JSONArray, state: TurnState, listener: Listener) {
+        while (contents.length() > state.seedAt) contents.remove(contents.length() - 1)
+        val router = state.router ?: return
+        synchronized(state) { state.toolsRan.remove(router.read.name) }
+        listener.onRouterUnseed(router.read)
+        state.router = router.copy(seeded = false, refused = true)
     }
 
     /**
@@ -580,6 +659,7 @@ class GeminiTextLoop(
         saidDropped = state.saidDropped,
         closingDropped = state.closingDropped,
         undoneDropped = state.undoneDropped,
+        router = state.router,
     )
 
     /**

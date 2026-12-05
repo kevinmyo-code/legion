@@ -101,6 +101,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -207,6 +208,9 @@ internal class CascadeSession(
     private var models: TurnModels.State.Ready? = null
     private var textLoop: GeminiTextLoop? = null
     @Volatile private var prefix: CascadePrefix? = null
+
+    /** Router-run reads on the phone loop ([RouterReads]): his last turn's tools, and the latch. */
+    private val router = RouterTurns()
 
     /** A turn of this conversation went out with the full tool set: later turns stay on it ([ToolGate]). */
     @Volatile private var fullToolsUsed = false
@@ -1984,7 +1988,8 @@ internal class CascadeSession(
             ?: u.result(u.backend.sttFinalTimeoutMs)
         LiveLatency.log(LiveLatency.TAG, "stt_final_ms=${System.currentTimeMillis() - eotAtMs}" +
             ((stt as? SttResult.Text)?.decodeMs?.let { " stt_decode_ms=$it" } ?: "") +
-            " stt_backend=${u.backend.kind.token}" + if (fromDraft != null) " stt_spec=true" else "")
+            " stt_backend=${u.backend.kind.token}" +
+            if (fromDraft != null) " stt_spec=true" else " stt_spec_miss=${specMiss(u)}")
         val words = when (stt) {
             is SttResult.Failed -> {
                 discardDraftOf(u, "stt_failed")
@@ -2151,10 +2156,21 @@ internal class CascadeSession(
         val sent = if (engineStart != null) {
             fullToolsUsed = true
             LiveLatency.log(LiveLatency.TAG, "tool_set=engine why=engine_answered")
+            router.elsewhere()
             null
         } else {
             toolsFor(checkNotNull(pfx), heard, record.fromUser, log = true)
         }
+        // Whether today's agenda rode in his turn (plan U0; a test conversation reads none at open).
+        if (sent != null && record.fromUser) {
+            LiveLatency.log(LiveLatency.TAG, "turn_agenda chars=${agendaNow().length} test=${test != null}")
+        }
+        // The one read his plain question asks for, run ahead of the model's first round (ADR 0097), on
+        // the clock his turn's stamp is taken from. Any other turn arms no "and tomorrow?" after it.
+        val now = RelativeDay.now()
+        val his = sent?.takeIf { record.fromUser && !record.holdLine }
+        if (sent != null && his == null) router.elsewhere()
+        val routing = his?.let { routeRead(record, heard, it, drafted, now) }
         // An engine turn's text comes a sentence at a time and its `done` trails the last one: no
         // sentence is held for a group ([BreathGroups]) until that wait is measured on the phone.
         var reply = newSpeaker(eotAtMs, grouped = engineStart == null)
@@ -2164,13 +2180,15 @@ internal class CascadeSession(
             // Each executor runs only the tools its call was sent (#473): a draft's own set, the phone's set
             // for this turn, and no phone-side limit on an engine turn (the engine chose its tools, #472).
             val result = drafted?.takeIf { engineStart == null }
-                ?.let { it.adopt(executorFor(record, seq, it.offered), listenerFor(record, reply)) }
+                ?.let { it.adopt(router.watch(executorFor(record, seq, it.offered)), listenerFor(record, reply)) }
                 ?: engineStart?.let {
                     brain?.answer(it, record.engineUtt, executorFor(record, seq, null), listenerFor(record, reply))
                 }
                 ?: (sent ?: checkNotNull(pfx)).let { p ->
-                    val tools = executorFor(record, seq, ToolGate.offered(p))
-                    textLoop!!.answer(p, turnContentsFor(heard), tools, listenerFor(record, reply))
+                    val tools = router.watch(executorFor(record, seq, ToolGate.offered(p)))
+                    val routed = (routing as? RouterReads.Decision.Run)?.read
+                    val contents = turnContentsFor(heard, now)
+                    textLoop!!.answer(p, contents, tools, listenerFor(record, reply), routed = routed)
                 }
             if (brain?.takeCrisis() == true) {
                 reply.interrupt()
@@ -2186,6 +2204,8 @@ internal class CascadeSession(
             val unsaid = if (engineStart != null && record.kind.isPrompt) promptUnsaid(brain?.lastEnd, result) else null
             if (unsaid != null && handlePromptUnsaid(record, unsaid, reply)) return
             LiveLatency.log(LiveLatency.TAG, CascadeLines.usage(MODEL, result.usage))
+            routing?.let { LiveLatency.log(LiveLatency.TAG, RouterReads.line(it, result.router, result.toolsRan)) }
+            router.settled(result.router)
             // A tool turn that ended on filler was asked once more ([FillerTurn]): counts only.
             if (result.fillerContinued > 0) LiveLatency.log(LiveLatency.TAG, "reply_filler_continued n=1")
             if (result.fillerAgain) LiveLatency.log(LiveLatency.TAG, "reply_filler_again n=1")
@@ -2303,6 +2323,28 @@ internal class CascadeSession(
         if (record.fromUser && checkInStep == CheckInStep.ANSWERED) checkInStep = CheckInStep.REPLIED
         afterReply()
     }
+
+    /** The router's call for his turn on the phone loop ([RouterReads]); its line is logged with the result. */
+    private fun routeRead(
+        record: TurnRecord,
+        heard: String,
+        sent: CascadePrefix,
+        drafted: SpeculativeAnswer?,
+        now: ZonedDateTime,
+    ) = router.decide(
+        heard,
+        now.toLocalDateTime(),
+        RouterReads.Gate(
+            on = RouterReadSettings.on(ctx),
+            asked = record.askedBefore,
+            drafted = drafted != null,
+            offered = ToolGate.offered(sent),
+            promptDay = promptDay,
+            agendaToday = AgendaBlock.holdsToday(
+                agendaRead, agendaReadAtMs, agendaChangedAt, now.toInstant().toEpochMilli(), now.zone,
+            ),
+        ),
+    )
 
     /**
      * [EngineBrain.route] for [record], which may wait for the attach (at most [EngineBrainRules.ATTACH_MS]):
@@ -2935,8 +2977,8 @@ internal class CascadeSession(
      * His turns (and their drafts) also carry today's agenda; the greeting does not. A re-wake
      * inside the window prepends the last conversation's turns here, and only here ([carried]).
      */
-    private fun turnContentsFor(heard: String) =
-        CascadePrompt.contents(carriedBlock + history, heard, turnPreamble())
+    private fun turnContentsFor(heard: String, now: ZonedDateTime = RelativeDay.now()) =
+        CascadePrompt.contents(carriedBlock + history, heard, turnPreamble(), now)
 
     /**
      * His one word is the answer to the which-car question code spoke on connect ([SpokenWhichCarAsk]):
@@ -3196,6 +3238,22 @@ internal class CascadeSession(
 
         override fun onFirstPart(round: Int, ms: Long) {
             LiveLatency.log(LiveLatency.TAG, "llm_first_ms=$ms round=$round")
+        }
+
+        override fun onRound(trace: RoundTrace) = LiveLatency.log(LiveLatency.TAG, trace.line())
+
+        // Code's read ahead of round 1, once in the turn, is a call of this turn: counted, and a date call
+        // for the date fix. No holding line: no round waits on it. Taken back out, it is uncounted.
+        override fun onRouterRead(read: RouterRead) {
+            synchronized(record) { record.toolsRan.add(read.name) }
+            val r = LiveSurface.resolve(read.name, read.args)
+            if (RelativeDay.isDateCall(r.name, r.args)) record.dateCalls += 1
+        }
+
+        override fun onRouterUnseed(read: RouterRead) {
+            synchronized(record) { record.toolsRan.remove(read.name) }
+            val r = LiveSurface.resolve(read.name, read.args)
+            if (RelativeDay.isDateCall(r.name, r.args)) record.dateCalls -= 1
         }
     }
 
@@ -4251,6 +4309,19 @@ internal class CascadeSession(
             val kept = verdictOf(said) as? SttGuard.Verdict.Keep ?: return@launch
             val heard = (carry + " " + kept.text).trim()
             if (draftable(heard) && draftRefusal() == null) startDraftAnswer(d, heard)
+        }
+    }
+
+    /** Why [u]'s transcript is not a draft's (plan U0, gap 6): counts only, for the `stt_final` line. */
+    private fun specMiss(u: TurnUtterance): String {
+        val d = draft
+        return when {
+            !speculate -> "off"
+            u.backend.kind != SpeechBackend.Kind.CLOUD -> "not_cloud"
+            d == null -> if (u.cloudDraftBudgetLeft) "none_started" else "budget_spent"
+            d.utt !== u -> "other_utterance"
+            d.stt == null -> "no_transcript_draft"
+            else -> "speech_after_draft"
         }
     }
 
