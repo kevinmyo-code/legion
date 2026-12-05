@@ -59,6 +59,8 @@ internal class CloudSpeech(
             keepLines: Set<String> = ScriptedLines.KEEP,
             voice: String = CloudSpeechWire.VOICE,
             usage: (CallUsage) -> Unit = {},
+            /** Which model speaks ([VoiceEngineSettings.cloudModel]); read once, per conversation. */
+            model: CloudTtsModel = CloudTtsModel.STANDARD,
             /** The STT vocabulary line ([SttGuard.hint]), read per request; "" for none. */
             hint: () -> String = { "" },
             /** The STT instruction ([SpokenLanguages.sttInstruction]), read per request. */
@@ -69,7 +71,9 @@ internal class CloudSpeech(
             )
             return CloudSpeech(
                 stt = GeminiStt(transport, own, meter, log, usage = usage, hint = hint, instruction = instruction),
-                tts = GeminiTts(transport, own, meter, log, keepLines = keepLines, voice = voice, usage = usage),
+                tts = GeminiTts(
+                    transport, own, meter, log, keepLines = keepLines, voice = voice, usage = usage, model = model,
+                ),
                 ownScope = own,
             )
         }
@@ -90,7 +94,7 @@ internal object CloudSpeechWire {
      */
     const val STT_MODEL = CascadeSession.MODEL
 
-    /** Flash, not Flash-Lite TTS: closer to Live's Puck; Flash-Lite TTS is one constant away. */
+    /** Flash TTS, the Standard model ([CloudTtsModel]); Settings may pick the lighter one per conversation. */
     const val TTS_MODEL = "gemini-3.8-flash-tts"
 
     /**
@@ -512,6 +516,8 @@ internal class GeminiTts(
     private val firstAudioDeadlineMs: Long = FIRST_AUDIO_MS,
     /** The APK's clip under a kept-line key, or null ([BundledLines.lookup]). */
     private val bundled: (String) -> ByteArray? = BundledLines::lookup,
+    /** The model chosen in Settings; [CloudTtsModel.STANDARD] takes over if it cannot speak ([modelFallback]). */
+    private val model: CloudTtsModel = CloudTtsModel.STANDARD,
 ) : TextToSpeech {
     override val sampleRate = CloudSpeechWire.OUTPUT_RATE
     override val streamsText = false
@@ -536,6 +542,27 @@ internal class GeminiTts(
 
     private val voiceNow: String get() = if (fallbackVoice) CloudSpeechWire.FALLBACK_VOICE else voice
 
+    /**
+     * Why the chosen model gave way to Standard for the rest of the conversation, or null: Google
+     * refused it ([CloudSpeechWire.token] of the refusal) or a clip was in a language it lacks.
+     */
+    @Volatile private var modelFallback: String? = null
+
+    private val modelNow: String get() = if (modelFallback != null) CloudSpeechWire.TTS_MODEL else model.wire
+
+    override val speakingModel: String get() = modelNow
+
+    override val fallback: String
+        get() = listOfNotNull(modelFallback?.let { "model_$it" }, "voice".takeIf { fallbackVoice })
+            .joinToString("+").ifEmpty { "none" }
+
+    /** Moves the conversation to Standard, once, and logs why. */
+    private fun toStandard(reason: String) {
+        if (modelFallback != null || model == CloudTtsModel.STANDARD) return
+        modelFallback = reason
+        log("tts_model_fallback from=${model.wire} to=${CloudSpeechWire.TTS_MODEL} reason=$reason")
+    }
+
     /** [CloudSpeechWire.STYLE] until Google refuses the field once; then none, for this process. */
     private val styleNow: String? get() = if (styleRefused) null else CloudSpeechWire.STYLE
 
@@ -549,6 +576,7 @@ internal class GeminiTts(
     override fun speak(text: String): SpeechClip = speakTake(text, 0)
 
     override fun speakTake(text: String, take: Int): SpeechClip {
+        if (model.lacks(text)) toStandard(LANGUAGE)
         val clip = Clip(ids.addAndGet(2), text, take = take)
         val cached = keptAudio(text, take)
         when {
@@ -631,7 +659,8 @@ internal class GeminiTts(
                                 } else {
                                     // Filed under the voice that actually spoke it (a fallback may have changed it).
                                     if (text in keepLines) {
-                                        kept[keyOf(text, take, sentStyle)] = synchronized(whole) { whole.toByteArray() }
+                                        kept[keyOf(text, take, sentStyle, sentModel)] =
+                                            synchronized(whole) { whole.toByteArray() }
                                     }
                                     TtsOutcome.Done(bytes / BYTES_PER_MS, firstAudioMs)
                                 }
@@ -649,6 +678,9 @@ internal class GeminiTts(
         /** The style the clip's last request carried: its audio is filed under it ([keyOf]). */
         private var sentStyle: String? = null
 
+        /** The model the clip's last request went to: its audio and its counts are filed under it. */
+        private var sentModel: String = modelNow
+
         /**
          * The clip's first request, and each remedy for a refusal at most once per voice, all before
          * any audio: a voice Google refuses by name goes again in Puck (later conversations start in
@@ -660,7 +692,7 @@ internal class GeminiTts(
             val sentIn = voiceNow
             var puckTried = false
             var unstyledIn: String? = null
-            var o = request(asked, styleNow)
+            var o = firstRequest(asked)
             while (bytes == 0L) {
                 o = when {
                     !puckTried && CloudSpeechWire.isVoiceRefused(o) && mayRetryInPuck(sentIn) -> {
@@ -688,11 +720,24 @@ internal class GeminiTts(
         }
 
         /**
+         * The clip's first request. If Google refuses the model Settings chose (the model, or his voice
+         * on it) before any audio, the same clip goes again on Standard, same voice and style, and the
+         * rest of the conversation stays there ([toStandard]); the remedies after this are Standard's.
+         */
+        private suspend fun firstRequest(asked: Long): StreamOutcome {
+            val o = request(asked, styleNow)
+            if (bytes != 0L || !modelRefused(o, sentModel, allowFallback)) return o
+            toStandard(refusalReason(o))
+            return request(asked, styleNow)
+        }
+
+        /**
          * One request, abandoned if no audio arrives within [firstAudioDeadlineMs] of its start (counted
          * once the permit is held): a hung call ends as `network_first_audio_timeout`, retried once.
          */
         private suspend fun request(asked: Long, style: String?): StreamOutcome = coroutineScope {
             sentStyle = style
+            sentModel = modelNow
             val stalled = AtomicBoolean(false)
             val call = async { requestOnce(asked, style) }
             val watch = launch {
@@ -716,9 +761,10 @@ internal class GeminiTts(
         private suspend fun requestOnce(asked: Long, style: String?): StreamOutcome {
             var usage: JSONObject? = null
             val bytesBefore = bytes
+            val m = sentModel
             fun counts(u: JSONObject?, discarded: Boolean) = CallUsage.of(
                 CallUsage.TTS,
-                CloudSpeechWire.TTS_MODEL,
+                m,
                 u,
                 audioMs = (bytes - bytesBefore) / BYTES_PER_MS,
                 chars = text.length,
@@ -726,7 +772,7 @@ internal class GeminiTts(
                 defaultOut = "AUDIO",
             )
             val o = try {
-                transport.stream(CloudSpeechWire.TTS_MODEL, CloudSpeechWire.speak(text, voiceNow, style)) { ev ->
+                transport.stream(m, CloudSpeechWire.speak(text, voiceNow, style)) { ev ->
                     ev.optJSONObject("usageMetadata")?.let { usage = it }
                     for (data in CloudSpeechWire.audioParts(ev)) {
                         val pcm = CloudSpeechWire.unbase64(data) ?: continue
@@ -743,12 +789,12 @@ internal class GeminiTts(
                 if (o == StreamOutcome.Ok) counts(usage, false) else counts(null, true).copy(failed = true),
             )
             if (o == StreamOutcome.Ok) {
-                meter(CloudSpeechWire.TTS_MODEL, usage)
+                meter(m, usage)
                 val prompt = usage?.optInt("promptTokenCount") ?: -1
                 val out = usage?.optInt("candidatesTokenCount") ?: -1
                 log(
                     "tts_cloud first_ms=${firstAudioMs ?: -1} audio_ms=${bytes / BYTES_PER_MS} chars=${text.length} " +
-                        "prompt=$prompt out=$out",
+                        "prompt=$prompt out=$out model=$m",
                 )
             }
             return o
@@ -797,8 +843,10 @@ internal class GeminiTts(
     // The voice actually speaking is in the key: a Puck clip is never replayed as another voice, or the reverse.
     // So is the style: a styled render and an unstyled one never share an entry. The APK's clips are
     // filed under the same key ([BundledLines]).
-    private fun keyOf(text: String, take: Int = 0, style: String? = styleNow) =
-        BundledLines.cloudKey(CloudSpeechWire.TTS_MODEL, voiceNow, sampleRate, text, take, style)
+    // So is the model: a line rendered by one model never plays in a conversation on the other, the
+    // APK's clips (rendered on Standard) included.
+    private fun keyOf(text: String, take: Int = 0, style: String? = styleNow, model: String = modelNow) =
+        BundledLines.cloudKey(model, voiceNow, sampleRate, text, take, style)
 
     /**
      * A kept line's audio under the style in use; failing that, while a style is on, the APK's own
@@ -840,6 +888,23 @@ internal class GeminiTts(
             o is StreamOutcome.HttpError && o.code == HTTP_BAD_REQUEST && !CloudSpeechWire.isVoiceRefused(o)
 
         private const val HTTP_BAD_REQUEST = 400
+        private const val HTTP_NOT_FOUND = 404
+
+        /** The [modelFallback] reason for a clip in a language the chosen model does not speak. */
+        private const val LANGUAGE = "language"
+
+        /**
+         * A refusal before any audio (400 or 404) of a model other than Standard, where falling back is
+         * allowed (not Settings' voice test): Standard may still speak the clip.
+         */
+        fun modelRefused(o: StreamOutcome, sentModel: String, allowFallback: Boolean): Boolean {
+            val refused = o is StreamOutcome.HttpError && (o.code == HTTP_BAD_REQUEST || o.code == HTTP_NOT_FOUND)
+            return refused && allowFallback && sentModel != CloudSpeechWire.TTS_MODEL
+        }
+
+        /** Why a model was refused, as a log token: his voice on it, or the HTTP code. */
+        fun refusalReason(o: StreamOutcome): String =
+            if (CloudSpeechWire.isVoiceRefused(o)) "voice_refused" else CloudSpeechWire.token(o)
 
         /** Test seam. */
         internal fun forgetRefusedVoiceForTest() {

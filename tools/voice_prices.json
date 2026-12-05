@@ -11,10 +11,10 @@
     {"model": "gemini-3.8-flash-tts", "kind": "output_audio", "usd_per_mtok": "9.00", "from": null, "to": "2026-12-31", "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},
     {"model": "gemini-3.8-flash-tts", "kind": "output_audio", "usd_per_mtok": "18.00", "from": "2027-01-01", "to": null, "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},
 
-    {"model": "gemini-3.8-flash-lite-tts", "kind": "input", "usd_per_mtok": "0.50", "from": null, "to": "2026-12-31", "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},
-    {"model": "gemini-3.8-flash-lite-tts", "kind": "input", "usd_per_mtok": "1.00", "from": "2027-01-01", "to": null, "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},
-    {"model": "gemini-3.8-flash-lite-tts", "kind": "output_audio", "usd_per_mtok": "6.00", "from": null, "to": "2026-12-31", "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},
-    {"model": "gemini-3.8-flash-lite-tts", "kind": "output_audio", "usd_per_mtok": "12.00", "from": "2027-01-01", "to": null, "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},
+    {"model": "gemini-3.8-flash-lite-tts", "kind": "input", "usd_per_mtok": "0.50", "from": null, "to": "2026-12-31", "read_on": "2026-12-04", "source": "https://aistudio.google.com/docs/models/gemini-3.8-flash-lite-tts"},
+    {"model": "gemini-3.8-flash-lite-tts", "kind": "input", "usd_per_mtok": "1.00", "from": "2027-01-01", "to": null, "read_on": "2026-12-04", "source": "https://aistudio.google.com/docs/models/gemini-3.8-flash-lite-tts"},
+    {"model": "gemini-3.8-flash-lite-tts", "kind": "output_audio", "usd_per_mtok": "6.00", "from": null, "to": "2026-12-31", "read_on": "2026-12-04", "source": "https://aistudio.google.com/docs/models/gemini-3.8-flash-lite-tts"},
+    {"model": "gemini-3.8-flash-lite-tts", "kind": "output_audio", "usd_per_mtok": "12.00", "from": "2027-01-01", "to": null, "read_on": "2026-12-04", "source": "https://aistudio.google.com/docs/models/gemini-3.8-flash-lite-tts"},
 
     {"model": "gemini-3.8-live", "kind": "input_text", "usd_per_mtok": "0.75", "from": null, "to": null, "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},
     {"model": "gemini-3.8-live", "kind": "input_audio", "usd_per_mtok": "3.00", "from": null, "to": null, "read_on": "2026-11-15", "source": "https://aistudio.google.com/docs/pricing"},

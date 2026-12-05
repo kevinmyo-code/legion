@@ -117,6 +117,12 @@ interface TextToSpeech {
      * so intonation carries across them: Gemini TTS, whose every request starts its prosody afresh.
      */
     val groupsSentences: Boolean get() = false
+
+    /** The model speaking now, for the per-reply latency line ([TtsFirstAudio]); `other` for a voice with one. */
+    val speakingModel: String get() = "other"
+
+    /** Why the voice speaking is not the one chosen (`model_<why>`, `voice`), or `none`. */
+    val fallback: String get() = "none"
 }
 
 interface StreamingSpeechClip : SpeechClip {

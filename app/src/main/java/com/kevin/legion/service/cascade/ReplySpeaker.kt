@@ -179,8 +179,15 @@ internal class ReplySpeaker(
     @Volatile var firstAskedAtMs: Long? = null
         private set
 
-    private fun asked() {
-        if (firstAskedAtMs == null) firstAskedAtMs = System.currentTimeMillis()
+    /** The characters of that first clip (a streamed one's first piece). */
+    @Volatile var firstAskedChars: Int = 0
+        private set
+
+    private fun asked(chars: Int) {
+        if (firstAskedAtMs == null) {
+            firstAskedChars = chars
+            firstAskedAtMs = System.currentTimeMillis()
+        }
         onAnswerAsked()
     }
 
@@ -321,7 +328,7 @@ internal class ReplySpeaker(
         if (interrupted || text.isBlank() || queue.isClosedForSend) return
         closeModelText()
         val clip = tts.speak(normalise(TtsTags.strip(text)))
-        asked()
+        asked(clip.text.length)
         lines[clip] = onPlayed
         if (queue.trySend(clip).isFailure) {
             lines.remove(clip)
@@ -380,7 +387,7 @@ internal class ReplySpeaker(
         val s = stream ?: (if (tone == Mood.NEUTRAL) tts.openStream() else tts.openStream(tone)).also {
             stream = it
             streamChars = 0
-            asked()
+            asked(chunk.length)
             queue.trySend(it)
         }
         s.append(chunk)
@@ -419,8 +426,9 @@ internal class ReplySpeaker(
 
     /** One clip of [pieces], spoken together in [mood]; a group's sentences are kept for its playhead. */
     private fun send(pieces: List<String>, mood: Mood = Mood.NEUTRAL) {
-        asked()
-        val clip = ask(pieces.joinToString(" "), mood)
+        val text = pieces.joinToString(" ")
+        asked(text.length)
+        val clip = ask(text, mood)
         if (pieces.size > 1) sentencesOf[clip] = pieces
         queue.trySend(clip)
     }

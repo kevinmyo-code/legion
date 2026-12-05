@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.kevin.legion.service.cascade.CascadeSession
 import com.kevin.legion.service.cascade.CascadeTimings
 import com.kevin.legion.service.cascade.CloudSpeechWire
+import com.kevin.legion.service.cascade.CloudTtsModel
 import com.kevin.legion.service.cascade.LaptopProbe
 import com.kevin.legion.service.cascade.LaptopVoiceConfig
 import com.kevin.legion.service.cascade.SpokenLanguages
@@ -69,6 +70,7 @@ fun VoiceEngineRow() {
     var voice by remember { mutableStateOf(VoiceEngineSettings.cloudVoice(context)) }
     var voiceField by remember { mutableStateOf("") }
     var voiceNote by remember { mutableStateOf<String?>(null) }
+    var cloudModel by remember { mutableStateOf(VoiceEngineSettings.cloudModel(context)) }
     var spoken by remember { mutableStateOf(SpokenLanguages.load(context).map { it.name }.toSet()) }
 
     Surface(Modifier.fillMaxWidth(), tonalElevation = 1.dp) {
@@ -166,6 +168,24 @@ fun VoiceEngineRow() {
                 )
             }
             voiceNote?.let { Text(it, style = LegionType.stamp, color = sem.faint) }
+            // 2026-12-04: which Gemini model speaks the cloud voice, to compare the lighter one.
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Cloud voice model",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(CLOUD_MODEL_NOTE, style = LegionType.stamp, color = sem.faint)
+            for (option in CloudTtsModel.entries) {
+                DeckRadio(
+                    selected = cloudModel == option,
+                    onClick = {
+                        VoiceEngineSettings.setCloudModel(context, option)
+                        cloudModel = option
+                    },
+                    label = cloudModelLabel(option),
+                )
+            }
             // 2026-11-17: the languages he speaks. English always; each conversation starts in English
             // and switches when he asks ("speak Burmese"). Cloud voice only.
             Spacer(Modifier.height(4.dp))
@@ -263,6 +283,20 @@ private const val SPEED_STEPS = 7
 internal fun speedLabel(speed: Float): String =
     "Speaking speed: ${"%.2f".format(java.util.Locale.US, speed).trimEnd('0').trimEnd('.')}x " +
         "(applies from the next conversation)"
+
+/** What the cloud voice model choice gives up and gains, from Google's docs (read 2026-12-04). */
+internal const val CLOUD_MODEL_NOTE =
+    "Lighter is Google's cheaper speech model, about a third less per minute of speech. It may start " +
+        "speaking sooner and sounds slightly less natural. It has no Burmese or Thai: a reply in either is " +
+        "spoken by Standard for the rest of that conversation. Short acknowledgements are made again in it, " +
+        "so the first conversations may skip a few. If Google refuses it, the conversation carries on in " +
+        "Standard. Applies from the next conversation."
+
+/** What Settings calls each cloud voice model. */
+internal fun cloudModelLabel(model: CloudTtsModel): String = when (model) {
+    CloudTtsModel.STANDARD -> "Standard"
+    CloudTtsModel.LIGHTER -> "Lighter (cheaper, may answer sooner)"
+}
 
 /** What Settings calls each engine. */
 internal fun engineLabel(engine: VoiceEngine): String = when (engine) {

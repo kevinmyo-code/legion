@@ -77,6 +77,20 @@ def test_each_call_kind_is_priced_exactly():
     assert cache.usd == Decimal(12000) * Decimal("0.30") / vc.MILLION + Decimal(12000) * Decimal("1.00") / vc.MILLION
 
 
+def test_a_clip_on_the_lighter_voice_model_is_priced_at_its_own_rates():
+    lite = "gemini-3.8-flash-lite-tts"
+    msg = (f"gemini_usage kind=tts model={lite} usage=present prompt=10 prompt_text=10 "
+           "prompt_audio=0 cached=0 out=250 out_text=0 out_audio=250 thoughts=0 audio_s=10.00 "
+           "chars=40 discarded=false")
+    lines = [CLOUD[0], line("10:00:05", "LIVE_LATENCY", msg), CLOUD[-1]]
+    call = vc.parse(lines, 2026)[0].calls[0]
+    assert call.model == lite
+    in_, out = Decimal(10) / vc.MILLION, Decimal(250) / vc.MILLION
+    assert vc.price_call(call, PRICES, DAY).usd == in_ * Decimal("0.50") + out * Decimal("6.00")
+    in_2027 = vc.price_call(call, PRICES, datetime.date(2027, 1, 1)).usd
+    assert in_2027 == in_ * Decimal("1.00") + out * Decimal("12.00")
+
+
 def test_old_per_turn_lines_are_not_counted_twice():
     bill = vc.price_conversation(vc.parse(CLOUD, 2026)[0], PRICES)
     llm_once = Decimal("0.000760")

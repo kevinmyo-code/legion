@@ -8,12 +8,13 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import com.kevin.legion.service.cascade.EngineBrainSettings
+import com.kevin.legion.service.cascade.VoiceEngineSettings
 
 /**
  * The adb door for test turns. Reached with `adb shell content call --uri
- * content://com.kevin.legion.testturn --method <status|turn|audio|end|engine_brain> [--arg ...] [--extra id:s:..]
- * [--extra writes:b:true]`; `content call` prints the returned Bundle, which is how the CLI reads
- * status on a non-debuggable build.
+ * content://com.kevin.legion.testturn --method <status|turn|audio|end|engine_brain|tts_model> [--arg ...]
+ * [--extra id:s:..] [--extra writes:b:true]`; `content call` prints the returned Bundle, which is how the
+ * CLI reads status on a non-debuggable build.
  *
  * Exported, because adb's shell is another uid; **only the shell (2000) or root (0) is answered**,
  * checked against the binder caller, which an app cannot forge. Every other caller gets
@@ -39,6 +40,9 @@ class TestTurnProvider : ContentProvider() {
         // controller as the Settings row.
         if (method == EngineBrainSettings.ADB_METHOD) {
             EngineBrainSettings.fromAdb(ctx, arg)
+        } else if (method == VoiceEngineSettings.CLOUD_MODEL_ADB_METHOD) {
+            // Which model speaks the cloud voice, for a latency run with no hands on the screen.
+            VoiceEngineSettings.cloudModelFromAdb(ctx, arg)
         } else {
             TestTurnCommands.handle(
                 method = method,

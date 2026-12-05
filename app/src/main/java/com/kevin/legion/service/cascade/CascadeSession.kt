@@ -155,6 +155,7 @@ internal class CascadeSession(
             usage,
             // A renamed persona's pickup lines, which no static set can hold (review F6).
             keepAlso = CallPickup.renamedKeep(CompanionProfile.name(context), ALFRED.defaultName),
+            model = VoiceEngineSettings.cloudModel(context),
         )
     },
     /** Whether the cloud voice can start at all: it runs on the key Kevin pasted in Settings. */
@@ -485,6 +486,9 @@ internal class CascadeSession(
     @Volatile private var turnGap: TurnGap? = null
     @Volatile private var answerInHandAtMs: Long? = null
     @Volatile private var toolSound = -1
+
+    /** This turn's answer marks up to its first audio in hand; the line goes once it is heard ([TtsFirstAudio]). */
+    @Volatile private var answerMarks: TtsFirstAudio? = null
 
     /** The model's greeting while it is held and spoken: no wait line plays over it. */
     @Volatile private var greetingJob: Job? = null
@@ -1598,6 +1602,7 @@ internal class CascadeSession(
         taskLinePlaying = false
         answerAskedAtMs = null
         answerInHandAtMs = null
+        answerMarks = null
         turnEndsConversation = false
         // The last turn's first-sound line if it ended with nothing heard, then this turn's tracker.
         turnGap?.silentLine()?.let { LiveLatency.log(LiveLatency.TAG, it) }
@@ -3255,7 +3260,7 @@ internal class CascadeSession(
                     eotAtMs?.let { LiveLatency.log(LiveLatency.TAG, "filler_first_ms=${now - it}") }
                 } else {
                     answerAudible = true
-                    answerAudioIn(eotAtMs, now, self?.firstAskedAtMs)
+                    answerAudioIn(eotAtMs, now, self)
                 }
                 if (!audible || !filler) {
                     // The answer after a filler the mic reopened for ([onFillerPlayed]): playing again.
@@ -3311,10 +3316,22 @@ internal class CascadeSession(
      * of his ([eotAtMs]), the bench's gap line ([TurnGap]) and this session's ask-to-audio time for the
      * next turn's estimate ([DeadAir.expectedFirstAudioMs]).
      */
-    private fun answerAudioIn(eotAtMs: Long?, now: Long, askedAtMs: Long?) {
+    private fun answerAudioIn(eotAtMs: Long?, now: Long, reply: ReplySpeaker?) {
         answerAudioStarted = true
+        val askedAtMs = reply?.firstAskedAtMs
         eotAtMs?.let {
             LiveLatency.log(LiveLatency.TAG, "eot_reply_ms=${now - it}")
+            backend?.tts?.let { tts ->
+                answerMarks = TtsFirstAudio(
+                    eotAtMs = it,
+                    model = tts.speakingModel,
+                    fallback = tts.fallback,
+                    textAtMs = turnGap?.facts?.firstTextAtMs(),
+                    sentAtMs = askedAtMs,
+                    byteAtMs = now,
+                    chars = reply?.firstAskedChars ?: 0,
+                )
+            }
             answerInHandAtMs = now
             answerAskedAtMs?.let { asked -> lastFirstAudioMs = now - asked }
             turnGap?.answerHeard(now)
@@ -3334,6 +3351,31 @@ internal class CascadeSession(
         val at = answerInHandAtMs ?: return
         answerInHandAtMs = null
         LiveLatency.log(LiveLatency.TAG, "answer_hold_ms=${System.currentTimeMillis() - at}")
+        answerMarks?.let { marks ->
+            answerMarks = null
+            watchAnswerPlayed(marks)
+        }
+    }
+
+    /**
+     * The answer's first write is about to go: its `tts_first_audio` line once the playback head moves
+     * past everything written before it (the answer is being heard), or played_ms=none after the watch.
+     */
+    private fun watchAnswerPlayed(marks: TtsFirstAudio) {
+        val p = player
+        val from = p?.writtenFrames()
+        if (p == null || from == null) {
+            LiveLatency.log(LiveLatency.TAG, marks.line(null))
+            return
+        }
+        scope.launch(loop) {
+            val until = System.currentTimeMillis() + HEARD_WATCH_MS
+            var played: Long? = null
+            while (played == null && System.currentTimeMillis() < until) {
+                if ((p.headFrames() ?: -1L) > from) played = System.currentTimeMillis() else delay(HEARD_POLL_MS)
+            }
+            LiveLatency.log(LiveLatency.TAG, marks.line(played))
+        }
     }
 
     private fun onReplyAudible() {
@@ -5187,6 +5229,7 @@ internal class CascadeSession(
             voice: String,
             usage: (CallUsage) -> Unit,
             keepAlso: Set<String> = emptySet(),
+            model: CloudTtsModel = CloudTtsModel.STANDARD,
         ): SpeechBackend =
             CloudSpeech.create(
                 parent = parent,
@@ -5200,6 +5243,7 @@ internal class CascadeSession(
                 // The scripted lines the voice may keep: the static set, plus whatever only this
                 // install's own names make ([CallPickup.renamedKeep]).
                 keepLines = ScriptedLines.KEEP + keepAlso,
+                model = model,
             )
 
         /** One cache store for the process: the cache outlives any one conversation. */

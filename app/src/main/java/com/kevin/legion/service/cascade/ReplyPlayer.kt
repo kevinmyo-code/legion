@@ -166,6 +166,9 @@ internal class ReplyPlayer(
         }
     }
 
+    /** Frames written since the track was built or last flushed: the head passes this once they have played. */
+    fun writtenFrames(): Long = framesWritten
+
     /** Audio written and not yet played, in ms of the source (0 with no playing track). */
     fun aheadMs(): Long = synchronized(lock) {
         // Paused, the buffer is still ahead of the ear ([pause]): what was written is not yet heard.

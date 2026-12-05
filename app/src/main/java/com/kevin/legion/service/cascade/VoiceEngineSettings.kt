@@ -338,4 +338,32 @@ object VoiceEngineSettings {
         stored.startsWith(ENC_PREFIX) -> KeyVault.decrypt(stored.removePrefix(ENC_PREFIX)).orEmpty()
         else -> stored
     }
+
+    private const val KEY_CLOUD_MODEL = "cloud_tts_model"
+
+    /** Which model speaks the cloud voice ([CloudTtsModel]): Standard unless Lighter was picked. Per conversation. */
+    fun cloudModel(context: Context): CloudTtsModel =
+        CloudTtsModel.parse(prefs(context).getString(KEY_CLOUD_MODEL, null))
+
+    fun setCloudModel(context: Context, model: CloudTtsModel) =
+        prefs(context).edit().putString(KEY_CLOUD_MODEL, model.id).apply()
+
+    /** The adb door's method ([cloudModelFromAdb]). */
+    const val CLOUD_MODEL_ADB_METHOD = "tts_model"
+
+    /**
+     * The adb door's `tts_model` method (shell or root only, `TestTurnProvider`), so a latency run can
+     * switch models without the screen, through the same setter as the Settings row: `standard` or
+     * `lighter` sets it, anything else reads it. Applies from the next conversation.
+     *
+     * `adb shell content call --uri content://com.kevin.legion.testturn --method tts_model --arg lighter`
+     * (or `standard`, or `status`).
+     */
+    fun cloudModelFromAdb(context: Context, arg: String?): Map<String, Any> {
+        val wanted = CloudTtsModel.entries.firstOrNull { it.id == arg?.trim()?.lowercase() }
+        wanted?.let { setCloudModel(context, it) }
+        val now = cloudModel(context)
+        val words = "The cloud voice model is ${now.id}" + if (wanted == null) "." else " from the next conversation."
+        return mapOf("ok" to true, "tts_model" to now.id, "words" to words)
+    }
 }

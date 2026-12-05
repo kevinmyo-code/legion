@@ -35,6 +35,10 @@ internal class TurnFacts(private val eotAtMs: Long) {
         if (firstTextAtMs == null) firstTextAtMs = atMs
     }
 
+    /** When the answer's first text arrived, or null. */
+    @Synchronized
+    fun firstTextAtMs(): Long? = firstTextAtMs
+
     @Synchronized
     fun toolFields(): String =
         "tool_known_at_ms=${since(toolAtMs)} tool=${tool ?: NONE} tool_kind=$kind key=$key"
