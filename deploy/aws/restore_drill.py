@@ -1,6 +1,6 @@
 """Restore the newest off-cloud backup copy into a throwaway local Postgres and check it (ADR 0106).
 
-    python deploy/aws/restore_drill.py --bucket <bucket> --identity <household age key file> [--key legion/...]
+    python deploy/aws/restore_drill.py --bucket <bucket> --identity <age key file> [--key <key>]
 
 Runs on the household's own machine, never on the engine and never in CI: the age private key
 lives only there. Needs the AWS CLI signed in (`aws sso login`), `age`, and PostgreSQL 17's client
@@ -38,7 +38,8 @@ _ERROR = "pg_restore: error:"
 ROW_COUNTS = f"""
 select n.nspname || '.' || c.relname,
        (xpath('/row/c/text()', query_to_xml(
-          format('select count(*) as c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
+          format('select count(*) as c from %I.%I', n.nspname, c.relname),
+          false, true, '')))[1]::text
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
 where c.relkind in ('r', 'p') and n.nspname in ({", ".join(f"'{s}'" for s in SCHEMAS)})
 order by 1
