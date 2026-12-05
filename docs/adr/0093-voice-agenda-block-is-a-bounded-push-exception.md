@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-11-16
-amended: 2026-11-17
+amended: 2026-12-04
 decided-by: Kevin
 supersedes: []
 source: "[[decisions#2026-11-16 - Today's agenda rides in the voice turn: a bounded exception to pull-based tools (Kevin)]]"
@@ -11,6 +11,8 @@ tags: [adr]
 # 93. Today's agenda rides in the voice turn: a bounded exception to pull-based tools
 
 ## Standing
+
+**AMENDED 2026-12-04 by [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]:** the phone loop stays, so the block does not retire with it. By plan pick Q1(c), accepted by Kevin (*"go with ur pick"*), the block stays until router reads on the phone cover today's asks, then retires.
 
 **AMENDED 2026-11-17 by [[0097-router-run-reads]]:** once the engine brain answers turns, router-run reads replace this pushed block, and the block retires with the phone loop.
 

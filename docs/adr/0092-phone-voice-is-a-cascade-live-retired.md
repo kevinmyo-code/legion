@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-11-15
-amended: 2026-11-19
+amended: 2026-12-04
 decided-by: Kevin
 supersedes: []
 source: "[[decisions#2026-11-15 - Gemini Live retired on the phone; the cascade is the voice (Kevin)]]"
@@ -11,6 +11,8 @@ tags: [adr]
 # 92. The phone's voice is a cascade; Gemini Live is retired
 
 ## Standing
+
+**AMENDED 2026-12-04 by [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]] (Kevin):** the two amendments below do not reach the phone. The cascade's text model, tools and speech stay on the phone, and the phone's loop is the brain.
 
 **AMENDED 2026-11-19 by [[0104-one-voice-speech-on-the-engine-shared-voice-module]]:** speech-to-text and text-to-speech move to the engine. Until the phone's engine voice client ships, the phone keeps the Cloud and Laptop engines below.
 
