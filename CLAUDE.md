@@ -387,7 +387,8 @@ here.
   **Router-run reads count as pulled (Kevin, 2026-11-17, ADR 0097):** on
   the engine and on the phone's own loop (Kevin, 2026-12-04, ADR 0097 amended), code may run the
   one read a question plainly asks for before the model's first round, recorded as a tool call of
-  that turn. Reads only, never third-party text; the agenda block retires once router reads on the
+  that turn. Reads only, never third-party text except the phone's daily brief, which marks the turn
+  read-through as the model's own call does (Kevin, 2026-12-05, ADR 0097 amended); the agenda block retires once router reads on the
   phone cover today's asks. **Router-run reads may also be answered by code with no model round, when the words are
   the whole question (Kevin, 2026-12-04, ADR 0097 amended).**
 - **Lean Room migrations.** Copy generated SQL verbatim, additive only, no destructive fallback.

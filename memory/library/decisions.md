@@ -8322,3 +8322,16 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Not ruled:** whether the web assistant and the head unit keep their brain and speech on the engine; whether the engine brain's code is deleted or kept dark. "Answer on the engine" still exists in the phone's settings and is off for Kevin.
 - ADR 0105 written. ADR 0092, 0093, 0095, 0097, 0098 and 0104 amended 2026-12-04.
 
+## 2026-12-05 - Phone router reads: the money helper, the brief, verbatim money (Kevin)
+
+- **Asked:** three numbered points from the review of the phone's full set of router reads (`phone-router-reads-full-review-r2.md`):
+  1. On the phone, a money question's router read may be the money helper (`look_up` `ask_money`, intent ask, his own words unchanged). The one helper allowed; its own model request still runs. Never the car helper (its VIN lookup can refresh a stored row) or the body helper (its energy estimate can store a proposal).
+  2. No mail, web or news read runs as a router read, except the daily brief (`day get_sitrep`), which marks the turn read-through exactly as the model's own call does (ADR 0090's refusal and one-turn carry apply).
+  3. On the phone, a router read whose result carries `speak_verbatim` (balance and budget views) is spoken by the phone as it is after the model's own call. The 2026-12-03 "never a tool code already speaks verbatim" limit binds the engine's table only.
+- **Ruling (Kevin):** *"yes to all 3"*.
+- **Recorded by the orchestrator, not ruled** (its reading of the standing limits):
+  - cars and body are not phone router reads until each has a read-only path;
+  - a free-text search (last bought, memory recall) runs as a router read only when its subject is one clean word, because only then is code's search the same as the model's own; a search that finds nothing is never seeded.
+- **Correction to the 2026-12-04 entry:** its full-set line lists cars and body among the phone's router reads. They are not, for the reason above. Its "never mail, web or news" now has the brief as its one exception.
+- **Text replaced, kept here:** ADR 0097's 2026-12-04 amendment said *"Never third-party text. No mail, web or news read runs this way"* and listed cars and body in the full set with no condition; its 2026-12-03 limits said *"never a tool code already speaks verbatim"* with no scope. ADR 0105 restated the full set. CLAUDE.md section 7 said *"Reads only, never third-party text"*.
+- ADR 0097 and ADR 0105 amended 2026-12-05; CLAUDE.md section 7 follows.

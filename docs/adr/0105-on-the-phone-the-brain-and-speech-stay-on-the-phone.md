@@ -1,6 +1,7 @@
 ---
 status: accepted
 decided: 2026-12-04
+amended: 2026-12-05
 decided-by: Kevin
 source: "[[decisions#2026-12-04 - On the phone, Alfred's brain and speech stay on the phone (Kevin)]]"
 tags: [adr]
@@ -9,6 +10,8 @@ tags: [adr]
 # 105. On the phone, Alfred's brain and speech stay on the phone; the engine is data
 
 ## Standing
+
+**AMENDED 2026-12-05 (Kevin):** the phone's full set of router reads is settled in [[0097-router-run-reads]]'s 2026-12-05 amendment. Cars and body wait for a read-only path; the brief is the one news read.
 
 **On the phone, the brain and speech run on the phone.** The phone's own cascade answers every voice turn: speech-to-text, the Gemini text model with tools, text-to-speech ([[0092-phone-voice-is-a-cascade-live-retired]]). The engine is the system of record and the data API ([[0044-django-is-the-engine]]). This covers the phone (`app/`) only.
 
@@ -39,7 +42,7 @@ His words, in order: *"Engine for data. Voice on phone ? The same cascade , stre
   - *"turn transcribe as i speak on by default."*: streaming speech-to-text on the phone, on by default.
   - On code running the obvious read before the model, answers code says, and a time stamp on every turn: *"yeah not everything needs tools and be that strict. go with ur pick."*
   - *"ok lets try flash lite. today we save costs. keep our gemini key. so cloud = gemini, local = kyutai"*: no new voice vendor. Cloud voice is Gemini on the household's own key; the local voice is the laptop's Kyutai.
-  - *"i waht the full set added once first version lands"*: once the first phone router reads land, they extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. The limits stay: never mail, web or news; never a write; not a vague ask; never the ID vault.
+  - *"i waht the full set added once first version lands"*: once the first phone router reads land, they extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. Cars and body wait until each has a read-only path ([[0097-router-run-reads]], 2026-12-05). The limits stay: never mail, web or news, the brief excepted (it marks the turn read-through); never a write; not a vague ask; never the ID vault.
 - **The "Answer on the engine" setting stays in the app.** It is off for Kevin. Whether it goes is part of the open question on the engine brain's code.
 
 ## Consequences

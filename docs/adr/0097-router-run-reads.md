@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-11-17
-amended: 2026-12-04
+amended: 2026-12-05
 decided-by: Kevin
 source: "[[decisions#2026-11-17 - Alfred's brain moves to the engine; the phone becomes a thin limb (Kevin)]]"
 tags: [adr]
@@ -10,6 +10,8 @@ tags: [adr]
 # 97. Router-run reads: code may run the read a question plainly asks for
 
 ## Standing
+
+**AMENDED 2026-12-05 (Kevin):** on the phone, a money question's router read may be the money helper, the daily brief may be a router read and marks the turn read-through, and a router read whose result carries `speak_verbatim` is spoken as after the model's own call. Cars and body are not phone router reads yet. See the 2026-12-05 amendment below.
 
 **AMENDED 2026-12-04 (Kevin):** router-run reads extend from the engine to the phone's own loop, which stays the brain on the phone ([[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]). Same limits. See the 2026-12-04 amendment below.
 
@@ -62,7 +64,7 @@ Kevin: *"skip the second round more often: widen router-run reads (ADR 0097) and
 
 - **Reads only**, never a write.
 - **Never a read-through tool**: no mail, web or GitHub text ([[0090-no-write-after-third-party-text]], [[0099-engine-mail-read-draft-send]]).
-- **Never a read that leaves the engine**, and never a tool code already speaks verbatim.
+- **Never a read that leaves the engine**, and never a tool code already speaks verbatim. This binds the engine's table; on the phone, see the 2026-12-05 amendment.
 - **Never for a recruiter.** The route refuses a recruiter before any read runs ([[0068-recruiter-role-narrows-only]] stays default deny).
 
 **Honesty** (CLAUDE.md section 1, [[0031-speech-honesty-clause]]):
@@ -84,9 +86,24 @@ Kevin, on plan Q1 (router-run reads, code-said answers and the day follow-up on 
 - **Recorded as a tool call of that turn**, with its result, exactly as on the engine. For CLAUDE.md section 7's "pull-based tools always", it counts as pulled.
 - **Reads only.** Never a write. Every write still goes through its tool, its guards and its confirm gate.
 - **The allow shape.** A read runs only when the whole sentence is one known question, plus at most one day the code resolves itself. Any other word left over means no read, and the model answers as before.
-- **Never third-party text.** No mail, web or news read runs this way ([[0090-no-write-after-third-party-text]]).
+- **Never third-party text.** No mail, web or news read runs this way ([[0090-no-write-after-third-party-text]]), except the daily brief, which marks the turn read-through (2026-12-05 amendment).
 - **The 2026-12-03 amendment's day follow-up and answers code says** extend to the phone too, under the same honesty rules. So do the two plan picks the engine table lacks: the grocery list read and the time said by code.
-- **The full set comes after the first version lands.** Kevin: *"i waht the full set added once first version lands"*. Then the phone's reads extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. The limits stay: never mail, web or news; never a write; not a vague ask; never the ID vault ([[0076-the-id-vault]]).
+- **The full set comes after the first version lands.** Kevin: *"i waht the full set added once first version lands"*. Then the phone's reads extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. Cars and body wait until each has a read-only path (2026-12-05 amendment). The limits stay: never mail, web or news, the brief excepted; never a write; not a vague ask; never the ID vault ([[0076-the-id-vault]]).
 - **The agenda block** ([[0093-voice-agenda-block-is-a-bounded-push-exception]]) does not retire with the phone loop, which stays. By plan pick Q1(c) it stays until router reads on the phone cover today's asks, then retires.
 
 **Two tables.** The rule lives twice: in Kotlin on the phone and in Python on the engine. The shared fixture `shared/router-reads/phrasings.txt` is read by tests on both sides; what it does not pin, and the engine's open wrong reads, are in [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]'s Consequences.
+
+## Amendment 2026-12-05: the phone's full set, three points settled (Kevin)
+
+Asked three numbered points on the phone's full set of router reads, Kevin: *"yes to all 3"*.
+
+**Standing.**
+
+- **The money helper may be a money question's read.** On the phone, a money question's router read may be `look_up` `ask_money`, intent ask, with his own words unchanged. It is the one helper allowed, and its own model request still runs. Never the car helper (its VIN lookup can refresh a stored row) or the body helper (its energy estimate can store a proposal).
+- **The daily brief is the one third-party read.** On the phone, no mail, web or news read runs as a router read, except the daily brief (`day get_sitrep`). It marks the turn read-through exactly as the model's own call of it does, so [[0090-no-write-after-third-party-text]]'s refusal and one-turn carry apply. The engine's table is unchanged: it runs no read-through tool.
+- **A verbatim result is spoken.** On the phone, a router read whose result carries `speak_verbatim` (balance and budget views) is spoken by the phone as it is after the model's own call. The 2026-12-03 limit "never a tool code already speaks verbatim" binds the engine's table only.
+
+**The orchestrator's reading of the standing limits, not a new ruling:**
+
+- **Cars and body are not phone router reads** until each has a read-only path. This narrows the 2026-12-04 full set.
+- **A free-text search** (last bought, memory recall) runs as a router read only when its subject is one clean word, because only then is code's search the same as the model's own. A search that finds nothing is never seeded.
