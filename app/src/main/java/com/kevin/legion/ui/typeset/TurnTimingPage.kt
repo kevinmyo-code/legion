@@ -111,7 +111,7 @@ internal fun ColumnScope.TurnTimingPage(
                 TimingRows(
                     legend = { Legend(s, live) },
                     underThinking = { s.thinkingDetail.forEach { DetailRow(it) } },
-                    path = { PathLine(s.path) },
+                    path = { PathLine(s.path, live) },
                     earlier = { timing.earlier.forEach { Column { EarlierLine(it) } } },
                     modifier = Modifier.weight(1f),
                 )
@@ -253,20 +253,23 @@ private fun FirstSoundBeside(line: FirstSoundLine, modifier: Modifier) {
 }
 
 /**
- * The five parts in a numbered legend that ends "= answer": each the same measured value its span in
- * the bar is drawn from, and the answer the measured answer, never a sum of the figures shown. Live, a
- * part whose mark has not come is blank; a part that will never come is a dash.
+ * The five parts in a numbered legend that ends "= answer": the answer the measured answer, never a sum
+ * of the figures shown, and each part rounded so the five shown add up to it ([shownParts]); its span in
+ * the bar keeps the measured time. Live, a part whose mark has not come is blank; a part that will never
+ * come is a dash.
  */
 @Composable
 private fun Legend(s: TurnReadout.Split, live: Boolean) {
-    val parts = listOf(
-        R.string.turn_timing_row_deciding to s.deciding,
-        R.string.turn_timing_row_transcript to s.transcript,
-        R.string.turn_timing_row_thinking to s.thinking,
-        R.string.turn_timing_row_voice to s.voice,
-        R.string.turn_timing_row_rest to s.rest,
+    val labels = listOf(
+        R.string.turn_timing_row_deciding,
+        R.string.turn_timing_row_transcript,
+        R.string.turn_timing_row_thinking,
+        R.string.turn_timing_row_voice,
+        R.string.turn_timing_row_rest,
     )
-    parts.forEachIndexed { i, (res, ms) ->
+    val shown = shownParts(listOf(s.deciding, s.transcript, s.thinking, s.voice, s.rest), s.answerMs)
+    labels.forEachIndexed { i, res ->
+        val ms = shown[i]
         // The decision's part is known when the turn starts, or never.
         val pending = live && i > 0 && ms == null
         val label = stringResource(res)
@@ -289,9 +292,9 @@ private fun Legend(s: TurnReadout.Split, live: Boolean) {
 }
 
 @Composable
-private fun PathLine(p: TurnReadout.Path) {
+private fun PathLine(p: TurnReadout.Path, live: Boolean) {
     Text(
-        pathWords(p),
+        pathWords(p, live),
         style = TypesetType.smallItalic,
         color = SoftColors.text2,
         modifier = Modifier.padding(start = 14.dp),
@@ -382,21 +385,28 @@ private fun flagWords(f: TurnReadout.Flag): String {
     return words?.let { stringResource(template, stringResource(it)) } ?: stringResource(BARE.getValue(f::class))
 }
 
+/**
+ * Who answered, the transcript, the voice. Live, one not routed yet is left out, as the legend leaves a
+ * part not marked yet blank; once the turn is over, one never routed is a dash.
+ */
 @Composable
-private fun pathWords(p: TurnReadout.Path): String {
+private fun pathWords(p: TurnReadout.Path, live: Boolean): String {
+    val unknown = if (live) null else DASH
     val path = when (p.answeredBy) {
         TurnTiming.AnswerPath.PHONE_LOOP ->
             stringResource(if (p.draftKept) R.string.turn_timing_path_phone_draft else R.string.turn_timing_path_phone)
         TurnTiming.AnswerPath.ENGINE -> stringResource(R.string.turn_timing_path_engine)
         TurnTiming.AnswerPath.PHONE_COMMAND -> stringResource(R.string.turn_timing_path_phone_command)
-        null -> DASH
+        null -> unknown
     }
     val speech = when (p.speech) {
-        null -> DASH
+        null -> unknown
         "cloud_draft" -> stringResource(R.string.turn_timing_speech_draft)
         else -> p.speech
     }
-    return stringResource(R.string.turn_timing_path_line, path, speech, p.voice ?: DASH)
+    val transcript = speech?.let { stringResource(R.string.turn_timing_path_transcript, it) }
+    val voice = (p.voice ?: unknown)?.let { stringResource(R.string.turn_timing_path_voice, it) }
+    return listOfNotNull(path, transcript, voice).joinToString(", ")
 }
 
 @Composable

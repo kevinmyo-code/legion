@@ -38,7 +38,8 @@
     <string name="turn_timing_sub_tool_unused">%1$s, not used</string>
     <string name="turn_timing_rows_left_out">Rows left out for room: not the whole sum.</string>
 
-    <string name="turn_timing_path_line">%1$s, %2$s transcript, %3$s voice</string>
+    <string name="turn_timing_path_transcript">%1$s transcript</string>
+    <string name="turn_timing_path_voice">%1$s voice</string>
     <string name="turn_timing_path_phone">phone loop</string>
     <string name="turn_timing_path_phone_draft">phone loop, early draft kept</string>
     <string name="turn_timing_path_engine">engine</string>

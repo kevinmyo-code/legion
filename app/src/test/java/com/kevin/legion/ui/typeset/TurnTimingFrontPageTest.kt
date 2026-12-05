@@ -111,13 +111,44 @@ class TurnTimingFrontPageTest {
     }
 
     @Test
+    fun `with no acknowledgement, the answer as the first sound, the whole breakdown still shows`() {
+        // Its words beside the counter run to three lines and push the rows down.
+        showWorst(worst.copy(firstSound = TurnTiming.FirstSound(TurnTiming.FirstSound.Kind.ANSWER, 2_740)))
+        rule.onNodeWithContentDescription("first sound: 3.10 seconds, was the answer: nothing played before it")
+            .assertIsDisplayed()
+        LEGEND.forEach { rule.onNode(rowNamed(it)).assertIsDisplayed() }
+        UNDER_THINKING.forEach { rule.onNode(rowNamed(it)).assertIsDisplayed() }
+        assertFalse("rows left out", shown { rule.onNodeWithText(LEFT_OUT) })
+        assertTheSumStaysWhole()
+        assertNothingOverlaps()
+        report("no acknowledgement, 752")
+    }
+
+    @Test
     @Config(qualifiers = "w384dp-h700dp")
-    fun `on a 700 dp window the earlier turn gives way first, then the rows under thinking, said in words`() {
+    fun `on a 700 dp window only the earlier turn gives way, and every row still shows`() {
         showWorst()
+        assertFalse("an earlier turn shown", shown { rule.onNodeWithText(EARLIER_WORDS) })
+        (LEGEND + UNDER_THINKING).forEach { rule.onNode(rowNamed(it)).assertIsDisplayed() }
+        assertFalse("rows left out", shown { rule.onNodeWithText(LEFT_OUT) })
         assertGivesWayInOrder()
         assertTheSumStaysWhole()
         assertNothingOverlaps()
         report("worst turn, 700")
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h690dp")
+    fun `on a 690 dp window the rows under thinking give way, the line says so, and the legend stays whole`() {
+        showWorst()
+        assertFalse("an earlier turn shown", shown { rule.onNodeWithText(EARLIER_WORDS) })
+        UNDER_THINKING.forEach { assertFalse("$it shown", shown { rule.onNode(rowNamed(it)) }) }
+        rule.onNodeWithText(LEFT_OUT).assertIsDisplayed()
+        LEGEND.forEach { rule.onNode(rowNamed(it)).assertIsDisplayed() }
+        assertGivesWayInOrder()
+        assertTheSumStaysWhole()
+        assertNothingOverlaps()
+        report("worst turn, 690")
     }
 
     @Test
