@@ -36,7 +36,12 @@ fixed seed, so a rerun prints the same thing). An interval that touches zero is 
 this one's rows again. The checker drops exact duplicate lines (within a file and across files,
 each stamped to the millisecond with its process and thread) and prints how many it dropped.
 
-Stdlib only. Exit 0 with a report, 1 when the capture holds no usable row.
+That stamp is what tells two real rows apart, so a row with no `-v threadtime` stamp
+(`MM-DD HH:MM:SS.mmm pid tid`, as `-v brief` or `-v tag` write it) is refused, never counted. A
+capture is read as UTF-8 (a byte-order mark is fine); a UTF-16 one (what PowerShell 5.1's `>`
+writes) is refused with a message saying to save it as UTF-8.
+
+Stdlib only. Exit 0 with a report, 1 when the capture holds no usable row or is refused.
 """
 
 from __future__ import annotations
@@ -51,6 +56,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TAG = "tts_first_audio "
+# `adb logcat -v threadtime`: date, time to the millisecond, pid, tid.
+_STAMP = re.compile(r"^\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\s+\d+\s+\d+\s")
 _FIELD = re.compile(r"(\w+)=(\S+)")
 STANDARD = "gemini-3.8-flash-tts"
 NOT_CLOUD = "other"
@@ -236,13 +243,33 @@ def report(cap: Capture) -> list[str]:
     return out
 
 
+def read_capture(path: Path, into: list[str]) -> str | None:
+    """Adds [path]'s lines to [into]; or why it is refused (UTF-16, or a row with no stamp)."""
+    raw = path.read_bytes()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or raw[1:2] == b"\x00":
+        return (f"{path}: this file is UTF-16 (PowerShell 5.1's `>` writes that). "
+                "Save it as UTF-8 and run again: `adb logcat -d -v threadtime -s LIVE_LATENCY "
+                "| Out-File -Encoding utf8 capture.log`.")
+    lines = raw.decode("utf-8-sig", errors="replace").splitlines()
+    for n, line in enumerate(lines, 1):
+        if TAG in line and not _STAMP.match(line):
+            return (f"{path}: line {n} is a tts_first_audio row with no threadtime stamp "
+                    "(MM-DD HH:MM:SS.mmm pid tid), so two real rows could not be told apart. "
+                    "Dump with `adb logcat -d -v threadtime -s LIVE_LATENCY`.")
+    into += lines
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("captures", nargs="+", type=Path)
     args = ap.parse_args(argv)
     lines: list[str] = []
     for p in args.captures:
-        lines += p.read_text(encoding="utf-8", errors="replace").splitlines()
+        refused = read_capture(p, lines)
+        if refused:
+            print(refused)
+            return 1
     lines, repeats = distinct(lines)
     if repeats:
         print(f"dropped {repeats} duplicate lines: the same row read twice "
