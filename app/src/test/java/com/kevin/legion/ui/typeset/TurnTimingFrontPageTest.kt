@@ -100,7 +100,7 @@ class TurnTimingFrontPageTest {
         rule.onNode(rowNamed("answer")).assertIsDisplayed()
         UNDER_THINKING.forEach { rule.onNode(rowNamed(it)).assertIsDisplayed() }
         rule.onNodeWithText(PATH).assertIsDisplayed()
-        rule.onNodeWithText(LEFT_OUT).assertDoesNotExist()
+        assertFalse("rows left out", shown { rule.onNodeWithText(LEFT_OUT) })
         // Two to a line: the legend's pairs and the rows under thinking share a top.
         assertEquals(top(rowNamed(LEGEND[0])), top(rowNamed(LEGEND[1])))
         assertEquals(top(rowNamed(LEGEND[4])), top(rowNamed("answer")))
