@@ -10,6 +10,8 @@ import com.kevin.legion.service.local.LocalCommandPlan
 import com.kevin.legion.service.local.LocalCommandRunner
 import com.kevin.legion.service.local.LocalMatch
 import com.kevin.legion.service.local.Utterance
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -49,6 +51,8 @@ internal object PhoneCommands {
         val startMarked: Boolean,
         /** His turn on the shared [ReadThroughLedger]. */
         val ledgerTurn: Long,
+        /** An alarm or timer is ringing: a pause or a volume change may be meant for it ([PhoneCommandDoubts]). */
+        val ringing: Boolean,
     )
 
     sealed interface Decision {
@@ -65,6 +69,25 @@ internal object PhoneCommands {
     /** What a hit did: its call and the words to say, the tool's own. */
     class Ran(val call: Call, val words: String)
 
+    /**
+     * The turn's record as a hit tells it, in the model loop's order: its call is marked before it
+     * runs ([GeminiTextLoop] tells `onToolCalls` first), so his next words, during the run or after it,
+     * are his next turn and never carry the action into a second run ([CascadeRules.newSpeech]).
+     */
+    interface Marks {
+        /** Before the tool runs. False when his next words already took the turn over: it does not run. */
+        fun starting(name: String): Boolean
+
+        /** A refusal ran nothing: the turn called no tool after all, and the model answers it. */
+        fun unrun(name: String)
+
+        /**
+         * An action that is no write came back done: a cut turn's record says it was already done, as it
+         * says of a write. A write's own result tells the record ([answer]).
+         */
+        fun done(name: String)
+    }
+
     /** Whether [heard], on [turn], is done on the phone. Pure: [ledger] is only read. */
     fun decide(
         heard: String,
@@ -73,7 +96,7 @@ internal object PhoneCommands {
         ledger: ReadThroughLedger = ReadThroughLedger.shared,
     ): Decision {
         val gate = gate(turn)
-        val matched = if (gate == null) command(heard, companionName) else null
+        val matched = if (gate == null) command(heard, companionName, turn.ringing) else null
         // Every command the cascade takes is a tool call: a screen or a dismissal never reaches here.
         val action = matched?.let { LocalCommandPlan.of(it) as? LocalAction.Tool }
         if (matched == null || action == null) return Decision.Miss(gate ?: "not_a_command")
@@ -100,27 +123,44 @@ internal object PhoneCommands {
      * The command [heard] is, on the cascade's stricter reading, or null. Also asked before a draft
      * starts: a turn that would be a hit is never drafted, so no model round runs for it.
      */
-    fun command(heard: String, companionName: String): LocalCommand? {
+    fun command(heard: String, companionName: String, ringing: Boolean): LocalCommand? {
         val hit = LocalCommandMatcher(companionName).match(Utterance(heard)) as? LocalMatch.Hit ?: return null
-        return hit.command.takeUnless { PhoneCommandDoubts.doubtful(it, heard, companionName) }
+        return hit.command.takeUnless { PhoneCommandDoubts.doubtful(it, heard, companionName, ringing) }
     }
 
     /**
      * Runs a hit's tool through [tools], the turn's own executor, so every guard, audit row and the
-     * write guard apply exactly as to the model's call. Null when a guard refused the call and
-     * nothing ran: the model answers, and says so in its own words.
+     * write guard apply exactly as to the model's call. Told to [marks] before it runs and as it comes
+     * back, and never cut in half, as the loop runs every call: a cut waits for it. Null when a guard
+     * refused the call and nothing ran: the model answers, and says so in its own words.
      */
-    suspend fun run(hit: Decision.Hit, tools: TextToolExecutor, now: () -> Long = System::currentTimeMillis): Ran? {
+    suspend fun run(
+        hit: Decision.Hit,
+        tools: TextToolExecutor,
+        marks: Marks,
+        now: () -> Long = System::currentTimeMillis,
+    ): Ran? {
+        val name = hit.action.name
         val args = JSONObject(hit.action.args)
+        if (!marks.starting(name)) return null
         val startedAt = now()
-        val response = tools.run(hit.action.name, args, false)
-        val call = Call(hit.action.name, args, response, now() - startedAt)
+        val response = withContext(NonCancellable) {
+            tools.run(name, args, false).also {
+                if (unrun(it)) {
+                    marks.unrun(name)
+                } else if (!CascadeRules.isWrite(name, args) && it.optBoolean("success", false)) {
+                    marks.done(name)
+                }
+            }
+        }
+        val call = Call(name, args, response, now() - startedAt)
         return if (unrun(response)) null else Ran(call, LocalCommandRunner.spoken(response))
     }
 
     /**
      * The turn's answer from [ran], told to [listener] as the loop tells it a model turn: the call's
      * result (the timing readout's tool row, a write counted done), then the words. No model round.
+     * The call itself was marked before it ran ([Marks.starting]), so it is not told again here.
      * A write that went through is told as the loop tells one ([ScriptedLines.factOf], then a code
      * line): its words are the write's line, heard only once they play whole, and owed otherwise.
      */
@@ -128,7 +168,6 @@ internal object PhoneCommands {
         val call = ran.call
         val write = CascadeRules.isWrite(call.name, call.args)
         val writeDone = write && call.response.optBoolean("success", false)
-        listener.onToolCalls(listOf(call.name))
         listener.onToolResult(call.name, call.args, call.response, call.ms, writeDone)
         val fact = if (write) ScriptedLines.factOf(call.name, call.args, call.response, writeDone, true) else null
         fact?.let { listener.onWriteFact(it) }

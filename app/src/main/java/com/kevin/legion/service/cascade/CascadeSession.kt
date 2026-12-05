@@ -13,6 +13,7 @@ import com.kevin.legion.ai.AriaBrain
 import com.kevin.legion.ai.AssistantIdentity
 import com.kevin.legion.ai.CompanionProfile
 import com.kevin.legion.clock.RingControl
+import com.kevin.legion.clock.RingService
 import com.kevin.legion.clock.RingStopReason
 import com.kevin.legion.ai.CrisisDetector
 import com.kevin.legion.ai.GeminiKeyProvider
@@ -437,6 +438,9 @@ internal class CascadeSession(
     private val firstHalf = FirstHalfHold()
     private var dismissAfterReply = false
 
+    /** A command done on the phone closes the conversation once its words have played, unless he speaks again first. */
+    private var commandCloses = false
+
     /** A voice-note start that waits for this conversation to close (the mic claim; [VoiceNoteHandover]). */
     private val voiceNoteHandover = VoiceNoteHandover()
     private var answeredOnce = false
@@ -611,6 +615,8 @@ internal class CascadeSession(
         val startedAt: LocalTime = LocalTime.now()
         @Volatile var dateCalls = 0
         val toolsRan = mutableListOf<String>()
+
+        /** Writes that went through, and a phone command's action that did: a cut turn records them as done. */
         val writesDone = mutableListOf<String>()
 
         /** Each write's facts as its result came in, and those whose code line played whole ([OwedWrites]). */
@@ -630,7 +636,10 @@ internal class CascadeSession(
          */
         @Volatile var startMarked = false
 
-        /** A write tool was called this turn (set as it starts, before it can run). */
+        /**
+         * A write tool, or a phone command's action, was called this turn (set as it starts, before it
+         * can run): his next words never carry it into a second run ([CascadeRules.newSpeech]).
+         */
         @Volatile var writeCalled = false
 
         /**
@@ -1476,6 +1485,8 @@ internal class CascadeSession(
     private fun onUserTurnStart() {
         heardSinceOpen = true
         abandonVoiceNoteAsk()
+        // He spoke again after a command done on the phone (over its words, or as they drained): he is answered.
+        commandCloses = false
         if (continuesFirstHalf()) return
         // Over an audible reply or a turn still in flight: a correction or a merge, never a backchannel.
         // The open's chime or cue is neither (2026-11-20: it made the first turn after a tap over_reply).
@@ -2379,7 +2390,7 @@ internal class CascadeSession(
         // His answer to the check-in has been replied to: that is the whole exchange ([afterReply]).
         if (record.fromUser && checkInStep == CheckInStep.ANSWERED) checkInStep = CheckInStep.REPLIED
         // A command done on the phone ends the conversation once its words have played, as on Live (ADR 0088).
-        if (local != null) dismissAfterReply = true
+        if (local != null) commandCloses = true
         afterReply(record.timing)
     }
 
@@ -2405,16 +2416,44 @@ internal class CascadeSession(
             drafted = drafted != null,
             startMarked = record.startMarked,
             ledgerTurn = record.ledgerTurn,
+            ringing = RingService.ringing.value.isNotEmpty(),
         )
+        val name = CompanionProfile.name(ctx)
         return try {
-            commands.take(heard, facts, CompanionProfile.name(ctx), executorFor(record, seq, null))
+            commands.take(heard, facts, name, executorFor(record, seq, null), commandMarks(record))
         } catch (e: CancellationException) {
-            // Cut while its tool ran: his words reach the record with any write that went through.
+            // Cut before its tool came back (its run is never cut, so this is the rare case): recorded as
+            // a cut model turn is, with what was already done, unless his words carry into the next turn.
             withContext(NonCancellable) {
+                owe(record, cutOff = true)
+                if (!record.merged && (carry.isBlank() || record.toolsRan.isNotEmpty())) {
+                    val spoken = VerbatimSpeech.redact(withWrites("", record), record.privateSpoken)
+                    recordTurn(heard, spoken, record.readThrough, record.fromUser)
+                }
                 if (turn === record) turn = null
-                if (carry.isBlank()) recordTurn(heard, withWrites("", record), record.readThrough, record.fromUser)
             }
             throw e
+        }
+    }
+
+    /**
+     * A hit's marks on [record], as the model loop marks its calls ([PhoneCommands.Marks]): claimed and
+     * counted before it runs, so his next words are his next turn ([CascadeRules.newSpeech] never
+     * merges), and done when it came back, so a cut turn's record says so ([withWrites]).
+     */
+    private fun commandMarks(record: TurnRecord) = object : PhoneCommands.Marks {
+        override fun starting(name: String): Boolean {
+            if (!claimWrite(record, name)) return false
+            synchronized(record) { record.toolsRan.add(name) }
+            return true
+        }
+
+        override fun unrun(name: String) {
+            synchronized(record) { record.toolsRan.remove(name) }
+        }
+
+        override fun done(name: String) {
+            synchronized(record) { record.writesDone.add(name) }
         }
     }
 
@@ -3624,7 +3663,7 @@ internal class CascadeSession(
         audit.turnComplete()
         val next = CascadeRules.afterReply(
             listens = listens,
-            dismissed = dismissAfterReply,
+            dismissed = dismissAfterReply || commandCloses,
             oneShotDone = (oneShot || oneShotRequested) && answeredOnce,
             checkInReplied = checkInStep == CheckInStep.REPLIED,
         )
@@ -4425,7 +4464,7 @@ internal class CascadeSession(
     private fun draftable(heard: String): Boolean =
         SpeculationRules.longEnough(heard) && !CrisisDetector.detect(heard) &&
             !WakePhrases.isSleepPhrase(heard, CompanionProfile.name(ctx)) &&
-            !commands.ahead(heard, userTurns.get(), CompanionProfile.name(ctx))
+            !commands.ahead(heard, userTurns.get(), CompanionProfile.name(ctx), RingService.ringing.value.isNotEmpty())
 
     /** The model is asked on [heard]; its text and tool calls are held ([SpeculativeAnswer]). */
     @Suppress("ReturnCount")

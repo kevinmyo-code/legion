@@ -2,7 +2,10 @@ package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.ReadThroughLedger
 import com.kevin.legion.service.TextToolExecutor
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,14 +43,15 @@ class PhoneCommandConversationTest {
     private fun conversation(on: Boolean = true, hisOwn: Boolean = true) =
         PhoneCommandConversation(on, hisOwn, ReadThroughLedger(), log = { logged += it })
 
+    private fun facts(c: PhoneCommandConversation, hisTurns: Int) = PhoneCommands.Turn(
+        on = c.on, first = c.first(hisTurns), ownWords = true, voicedMs = VOICED, phoneBrain = true,
+        drafted = false, startMarked = false, ledgerTurn = 0L, ringing = false,
+    )
+
     /** His turn as the session runs it: counted, decided, run, then answered by the phone or the model. */
     private fun turn(c: PhoneCommandConversation, heard: String, hisTurns: Int = 1): GeminiTextLoop.Result =
         runBlocking {
-            val facts = PhoneCommands.Turn(
-                on = c.on, first = c.first(hisTurns), ownWords = true, voicedMs = VOICED, phoneBrain = true,
-                drafted = false, startMarked = false, ledgerTurn = 0L,
-            )
-            val ran = c.take(heard, facts, NAME, tools)
+            val ran = c.take(heard, facts(c, hisTurns), NAME, tools, FakeTurnRecord())
             c.reply(ran, object : GeminiTextLoop.Listener {}) {
                 modelCalls++
                 modelResult
@@ -57,7 +61,7 @@ class PhoneCommandConversationTest {
     @Test
     fun `switch off, his turn goes to the model as before and nothing is logged or run`() {
         val c = conversation(on = false)
-        assertFalse(c.ahead("Pause the music.", 0, NAME))
+        assertFalse(c.ahead("Pause the music.", 0, NAME, ringing = false))
         val result = turn(c, "Pause the music.")
         assertEquals(1, modelCalls)
         assertEquals(modelResult, result)
@@ -73,7 +77,7 @@ class PhoneCommandConversationTest {
     @Test
     fun `a tapped conversation, nothing said yet, his command is done with no model round`() {
         val c = conversation()
-        assertTrue("no draft starts on it", c.ahead("Pause the music.", 0, NAME))
+        assertTrue("no draft starts on it", c.ahead("Pause the music.", 0, NAME, ringing = false))
         val result = turn(c, "Pause the music.")
         assertEquals(0, modelCalls)
         assertEquals(listOf("control_music"), toolCalls)
@@ -97,7 +101,7 @@ class PhoneCommandConversationTest {
     fun `a greeting or a scripted hello before his first turn closes the door for the conversation`() {
         val c = conversation()
         c.clipStarted(hisTurns = 0)
-        assertFalse("a draft is not withheld for nothing", c.ahead("Skip it.", 0, NAME))
+        assertFalse("a draft is not withheld for nothing", c.ahead("Skip it.", 0, NAME, ringing = false))
         turn(c, "Skip it.")
         assertTrue(toolCalls.isEmpty())
         assertEquals(1, modelCalls)
@@ -129,7 +133,7 @@ class PhoneCommandConversationTest {
     fun `an opener, a call or a re-woken conversation is not his own`() {
         val c = conversation(hisOwn = false)
         assertFalse(c.first(1))
-        assertFalse(c.ahead("Pause the music.", 0, NAME))
+        assertFalse(c.ahead("Pause the music.", 0, NAME, ringing = false))
         turn(c, "Pause the music.")
         assertTrue(toolCalls.isEmpty())
         assertEquals(1, modelCalls)
@@ -158,9 +162,117 @@ class PhoneCommandConversationTest {
         assertNotNull("cut off: said at the next thing said", answered(played = false).due())
     }
 
+    @Test
+    fun `while it rings, a pause is not withheld from a draft and goes to the model`() {
+        val c = conversation()
+        assertFalse(c.ahead("Pause the music.", 0, NAME, ringing = true))
+    }
+
+    @Test
+    fun `his next words while a hit runs are his next turn, the action runs once, and the cut turn says it was done`() =
+        runBlocking {
+            val c = conversation()
+            val record = FakeTurnRecord()
+            val release = CompletableDeferred<Unit>()
+            val midRun = mutableListOf<CascadeRules.NewSpeech>()
+            val slow = TextToolExecutor { name, _, _ ->
+                toolCalls += name
+                midRun += record.newSpeech(bargeIn = true)
+                release.await()
+                JSONObject().put("success", true).put("message", "Skipped.")
+            }
+            // "Next." and, while the skip runs, "and turn it up a bit": the session interrupts the turn.
+            var ran: PhoneCommands.Ran? = null
+            val first = launch { ran = c.take("Next.", facts(c, 1), NAME, slow, record) }
+            while (midRun.isEmpty()) yield()
+            assertEquals(listOf(CascadeRules.NewSpeech.INTERRUPT), midRun)
+            first.cancel()
+            release.complete(Unit)
+            first.join()
+            // The skip was not cut in half: it ran once, and the record says it is done, which a cut
+            // turn's history carries to the next turn's model ("Already done and confirmed").
+            assertEquals(listOf("control_music"), toolCalls)
+            assertEquals(listOf("control_music"), record.doneNames)
+            assertEquals("Skipped.", ran?.words)
+            // His next words are his own turn, never merged with the skip: the model answers, nothing runs again.
+            turn(c, "And turn it up a bit.", hisTurns = 2)
+            assertEquals(1, modelCalls)
+            assertEquals(listOf("control_music"), toolCalls)
+        }
+
+    @Test
+    fun `a write cut while it runs runs once and is told as done, so his next turn never clears again`() =
+        runBlocking {
+            val c = conversation()
+            val record = FakeTurnRecord()
+            val release = CompletableDeferred<Unit>()
+            val removed = JSONObject().put("success", true).put("message", "Removed 3 ticked items from \"Groceries\".")
+            val slow = TextToolExecutor { name, _, _ ->
+                toolCalls += name
+                release.await()
+                removed
+            }
+            var ran: PhoneCommands.Ran? = null
+            val first = launch { ran = c.take("Clear the ticked items on groceries.", facts(c, 1), NAME, slow, record) }
+            while (toolCalls.isEmpty()) yield()
+            assertEquals(CascadeRules.NewSpeech.INTERRUPT, record.newSpeech(bargeIn = true))
+            first.cancel()
+            release.complete(Unit)
+            first.join()
+            // The session answers before the cut is seen: the write's result reaches the record as done.
+            val done = mutableListOf<String>()
+            val listener = object : GeminiTextLoop.Listener {
+                override fun onToolResult(
+                    name: String,
+                    args: JSONObject,
+                    response: JSONObject,
+                    ms: Long,
+                    writeDone: Boolean,
+                ) {
+                    if (writeDone) done += name
+                }
+            }
+            c.reply(ran, listener) { error("the model is not asked") }
+            assertEquals(listOf("manage_checklist"), done)
+            turn(c, "And add eggs.", hisTurns = 2)
+            assertEquals(listOf("manage_checklist"), toolCalls)
+            assertEquals(1, modelCalls)
+        }
+
     private companion object {
         const val NAME = "Alfred"
         const val VOICED = 400L
         const val START = 10_000L
     }
+}
+
+/**
+ * The session's turn record as a hit marks it (`CascadeSession.commandMarks`, read by
+ * [PhoneCommandsWiringTest]): claimed and counted before the tool runs, its mark taken back when a
+ * refusal ran nothing, and an action that is no write noted done when it came back.
+ */
+internal class FakeTurnRecord : PhoneCommands.Marks {
+    val toolsRan = mutableListOf<String>()
+    val doneNames = mutableListOf<String>()
+    var writeCalled = false
+
+    override fun starting(name: String): Boolean {
+        writeCalled = true
+        toolsRan += name
+        return true
+    }
+
+    override fun unrun(name: String) {
+        toolsRan -= name
+    }
+
+    override fun done(name: String) {
+        doneNames += name
+    }
+
+    /** What [CascadeRules.newSpeech] does with his new words now, a turn of his running and nothing audible. */
+    fun newSpeech(bargeIn: Boolean) = CascadeRules.newSpeech(
+        turnRunning = true, replyAudible = false, pendingFromUser = true,
+        toolsCalled = toolsRan.isNotEmpty(), writeCalled = writeCalled, bargeIn = bargeIn,
+    )
 }

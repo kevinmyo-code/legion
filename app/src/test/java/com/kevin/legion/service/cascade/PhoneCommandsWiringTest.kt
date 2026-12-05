@@ -44,6 +44,29 @@ class PhoneCommandsWiringTest {
         assertTrue(bodyOf("say").contains("commands.lineQueued()"))
     }
 
+    @Test
+    fun `a hit is marked as the loop marks a call, and a cut one is recorded as a cut model turn is`() {
+        val marks = session.substring(session.indexOf("fun commandMarks("), session.indexOf("fun routeRead("))
+        for (step in listOf("claimWrite(record, name)", "record.toolsRan.add(name)", "record.writesDone.add(name)")) {
+            assertTrue(step, marks.contains(step))
+        }
+        val command = bodyOf("phoneCommand")
+        assertTrue(command.contains("commandMarks(record)"))
+        // The same record a cut model turn leaves in answerTurn: what was owed, his words, what was done.
+        for (same in listOf(
+            "owe(record, cutOff = true)",
+            "if (!record.merged && (carry.isBlank() || record.toolsRan.isNotEmpty()))",
+            "withWrites(\"\", record)",
+        )) {
+            assertTrue(same, command.contains(same))
+            assertTrue(same, bodyOf("answerTurn").contains(same.replace("\"\"", "reply.spoken()")))
+        }
+        // He spoke again after a hit: he is answered, and the conversation does not close on him.
+        assertTrue(bodyOf("onUserTurnStart").contains("commandCloses = false"))
+        assertTrue(bodyOf("answerTurn").contains("if (local != null) commandCloses = true"))
+        assertTrue(bodyOf("afterReply").contains("dismissed = dismissAfterReply || commandCloses"))
+    }
+
     /** The body of `fun [name](...)`: from its parameter list's close to its matching brace, or to the blank line. */
     private fun bodyOf(name: String): String {
         val start = session.indexOf("fun $name(")

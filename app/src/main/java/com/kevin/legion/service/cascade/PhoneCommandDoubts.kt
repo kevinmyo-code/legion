@@ -12,14 +12,14 @@ import com.kevin.legion.service.local.MediaAction
  */
 internal object PhoneCommandDoubts {
 
-    /** Whether [command], as the matcher read [heard], is left to the model. Pure. */
-    fun doubtful(command: LocalCommand, heard: String, companionName: String): Boolean {
+    /** Whether [command], as the matcher read [heard], is left to the model; [ringing]: an alarm or timer rings. */
+    fun doubtful(command: LocalCommand, heard: String, companionName: String, ringing: Boolean): Boolean {
         val words = LocalCommandMatcher.tokens(heard)
-        return asks(heard, words, companionName) || stutters(words) || doubtfulKind(command, words)
+        return asks(heard, words, companionName) || stutters(words) || doubtfulKind(command, words, ringing)
     }
 
     @Suppress("CyclomaticComplexMethod") // one line per command kind, each with its own reason
-    private fun doubtfulKind(command: LocalCommand, words: List<String>): Boolean = when (command) {
+    private fun doubtfulKind(command: LocalCommand, words: List<String>, ringing: Boolean): Boolean = when (command) {
         // The cascade's own stop rule closes a conversation, and it leaves "never mind" after a
         // question to the model (2026-11-23): that rule decides, before this one runs.
         LocalCommand.Sleep -> true
@@ -27,14 +27,18 @@ internal object PhoneCommandDoubts {
         // screen said "Opening X." with nothing observed and skipped the executor and its audit row.
         is LocalCommand.OpenScreen -> true
         // "Alarm for 12 tonight" set noon and "2 at night" 2 pm: a night word with an hour that
-        // reads as afternoon is not a clear time.
-        is LocalCommand.Alarm -> words.any { it in NIGHT } && command.hour in AFTERNOON_FROM..AFTERNOON_TO
+        // reads as afternoon is not a clear time. "12 in the evening" set noon too.
+        is LocalCommand.Alarm -> (words.any { it in NIGHT } && command.hour in AFTERNOON_FROM..AFTERNOON_TO) ||
+            ("evening" in words && command.hour == NOON)
+        // While an alarm or timer rings, "pause" or "turn it down" may be meant for the ring, which
+        // neither tool touches: it said "Done." and the ring went on.
         // "Play that again" is not resume; "go back" alone may be the app, not the music.
-        is LocalCommand.Media -> "again" in words ||
+        is LocalCommand.Media -> ringing || "again" in words ||
             (command.action == MediaAction.PREVIOUS && words.none { it in PREVIOUS_SURE })
         // "Remove the tick from groceries" unticks one line; clearing is never the reading.
         is LocalCommand.ClearTicked -> words.any { it in UNTICK }
-        is LocalCommand.Timer, is LocalCommand.Volume -> false
+        is LocalCommand.Volume -> ringing
+        is LocalCommand.Timer -> false
     }
 
     /**
@@ -55,7 +59,8 @@ internal object PhoneCommandDoubts {
     private val NIGHT = setOf("tonight", "night")
 
     /** 12 and 1 to 5 o'clock, which the matcher's "tonight is pm" reads as noon to 5 pm (hours 12 to 17). */
-    private const val AFTERNOON_FROM = 12
+    private const val NOON = 12
+    private const val AFTERNOON_FROM = NOON
     private const val AFTERNOON_TO = 17
     private const val LONGEST_STUTTER = 3
     private val POLITE = setOf("can", "could", "would", "will")

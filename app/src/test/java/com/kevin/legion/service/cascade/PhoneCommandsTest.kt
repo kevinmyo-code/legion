@@ -11,6 +11,7 @@ import com.kevin.legion.ui.assistant.TurnReadouts
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,7 +36,7 @@ class PhoneCommandsTest {
         ledgerTurn: Long = ledger.current(),
     ) = PhoneCommands.Turn(
         on = true, first = first, ownWords = true, voicedMs = voicedMs, phoneBrain = true, drafted = false,
-        startMarked = startMarked, ledgerTurn = ledgerTurn,
+        startMarked = startMarked, ledgerTurn = ledgerTurn, ringing = false,
     )
 
     private fun decide(heard: String, t: PhoneCommands.Turn = turn()) = PhoneCommands.decide(heard, t, NAME, ledger)
@@ -116,6 +117,31 @@ class PhoneCommandsTest {
     }
 
     @Test
+    fun `evening with 12 reads as noon and misses, a clear night or morning hour is taken`() {
+        for (heard in listOf(
+            "Set an alarm for 12 at night.", "Set an alarm for midnight.", "Set an alarm for 12 in the evening.",
+        )) {
+            assertEquals(heard, "not_a_command", miss(heard))
+        }
+        assertEquals(LocalCommand.Alarm(23, 0), hit("Set an alarm for eleven tonight."))
+        assertEquals(LocalCommand.Alarm(1, 0), hit("Set an alarm for one in the morning."))
+        assertEquals(LocalCommand.Alarm(21, 0), hit("Set an alarm for tonight at 9."))
+        assertEquals(LocalCommand.Alarm(17, 0), hit("Set an alarm for 5 in the evening."))
+    }
+
+    @Test
+    fun `while an alarm or timer rings, media and volume are left to the model, a timer is still taken`() {
+        val ringing = turn().copy(ringing = true)
+        for (heard in listOf(
+            "Pause.", "Pause the music.", "Next track.", "Alfred, turn it up.", "Set the volume to 40%.",
+        )) {
+            assertTrue(heard, decide(heard) is PhoneCommands.Decision.Hit)
+            assertEquals(heard, "not_a_command", miss(heard, ringing))
+        }
+        assertTrue(decide("Set a timer for five minutes.", ringing) is PhoneCommands.Decision.Hit)
+    }
+
+    @Test
     fun `a question, an untick, an again and a stutter are left to the model`() {
         for (heard in listOf(
             "Pause?", "Next track?", "Set a timer for ten minutes?",
@@ -174,7 +200,7 @@ class PhoneCommandsTest {
             calls += Triple(name, args, readThrough)
             JSONObject().put("success", true).put("message", "Timer set for 5 minutes.")
         }
-        val ran = checkNotNull(PhoneCommands.run(hitOf("set a timer for five minutes"), tools))
+        val ran = checkNotNull(PhoneCommands.run(hitOf("set a timer for five minutes"), tools, FakeTurnRecord()))
         assertEquals("Timer set for 5 minutes.", ran.words)
         val (name, args, readThrough) = calls.single()
         assertEquals("clock", name)
@@ -186,15 +212,54 @@ class PhoneCommandsTest {
     @Test
     fun `a failed tool says what did not happen, a refusal that ran nothing goes to the model`() = runBlocking {
         val hit = hitOf("Pause.")
+        val record = FakeTurnRecord()
         suspend fun said(response: JSONObject) =
-            PhoneCommands.run(hit, { _, _, _ -> response })?.words
+            PhoneCommands.run(hit, { _, _, _ -> response }, record)?.words
         assertEquals("Spotify is not connected.", said(fail().put("message", "Spotify is not connected.")))
         assertEquals("That didn't work, so nothing was changed.", said(fail()))
+        assertTrue("a failure is not done", record.doneNames.isEmpty())
         assertEquals("Done.", said(JSONObject().put("success", true)))
-        assertNull(said(fail().put("read_through", true).put("message", "Say so; they can simply ask again.")))
-        assertNull(said(fail().put("needs_yes", true)))
-        assertNull(said(fail().put(PhoneCommands.SUPERSEDED, true)))
+        assertEquals(listOf("control_music"), record.doneNames)
+        // A refusal that ran nothing takes its mark back: the turn called no tool after all.
+        for (refusal in listOf(
+            fail().put("read_through", true).put("message", "Say so; they can simply ask again."),
+            fail().put("needs_yes", true),
+            fail().put(PhoneCommands.SUPERSEDED, true),
+        )) {
+            record.toolsRan.clear()
+            assertNull(said(refusal))
+            assertTrue(record.toolsRan.isEmpty())
+        }
     }
+
+    @Test
+    fun `every command kind marks its turn before the tool runs, so his words during the run are never merged`() =
+        runBlocking {
+            for (heard in listOf(
+                "Set a timer for five minutes.", "Set an alarm for 7 am.", "Next.", "Alfred, turn it up.",
+                "Clear the ticked items on Groceries.",
+            )) {
+                val record = FakeTurnRecord()
+                val midRun = mutableListOf<CascadeRules.NewSpeech>()
+                val tools = TextToolExecutor { _, _, _ ->
+                    // His next words while the tool runs, with barge-in on and off (Bluetooth, a call).
+                    midRun += record.newSpeech(bargeIn = true)
+                    midRun += record.newSpeech(bargeIn = false)
+                    JSONObject().put("success", true)
+                }
+                checkNotNull(PhoneCommands.run(hitOf(heard), tools, record))
+                val expected = listOf(CascadeRules.NewSpeech.INTERRUPT, CascadeRules.NewSpeech.NONE)
+                assertEquals(heard, expected, midRun)
+                assertEquals(heard, expected, listOf(record.newSpeech(true), record.newSpeech(false)))
+                // A refused claim (his next words took the turn over first): nothing runs.
+                var ran = false
+                val claimed = object : PhoneCommands.Marks by record {
+                    override fun starting(name: String) = false
+                }
+                assertNull(PhoneCommands.run(hitOf(heard), { _, _, _ -> JSONObject().also { ran = true } }, claimed))
+                assertFalse(heard, ran)
+            }
+        }
 
     @Test
     fun `the answer is the tool's result then its words, with no model round`() {
@@ -223,8 +288,9 @@ class PhoneCommandsTest {
         val ran = PhoneCommands.Ran(call, response.getString("message"))
         val result = PhoneCommands.answer(ran, listener)
         // A write that went through is told as the loop tells one: its facts, then its words as the code line.
+        // Its call was marked before it ran ([PhoneCommands.Marks.starting]): not told a second time.
         assertEquals(
-            listOf("calls:[manage_checklist]", "result:manage_checklist:42:true", "fact:true", "line:${ran.words}:1"),
+            listOf("result:manage_checklist:42:true", "fact:true", "line:${ran.words}:1"),
             events,
         )
         assertEquals(ran.words, result.text)
@@ -238,7 +304,7 @@ class PhoneCommandsTest {
         val timerArgs = JSONObject(mapOf("action" to "timer_start", "seconds" to 300))
         val clock = PhoneCommands.Call("clock", timerArgs, timer, 3)
         PhoneCommands.answer(PhoneCommands.Ran(clock, "Timer set."), listener)
-        assertEquals(listOf("calls:[clock]", "result:clock:3:false", "text:Timer set."), events)
+        assertEquals(listOf("result:clock:3:false", "text:Timer set."), events)
     }
 
     @Test

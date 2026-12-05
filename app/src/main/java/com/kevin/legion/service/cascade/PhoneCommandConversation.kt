@@ -38,24 +38,26 @@ internal class PhoneCommandConversation(
     fun first(hisTurns: Int): Boolean = hisOwn && hisTurns == 1 && !spokenTo
 
     /** His words, before his turn is counted, are a command the phone would take: no draft asks the model. */
-    fun ahead(heard: String, hisTurns: Int, companionName: String): Boolean =
-        on && hisOwn && hisTurns == 0 && !spokenTo && PhoneCommands.command(heard, companionName) != null
+    fun ahead(heard: String, hisTurns: Int, companionName: String, ringing: Boolean): Boolean =
+        on && hisOwn && hisTurns == 0 && !spokenTo && PhoneCommands.command(heard, companionName, ringing) != null
 
     /**
      * His turn done on the phone, or null for the model: decided ([PhoneCommands.decide]), logged by
-     * token while the switch is on, and a hit's tool run through [tools], the turn's own executor.
-     * Null too when a guard refused the call and nothing ran: the model answers, once.
+     * token while the switch is on, and a hit's tool run through [tools], the turn's own executor,
+     * told to the turn's record through [marks]. Null too when a guard refused the call and nothing
+     * ran: the model answers, once.
      */
     suspend fun take(
         heard: String,
         turn: PhoneCommands.Turn,
         companionName: String,
         tools: TextToolExecutor,
+        marks: PhoneCommands.Marks,
     ): PhoneCommands.Ran? {
         val decision = PhoneCommands.decide(heard, turn, companionName, ledger)
         if (on) log(PhoneCommands.line(decision))
         val hit = decision as? PhoneCommands.Decision.Hit ?: return null
-        return PhoneCommands.run(hit, tools).also { if (it == null) log("phone_command miss=refused_unrun") }
+        return PhoneCommands.run(hit, tools, marks).also { if (it == null) log("phone_command miss=refused_unrun") }
     }
 
     /** The turn's answer: [ran]'s, with no model round, or the [model]'s when the phone did nothing. */
