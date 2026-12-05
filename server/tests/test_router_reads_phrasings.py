@@ -7,8 +7,9 @@ silently. A row the engine decides differently today carries `engine=<what it re
 exactly, so an engine fix and any new drift both fail here until the row is updated.
 
 Only the day specialist's read is compared (the calendar or the list); the phone's own rules
-(a named list, the brief, memory, money, fleet and body asks) must read neither here, unless a row
-says otherwise. Every sentence is invented.
+(a named list, the brief, memory, money asks) must read neither here, unless a row says otherwise.
+The phone says each row to the companion the `# companion:` line names; the engine takes no name.
+Every sentence is invented.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ CALENDAR_RULES = ("day", "window", "due", "follow_up")
 # as RouterReadsPhrasingsTest.RULES, less `none` and the rules above.
 PHONE_RULES = (
     "groceries", "list", "brief", "memories", "recall", "last_bought", "budget_names",
-    "balance", "left", "spend", "budget", "service", "recalls", "weight", "workout",
+    "balance", "left", "spend", "budget",
 )
 KNOWN_RULES = ("none", *CALENDAR_RULES, "todo", "reminders", *PHONE_RULES)
 
@@ -37,6 +38,13 @@ def _today() -> str:
         if line.startswith("# today:"):
             return line.split(":", 1)[1].split()[0]
     raise AssertionError("phrasings.txt names no day")
+
+
+def _companion() -> str:
+    for line in FIXTURE.read_text(encoding="utf-8").splitlines():
+        if line.startswith("# companion:"):
+            return line.split(":", 1)[1].strip()
+    raise AssertionError("phrasings.txt names no companion")
 
 
 def _rows() -> list:
@@ -97,6 +105,7 @@ def test_the_fixture_is_whole():
     rows = _rows()
     assert len(rows) >= 200
     dt.date.fromisoformat(_today())
+    assert _companion()
     for row in rows:
         said, expected, flags = row.values
         assert said and expected, row.id

@@ -86,6 +86,12 @@ class GeminiTextLoopRouterReadTest {
         val results = mutableListOf<String>()
         val readThrough = mutableListOf<String>()
         val text = StringBuilder()
+
+        /** The router read's start and each tool result, in the order told. */
+        val order = mutableListOf<String>()
+        override fun onRouterReadStarting(read: RouterRead) {
+            order += "starting:${read.name}"
+        }
         override fun onReadThrough(source: String) {
             readThrough += source
         }
@@ -103,6 +109,7 @@ class GeminiTextLoopRouterReadTest {
         }
         override fun onToolResult(name: String, args: JSONObject, response: JSONObject, ms: Long, writeDone: Boolean) {
             results += name
+            order += "result:$name"
         }
         override fun onText(delta: String) {
             text.append(delta)
@@ -146,8 +153,9 @@ class GeminiTextLoopRouterReadTest {
         assertEquals(listOf("day"), r.toolsRan)
         assertEquals(listOf("day"), heard.results)
         assertEquals(listOf(read), heard.routerReads)
-        // No round waits on it, so no holding line is asked for.
+        // Not a round's call: its holding line is asked for once, as it starts, by the router's own hook.
         assertTrue(heard.roundCalls.isEmpty() && heard.starting.isEmpty())
+        assertEquals(listOf("starting:day", "result:day"), heard.order)
         val o = r.router!!
         assertTrue(o.ok && o.seeded && !o.refused)
     }
@@ -339,5 +347,7 @@ class GeminiTextLoopRouterReadTest {
         assertFalse(r.text, r.text.contains("1,295.55"))
         assertTrue(r.text, r.text.contains("The card payment posts Friday."))
         assertTrue(heard.text.startsWith(said))
+        // The helper's holding line is asked for before it runs, as for the model's own call of it (N3).
+        assertEquals(listOf("starting:look_up", "result:look_up"), heard.order)
     }
 }

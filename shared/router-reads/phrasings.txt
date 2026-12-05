@@ -8,7 +8,8 @@
 # by exactly one day the code resolves itself (today, tonight, tomorrow, a part of either, this
 # week, or a weekday that is not today's). Any other word left over means no read. A rule with a
 # slot (a list's name, a subject, an item) takes one to three bare words there: no joint, no second
-# clause, no time, no change, nothing from the ID vault.
+# clause, no time, no change, no filler after the item ("again", "thanks"), nothing from the ID vault.
+# A sentence that says the companion's name (the `companion:` line below) reads nothing.
 #
 # Row:   sentence | expected | flag | flag ...
 # expected:
@@ -25,9 +26,8 @@
 #   last_bought ITEM          money last_bought item=ITEM
 #   budget_names              money list_budget_categories
 #   balance|left|spend|budget look_up ask_money, his words as the question, intent=ask
-#   service|recalls           ask ask_fleet, the same
-#   weight|workout            ask ask_body, the same
-#   Every rule after groceries is the phone's own; the engine reads none of them here.
+#   Every rule after groceries is the phone's own; the engine reads none of them here. No car or
+#   body helper is asked: the car's can refresh a stored row, the body's can store a proposal.
 # flags:
 #   prev=a,b     the tools his last turn ran, resolved, in order (default: none)
 #   at=HH:MM     his local time (default 12:00)
@@ -36,6 +36,7 @@
 #                calendar window, read_list for todo and reminders, nothing for groceries.
 #
 # today: 2026-12-03 (a Thursday)
+# companion: Alfred
 
 # ---- the reviewer's port check, at this file's Thursday ----
 What's on my calendar tomorrow? | day 2026-12-04
@@ -283,7 +284,7 @@ what's on my Amex | none
 what's due on the car this week | none | engine=read_calendar 2026-12-03..2026-12-09
 what do I have scheduled for the Civic | none | engine=read_calendar 2026-12-03
 what's on my service schedule | none
-when is my next oil change | service
+when is my next oil change | none
 what's the schedule for the Ranger tomorrow | none
 
 # ---- pantry ----
@@ -293,7 +294,7 @@ what do I have for lunch tomorrow | none | engine=read_calendar 2026-12-04
 what's for dinner tonight | none
 
 # ---- body ----
-what's my workout today | workout
+what's my workout today | none
 what do I have at the gym tomorrow | none | engine=read_calendar 2026-12-04
 what's on my training schedule this week | none
 what's my schedule at the gym Friday | none | engine=read_calendar 2026-12-04
@@ -350,6 +351,9 @@ is sunscreen on my packing list | none
 what's on my Costco shopping list | none
 what's on my Friday list | none
 what's on my list for the trip to Japan this year | none
+what's on my packing list again | none
+what's on my packing list Alfred | none
+what's on my just packing list | none
 
 # ---- the daily brief (by name; never "the news") ----
 what's my brief | brief
@@ -358,6 +362,14 @@ read me the morning brief | brief
 brief me | brief
 sitrep | brief
 can I get my sitrep | brief
+give me a brief | brief
+can I get a sitrep | brief
+read me a briefing | brief
+what's a brief | none
+what is a briefing | none
+what's a sitrep | none
+what's a daily brief | none
+read a brief | none
 what's the news | none
 what's the news today | none
 any news | none
@@ -384,6 +396,12 @@ what do you remember about Mia and the kids | none
 what do you remember about yesterday | none
 what do you remember about it | none
 what do you remember about our trip to Japan | none
+what do you remember about Mia again | none
+what do you remember about the trip again | none
+what do you remember about Mia's birthday again | none
+what do you remember about Mia now | none
+what do you remember about Mia exactly | none
+what do you remember about Mia Alfred | none
 remember that Mia likes tulips | none
 forget what you know about me | none
 do you remember Mia's birthday | none
@@ -399,6 +417,22 @@ when did I last buy milk and eggs | none
 when did I last buy something | none
 when did I last buy milk, add it to the list | none
 when did I last buy milk last week | none
+when did we last buy milk again | none
+when did I last buy milk again? | none
+when did I last buy coffee anyway | none
+when did we last buy milk alfred | none
+when did we last buy milk, Alfred | none
+when did I last buy milk exactly | none
+when did I last buy milk actually | none
+when did we last buy paper towels again | none
+when did we last buy milk thanks | none
+when did I ever buy milk | none
+when did I last buy milk ever | none
+when did we last buy milk now | none
+when did we last buy just milk | none
+when did we last buy milk please | none
+when did we last buy milk too | none
+when did I last buy milk if | none
 when did I buy milk | none
 did I buy milk | none
 buy milk | none
@@ -412,15 +446,28 @@ what are my balances | balance
 how much money do we have | balance
 how much is in my savings account | balance
 how much do I have in checking | balance
-what's safe to spend | left
-how much can I spend this month | left
 what's left to spend this month | left
+how much do we have left to spend | left
+what's safe to spend | none
+how much is safe to spend | none
+how much can I spend this month | none
+how much can we still spend | none
+what's left to spend on groceries | none
+what's left to spend last month | none
+how much do I have left to spend at Costco | none
+what's Mia's left to spend | none
+what's left to spend this month and set a budget | none
 how much have I spent this month | spend
 what did I spend last month | spend
 what's our spending this month | spend
 how's my budget | budget
 how am I doing on my budgets | budget
 what budgets do I have | budget_names
+what budgets do I have left | none
+what budgets do I have for groceries | none
+what budgets does Mia have | none
+what budgets do I have and set one | none
+what budgets did I have last month | none
 what's my account number | none
 what's my routing number | none
 what's my credit card balance | none
@@ -436,12 +483,12 @@ how much is left in my grocery budget | none
 set my grocery budget to 400 | none
 what's my balance in two days | none
 
-# ---- cars: the next service, recalls ----
-when's my next service | service
-when is the car due for service | service
-when do I need an oil change | service
-are there any recalls on my car | recalls
-does the car have any recalls | recalls
+# ---- cars: the next service, recalls (no car helper is asked ahead of the model) ----
+when's my next service | none
+when is the car due for service | none
+when do I need an oil change | none
+are there any recalls on my car | none
+does the car have any recalls | none
 log an oil change | none
 when is my next oil change on the Civic | none
 when's my next service and book it | none
@@ -451,12 +498,12 @@ are there any recalls | none
 any recalls on the Civic | none
 are there any recalls on Mia's car | none
 
-# ---- body: the weight trend, today's workout ----
-what's my weight trend | weight
-how's my weight trending | weight
-what's my workout | workout
-what's today's workout | workout
-what am I lifting today | workout
+# ---- body: the weight trend, today's workout (no body helper is asked ahead of the model) ----
+what's my weight trend | none
+how's my weight trending | none
+what's my workout | none
+what's today's workout | none
+what am I lifting today | none
 what's my weight | none
 log my weight at 180 | none
 how's my weight compared to last year | none

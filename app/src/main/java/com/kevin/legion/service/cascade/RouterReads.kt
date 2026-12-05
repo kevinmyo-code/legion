@@ -35,16 +35,17 @@ class RouterRead(val rule: String, val name: String, val args: JSONObject, val s
  * The reads: today's or another day's calendar, "what's due", the reminders, the to-do list, the
  * grocery list, a checklist by its name, the daily brief, what is remembered, when something was last
  * bought, the budget names, and the day follow-up "and tomorrow?" after a calendar read. Balances,
- * budgets and a month's spend, the next service and recalls, the weight trend and today's workout
- * have no direct read on the phone: their read is the specialist the model would ask (`look_up` or
- * `ask`), asked in his own words, to read only. A slot (a list's name, an item, a subject) is one to
- * three bare words ([slot]); a list that does not exist fails its read, and a failed read is never
- * put in the turn. Not here: the engine's guard (`router_guard.py`), its code-said answers, the time.
+ * what is left in the budgets and a month's spend have no direct read on the phone: their read is the
+ * money helper the model would ask (`look_up` `ask_money`), asked in his own words, to read only. A
+ * slot (a list's name, an item, a subject) is one to three bare words ([slot]); a list that does not
+ * exist fails its read, and a failed read is never put in the turn. A sentence that names the
+ * companion has a word left over, so it reads nothing. Not here: the engine's guard
+ * (`router_guard.py`), its code-said answers, the time.
  *
  * What may never be a router read (`RouterReadsTest` checks every rule's call): a write, mail, web
- * search or news, a relay other than those three specialists, the ID vault. The brief carries outside
- * text, so its read marks the turn read-through as the model's own call of it would. No read runs ahead
- * of crisis words.
+ * search or news, a helper outside [SPECIALISTS], the ID vault. The brief carries outside text, so its
+ * read marks the turn read-through as the model's own call of it would. No read runs ahead of crisis
+ * words.
  */
 @Suppress("TooManyFunctions") // one function per kind of question, the day, and the turn's decision
 object RouterReads {
@@ -54,11 +55,14 @@ object RouterReads {
     private const val ITEMS = "manage_item"
     private const val MEMORY = "memory"
     private const val MONEY = "money"
-    private const val ASK = "ask"
     private const val LOOK_UP = "look_up"
 
-    /** The specialists a router read may ask, to read only: never mail, the area, the engine. */
-    val SPECIALISTS: Set<String> = setOf("ask_money", "ask_fleet", "ask_body")
+    /**
+     * The helpers a router read may ask, to read only ([specialist] refuses any other): the money
+     * helper alone. Not the car's (its VIN lookup refreshes a stored row) nor the body's (its energy
+     * estimate can store a proposal, ADR 0097), and never mail, the area or the engine.
+     */
+    val SPECIALISTS: Set<String> = setOf("ask_money")
 
     /** The previous turn's one read that lets "and tomorrow?" read the calendar ([pick]). */
     const val CALENDAR = "read_calendar"
@@ -127,14 +131,15 @@ object RouterReads {
     /** A whole sentence ([pattern]) and its read, given group 1 (the slot, or "") and his words as heard. */
     private class Plain(val pattern: Regex, val read: (slot: String, heard: String) -> RouterRead?)
 
-    /** A specialist's question, read only, in his own words: the call the model makes for these. */
-    private fun specialist(rule: String, pattern: String, domain: String) =
-        Plain(Regex("^(?:$pattern)$")) { _, heard ->
-            // `ask_money` sits in `look_up`, the fleet and the body in `ask` (LiveSurface).
-            val tool = if (domain == "ask_money") LOOK_UP else ASK
+    /** A helper's question, read only, in his own words: the call the model makes for these. */
+    private fun specialist(rule: String, pattern: String, domain: String): Plain {
+        require(domain in SPECIALISTS) { "$domain is not a helper a router read may ask" }
+        return Plain(Regex("^(?:$pattern)$")) { _, heard ->
+            // `ask_money` sits in `look_up` (LiveSurface).
             val args = JSONObject().put("domain", domain).put("question", heard.trim()).put("intent", "ask")
-            RouterRead(rule, tool, args)
+            RouterRead(rule, LOOK_UP, args)
         }
+    }
 
     private fun checklist(rule: String, list: String, slot: String? = null) =
         RouterRead(rule, CHECKLIST, JSONObject().put("action", "read").put("list", list), slot)
@@ -157,11 +162,12 @@ object RouterReads {
         Plain(Regex("^$ON_MY(?:my|the|our) (.+) (?:list|checklist)$")) { said, _ ->
             slot(said)?.let { checklist("list", it, it) }
         },
-        // The daily brief, by name only; "what's the news" is a news read and never runs here.
+        // The daily brief, by name only; "what's the news" is a news read and never runs here. "A brief"
+        // only after a form that asks for one: "what's a brief" asks what one is.
         Plain(
             Regex(
-                "^(?:(?:$WHATS|read(?: me)?|give me|can i (?:get|have)) (?:my|the|today's|a) " +
-                    "(?:daily |morning )?(?:brief|briefing|sitrep)|brief me|sitrep)$",
+                "^(?:(?:(?:$WHATS|read) (?:my|the|today's)|(?:read me|give me|can i (?:get|have)) " +
+                    "(?:my|the|today's|a)) (?:daily |morning )?(?:brief|briefing|sitrep)|brief me|sitrep)$",
             ),
         ) { _, _ -> RouterRead("brief", DAY, JSONObject().put("action", "get_sitrep")) },
         Plain(
@@ -187,8 +193,7 @@ object RouterReads {
         ),
         specialist(
             "left",
-            "$WHATS safe to spend|how much is safe to spend|how much can $WE (?:still )?spend(?: this month)?" +
-                "|$WHATS left to spend(?: this month)?|how much do $WE have left to spend(?: this month)?",
+            "$WHATS left to spend(?: this month)?|how much do $WE have left to spend(?: this month)?",
             "ask_money",
         ),
         specialist(
@@ -202,29 +207,6 @@ object RouterReads {
             "how(?:'s| is) $OURS budget|how are $OURS budgets|how am i doing on (?:my )?budgets?" +
                 "|(?:$WHATS|how much is) left in $OURS budgets?|what do $WE have left in $OURS budgets?",
             "ask_money",
-        ),
-        specialist(
-            "service",
-            "when(?:'s| is) (?:my|the car's|my car's) next (?:service|oil change)(?: due)?|$WHATS my next service" +
-                "|when (?:is|does) (?:my|the) car (?:due for|need) (?:a |its )?(?:service|oil change)" +
-                "|when do i need (?:an oil change|a service)",
-            "ask_fleet",
-        ),
-        specialist(
-            "recalls",
-            "(?:are there|do i have) any (?:open )?recalls (?:on|for) (?:my|the) car" +
-                "|any (?:open )?recalls on (?:my|the) car|does (?:my|the) car have any (?:open )?recalls",
-            "ask_fleet",
-        ),
-        specialist(
-            "weight",
-            "$WHATS my weight trend|how(?:'s| is) my weight(?: trending| doing| looking)?|$WHATS my weight doing",
-            "ask_body",
-        ),
-        specialist(
-            "workout",
-            "$WHATS (?:my workout(?: today| for today)?|today's workout)|what am i (?:lifting|training) today",
-            "ask_body",
         ),
     )
 
@@ -240,7 +222,9 @@ object RouterReads {
 
     /**
      * Words a slot never holds: a joint or a second clause, a pronoun or a vague thing, a time, a
-     * change, another list's word, and the ID vault's (never read, never a memory).
+     * change, another list's word, a filler said after the item ("again", "thanks"), and some of the
+     * ID vault's words. That last part is spelling, not the vault's boundary: a recall reads only what
+     * was remembered, and the vault is never a memory (ADR 0076).
      */
     private val NOT_A_SLOT = setOf(
         "and", "or", "also", "then", "but", "plus", "with", "without", "for", "from", "at", "to", "on", "in",
@@ -252,7 +236,9 @@ object RouterReads {
         "log", "set", "clear", "mark", "cancel", "put", "change", "update", "please", "list", "lists",
         "checklist", "to-do", "todo", "reminder", "reminders", "grocery", "groceries", "shopping",
         "passport", "ssn", "nric", "a-number", "password", "pin", "account", "number", "routing", "visa",
-        "license", "licence", "social", "security",
+        "license", "licence", "social", "security", "again", "anyway", "anyways", "actually", "exactly",
+        "thanks", "thank", "ever", "now", "just", "already", "yet", "lately", "recently", "ok", "okay",
+        "too", "so", "if",
     ) + WEEKDAYS
 
     /** [said] as a slot (a leading article dropped), when it is one to three bare words and none of [NOT_A_SLOT]. */
@@ -330,22 +316,30 @@ object RouterReads {
      * resolves; anything else left over (a name, a past tense, a number, a month, a holiday, another
      * domain's word, a second clause) means no read, and a list or due question that is not whole
      * reads nothing at all. A sentence of [PLAIN] decides alone: its slot is [slot]'s or no read.
-     * [previousReads]: the calls his last turn made. Never a read for crisis words.
+     * [previousReads]: the calls his last turn made. [companion]: the name he calls the companion
+     * (`AssistantIdentity.name`); a sentence that says it reads nothing. Never a read for crisis words.
      */
     fun pick(
         heard: String,
         today: LocalDate,
         previousReads: List<String> = emptyList(),
         at: LocalTime = LocalTime.NOON,
+        companion: String = "",
     ): RouterRead? {
-        if (CrisisDetector.detect(heard)) return null
         val words = calm(heard)
+        if (CrisisDetector.detect(heard) || names(words, companion)) return null
         val plain = PLAIN.firstNotNullOfOrNull { p -> p.pattern.matchEntire(words)?.let { p to it } }
         return when {
             plain != null -> plain.first.read(plain.second.groupValues.getOrNull(1).orEmpty(), heard)
             LIST_WORDS.containsMatchIn(words) -> null
             else -> asked(words, today, at) ?: followUp(words, today, at, previousReads)
         }
+    }
+
+    /** [words] say [companion], whatever name he gave it, as words of their own: an address, not an item. */
+    private fun names(words: String, companion: String): Boolean {
+        val name = calm(companion)
+        return name.isNotEmpty() && Regex("""\b${Regex.escape(name)}\b""").containsMatchIn(words)
     }
 
     /** The calendar read of [day] alone: what today's agenda block already holds. */
@@ -380,10 +374,17 @@ object RouterReads {
      * his turn's stamp reads it. Not when the stamp's day is not the prompt's (just past midnight the
      * date fix still resolves "tomorrow" on the prompt's day), nor for a read of today's calendar
      * alone while today's agenda block is in the turn (the model answers from the block, as it is told).
+     * [companion]: as [pick] takes it.
      */
-    fun decide(heard: String, now: LocalDateTime, previousReads: List<String>, gate: Gate): Decision {
+    fun decide(
+        heard: String,
+        now: LocalDateTime,
+        previousReads: List<String>,
+        gate: Gate,
+        companion: String = "",
+    ): Decision {
         val today = now.toLocalDate()
-        val read = pick(heard, today, previousReads, now.toLocalTime())
+        val read = pick(heard, today, previousReads, now.toLocalTime(), companion)
         return when {
             !gate.on -> Decision.Skip("off")
             read == null -> Decision.Skip("no_rule")
@@ -477,16 +478,22 @@ internal class RouterTurns {
     /**
      * A turn of his starts on the phone loop: decided with his last turn's calls, if that turn was his.
      * A turn of his that called nothing because today's agenda block held the calendar read it asked
-     * for counts as that one read, so "and tomorrow?" after it reads tomorrow.
+     * for counts as that one read, so "and tomorrow?" after it reads tomorrow. [companion]: as
+     * [RouterReads.pick] takes it.
      */
-    fun decide(heard: String, now: LocalDateTime, gate: RouterReads.Gate): RouterReads.Decision {
+    fun decide(
+        heard: String,
+        now: LocalDateTime,
+        gate: RouterReads.Gate,
+        companion: String = "",
+    ): RouterReads.Decision {
         val calls = synchronized(ran) { (if (his) ran.toList() else emptyList()).also { ran.clear() } }
         val previous = calls.ifEmpty { if (his && agenda) listOf(RouterReads.CALENDAR) else emptyList() }
         his = true
         val decision = if (latched) {
             RouterReads.Decision.Skip("latched")
         } else {
-            RouterReads.decide(heard, now, previous, gate)
+            RouterReads.decide(heard, now, previous, gate, companion)
         }
         agenda = decision == RouterReads.Decision.Skip("agenda")
         return decision

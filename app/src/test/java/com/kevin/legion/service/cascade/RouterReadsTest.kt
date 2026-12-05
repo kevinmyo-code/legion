@@ -77,10 +77,13 @@ class RouterReadsTest {
     fun `another domain's question never reads the calendar (B3)`() {
         for (words in listOf(
             "what's due on my credit card", "what's due on the Civic", "what do I have in the pantry",
-            "what do I have in my checking account", "what do I have left in my budget", "what do I have for dinner",
+            "what do I have for dinner",
         )) {
-            assertFalse(words, pick(words)?.args?.optString("action") == "read_calendar")
+            assertNull(words, pick(words))
         }
+        // Two of them are money questions, and read money.
+        assertEquals("balance", pick("what do I have in my checking account")!!.rule)
+        assertEquals("budget", pick("what do I have left in my budget")!!.rule)
     }
 
     @Test
@@ -117,9 +120,8 @@ class RouterReadsTest {
         "what's on my calendar tomorrow", "what's due this week", "what do I have friday", "what are my reminders",
         "what's on my to-do list", "what's on my grocery list", "what's on my packing list", "give me my daily brief",
         "what do you remember about me", "what do you remember about Mia", "when did I last buy milk",
-        "what budgets do I have", "what's my balance", "what's safe to spend", "how much did I spend last month",
-        "how's my budget", "when's my next service", "are there any recalls on my car", "what's my weight trend",
-        "what's my workout today",
+        "what budgets do I have", "what's my balance", "what's left to spend this month",
+        "how much did I spend last month", "how's my budget",
     )
 
     private val reads by lazy { examples.map { pick(it)!! } + pick("and tomorrow", listOf("read_calendar"))!! }
@@ -132,12 +134,15 @@ class RouterReadsTest {
             assertTrue("${r.label} reads", ToolReads.isRead(resolved.name, resolved.args))
             assertFalse("${r.label} writes", CascadeRules.isWrite(r.name, r.args))
             val relays = resolved.name.startsWith("ask_")
-            assertTrue("${r.label} relays", !relays || resolved.name in RouterReads.SPECIALISTS)
             assertTrue("${r.label} asks to record", !relays || r.args.getString("intent") == "ask")
             assertFalse("${r.label} opens the vault", resolved.name == "show_vault_item")
             // The brief carries the web's news: its read marks the turn, as the model's own call of it does.
             assertEquals("${r.label} reads outside text", r.rule == "brief", CascadeRules.isReadThrough(r.name, r.args))
         }
+        // The money helper alone: the car's refreshes a stored row, the body's can store a proposal.
+        assertEquals(setOf("ask_money"), RouterReads.SPECIALISTS)
+        val asked = reads.map { LiveSurface.resolve(it.name, it.args).name }.filter { it.startsWith("ask_") }.toSet()
+        assertEquals(RouterReads.SPECIALISTS, asked)
         assertTrue(RouterReads.SPECIALISTS.none { it in LiveToolbox.EPISODIC_EXCLUDED_TOOLS })
     }
 
@@ -149,10 +154,10 @@ class RouterReadsTest {
         assertEquals("What's my balance?", balance.args.getString("question"))
         assertEquals("ask", balance.args.getString("intent"))
         assertEquals("look_up:ask_money", balance.label)
-        val workout = pick("what's my workout today")!!
-        assertEquals("ask" to "ask_body", workout.name to workout.args.getString("domain"))
-        val service = pick("when's my next service")!!
-        assertEquals("ask" to "ask_fleet", service.name to service.args.getString("domain"))
+        // The car and body helpers are never asked ahead of the model.
+        for (words in listOf("when's my next service", "are there any recalls on my car", "what's my workout today")) {
+            assertNull(words, pick(words))
+        }
     }
 
     @Test
@@ -166,9 +171,24 @@ class RouterReadsTest {
             "when did I last buy milk at Costco", "when did I last buy milk and eggs", "when did I last buy something",
             "what do you remember about my passport", "what do you remember about my SSN",
             "what do you remember about our trip to Japan", "what do you remember about it",
+            "when did we last buy milk again", "when did I last buy milk actually",
+            "what do you remember about Mia now",
         )) {
             assertNull(words, pick(words))
         }
+    }
+
+    @Test
+    fun `a sentence that says the companion's name reads nothing, whatever the name is`() {
+        val milk = "when did we last buy milk Jeeves"
+        assertNull(RouterReads.pick(milk, today, companion = "Jeeves"))
+        assertNull(RouterReads.pick("what do you remember about Mia, jeeves", today, companion = "Jeeves"))
+        assertNull(RouterReads.pick("what's on my packing list Jeeves", today, companion = "Jeeves"))
+        // The name is his setting, not a word list: the same words read under another name.
+        assertNull(RouterReads.pick("when did we last buy sage", today, companion = "Sage"))
+        assertEquals("sage", RouterReads.pick("when did we last buy sage", today, companion = "Jeeves")!!.slot)
+        val decided = RouterReads.decide(milk, noon, emptyList(), gate(tools = setOf("money")), "Jeeves")
+        assertEquals(RouterReads.Decision.Skip("no_rule"), decided)
     }
 
     /** The tools the phone loop sends a turn, as the model sees them (folded, with their action enums). */

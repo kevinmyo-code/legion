@@ -2376,6 +2376,7 @@ internal class CascadeSession(
                 agendaRead, agendaReadAtMs, agendaChangedAt, now.toInstant().toEpochMilli(), now.zone,
             ),
         ),
+        AssistantIdentity.name(ctx),
     )
 
     /**
@@ -3291,8 +3292,12 @@ internal class CascadeSession(
 
         override fun onRound(trace: RoundTrace) = LiveLatency.log(LiveLatency.TAG, trace.line())
 
+        // Code's read ahead of round 1 starts: its holding line by the rule a model's call of it gets.
+        override fun onRouterReadStarting(read: RouterRead) =
+            toolFiller(listOf(ToolFillers.Call(read.name, read.args, CascadeRules.isWrite(read.name, read.args))))
+
         // Code's read ahead of round 1, once in the turn, is a call of this turn: counted, and a date call
-        // for the date fix. No holding line: no round waits on it. Taken back out, it is uncounted.
+        // for the date fix. Taken back out, it is uncounted.
         override fun onRouterRead(read: RouterRead) {
             synchronized(record) { record.toolsRan.add(read.name) }
             val r = LiveSurface.resolve(read.name, read.args)

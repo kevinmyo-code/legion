@@ -35,6 +35,9 @@ class RouterReadsPhrasingsTest {
         LocalDate.parse(lines.first { it.startsWith(TODAY) }.removePrefix(TODAY).trim().substringBefore(' '))
     }
 
+    /** The companion's name every row is said to (`AssistantIdentity.name` on the phone). */
+    private val companion: String by lazy { lines.first { it.startsWith(COMPANION) }.removePrefix(COMPANION).trim() }
+
     private val rows: List<Row> by lazy {
         lines.withIndex().filter { (_, l) -> l.isNotBlank() && !l.trimStart().startsWith("#") }.map { (i, l) ->
             val cols = l.split("|").map { it.trim() }
@@ -46,7 +49,7 @@ class RouterReadsPhrasingsTest {
     private fun read(row: Row): String {
         val previous = row.flags["prev"]?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
         val at = row.flags["at"]?.let(LocalTime::parse) ?: LocalTime.NOON
-        val r = RouterReads.pick(row.said, today, previous, at)
+        val r = RouterReads.pick(row.said, today, previous, at, companion)
         val from = r?.args?.optString("from")
         val to = r?.args?.optString("to")
         return when {
@@ -78,13 +81,13 @@ class RouterReadsPhrasingsTest {
     companion object {
         private const val PATH = "shared/router-reads/phrasings.txt"
         private const val TODAY = "# today:"
+        private const val COMPANION = "# companion:"
         private const val MIN_ROWS = 200
 
         /** Every rule the file names; `test_router_reads_phrasings.py` keeps the same set. */
         val RULES = setOf(
             "none", "day", "window", "due", "follow_up", "todo", "reminders", "groceries", "list", "brief",
             "memories", "recall", "last_bought", "budget_names", "balance", "left", "spend", "budget",
-            "service", "recalls", "weight", "workout",
         )
     }
 }

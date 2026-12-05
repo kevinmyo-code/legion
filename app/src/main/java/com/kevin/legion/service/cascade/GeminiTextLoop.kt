@@ -125,10 +125,16 @@ class GeminiTextLoop(
         fun onRound(trace: RoundTrace) {}
 
         /**
+         * Code's read before the model's first round ([RouterReads]) is starting: its holding line, by
+         * the same timing a model's call gets ([onToolsStarting]), so a slow helper read is not silent.
+         */
+        fun onRouterReadStarting(read: RouterRead) {}
+
+        /**
          * Code's read before the model's first round ([RouterReads]) came back and is in the turn as
          * the model's first call: from now a call of this turn. Its result reached [onToolResult] as any
-         * call's does; no holding line is said for it (no round waits on it), so [onToolCalls] and
-         * [onToolsStarting] are not called. A read that failed is never told here.
+         * call's does; [onToolCalls] and [onToolsStarting] are not called for it (it is not a round's).
+         * A read that failed is never told here.
          */
         fun onRouterRead(read: RouterRead) {}
 
@@ -486,6 +492,7 @@ class GeminiTextLoop(
         state: TurnState,
     ) {
         val started = now()
+        listener.onRouterReadStarting(read)
         val ran = runOne(AgentProtocol.FunctionCall(read.name, read.args, null), executor, listener, state)
         val ok = RouterReads.cameBack(ran.result.response)
         if (ok) {
