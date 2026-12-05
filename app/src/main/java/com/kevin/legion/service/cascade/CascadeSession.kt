@@ -3308,6 +3308,12 @@ internal class CascadeSession(
             synchronized(record) { record.toolsRan.remove(read.name) }
             val r = LiveSurface.resolve(read.name, read.args)
             if (RelativeDay.isDateCall(r.name, r.args)) record.dateCalls -= 1
+            onRouterReadDropped(read)
+        }
+
+        // A read not in the turn is not the bench's first tool of it: the model's own first call is (#521 T1).
+        override fun onRouterReadDropped(read: RouterRead) {
+            if (record.fromUser && turn === record) turnGap?.facts?.toolWithdrawn(read.name)
         }
     }
 

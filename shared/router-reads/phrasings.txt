@@ -9,7 +9,11 @@
 # week, or a weekday that is not today's). Any other word left over means no read. A rule with a
 # slot (a list's name, a subject, an item) takes one to three bare words there: no joint, no second
 # clause, no time, no change, no filler after the item ("again", "thanks"), nothing from the ID vault.
-# A sentence that says the companion's name (the `companion:` line below) reads nothing.
+# An item may hold the words an item's name does ("and", "of", "so", "just", "now", "too", "ok": half
+# and half, cream of wheat, Just Egg). An item or a subject is searched for, and a search that finds
+# nothing is never put in the turn (phone: GeminiTextLoopRouterReadTest), so an item said with a word
+# too many costs one search, never a false "no record". This file says which read runs, not what it
+# finds. A sentence that says the companion's name (the `companion:` line below) reads nothing.
 #
 # Row:   sentence | expected | flag | flag ...
 # expected:
@@ -413,7 +417,7 @@ when did we last buy paper towels | last_bought paper towels
 when was the last time we bought coffee | last_bought coffee
 when did I last buy a printer cartridge | last_bought printer cartridge
 when did I last buy milk at Costco | none
-when did I last buy milk and eggs | none
+when did I last buy milk and eggs | last_bought milk and eggs
 when did I last buy something | none
 when did I last buy milk, add it to the list | none
 when did I last buy milk last week | none
@@ -428,16 +432,35 @@ when did we last buy paper towels again | none
 when did we last buy milk thanks | none
 when did I ever buy milk | none
 when did I last buy milk ever | none
-when did we last buy milk now | none
-when did we last buy just milk | none
+when did we last buy milk now | last_bought milk now
+when did we last buy just milk | last_bought just milk
 when did we last buy milk please | none
-when did we last buy milk too | none
+when did we last buy milk too | last_bought milk too
 when did I last buy milk if | none
 when did I buy milk | none
 did I buy milk | none
 buy milk | none
 when did Mia last buy milk | none
 how much did I pay for milk | none
+
+# ---- an item said with a word the bought log does not hold (B4): the read runs as said, finds no
+# purchase on a real log, and is not put in the turn; the model may search cleaner words itself ----
+when did I last buy my vitamins | last_bought my vitamins
+when was the last time I bought any eggs | last_bought any eggs
+when did I last buy any coffee | last_bought any coffee
+when did we last buy our coffee | last_bought our coffee
+when did I last buy milk though | last_bought milk though
+when did we last buy more milk | last_bought more milk
+when did I last buy her flowers | last_bought her flowers
+when did I last buy uh milk | last_bought uh milk
+when did I last buy Mia a present | last_bought mia a present
+
+# ---- an item's own words: read and searched as said ----
+when did I last buy half and half | last_bought half and half
+when did I last buy cream of wheat | last_bought cream of wheat
+when did we last buy Just Egg | last_bought just egg
+when did I last buy Now Foods vitamins | last_bought now foods vitamins
+when did I last buy so delicious ice cream | none
 
 # ---- money: balances, what is left, a month's spend, budgets ----
 what's my balance | balance

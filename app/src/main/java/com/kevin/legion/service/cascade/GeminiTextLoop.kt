@@ -134,9 +134,16 @@ class GeminiTextLoop(
          * Code's read before the model's first round ([RouterReads]) came back and is in the turn as
          * the model's first call: from now a call of this turn. Its result reached [onToolResult] as any
          * call's does; [onToolCalls] and [onToolsStarting] are not called for it (it is not a round's).
-         * A read that failed is never told here.
+         * A read that failed or found nothing is never told here.
          */
         fun onRouterRead(read: RouterRead) {}
+
+        /**
+         * Code's read was not put in the turn: it failed, or its search found nothing
+         * ([RouterReads.found]). Never one of the turn's calls; its start ([onRouterReadStarting]) was not
+         * the turn's first tool.
+         */
+        fun onRouterReadDropped(read: RouterRead) {}
 
         /** The request holding [read] was refused and it was taken back out ([onRouterRead] undone). */
         fun onRouterUnseed(read: RouterRead) {}
@@ -233,8 +240,9 @@ class GeminiTextLoop(
         /**
          * The one read code runs before the model's first round ([RouterReads]): run through [executor]
          * as a call of this turn and, when it came back, put into the turn as the model's own first
-         * call, so a plain read question is answered in one round. A read that failed is not put in:
-         * the model decides, as without one. Never with [hold] (a draft asks the model first).
+         * call, so a plain read question is answered in one round. A read that failed, or a search that
+         * found nothing, is not put in: the model decides, as without one. Never with [hold] (a draft
+         * asks the model first).
          */
         routed: RouterRead? = null,
     ): Result {
@@ -481,8 +489,8 @@ class GeminiTextLoop(
 
     /**
      * Code's read ahead of round 1 ([answer]'s `routed`): run as a call of this turn, then, when it came
-     * back, the call (with Gemini's stand-in signature, [RouterReads.SIGNATURE]) and its result go into
-     * [contents] as the model's own first round.
+     * back and found something, the call (with Gemini's stand-in signature, [RouterReads.SIGNATURE]) and
+     * its result go into [contents] as the model's own first round.
      */
     private suspend fun seed(
         read: RouterRead,
@@ -495,7 +503,8 @@ class GeminiTextLoop(
         listener.onRouterReadStarting(read)
         val ran = runOne(AgentProtocol.FunctionCall(read.name, read.args, null), executor, listener, state)
         val ok = RouterReads.cameBack(ran.result.response)
-        if (ok) {
+        val seeded = ok && RouterReads.found(read, ran.result.response)
+        if (seeded) {
             state.seedAt = contents.length()
             contents.put(RouterReads.modelContent(read))
             val forModel = ran.result.copy(response = VerbatimSpeech.forModel(ran.result.response))
@@ -506,8 +515,9 @@ class GeminiTextLoop(
         } else {
             // Not in the turn, so not one of its calls: round 1 goes as it would have with no read.
             synchronized(state) { state.toolsRan.remove(read.name) }
+            listener.onRouterReadDropped(read)
         }
-        state.router = RouterReads.Outcome(read, now() - started, ok, seeded = ok)
+        state.router = RouterReads.Outcome(read, now() - started, ok, seeded)
     }
 
     /** Takes code's read back out of [contents] ([seed]), uncounted: the request that held it was refused. */

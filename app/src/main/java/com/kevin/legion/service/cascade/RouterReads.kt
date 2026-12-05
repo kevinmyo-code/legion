@@ -1,6 +1,7 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.ai.CrisisDetector
+import com.kevin.legion.service.PurchaseToolbox
 import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.tools.LiveSurface
 import org.json.JSONArray
@@ -13,9 +14,16 @@ import java.util.Locale
 /**
  * One read code runs before the model's first round ([RouterReads]): the rule that picked it, and the
  * call as the model would send it ([name] is the declared tool: `day`, `manage_checklist`, `look_up`...).
- * [slot]: the name, item or subject his words gave the read, when its rule takes one.
+ * [slot]: the name, item or subject his words gave the read, when its rule takes one. [found]: for a
+ * read that searches his words, the result's field counting what it found ([RouterReads.found]).
  */
-class RouterRead(val rule: String, val name: String, val args: JSONObject, val slot: String? = null) {
+class RouterRead(
+    val rule: String,
+    val name: String,
+    val args: JSONObject,
+    val slot: String? = null,
+    val found: String? = null,
+) {
     /** `day:read_calendar`, `look_up:ask_money`: the call's tool and its action or domain, for the log line. */
     val label: String get() = "$name:${args.optString("action").ifEmpty { args.optString("domain") }}"
 }
@@ -38,8 +46,10 @@ class RouterRead(val rule: String, val name: String, val args: JSONObject, val s
  * what is left in the budgets and a month's spend have no direct read on the phone: their read is the
  * money helper the model would ask (`look_up` `ask_money`), asked in his own words, to read only. A
  * slot (a list's name, an item, a subject) is one to three bare words ([slot]); a list that does not
- * exist fails its read, and a failed read is never put in the turn. A sentence that names the
- * companion has a word left over, so it reads nothing. Not here: the engine's guard
+ * exist fails its read, and a failed read is never put in the turn. Nor is a search of his words that
+ * found nothing ([found]): an item said with a word too many finds no purchase, and "no record" is
+ * never the model's first round. A sentence that names the companion has a word left over, so it
+ * reads nothing. Not here: the engine's guard
  * (`router_guard.py`), its code-said answers, the time.
  *
  * What may never be a router read (`RouterReadsTest` checks every rule's call): a write, mail, web
@@ -174,11 +184,14 @@ object RouterReads {
             Regex("^(?:what do you (?:remember|know) about me|what do you remember|what(?:'s| is) in your memory)$"),
         ) { _, _ -> RouterRead("memories", MEMORY, JSONObject().put("action", "list")) },
         Plain(Regex("^what do you remember about (.+)$")) { said, _ ->
-            slot(said)?.let { RouterRead("recall", MEMORY, JSONObject().put("action", "recall").put("query", it), it) }
+            slot(said)?.let {
+                RouterRead("recall", MEMORY, JSONObject().put("action", "recall").put("query", it), it, "count")
+            }
         },
         Plain(Regex("^(?:when did $WE last buy|when was the last time $WE bought) (.+)$")) { said, _ ->
-            slot(said)?.let {
-                RouterRead("last_bought", MONEY, JSONObject().put("action", "last_bought").put("item", it), it)
+            slot(said, ITEM_WORDS)?.let {
+                val args = JSONObject().put("action", "last_bought").put("item", it)
+                RouterRead("last_bought", MONEY, args, it, PurchaseToolbox.MATCHES)
             }
         },
         Plain(Regex("^what budgets do $WE have$")) { _, _ ->
@@ -241,11 +254,23 @@ object RouterReads {
         "too", "so", "if",
     ) + WEEKDAYS
 
-    /** [said] as a slot (a leading article dropped), when it is one to three bare words and none of [NOT_A_SLOT]. */
-    private fun slot(said: String): String? {
+    /**
+     * Words of [NOT_A_SLOT] a bought item's name holds (half and half, cream of wheat, Just Egg, Now
+     * Foods): an item may hold them. The search needs every word, so one said as filler finds nothing,
+     * and a search that found nothing is not put in the turn ([found]). Not in a list's name, nor in a
+     * memory's subject: a recall scores any word, so a word too many still finds something.
+     */
+    private val ITEM_WORDS = setOf("and", "of", "so", "just", "now", "too", "ok")
+
+    /**
+     * [said] as a slot (a leading article dropped), when it is one to three bare words and none of
+     * [NOT_A_SLOT] but those in [allowed].
+     */
+    private fun slot(said: String, allowed: Set<String> = emptySet()): String? {
         val bare = said.replaceFirst(ARTICLE, "")
         val words = bare.split(' ')
-        return bare.takeIf { words.size <= MAX_SLOT_WORDS && words.all { SLOT_WORD.matches(it) && it !in NOT_A_SLOT } }
+        val bareWords = words.all { SLOT_WORD.matches(it) && (it !in NOT_A_SLOT || it in allowed) }
+        return bare.takeIf { words.size <= MAX_SLOT_WORDS && bareWords }
     }
 
     private val FOLLOW_UP = Regex("^(?:and|what about|how about)$REST")
@@ -405,6 +430,14 @@ object RouterReads {
      */
     fun cameBack(response: JSONObject): Boolean = response.optBoolean("success", !response.has("error"))
 
+    /**
+     * A read that searches his words ([RouterRead.found]) found something: its count is above zero. A
+     * search that found nothing, or a result with no count, is not put in the turn: his words may carry
+     * a word the item or the memory does not, and the model, as with no read, may search cleaner words.
+     */
+    fun found(read: RouterRead, response: JSONObject): Boolean =
+        read.found == null || response.optInt(read.found, 0) > 0
+
     /** The model turn that stands for the read: its call, with the stand-in signature and no id. */
     fun modelContent(read: RouterRead): JSONObject = JSONObject().put("role", "model").put(
         "parts",
@@ -419,6 +452,7 @@ object RouterReads {
     data class Outcome(
         val read: RouterRead,
         val ms: Long,
+        /** It came back ([cameBack]); a search that found nothing came back and was not put in the turn. */
         val ok: Boolean,
         /** It was put into the turn as the model's first call. */
         val seeded: Boolean,

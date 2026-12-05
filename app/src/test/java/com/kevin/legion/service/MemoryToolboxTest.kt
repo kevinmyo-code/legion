@@ -8,6 +8,7 @@ import com.kevin.legion.memory.MemoryController
 import com.kevin.legion.memory.MemoryOutcome
 import com.kevin.legion.memory.MemoryWording
 import com.kevin.legion.memory.PendingReview
+import com.kevin.legion.service.cascade.RouterReads
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.time.LocalDate
 
 /**
  * memory-and-vault ticket 09: the `memory` tool's words for each action, success and failure.
@@ -122,6 +124,15 @@ class MemoryToolboxTest {
         val out = call("""{"action":"recall","query":"orchids"}""")
         assertEquals(0, out.getInt("count"))
         assertEquals(MemoryToolbox.RECALL_EMPTY_NOTE, out.getString("message"))
+    }
+
+    @Test
+    fun `a recall the router runs is a find only when it recalled something`() {
+        install(FakeMemberMemoryBackend(mutableListOf(memory("m1", "Wife is Mia, she likes orchids"))))
+        val read = RouterReads.pick("what do you remember about orchids", LocalDate.of(2026, 12, 3))!!
+        assertTrue(RouterReads.found(read, call("""{"action":"recall","query":"orchids"}""")))
+        install(FakeMemberMemoryBackend(mutableListOf(memory("m1", "Gym is on Westheimer"))))
+        assertFalse(RouterReads.found(read, call("""{"action":"recall","query":"orchids"}""")))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.LiveToolbox
+import com.kevin.legion.service.PurchaseToolbox
 import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.testturn.TestTurnPolicy
 import com.kevin.legion.service.tools.LiveSurface
@@ -168,14 +169,44 @@ class RouterReadsTest {
         assertEquals("mia's birthday", pick("what do you remember about Mia's birthday")!!.args.getString("query"))
         for (words in listOf(
             "what's on my work to-do list", "what's on my packing and camping list", "what's on my Friday list",
-            "when did I last buy milk at Costco", "when did I last buy milk and eggs", "when did I last buy something",
+            "when did I last buy milk at Costco", "when did I last buy something",
             "what do you remember about my passport", "what do you remember about my SSN",
             "what do you remember about our trip to Japan", "what do you remember about it",
             "when did we last buy milk again", "when did I last buy milk actually",
-            "what do you remember about Mia now",
+            "what do you remember about Mia now", "what do you remember about Mia and Kevin",
+            "what's on my just packing list",
         )) {
             assertNull(words, pick(words))
         }
+    }
+
+    @Test
+    fun `an item may hold the words a bought item's name does, and its search counts what it found`() {
+        for ((words, item) in listOf(
+            "when did I last buy half and half" to "half and half",
+            "when did I last buy cream of wheat" to "cream of wheat",
+            "when did we last buy Just Egg" to "just egg",
+            "when did I last buy milk and eggs" to "milk and eggs",
+        )) {
+            val read = pick(words)!!
+            assertEquals(words, item, read.args.getString("item"))
+            assertEquals(PurchaseToolbox.MATCHES, read.found)
+        }
+        assertEquals("count", pick("what do you remember about Mia")!!.found)
+        // Not a search: an empty list or an empty day is the answer, and is handed over as it came.
+        for (words in listOf("what's on my packing list", "what's on my calendar today", "what do you remember")) {
+            assertNull(words, pick(words)!!.found)
+        }
+    }
+
+    @Test
+    fun `a search with nothing found, or no count, is not a find`() {
+        val read = pick("when did I last buy milk though")!!
+        assertFalse(RouterReads.found(read, JSONObject().put("success", true).put(PurchaseToolbox.MATCHES, 0)))
+        assertFalse(RouterReads.found(read, JSONObject().put("success", true)))
+        assertTrue(RouterReads.found(read, JSONObject().put("success", true).put(PurchaseToolbox.MATCHES, 2)))
+        val calendar = pick("what's on my calendar today")!!
+        assertTrue(RouterReads.found(calendar, JSONObject().put("success", true).put("count", 0)))
     }
 
     @Test

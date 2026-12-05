@@ -32,6 +32,9 @@ object PurchaseToolbox {
 
     const val TOOL_NAME = "bought_log"
 
+    /** A `last` result's count of the entries it matched (0 is no record); the router reads it, not the words. */
+    const val MATCHES = "matches"
+
     /** Test seam: swapped for a controller over a fake backend. Production builds the real one. */
     internal var controllerFactory: (Context) -> PurchasesController = PurchasesController::forContext
 
@@ -116,6 +119,7 @@ object PurchaseToolbox {
         when (val outcome = controller.lastBought(item)) {
             is PurchaseOutcome.Ok ->
                 result(true, PurchaseWording.lastBoughtAnswer(item.trim(), outcome.value, controller.today()))
+                    .put(MATCHES, outcome.value.size)
             // A blank item is refused by the controller in its own words, which already say what
             // happened; every other failure gets the shared wording.
             is PurchaseOutcome.Refused -> result(

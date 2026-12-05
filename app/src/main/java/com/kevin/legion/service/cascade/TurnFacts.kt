@@ -29,6 +29,19 @@ internal class TurnFacts(private val eotAtMs: Long) {
         toolAtMs = atMs
     }
 
+    /**
+     * The tool [toolStarted] kept as the first was taken back: code's read, never put in the turn. The
+     * next one to start is the turn's first. Another tool's name changes nothing.
+     */
+    @Synchronized
+    fun toolWithdrawn(name: String) {
+        if (tool != token(name)) return
+        tool = null
+        kind = NONE
+        key = NONE
+        toolAtMs = null
+    }
+
     /** The answer's first text arrived at [atMs]; kept once. */
     @Synchronized
     fun firstText(atMs: Long) {

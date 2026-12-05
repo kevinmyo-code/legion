@@ -29,6 +29,19 @@ class TurnGapTest {
     }
 
     @Test
+    fun `facts - code's read taken back is not the turn's first tool, the model's own call is`() {
+        val f = TurnFacts(eotAtMs = 1_000)
+        f.toolStarted("money", "phone", "last_bought", 1_100)
+        // Another tool's name takes nothing back.
+        f.toolWithdrawn("day")
+        assertEquals("tool_known_at_ms=100 tool=money tool_kind=phone key=last_bought", f.toolFields())
+        f.toolWithdrawn("money")
+        assertEquals(TurnFacts.NO_TOOL, f.toolFields())
+        f.toolStarted("money", "phone", "last_bought", 2_400)
+        assertEquals("tool_known_at_ms=1400 tool=money tool_kind=phone key=last_bought", f.toolFields())
+    }
+
+    @Test
     fun `facts - a turn with no tool and no text says none, never a number`() {
         val line = TurnGap(eotAtMs = 0).line(1_500)!!
         assertTrue(line, line.endsWith(
