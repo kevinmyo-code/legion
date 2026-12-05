@@ -220,7 +220,8 @@ class PhoneCommandsTest {
         assertTrue("a failure is not done", record.doneNames.isEmpty())
         assertEquals("Done.", said(JSONObject().put("success", true)))
         assertEquals(listOf("control_music"), record.doneNames)
-        // A refusal that ran nothing takes its mark back: the turn called no tool after all.
+        // A refusal that ran nothing takes its mark and its claim back: the turn called no tool after
+        // all, so his next words join the model turn that answers it (review r3, c).
         for (refusal in listOf(
             fail().put("read_through", true).put("message", "Say so; they can simply ask again."),
             fail().put("needs_yes", true),
@@ -229,7 +230,31 @@ class PhoneCommandsTest {
             record.toolsRan.clear()
             assertNull(said(refusal))
             assertTrue(record.toolsRan.isEmpty())
+            for (bargeIn in listOf(true, false)) assertEquals(CascadeRules.NewSpeech.MERGE, record.newSpeech(bargeIn))
         }
+        // A tool that ran, done, failed, sent or timed out, keeps the claim: it is never run twice.
+        for (ran in listOf(
+            JSONObject().put("success", true),
+            fail(),
+            fail().put("dispatched", true),
+            fail().put(ActOnce.TIMED_OUT, true),
+        )) {
+            said(ran)
+            assertEquals("$ran", CascadeRules.NewSpeech.INTERRUPT, record.newSpeech(bargeIn = true))
+            assertEquals("$ran", CascadeRules.NewSpeech.NONE, record.newSpeech(bargeIn = false))
+        }
+    }
+
+    // Review r1 of 1b82c541 (N1): "Next." whose read-back said nothing was sent and may have taken. A cut
+    // turn's record says so ("sent, not confirmed"), never that it is done, and never drops it.
+    @Test
+    fun `a skip sent with no read-back is noted sent, never done`() = runBlocking {
+        val record = FakeTurnRecord()
+        val unread = fail().put("dispatched", true)
+            .put("message", "I sent the skip, and the player reported nothing back, so I can't say whether it took.")
+        checkNotNull(PhoneCommands.run(hitOf("Next."), { _, _, _ -> unread }, record))
+        assertTrue(record.doneNames.isEmpty())
+        assertEquals(listOf("control_music"), record.sentNames)
     }
 
     @Test

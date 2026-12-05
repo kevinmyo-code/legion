@@ -552,6 +552,7 @@ class GeminiTextLoop(
                 withTimeoutOrNull(toolTimeoutMs(call.name)) { executor.run(call.name, call.args, readThroughNow) }
             }?.also { confirmed = it.has("success") }
                 ?: JSONObject().put("success", false).put("message", "That took too long and timed out.")
+                    .put(ActOnce.TIMED_OUT, true)
         } catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception) {
             JSONObject().put("success", false).put("message", "Something went wrong running that.")
         }

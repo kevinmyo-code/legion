@@ -616,8 +616,21 @@ internal class CascadeSession(
         @Volatile var dateCalls = 0
         val toolsRan = mutableListOf<String>()
 
-        /** Writes that went through, and a phone command's action that did: a cut turn records them as done. */
+        /** Calls that acted and came back done ([ActOnce.Outcome.DONE]): a cut turn records them as done. */
         val writesDone = mutableListOf<String>()
+
+        /** Calls sent with no word back whether they took ([ActOnce.Outcome.SENT]): a cut turn says so. */
+        val writesSent = mutableListOf<String>()
+
+        /** A call came back: noted for a cut turn's record ([withWrites]). */
+        fun ended(name: String, outcome: ActOnce.Outcome) {
+            val into = when (outcome) {
+                ActOnce.Outcome.DONE -> writesDone
+                ActOnce.Outcome.SENT -> writesSent
+                ActOnce.Outcome.NOTHING -> return
+            }
+            synchronized(this) { into.add(name) }
+        }
 
         /** Each write's facts as its result came in, and those whose code line played whole ([OwedWrites]). */
         val writes = TurnWrites()
@@ -637,8 +650,9 @@ internal class CascadeSession(
         @Volatile var startMarked = false
 
         /**
-         * A write tool, or a phone command's action, was called this turn (set as it starts, before it
-         * can run): his next words never carry it into a second run ([CascadeRules.newSpeech]).
+         * A call that acts ([ActOnce.acts]: a write, a skip, a timer), or a phone command's action,
+         * was called this turn (set as it starts, before it can run): his next words never carry it into
+         * a second run ([CascadeRules.newSpeech]).
          */
         @Volatile var writeCalled = false
 
@@ -1506,32 +1520,39 @@ internal class CascadeSession(
         if (!speaking) host.phase(Phase.LISTENING, "Listening...")
         // He started again before the last answer began playing ([CascadeRules.newSpeech]): a turn
         // with no tool or only reads is dropped and his words carry into this one, so a pause never
-        // splits one request in two; a turn that called a write is stopped as a barge-in stops it.
+        // splits one request in two; a turn that called a write or any other action (a skip, a timer)
+        // is stopped as a barge-in stops it, so it never runs twice.
         val pending = turn?.takeIf { it.fromUser }
         pending?.spokenOver = true
         holdFirstHalf(pending)
-        val tools = pending?.let { synchronized(it) { it.toolsRan.size } } ?: 0
-        val action = CascadeRules.newSpeech(
-            turnRunning = turnJob?.isActive == true,
-            replyAudible = speaking,
-            pendingFromUser = pending != null,
-            toolsCalled = tools > 0,
-            writeCalled = pending?.writeCalled == true,
-            bargeIn = turnTaker?.bargeIn == true,
-        )
-        when (action) {
+        when (val action = newSpeechFor(pending)) {
             CascadeRules.NewSpeech.MERGE -> {
                 val p = pending ?: return
-                p.merged = true
                 carry = (carry + " " + p.heard).trim()
                 turnJob?.cancel()
                 speaker?.interrupt()
-                val reason = if (tools > 0) "speech_during_lookup" else "speech_resumed"
+                val looked = synchronized(p) { p.toolsRan.isNotEmpty() }
+                val reason = if (looked) "speech_during_lookup" else "speech_resumed"
                 LiveLatency.log("LIVE_TURN", "turn_merged reason=$reason")
             }
             CascadeRules.NewSpeech.INTERRUPT -> interrupt("speech_during_tools")
             CascadeRules.NewSpeech.NONE -> Unit
         }
+    }
+
+    /**
+     * [CascadeRules.newSpeech] for his new words, decided and a merge marked under the lock an action
+     * claims its turn with ([claimWrite]): a draft on another dispatcher never starts an action in a
+     * turn whose words were just merged, nor is a turn merged whose action just started.
+     */
+    private fun newSpeechFor(pending: TurnRecord?): CascadeRules.NewSpeech = synchronized(turnLock) {
+        CascadeRules.newSpeech(
+            turnRunning = turnJob?.isActive == true,
+            replyAudible = speaking,
+            pendingFromUser = pending != null,
+            writeCalled = pending?.writeCalled == true,
+            bargeIn = turnTaker?.bargeIn == true,
+        ).also { if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true }
     }
 
     /**
@@ -2452,12 +2473,17 @@ internal class CascadeSession(
             return true
         }
 
+        // Called only for a result that ran nothing ([PhoneCommands.run]): with no action done there is
+        // nothing to run twice, so the claim goes back under the lock it was taken with, and his next
+        // words join the model turn that answers instead, as before any call. A hit is a first turn
+        // with no draft, so no other call of this turn holds the claim.
         override fun unrun(name: String) {
+            synchronized(turnLock) { record.writeCalled = false }
             synchronized(record) { record.toolsRan.remove(name) }
         }
 
-        override fun done(name: String) {
-            synchronized(record) { record.writesDone.add(name) }
+        override fun ended(name: String, outcome: ActOnce.Outcome) {
+            record.ended(name, outcome)
         }
     }
 
@@ -2819,9 +2845,9 @@ internal class CascadeSession(
      * His last turn asked him something his next word can answer ([lastTurnAsked], out of
      * [LoneWordWriteGuard.asks]), or the turn in hand did. A WRITE may be waiting on his yes
      * (a needs_confirmation, a draft_id, the first step of a two-step write), and often none is:
-     * `needs_answer` covers a question asked BECAUSE nothing was written (a list add with a blank
-     * item, a car write that named no item, a remove that matched nothing, the adapter's "which car
-     * is this?"), so the name says more than the signal does.
+     * `needs_answer` covers a question about what was NOT written (a list add's blank item, its other
+     * lines added or not, a car write that named no item, a remove that matched nothing, the
+     * adapter's "which car is this?"), so the name says more than the signal does.
      *
      * Either way the turn is weighed as one after a question ([WakePhrases.isSleepPhrase]), because a
      * read-back need not end in "?". What a close actually drops is named at [release] and
@@ -3102,13 +3128,13 @@ internal class CascadeSession(
     }
 
     /**
-     * What history keeps of an interrupted reply: the words heard, plus the writes that DID happen,
-     * so the next turn knows not to do them again (the hand-over openers carry the same note).
+     * What history keeps of an interrupted reply: the words heard, plus the calls that DID happen and
+     * those sent with no word back ([ActOnce.cutNote]), so the next turn neither does them again nor
+     * says they happened (the hand-over openers carry the done half).
      */
     private fun withWrites(spoken: String, r: TurnRecord): String {
-        val writes = synchronized(r) { r.writesDone.distinct() }
-        if (writes.isEmpty()) return spoken
-        return (spoken + " (Interrupted. Already done and confirmed: ${writes.joinToString(", ")}.)").trim()
+        val note = synchronized(r) { ActOnce.cutNote(r.writesDone, r.writesSent) } ?: return spoken
+        return "$spoken $note".trim()
     }
 
     // The date, the place and this conversation's context ride in the first user turn.
@@ -3136,12 +3162,13 @@ internal class CascadeSession(
     }
 
     /**
-     * A write may start in [record]: under [turnLock], the lock a resume takes over a turn with, so the
-     * two never both happen. False when a resume claimed the turn (its merged turn runs the write once).
+     * A write may start in [record]: under [turnLock], the lock a resume takes over a turn with and his
+     * next words merge it under, so the two never both happen. False when a resume claimed the turn or
+     * his words were merged into the next one (its merged turn runs the write once).
      */
     private fun claimWrite(record: TurnRecord, name: String): Boolean {
         val mayRun = synchronized(turnLock) {
-            if (record.resumeClaimed) {
+            if (record.resumeClaimed || record.merged) {
                 false
             } else {
                 record.writeCalled = true
@@ -3169,9 +3196,9 @@ internal class CascadeSession(
             LiveLatency.log(LiveLatency.TAG, "tool_refused why=not_offered tool=$name n=${offered?.size}")
             return@TextToolExecutor it
         }
-        // Before anything can run: his next words must never carry a write into a second run. Decided
+        // Before anything can run: his next words must never carry an action into a second run. Decided
         // with the resume's takeover under one lock (review of 206a8898); the write itself runs outside it.
-        if (CascadeRules.isWrite(name, args) && !claimWrite(record, name)) {
+        if (ActOnce.acts(name, args) && !claimWrite(record, name)) {
             return@TextToolExecutor JSONObject().put("success", false).put(PhoneCommands.SUPERSEDED, true)
                 .put("message", "Superseded by his next words: not run. Say nothing about it.")
         }
@@ -3354,7 +3381,7 @@ internal class CascadeSession(
             VerbatimSpeech.privateWords(response)?.let { record.privateSpoken = it }
             val write = CascadeRules.isWrite(name, args)
             if (write) noteChange(response)
-            if (writeDone) synchronized(record) { record.writesDone.add(name) }
+            record.ended(name, ActOnce.outcome(name, args, response))
             if (LoneWordWriteGuard.asks(name, args, response)) record.asked = true
             LiveLatency.log(LiveLatency.TAG, "tool_ms=$ms tool=$name sent=true async=false")
             record.timing?.mark(TurnMark.Tool(name, ms))

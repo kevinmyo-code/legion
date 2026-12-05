@@ -249,11 +249,12 @@ class PhoneCommandConversationTest {
 /**
  * The session's turn record as a hit marks it (`CascadeSession.commandMarks`, read by
  * [PhoneCommandsWiringTest]): claimed and counted before the tool runs, its mark taken back when a
- * refusal ran nothing, and an action that is no write noted done when it came back.
+ * refusal ran nothing, and each call noted done, or sent and not confirmed, when it came back.
  */
 internal class FakeTurnRecord : PhoneCommands.Marks {
     val toolsRan = mutableListOf<String>()
     val doneNames = mutableListOf<String>()
+    val sentNames = mutableListOf<String>()
     var writeCalled = false
 
     override fun starting(name: String): Boolean {
@@ -262,17 +263,23 @@ internal class FakeTurnRecord : PhoneCommands.Marks {
         return true
     }
 
+    /** As the session's: a call that ran nothing gives its claim back. */
     override fun unrun(name: String) {
+        writeCalled = false
         toolsRan -= name
     }
 
-    override fun done(name: String) {
-        doneNames += name
+    override fun ended(name: String, outcome: ActOnce.Outcome) {
+        when (outcome) {
+            ActOnce.Outcome.DONE -> doneNames += name
+            ActOnce.Outcome.SENT -> sentNames += name
+            ActOnce.Outcome.NOTHING -> Unit
+        }
     }
 
     /** What [CascadeRules.newSpeech] does with his new words now, a turn of his running and nothing audible. */
     fun newSpeech(bargeIn: Boolean) = CascadeRules.newSpeech(
         turnRunning = true, replyAudible = false, pendingFromUser = true,
-        toolsCalled = toolsRan.isNotEmpty(), writeCalled = writeCalled, bargeIn = bargeIn,
+        writeCalled = writeCalled, bargeIn = bargeIn,
     )
 }

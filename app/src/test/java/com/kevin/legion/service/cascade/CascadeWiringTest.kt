@@ -349,7 +349,10 @@ class CascadeWiringTest {
         assertFalse(prompt.substring(prompt.indexOf("prefixReady ="), prompt.indexOf("preambleReady =")).contains("agenda"))
         val result = bodyOf(s, "onToolResult")
         assertTrue(result.contains("val write = CascadeRules.isWrite(name, args)"))
-        assertTrue("a write withdraws it", result.indexOf("noteChange(response)") > result.indexOf("if (write) {"))
+        // A cut turn's record says what was done, or sent and not confirmed, read from the result alone.
+        assertTrue(result.contains("record.ended(name, ActOnce.outcome(name, args, response))"))
+        assertTrue(bodyOf(s, "withWrites").contains("ActOnce.cutNote(r.writesDone, r.writesSent)"))
+        assertTrue("a write withdraws it", result.contains("if (write) noteChange(response)"))
     }
 
     @Test
@@ -455,6 +458,8 @@ class CascadeWiringTest {
         assertTrue(bodyOf(s, "newTextLoop").contains("isMutating = CascadeRules::isWrite"))
         val exec = bodyOf(s, "executorFor")
         assertTrue(exec.indexOf("claimWrite(record, name)") in 0 until exec.indexOf("runDated("))
+        // The claim is by the rule CascadeWritesTest feeds newSpeech with.
+        assertTrue(exec.contains("if (ActOnce.acts(name, args) && !claimWrite(record, name))"))
         assertTrue(bodyOf(s, "runDated").contains("host.runTool("))
         assertTrue(bodyOf(s, "claimWrite").contains("record.writeCalled = true"))
     }
@@ -493,6 +498,26 @@ class CascadeWiringTest {
         // The lock is never held while the write runs: the write is outside claimWrite.
         assertFalse(claim.contains("host.runTool("))
         assertTrue(bodyOf(s, "resumeThroughClip").contains("turn?.resumeClaimed = true"))
+    }
+
+    // Review r1 of 1b82c541 (N2): an adopted draft runs its calls on another dispatcher. His next words
+    // merging the turn and an action claiming it are decided under the one lock, so exactly one wins.
+    // A source pin, as the lock test above: the race is sub-millisecond and the session has no seam for it.
+    @Test
+    fun `an action and a merge of its turn are decided atomically under the turn lock`() {
+        val s = session()
+        val claim = bodyOf(s, "claimWrite")
+        val lock = claim.indexOf("synchronized(turnLock)")
+        assertTrue(claim.indexOf("record.merged") in lock until claim.indexOf("record.writeCalled = true"))
+        val start = s.substring(s.indexOf("private fun onUserTurnStart()"), s.indexOf("private fun newSpeechFor("))
+        assertTrue(start.contains("when (val action = newSpeechFor(pending)) {"))
+        assertFalse("merged is set nowhere else in the branch", start.contains("merged = true"))
+        val decide = s.substring(s.indexOf("private fun newSpeechFor("), s.indexOf("private fun holdFirstHalf("))
+        assertTrue("the merge is decided under the lock", decide.contains("= synchronized(turnLock) {"))
+        val marked = decide.indexOf("if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true")
+        assertTrue("and marked under it", marked > decide.indexOf("writeCalled = pending?.writeCalled == true"))
+        // Decided on the claim alone, read under the same lock: no count of tools read before it.
+        assertFalse(decide.contains("toolsRan"))
     }
 
     @Test

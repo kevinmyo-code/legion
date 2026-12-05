@@ -149,12 +149,16 @@ class BackchannelTest {
         // A backchannel never sets the session's speaking flag, so the newSpeech rule sees no reply.
         assertEquals(
             CascadeRules.NewSpeech.MERGE,
-            CascadeRules.newSpeech(turnRunning = true, replyAudible = false, pendingFromUser = true, toolsCalled = false, writeCalled = false, bargeIn = false),
+            CascadeRules.newSpeech(
+                turnRunning = true, replyAudible = false, pendingFromUser = true, writeCalled = false, bargeIn = false,
+            ),
         )
         // A write already called is never merged away (half-duplex: left to finish).
         assertEquals(
             CascadeRules.NewSpeech.NONE,
-            CascadeRules.newSpeech(turnRunning = true, replyAudible = false, pendingFromUser = true, toolsCalled = true, writeCalled = true, bargeIn = false),
+            CascadeRules.newSpeech(
+                turnRunning = true, replyAudible = false, pendingFromUser = true, writeCalled = true, bargeIn = false,
+            ),
         )
     }
 
