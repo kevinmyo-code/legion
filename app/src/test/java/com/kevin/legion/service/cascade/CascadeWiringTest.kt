@@ -802,6 +802,12 @@ class CascadeWiringTest {
         // The answer's first write starts the heard watch from every frame already in the track.
         val heard = bodyOf(s, "watchAnswerHeard")
         assertTrue(heard.indexOf("p.writtenFrames()") in 0 until heard.indexOf("HeadPast.await("))
+        // One watch for the readout and the `tts_first_audio` line (12-05 follow-ups), ended by a flush
+        // or rebuild of the player, so a later reply's audio never stamps played_ms.
+        assertFalse(s.contains("fun watchAnswerPlayed("))
+        assertEquals(1, Regex("""HeadPast\.await\(""").findAll(s).count())
+        assertTrue(heard.contains("watching = { p.generation() == gen }"))
+        assertTrue(heard.contains("it.line(heard)"))
     }
 
     @Test
@@ -818,7 +824,7 @@ class CascadeWiringTest {
         }
         assertEquals("ack, task line and wait line", 3, n)
         val audio = bodyOf(s, "answerAudioIn")
-        assertTrue(audio.indexOf("turnGap?.answerHeard(now)") in 0 until audio.indexOf("logFirstSound()"))
+        assertTrue(audio.indexOf("gap?.answerHeard(now)") in 0 until audio.indexOf("logFirstSound()"))
         // A turn with no sound still gets one (kind=none): at the next turn, back to listening, and the close.
         val silent = "turnGap?.silentLine()?.let { LiveLatency.log(LiveLatency.TAG, it) }"
         val schedule = bodyOf(s, "scheduleBackchannel")

@@ -50,6 +50,7 @@
     <string name="turn_timing_retried_transcript_hedge">a second transcript request</string>
     <string name="turn_timing_retried_voice">the voice</string>
     <string name="turn_timing_fell_back_voice_default">the cloud voice\'s default voice</string>
+    <string name="turn_timing_fell_back_voice_model">the cloud voice\'s standard model</string>
     <string name="turn_timing_fell_back_voice_to_cloud">the reply said again on the cloud voice</string>
     <string name="turn_timing_cut_barge_in">you spoke over it</string>
     <string name="turn_timing_cut_tap">a tap</string>

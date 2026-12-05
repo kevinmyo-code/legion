@@ -3,6 +3,7 @@
 package com.kevin.legion.service.cascade
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,6 +12,18 @@ import org.junit.Test
 class TurnGapTest {
     /** The line up to the #521 T1 fields (tts_first_ms included); the two `facts` tests below pin those. */
     private fun gap(line: String?): String = line!!.substringBefore(" first_sentence_at_ms=")
+
+    @Test
+    fun `a reply of the turn before is not this gap's answer, so its own first sound can still come`() {
+        // Turn-timing review r2, 8: a turn queued behind a reply still sounding had that reply marked as its answer.
+        val queued = TurnGap(eotAtMs = 5_000)
+        assertTrue(queued.answers(5_000))
+        assertFalse("the reply ends the turn of 1_000, not this one", queued.answers(1_000))
+        queued.started(TurnGap.BACKCHANNEL, 5_300)
+        queued.heard(5_350)
+        val line = queued.firstSoundLine()!!
+        assertEquals("first_sound_ms=350 handed_ms=300", line.substringBefore(" first_sound_after"))
+    }
 
     @Test
     fun `facts - the answer's first text and audio and the turn's first tool, from his end of turn`() {

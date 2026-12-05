@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +53,21 @@ class ReplyPlayerPauseTest {
         val result = AtomicReference<Boolean?>(null)
         val gen = p.generation()
         return thread { result.set(p.write(pcm(ms), gen)) } to result
+    }
+
+    @Test
+    fun `a rebuild ends every writer and head watch from before it, as a flush does`() = runBlocking<Unit> {
+        // Turn-timing review r2, 4: the new track counts frames from zero, so a watch from before would
+        // read the next reply's audio as its own.
+        val p = started()
+        val gen = p.generation()
+        p.rebuild()
+        assertFalse("a writer from before the rebuild writes nothing", p.write(pcm(20), gen))
+        assertTrue("a writer after it builds the new track", p.write(pcm(20), p.generation()))
+        val stale = HeadPast.await(
+            0, p::headFrames, watchMs = DONE_MS, pollMs = 10, watching = { p.generation() == gen },
+        )
+        assertNull("the old watch ends, unheard", stale)
     }
 
     @Test

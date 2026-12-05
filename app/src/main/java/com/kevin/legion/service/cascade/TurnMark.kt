@@ -170,6 +170,7 @@ internal sealed interface TurnMark {
                 "stt_cloud_hedge" -> Retried("transcript_hedge")
                 "tts_cloud_retry" -> Retried("voice")
                 "tts_voice_fallback" -> FellBack("voice_default")
+                "tts_model_fallback" -> FellBack("voice_model")
                 else -> null
             }
         }

@@ -117,8 +117,13 @@ internal class ReplyPlayer(
         }
     }
 
-    /** Rebuilds on the next write (the call-audio mode changed); a [pause]d buffer goes with the track. */
+    /**
+     * Rebuilds on the next write (the call-audio mode changed); a [pause]d buffer goes with the track.
+     * Like a [flush] it ends every writer and head watch of the old track ([generation]): the new
+     * track's frame count starts again at zero, and a watch from before would read it as its own.
+     */
     fun rebuild() = synchronized(lock) {
+        generation.incrementAndGet()
         paused = false
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
         track = null

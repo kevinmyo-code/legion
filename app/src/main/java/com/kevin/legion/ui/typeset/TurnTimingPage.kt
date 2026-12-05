@@ -438,6 +438,7 @@ private val RETRIED: Map<String, Int> = mapOf(
 
 private val FELL_BACK: Map<String, Int> = mapOf(
     "voice_default" to R.string.turn_timing_fell_back_voice_default,
+    "voice_model" to R.string.turn_timing_fell_back_voice_model,
     "voice_to_cloud" to R.string.turn_timing_fell_back_voice_to_cloud,
 )
 

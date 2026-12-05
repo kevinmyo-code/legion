@@ -67,7 +67,7 @@ data class TurnTiming(
     val replyEndAfterDecisionMs: Long? = null,
     /** Requests asked again this turn (`transcript`, `transcript_hedge`, `voice`), in order. */
     val retried: List<String> = emptyList(),
-    /** Fallbacks this turn (`voice_default`, `voice_to_cloud`), in order. */
+    /** Fallbacks this turn (`voice_default`, `voice_model`, `voice_to_cloud`), in order. */
     val fellBack: List<String> = emptyList(),
     /** How the reply was cut (`barge_in`, `tap`, `speech_during_tools`), or null. */
     val cut: String? = null,

@@ -138,23 +138,36 @@ object TurnReadouts {
         return TurnTimingUi(readout(latest), earlier)
     }
 
+    /**
+     * Longer than any turn waits: a figure past it, or below zero, came from a wall clock that stepped
+     * mid-turn (a network time sync), not from the turn, and is drawn as a dash.
+     */
+    const val ABSURD_MS = 600_000L
+
+    /** [ms] when it can be a real wait, else null (drawn as a dash, never a wrong figure). */
+    private fun sane(ms: Long?): Long? = ms?.takeIf { it in 0..ABSURD_MS }
+
     fun readout(t: TurnTiming): TurnReadout {
-        val offset = t.speechToDecisionMs ?: 0L
-        val origin = if (t.speechToDecisionMs != null) TurnReadout.Origin.SPEECH_END else TurnReadout.Origin.DECISION
-        val answer = t.answerHeardAfterDecisionMs?.plus(offset)
+        val deciding = sane(t.speechToDecisionMs)
+        val offset = deciding ?: 0L
+        val origin = if (deciding != null) TurnReadout.Origin.SPEECH_END else TurnReadout.Origin.DECISION
+        val answer = sane(t.answerHeardAfterDecisionMs?.plus(offset))
+        val heard = t.answerHeardAfterDecisionMs != null
         return TurnReadout(
             id = t.id,
             origin = origin,
             zeroAtMs = t.decisionAtMs - offset,
             counter = counter(t, answer),
             firstSound = firstSound(t, offset),
-            split = if (answer != null || t.isFinal) split(t, answer) else null,
+            split = if (heard || t.isFinal) split(t, answer, deciding) else null,
             flags = flags(t),
         )
     }
 
     private fun counter(t: TurnTiming, answer: Long?): TurnReadout.Counter = when {
         answer != null -> TurnReadout.Counter.Answer(answer)
+        // Heard, at a time the clock cannot vouch for ([sane]).
+        t.answerHeardAfterDecisionMs != null -> TurnReadout.Counter.Answer(null)
         t.isFinal && t.cut == null && t.answerWrittenAfterDecisionMs != null -> TurnReadout.Counter.Answer(null)
         t.isFinal -> TurnReadout.Counter.NoAnswer(
             when {
@@ -170,12 +183,12 @@ object TurnReadouts {
 
     private fun firstSound(t: TurnTiming, offset: Long): TurnReadout.FirstSoundLine {
         val heard = t.firstSound
+        val ms = heard?.let { sane(it.heardAfterDecisionMs + offset) }
         return when {
-            heard == null && t.isFinal -> TurnReadout.FirstSoundLine.NotMeasured
-            heard == null -> TurnReadout.FirstSoundLine.NothingYet
-            heard.kind == FirstSound.Kind.ANSWER ->
-                TurnReadout.FirstSoundLine.WasTheAnswer(heard.heardAfterDecisionMs + offset)
-            else -> TurnReadout.FirstSoundLine.Heard(KINDS.getValue(heard.kind), heard.heardAfterDecisionMs + offset)
+            (heard == null || ms == null) && t.isFinal -> TurnReadout.FirstSoundLine.NotMeasured
+            heard == null || ms == null -> TurnReadout.FirstSoundLine.NothingYet
+            heard.kind == FirstSound.Kind.ANSWER -> TurnReadout.FirstSoundLine.WasTheAnswer(ms)
+            else -> TurnReadout.FirstSoundLine.Heard(KINDS.getValue(heard.kind), ms)
         }
     }
 
@@ -185,36 +198,36 @@ object TurnReadouts {
         FirstSound.Kind.WAIT_LINE to TurnReadout.SoundKind.WAIT_LINE,
     )
 
-    private fun split(t: TurnTiming, answer: Long?): TurnReadout.Split {
+    private fun split(t: TurnTiming, answer: Long?, deciding: Long?): TurnReadout.Split {
         // In the order they came in: a read the router ran before round 1 is listed before it.
         val thinkingDetail = buildList {
             if (t.path == TurnTiming.AnswerPath.ENGINE) add(TurnReadout.Detail.EngineRounds)
             t.thinking.forEach {
                 when (it) {
                     is TurnTiming.ModelRound -> add(
-                        TurnReadout.Detail.Round(it.round, it.firstTokenMs, drafted = it.firstTokenMs == null),
+                        TurnReadout.Detail.Round(it.round, sane(it.firstTokenMs), drafted = it.firstTokenMs == null),
                     )
-                    is TurnTiming.ToolTime -> add(TurnReadout.Detail.Tool(it.name, it.ms))
+                    is TurnTiming.ToolTime -> add(TurnReadout.Detail.Tool(it.name, sane(it.ms)))
                 }
             }
         }
-        val voice = t.voiceFirstAudioMs?.takeIf { it >= 0 }
+        val voice = sane(t.voiceFirstAudioMs)
         return TurnReadout.Split(
-            deciding = t.speechToDecisionMs,
-            transcript = t.transcriptAfterDecisionMs?.takeIf { it >= 0 },
+            deciding = deciding,
+            transcript = sane(t.transcriptAfterDecisionMs),
             thinking = between(t.transcriptAfterDecisionMs, t.firstTextAfterDecisionMs),
             thinkingDetail = thinkingDetail,
             voice = voice,
-            rest = voice?.let { v -> between(t.firstTextAfterDecisionMs, t.answerHeardAfterDecisionMs)?.minus(v) }
-                ?.takeIf { it >= 0 },
+            rest = voice?.let { v ->
+                sane(between(t.firstTextAfterDecisionMs, t.answerHeardAfterDecisionMs)?.minus(v))
+            },
             answerMs = answer,
             path = TurnReadout.Path(t.path, t.draftKept, t.speechBackend, t.voiceBackend),
         )
     }
 
-    /** [to] minus [from], or null when either is unmeasured or they ran out of order. */
-    private fun between(from: Long?, to: Long?): Long? =
-        if (from == null || to == null) null else (to - from).takeIf { it >= 0 }
+    /** [to] minus [from], or null when either is unmeasured, they ran out of order, or it is absurd. */
+    private fun between(from: Long?, to: Long?): Long? = if (from == null || to == null) null else sane(to - from)
 
     private fun flags(t: TurnTiming): List<TurnReadout.Flag> = buildList {
         t.retried.forEach { add(TurnReadout.Flag.Retried(it)) }
