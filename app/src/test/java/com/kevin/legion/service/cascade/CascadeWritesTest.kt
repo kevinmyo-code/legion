@@ -211,8 +211,9 @@ class CascadeWritesTest {
     @Test
     fun `a list add that put lines in and asks about one more is recorded as done`() {
         val add = call("action" to "add", "list" to "Groceries", "text" to "invented")
-        val lines = listOf<ChecklistAdds.Outcome>(ChecklistAdds.Added("milk"), ChecklistAdds.Added("eggs"))
-        val some = ChecklistAdds.result("Groceries", lines + ChecklistAdds.NotAdded("that", ChecklistAdds.NAMES_NOTHING, asks = true))
+        val that = ChecklistAdds.NotAdded("that", ChecklistAdds.NAMES_NOTHING, asks = true)
+        val milkAndEggs = listOf<ChecklistAdds.Outcome>(ChecklistAdds.Added("milk"), ChecklistAdds.Added("eggs"))
+        val some = ChecklistAdds.result("Groceries", milkAndEggs + that)
         assertTrue(some.getBoolean("success"))
         assertEquals(2, some.getInt("added_count"))
         assertTrue(some.getBoolean("needs_answer"))
@@ -222,7 +223,8 @@ class CascadeWritesTest {
         // His next words while it ran: the turn is cut, never merged, and the cut turn carries the done note.
         assertEquals(CascadeRules.NewSpeech.INTERRUPT, newSpeech("manage_checklist", add, bargeIn = true))
         assertEquals(CascadeRules.NewSpeech.NONE, newSpeech("manage_checklist", add, bargeIn = false))
-        assertEquals("(Interrupted. Already done and confirmed: manage_checklist.)", cutRecord("manage_checklist", add, some))
+        val note = cutRecord("manage_checklist", add, some)
+        assertEquals("(Interrupted. Already done and confirmed: manage_checklist.)", note)
     }
 
     // Review r1 of 1b82c541 (N1): a skip sent with no read-back, or a call that timed out, may have run.
