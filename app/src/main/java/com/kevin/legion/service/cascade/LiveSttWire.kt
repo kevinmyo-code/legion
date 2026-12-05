@@ -2,6 +2,7 @@ package com.kevin.legion.service.cascade
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 
 /**
  * The streaming transcriber's wire ([StreamingGeminiStt]), pure: `gemini-3.5-transcribe-live` over the
@@ -15,6 +16,12 @@ import org.json.JSONObject
  * - `realtimeInput.activityEnd` on the phone's end of turn;
  * - the server answers `serverContent.interimInputTranscription` (may change, never a transcript),
  *   `serverContent.inputTranscription` (final segments, appended) and `turnComplete`.
+ *
+ * The key rides as `?key=` on the URL ([url]): the guide's raw-socket example does that, and it names
+ * no header for the socket. `inputAudioTranscription.languageCodes` and `customVocabulary` are fields
+ * of the API reference's `AudioTranscriptionConfig` (read 2026-12-04); no live call from this code
+ * has yet shown the service accepts them, so a refused setup sends the turn whole at once and turns
+ * streaming off ([StreamingGeminiStt]).
  */
 internal object LiveSttWire {
     const val MODEL = "gemini-3.5-transcribe-live"
@@ -27,13 +34,18 @@ internal object LiveSttWire {
     /** From `activityEnd` to the final transcript; then the batch path takes the held audio. */
     const val FINAL_TIMEOUT_MS = 2_500L
 
+    /**
+     * A final later than this is slower than the whole-clip path usually is, and after the first
+     * stream fault of a conversation it is the whole wait ([StreamingGeminiStt]). Reasoned, not yet
+     * measured on the phone: the engine's streamed turns finalised 570 to 680 ms after the end, its
+     * paced spike in 307 ms or less, and the whole-clip path takes 600 to 900 ms; this is about 1.75
+     * times the slowest of those streamed figures. A shorter wait only sends a slow final's audio to
+     * the batch path sooner, so it never loses words.
+     */
+    const val PROMPT_FINAL_MS = 1_200L
+
     /** 100 ms of 16 kHz PCM16: one audio message. */
     const val SEND_BYTES = 3_200
-
-    /** When the server sends no usage: about 25 audio tokens a second, text at 4 characters a token. */
-    const val AUDIO_TOKENS_PER_S = 25
-    const val CHARS_PER_TOKEN = 4
-    private const val PCM_BYTES_PER_S = 32_000
 
     /**
      * His car and tool words ([SttGuard.DOMAIN_WORDS]) as `customVocabulary`, the shape note dropped.
@@ -45,6 +57,9 @@ internal object LiveSttWire {
 
     /** The English pin, as the Live API takes it. Streaming runs only when English is his one language. */
     val LANGUAGE_CODES: List<String> = listOf("en-US")
+
+    /** The socket's address with the household's key on it. The URL is never logged ([OkHttpWire]). */
+    fun url(key: String): String = "$URL?key=${URLEncoder.encode(key, "UTF-8")}"
 
     fun setup(vocabulary: List<String> = VOCABULARY, languageCodes: List<String> = LANGUAGE_CODES): JSONObject {
         val transcription = JSONObject()
@@ -94,6 +109,9 @@ internal object LiveSttWire {
 
         /** A block reason: the service refused to transcribe. */
         data object Blocked : Msg
+
+        /** The socket closed: a WebSocket close code, an HTTP status on a refused upgrade, or -1. */
+        data class Closed(val code: Int) : Msg
     }
 
     /** Null for anything that is not JSON or not one of [Msg]. */
@@ -150,8 +168,3 @@ internal object LiveSttWire {
         if (running) return Triple(counts.last().first, counts.last().second, "last")
         return Triple(counts.sumOf { it.first }, counts.sumOf { it.second }, "sum")
     }
-
-    /** (audio tokens, output tokens) estimated when no usage came. Estimates, never a bill. */
-    fun estimate(sentBytes: Long, text: String): Pair<Int, Int> =
-        (sentBytes * AUDIO_TOKENS_PER_S / PCM_BYTES_PER_S + 1).toInt() to text.length / CHARS_PER_TOKEN + 1
-}

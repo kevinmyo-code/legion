@@ -124,10 +124,13 @@ class LiveSttWireTest {
     }
 
     @Test
-    fun `no usage is none and estimated`() {
+    fun `no usage is none`() {
         assertEquals(Triple(0, 0, "none"), LiveSttWire.usageTotal(emptyList()))
-        // 4 s of audio at 25 tokens a second, plus one; 12 characters at 4 a token, plus one.
-        assertEquals(101 to 4, LiveSttWire.estimate(4L * 32_000, "Invented it."))
+    }
+
+    @Test
+    fun `the key rides on the URL, encoded`() {
+        assertEquals("${LiveSttWire.URL}?key=invented%2Bkey%2F1", LiveSttWire.url("invented+key/1"))
     }
 
     private fun usage(prompt: Int, out: Int) =

@@ -67,6 +67,8 @@ internal class FakeLiveWire(
         fun isEnd(j: JSONObject) = kindOf(j) == "activityEnd"
 
         fun final(text: String) = """{"serverContent":{"inputTranscription":{"text":"$text"},"turnComplete":true}}"""
+        /** A final segment with no completion: more may follow. */
+        fun segment(text: String) = """{"serverContent":{"inputTranscription":{"text":"$text"}}}"""
         fun interim(text: String) = """{"serverContent":{"interimInputTranscription":{"text":"$text"}}}"""
         const val COMPLETE = """{"serverContent":{"turnComplete":true}}"""
     }

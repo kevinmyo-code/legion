@@ -2,10 +2,12 @@ package com.kevin.legion.service.cascade
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -13,6 +15,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+
 
 /**
  * Speech-to-text while he speaks: one Live API socket per utterance ([LiveSttWire]), opened at his
@@ -22,13 +25,18 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * **Every failure is today's batch path on the same audio** ([GeminiStt.transcribe], which brings its
  * own retry and hedge): the utterance holds every byte it was given, and only after the stream is
- * closed and declared failed does the batch request start. Never both at once.
+ * closed and declared failed does the batch request start. Never both at once. A final whose words the
+ * audio's voice cannot carry is heard again by that path too ([SttGuard.wantsSecondOpinion]).
+ *
+ * **A misbehaving service costs little and turns itself off** ([breakerAfter]): a refusal trips the
+ * breaker at once, two faults in a row or three in a conversation trip it, and after the first fault
+ * the final wait drops from [finalTimeoutMs] to [promptFinalMs].
  *
  * Interim text is never a transcript: it lives in the utterance's actor only, to notice a session that
- * disagrees with itself. The key goes in the `x-goog-api-key` header; no log line carries the key, the
- * URL or an upstream message, only the tokens of [LiveSttWire.category].
+ * disagrees with itself. The key rides on the socket's URL ([LiveSttWire.url]); no log line carries the
+ * key, the URL or an upstream message, only the tokens of [LiveSttWire.category] and the ones below.
  *
- * One `stt_stream` line per utterance ([line]); `tools/stt_stream_check.py` reads it.
+ * One `stt_stream` line per utterance; `tools/stt_stream_check.py` reads it.
  */
 @Suppress("LongParameterList") // the socket, the batch fallback, the key and the seams a test drives
 internal class StreamingGeminiStt(
@@ -42,6 +50,7 @@ internal class StreamingGeminiStt(
     private val now: () -> Long = System::currentTimeMillis,
     private val setupTimeoutMs: Long = LiveSttWire.SETUP_TIMEOUT_MS,
     private val finalTimeoutMs: Long = LiveSttWire.FINAL_TIMEOUT_MS,
+    private val promptFinalMs: Long = LiveSttWire.PROMPT_FINAL_MS,
     private val capBytes: Int = TurnUtterance.KEEP_CAP_BYTES,
 ) : SpeechToText {
     override val endsTurns = false
@@ -49,12 +58,16 @@ internal class StreamingGeminiStt(
 
     /** Why streaming is off for the rest of this conversation, or null while it is on ([breakerAfter]). */
     @Volatile private var off: String? = null
-    private val socketFailsInARow = AtomicInteger(0)
+    private val faultsInARow = AtomicInteger(0)
+    private val faults = AtomicInteger(0)
 
     override fun begin(onServiceEnd: () -> Unit): SttUtterance {
         val k = runCatching(key).getOrDefault("")
         return Utterance(ids.addAndGet(2), k.takeIf { off == null && it.isNotBlank() })
     }
+
+    /** How long after the end a final is waited for: shorter once this conversation's stream has faulted. */
+    private fun finalWaitMs(): Long = if (faults.get() > 0) minOf(finalTimeoutMs, promptFinalMs) else finalTimeoutMs
 
     inner class Utterance internal constructor(
         override val id: Int,
@@ -68,13 +81,17 @@ internal class StreamingGeminiStt(
         private val ended = AtomicBoolean(false)
         @Volatile private var endAt = 0L
 
+        /** Why the utterance was stopped from outside ([cancel], a [result] timeout), for its line. */
+        @Volatile private var stopped: String? = null
+
         private val job: Job = scope.launch {
-            val actor = Actor(id, streamKey, audioCh, inbox) { endAt }
+            val actor = Actor(id, streamKey, audioCh, inbox, { endAt }, { stopped })
             try {
                 val r = try {
                     actor.run()
                 } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
+                    actor.crashed(e)
                     SttResult.Failed("exception_${e.javaClass.simpleName}")
                 }
                 result.complete(r)
@@ -95,14 +112,16 @@ internal class StreamingGeminiStt(
         }
 
         override fun cancel() {
+            if (stopped == null) stopped = CANCELLED
             ended.set(true)
-            result.complete(SttResult.Failed("cancelled"))
+            result.complete(SttResult.Failed(CANCELLED))
             job.cancel()
         }
 
         override suspend fun result(timeoutMs: Long): SttResult {
             withTimeoutOrNull(timeoutMs) { result.await() }?.let { return it }
-            result.complete(SttResult.Failed("timeout"))
+            if (stopped == null) stopped = TIMEOUT
+            result.complete(SttResult.Failed(TIMEOUT))
             job.cancel()
             return result.await()
         }
@@ -119,6 +138,7 @@ internal class StreamingGeminiStt(
         private val audioCh: Channel<ByteArray>,
         private val inbox: Channel<LiveSttWire.Msg>,
         private val endAt: () -> Long,
+        private val stopped: () -> String?,
     ) {
         private val held = ByteArrayOutputStream()
         private var socket: WireSocket? = null
@@ -142,27 +162,38 @@ internal class StreamingGeminiStt(
         private var reason: String? = null
         private var fellBack = false
         private var reported = false
+        private var settled = false
         private var written = false
 
         suspend fun run(): SttResult {
             streamKey?.let { open(it) }
             collectUntilEnd()
-            return finish().also { writeLine() }
+            return finish().also {
+                settle()
+                writeLine()
+            }
+        }
+
+        /** The actor threw: a stream fault, whatever the utterance's own end would have been. */
+        fun crashed(e: Exception) {
+            if (dead == null) dead = EXCEPTION
+            reason = "exception_${e.javaClass.simpleName}"
         }
 
         /** The job ended before [run] did (a cancel, a timeout, the backend closed): close and account. */
         fun abandon() {
             closeSocket()
             if (written) return
-            reason = reason ?: "cancelled"
+            reason = reason ?: stopped() ?: CANCELLED
             report(failed = false)
+            settle()
             writeLine()
         }
 
         private fun open(k: String) {
             openAt = now()
             val s = try {
-                connector.connect(LiveSttWire.URL, listOf(KEY_HEADER to k), Listener(inbox))
+                connector.connect(LiveSttWire.url(k), emptyList(), Listener(inbox))
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 dead = if (e is IOException) "open_network" else "open_error"
                 return
@@ -175,25 +206,38 @@ internal class StreamingGeminiStt(
         private suspend fun collectUntilEnd() {
             while (true) {
                 val live = socket != null && dead == null
-                val waitingSetup = live && !setupDone
-                val left = if (waitingSetup) (openAt ?: 0L) + setupTimeoutMs - now() else Long.MAX_VALUE
-                if (left <= 0) {
-                    fail("setup_timeout")
+                val setupLeft = if (live && !setupDone) (openAt ?: 0L) + setupTimeoutMs - now() else null
+                if (setupLeft != null && setupLeft <= 0) {
+                    fail(SETUP_TIMEOUT)
                     continue
                 }
-                val atEnd = if (waitingSetup) withTimeoutOrNull(left) { next(live) } else next(live)
-                when (atEnd) {
+                when (next(live, setupLeft)) {
                     true -> return
-                    null -> fail("setup_timeout")
+                    null -> fail(SETUP_TIMEOUT)
                     false -> Unit
                 }
             }
         }
 
-        /** One chunk or one server message, whichever comes first; true at the end-of-turn marker. */
-        private suspend fun next(live: Boolean): Boolean = select {
+        /**
+         * One chunk or one server message, whichever comes first: true at the end-of-turn marker, null
+         * when [timeoutMs] passed first. A select, so a timeout never takes a message and drops it.
+         */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private suspend fun next(live: Boolean, timeoutMs: Long?): Boolean? = select<Boolean?> {
             audioCh.onReceive { chunk -> if (chunk === END) true else take(chunk).let { false } }
             if (live) inbox.onReceive { m -> read(m, beforeEnd = true).let { false } }
+            if (timeoutMs != null) onTimeout(timeoutMs) { null }
+        }
+
+        /** The next server message within [ms], or null; a timeout never takes a message and drops it. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private suspend fun receiveWithin(ms: Long): LiveSttWire.Msg? {
+            if (ms <= 0) return inbox.tryReceive().getOrNull()
+            return select<LiveSttWire.Msg?> {
+                inbox.onReceive { it }
+                onTimeout(ms) { null }
+            }
         }
 
         private fun take(chunk: ByteArray) {
@@ -211,13 +255,15 @@ internal class StreamingGeminiStt(
                 val s = socket ?: return
                 val n = minOf(LiveSttWire.SEND_BYTES, pcm.size - at)
                 if (!s.sendText(LiveSttWire.audio(pcm, at, n).toString())) {
-                    fail(if (beforeEnd) "feed_network" else "finish_network")
+                    refused(if (beforeEnd) "feed_network" else "finish_network")
                     return
                 }
                 at += n
                 sentBytes += n
-                if (beforeEnd) sentBeforeEnd += n
                 val t = now()
+                // By the clock: a chunk the actor sends only after the phone's end of turn was not streamed.
+                val end = endAt()
+                if (beforeEnd && (end == 0L || t <= end)) sentBeforeEnd += n
                 if (firstSentAt == null) firstSentAt = t
                 lastSentAt = t
             }
@@ -231,12 +277,14 @@ internal class StreamingGeminiStt(
                     setupAt = now()
                     // Manual activity mode: the speech opens before any audio; then what was held.
                     if (socket?.sendText(LiveSttWire.activityStart().toString()) != true) {
-                        fail(if (beforeEnd) "feed_network" else "finish_network")
+                        refused(if (beforeEnd) "feed_network" else "finish_network")
                     } else {
                         send(held.toByteArray(), beforeEnd)
                     }
                 }
-                is LiveSttWire.Msg.Error -> fail(m.token)
+                // Any answer that refuses the setup refuses every later one: [SETUP_REFUSED] trips at once.
+                is LiveSttWire.Msg.Error -> fail(if (setupDone || m.token in FATAL) m.token else SETUP_REFUSED)
+                is LiveSttWire.Msg.Closed -> fail(closedToken(m.code, setupDone))
                 LiveSttWire.Msg.Blocked -> fail(BLOCKED)
                 is LiveSttWire.Msg.Content -> {
                     m.usage?.let { usages.add(it) }
@@ -263,27 +311,26 @@ internal class StreamingGeminiStt(
             val voiced = SttGuard.voicedMs(pcm)
             if (pcm.size < GeminiStt.MIN_AUDIO_BYTES) {
                 // Nothing was said: no `activityEnd`, no wait, and nothing for the batch path.
-                reason = "too_short"
+                reason = TOO_SHORT
                 closeSocket()
                 report(failed = false)
                 finalAt = now()
                 return SttResult.Text("", null, audioMs, 0, voiced)
             }
-            if (streamKey == null) return fallBack("stream_off", pcm)
-            // All quiet: no sure 2.5 s wait for nothing; the batch path's own rule decides.
-            if (voiced == 0L) return fallBack("quiet", pcm)
-            val deadline = endAt() + finalTimeoutMs
+            if (streamKey == null) return fallBack(STREAM_OFF, pcm)
+            // All quiet: no sure wait for nothing; the batch path's own rule decides.
+            if (voiced == 0L) return fallBack(QUIET, pcm)
+            val deadline = endAt() + finalWaitMs()
             if (!setupDone) awaitSetup(deadline)
             drain()
             dead?.let { return failed(it, pcm) }
             val finalsBeforeEnd = finals.size
-            if (socket?.sendText(LiveSttWire.activityEnd().toString()) != true) fail("finish_network")
+            if (socket?.sendText(LiveSttWire.activityEnd().toString()) != true) refused("finish_network")
             dead?.let { return failed(it, pcm) }
             endSentAt = now()
             var completedUnanswered = false
             while (true) {
-                val left = deadline - now()
-                val m = if (left > 0) withTimeoutOrNull(left) { inbox.receive() } else null
+                val m = receiveWithin(deadline - now())
                 if (m == null) {
                     val token = when {
                         interim.isNotBlank() && finals.isEmpty() -> "no_final_after_interim"
@@ -297,30 +344,43 @@ internal class StreamingGeminiStt(
                 if (complete) {
                     if (finals.size > finalsBeforeEnd) break
                     // No words were ever heard: noise. The batch path now, not at the deadline.
-                    if (!interimSeen) return fallBack("no_words_heard", pcm)
+                    if (!interimSeen) return fallBack(NO_WORDS_HEARD, pcm)
                     completedUnanswered = true
                 }
             }
-            val text = finals.joinToString("").trim()
-            if (text.isEmpty()) return fallBack("no_final_after_interim", pcm)
+            // The batch path's own clean-up ("<none>", outer quotes); segments joined with a space,
+            // since the docs do not say a segment carries its own.
+            val text = CloudSpeechWire.cleanTranscript(finals.joinToString(" ") { it.trim() }.replace(SPACES, " "))
+            if (text.isEmpty()) return fallBack(EMPTY_FINAL, pcm)
+            // The stream takes no "never guess" instruction: words its voice cannot carry are heard again.
+            if (SttGuard.wantsSecondOpinion(text, voiced)) return fallBack(SECOND_OPINION, pcm)
             val at = now()
             finalAt = at
             closeSocket()
             val counts = folded()
-            usage(CallUsage.of(CallUsage.STT, LiveSttWire.MODEL, counts, sentBytes / BYTES_PER_MS, defaultIn = AUDIO))
+            usage(
+                CallUsage.of(
+                    CallUsage.STT,
+                    LiveSttWire.MODEL,
+                    counts,
+                    sentBytes / BYTES_PER_MS,
+                    chars = heardChars(),
+                    defaultIn = AUDIO,
+                ),
+            )
             reported = true
             // Metered only on a final: metering marks the key healthy, which a refusal must not.
             meter(LiveSttWire.MODEL, counts)
-            socketFailsInARow.set(0)
+            // Kept, but slower than the whole clip would usually have been: a fault for the breaker.
+            if (at - endAt() > promptFinalMs) reason = SLOW_FINAL
             return SttResult.Text(text, null, audioMs, at - endAt(), voiced)
         }
 
         /** The phone ended the turn before `setupComplete`: wait for it, within the final deadline. */
         private suspend fun awaitSetup(deadline: Long) {
             while (!setupDone && dead == null) {
-                val left = minOf(deadline, (openAt ?: 0L) + setupTimeoutMs) - now()
-                val m = if (left > 0) withTimeoutOrNull(left) { inbox.receive() } else null
-                if (m == null) fail("setup_timeout") else read(m, beforeEnd = false)
+                val m = receiveWithin(minOf(deadline, (openAt ?: 0L) + setupTimeoutMs) - now())
+                if (m == null) fail(SETUP_TIMEOUT) else read(m, beforeEnd = false)
             }
         }
 
@@ -347,8 +407,7 @@ internal class StreamingGeminiStt(
             reason = token
             fellBack = true
             closeSocket()
-            report(failed = token !in CHOSEN)
-            if (streamKey != null) breakerAfter(token)
+            report(failed = token !in ANSWERED)
             val started = now()
             val r = batch.transcribe(pcm)
             batchMs = now() - started
@@ -356,8 +415,19 @@ internal class StreamingGeminiStt(
             return r
         }
 
+        /**
+         * The socket refused a send: it closed. A close or error already in the inbox names the fault
+         * (an auth refusal must trip the breaker, not count as a network blip); else [token].
+         */
+        private fun refused(token: String) {
+            drain()
+            fail(token)
+        }
+
         private fun fail(token: String) {
             if (dead == null) dead = token
+            // A refusal turns streaming off where the stream dies, whatever the utterance does next.
+            if (token in FATAL) trip(token)
             closeSocket()
         }
 
@@ -367,12 +437,22 @@ internal class StreamingGeminiStt(
             runCatching { s.close(NORMAL_CLOSE, "") }
         }
 
+        /** This utterance's outcome, once, for the conversation's breaker; nothing when no socket opened. */
+        private fun settle() {
+            if (settled || streamKey == null) return
+            settled = true
+            breakerAfter(dead ?: reason)
+        }
+
         /** The folded usage as `usageMetadata` keys ([CascadeSession.meter] reads these two), or null. */
         private fun folded(): JSONObject? {
             val (prompt, out, mode) = LiveSttWire.usageTotal(usages)
             if (mode == "none") return null
             return JSONObject().put("promptTokenCount", prompt).put("candidatesTokenCount", out)
         }
+
+        /** The final text's length: with no usage from the service, `voice_cost.py` prices output from it. */
+        private fun heardChars(): Int = finals.sumOf { it.length }
 
         /** The stream's own counts once, when audio went out and no final made it the turn's transcript. */
         private fun report(failed: Boolean) {
@@ -384,6 +464,7 @@ internal class StreamingGeminiStt(
                     LiveSttWire.MODEL,
                     folded(),
                     sentBytes / BYTES_PER_MS,
+                    chars = heardChars(),
                     discarded = true,
                     defaultIn = AUDIO,
                 ).copy(failed = failed),
@@ -410,15 +491,23 @@ internal class StreamingGeminiStt(
     }
 
     /**
-     * After a fallback: a refusal that would come again (auth, quota, a bad request) turns streaming off
-     * for the conversation at once; three socket failures in a row do too. Logged once.
+     * One streamed utterance's outcome ([token]: null for a prompt final). A refusal that would only
+     * come again ([FATAL]) turns streaming off for the conversation at once. Every other fault, one
+     * that cost him time or shows the service not answering, counts: [FAULTS_IN_A_ROW] in a row or
+     * [FAULTS_IN_A_CONVERSATION] in all turn it off, and the first one shortens the final wait
+     * ([finalWaitMs]). A prompt final resets the run; [NEUTRAL] outcomes (nothing said, all quiet, a
+     * cancel) neither count nor reset. Logged once, as `stt_stream_off`.
      */
-    private fun breakerAfter(token: String) {
-        val socketFault = SOCKET_FAULTS.any { token.startsWith(it) }
+    private fun breakerAfter(token: String?) {
         when {
+            token == null -> faultsInARow.set(0)
+            token in NEUTRAL -> Unit
             token in FATAL -> trip(token)
-            socketFault -> if (socketFailsInARow.incrementAndGet() >= FAILS_IN_A_ROW) trip(token)
-            else -> socketFailsInARow.set(0)
+            else -> {
+                val inARow = faultsInARow.incrementAndGet()
+                val all = faults.incrementAndGet()
+                if (inARow >= FAULTS_IN_A_ROW || all >= FAULTS_IN_A_CONVERSATION) trip(token)
+            }
         }
     }
 
@@ -428,7 +517,7 @@ internal class StreamingGeminiStt(
         log("stt_stream_off reason=$token")
     }
 
-    /** The socket's callbacks only post: every message, and a close as an error token. */
+    /** The socket's callbacks only post: every message, and a close with its code. */
     private class Listener(private val inbox: SendChannel<LiveSttWire.Msg>) : WireListener {
         override fun onText(text: String) {
             LiveSttWire.parse(text)?.let { inbox.trySend(it) }
@@ -438,36 +527,75 @@ internal class StreamingGeminiStt(
         override fun onBinary(bytes: ByteArray) = onText(String(bytes, Charsets.UTF_8))
 
         override fun onClosed(code: Int, reason: String) {
-            inbox.trySend(LiveSttWire.Msg.Error(closedToken(code)))
+            inbox.trySend(LiveSttWire.Msg.Closed(code))
         }
     }
 
     companion object {
-        private const val KEY_HEADER = "x-goog-api-key"
-
         /** The transcriber's prompt is his audio: a usage with no breakdown counts it as such. */
         private const val AUDIO = "AUDIO"
         private const val BYTES_PER_MS = 32
         private const val PERCENT = 100
         private const val NORMAL_CLOSE = 1000
-        private const val FAILS_IN_A_ROW = 3
+        private const val FAULTS_IN_A_ROW = 2
+        private const val FAULTS_IN_A_CONVERSATION = 3
         private const val HTTP_MIN = 400
         private const val HTTP_MAX = 599
+
+        /** [OkHttpWire]'s code for a failure with no answer from the server (no network, a reset). */
+        private const val NO_ANSWER = -1
+        private const val ABNORMAL_CLOSE = 1006
+
+        /**
+         * WebSocket close codes (RFC 6455) a server sends for a bad message and for a policy refusal.
+         * The Live API documents no close codes; reading these as a bad request and an auth refusal is
+         * reasoned, and errs towards turning streaming off.
+         */
+        private const val INVALID_PAYLOAD_CLOSE = 1007
+        private const val POLICY_CLOSE = 1008
+        private val SPACES = Regex("\\s+")
+
         const val BLOCKED = "blocked"
         const val SOCKET_CLOSED = "socket_closed"
+        const val SETUP_REFUSED = "setup_refused"
+        const val SETUP_TIMEOUT = "setup_timeout"
+        const val QUIET = "quiet"
+        const val TOO_SHORT = "too_short"
+        const val STREAM_OFF = "stream_off"
+        const val NO_WORDS_HEARD = "no_words_heard"
+        const val EMPTY_FINAL = "empty_final"
+        const val SECOND_OPINION = "second_opinion"
+        const val SLOW_FINAL = "slow_final"
+        const val CANCELLED = "cancelled"
+        const val TIMEOUT = "timeout"
+        private const val EXCEPTION = "exception"
 
         /** The end-of-turn marker on the audio channel, compared by identity. */
         private val END = ByteArray(0)
 
         /** Refusals that would only come again: streaming is off for the conversation after one. */
-        private val FATAL = setOf("server_error_auth", "server_error_quota", "server_error_bad_request")
-        private val SOCKET_FAULTS = listOf("open_", "setup_", "feed_", "finish_", SOCKET_CLOSED)
+        private val FATAL = setOf("server_error_auth", "server_error_quota", "server_error_bad_request", SETUP_REFUSED)
 
-        /** Fallbacks the phone chose (the audio was not worth a stream answer), not a stream failure. */
-        private val CHOSEN = setOf("quiet", "no_words_heard")
+        /** Outcomes that say nothing about the service: they neither count nor reset ([breakerAfter]). */
+        private val NEUTRAL = setOf(TOO_SHORT, QUIET, STREAM_OFF, CANCELLED, TIMEOUT)
 
-        /** A socket that closed: an HTTP refusal of the upgrade as its category, anything else [SOCKET_CLOSED]. */
-        fun closedToken(code: Int): String =
-            if (code in HTTP_MIN..HTTP_MAX) "server_error_${LiveSttWire.category(code.toString())}" else SOCKET_CLOSED
+        /** Fallbacks after the service did answer (or the phone chose not to wait): not a failed call. */
+        private val ANSWERED = setOf(QUIET, NO_WORDS_HEARD, EMPTY_FINAL, SECOND_OPINION)
+
+        /**
+         * A socket that closed, as a token. Before `setupComplete`, any answer from the server (an HTTP
+         * status on the upgrade, a close frame) is [SETUP_REFUSED] unless it names auth, quota or a bad
+         * request; a close with no answer (no network) is [SOCKET_CLOSED] and only counts.
+         */
+        fun closedToken(code: Int, setupDone: Boolean): String {
+            val token = when (code) {
+                NO_ANSWER, ABNORMAL_CLOSE -> return SOCKET_CLOSED
+                in HTTP_MIN..HTTP_MAX -> "server_error_${LiveSttWire.category(code.toString())}"
+                INVALID_PAYLOAD_CLOSE -> "server_error_bad_request"
+                POLICY_CLOSE -> "server_error_auth"
+                else -> SOCKET_CLOSED
+            }
+            return if (setupDone || token in FATAL) token else SETUP_REFUSED
+        }
     }
 }

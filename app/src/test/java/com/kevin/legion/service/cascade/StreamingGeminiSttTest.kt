@@ -7,8 +7,10 @@ import com.kevin.legion.service.cascade.FakeLiveWire.Companion.interim
 import com.kevin.legion.service.cascade.FakeLiveWire.Companion.isAudio
 import com.kevin.legion.service.cascade.FakeLiveWire.Companion.isEnd
 import com.kevin.legion.service.cascade.FakeLiveWire.Companion.isSetup
+import com.kevin.legion.service.cascade.FakeLiveWire.Companion.segment
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -21,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * [StreamingGeminiStt] against an in-memory Live socket ([FakeLiveWire]) and a fake Gemini behind the
@@ -38,17 +41,32 @@ class StreamingGeminiSttTest {
         val metered: MutableList<String>,
         /** The virtual time each batch request reached Gemini. */
         val batchAt: MutableList<Long>,
+        /** A batch request that hung was cancelled under it. */
+        val batchCancelled: AtomicBoolean,
     ) {
         fun streamLines() = synchronized(logs) { logs.filter { it.startsWith("stt_stream ") } }
         fun line() = streamLines().single()
     }
 
-    private fun TestScope.rig(key: String = KEY, onSend: FakeLiveWire.(JSONObject) -> Unit = {}): Rig {
+    private fun TestScope.rig(
+        key: String = KEY,
+        batchWords: String = BATCH_WORDS,
+        batchHangs: Boolean = false,
+        onSend: FakeLiveWire.(JSONObject) -> Unit = {},
+    ): Rig {
         val clock = { testScheduler.currentTime }
         val batchAt = Collections.synchronizedList(mutableListOf<Long>())
+        val batchCancelled = AtomicBoolean(false)
         val gemini = FakeGemini { _, _, onEvent ->
             batchAt.add(testScheduler.currentTime)
-            onEvent(textEv(BATCH_WORDS))
+            if (batchHangs) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    batchCancelled.set(true)
+                }
+            }
+            onEvent(textEv(batchWords))
             StreamOutcome.Ok
         }
         val wire = FakeLiveWire(clock, onSend)
@@ -66,7 +84,7 @@ class StreamingGeminiSttTest {
             meter = { model, _ -> metered.add(model) },
             now = clock,
         )
-        return Rig(stt, wire, gemini, logs, usages, metered, batchAt)
+        return Rig(stt, wire, gemini, logs, usages, metered, batchAt, batchCancelled)
     }
 
     /** Feeds [chunks] as the mic does, 100 ms apart, letting the utterance act on each. */
@@ -329,15 +347,15 @@ class StreamingGeminiSttTest {
     }
 
     @Test
-    fun `the key goes in a header and never in the URL or a log line`() = runTest {
+    fun `the key rides on the URL as the docs show and never reaches a log line`() = runTest {
         val r = rig { if (isSetup(it)) drop(403) }
         val u = r.stt.begin()
         runCurrent()
         say(u, *speech())
         u.end()
         u.result(30_000)
-        assertEquals(LiveSttWire.URL, r.wire.url)
-        assertTrue(r.wire.headers.contains("x-goog-api-key" to KEY))
+        assertEquals(LiveSttWire.url(KEY), r.wire.url)
+        assertTrue(r.wire.headers.isEmpty())
         assertTrue(r.line(), r.line().contains("reason=server_error_auth"))
         assertTrue(r.logs.none { it.contains(KEY) })
     }
@@ -369,18 +387,18 @@ class StreamingGeminiSttTest {
     }
 
     @Test
-    fun `three socket failures in a row turn streaming off`() = runTest {
+    fun `a socket lost with no answer only counts, and two in a row turn streaming off`() = runTest {
         val r = rig { if (isSetup(it)) drop() }
-        repeat(3) {
+        repeat(2) {
             val u = r.stt.begin() as StreamingGeminiStt.Utterance
-            assertTrue(u.streaming)
+            assertTrue("the first loss alone leaves streaming on", u.streaming)
             runCurrent()
             say(u, *speech())
             u.end()
             u.result(30_000)
         }
         assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
-        assertEquals(1, r.logs.count { it.startsWith("stt_stream_off ") })
+        assertEquals(listOf("stt_stream_off reason=socket_closed"), r.logs.filter { it.startsWith("stt_stream_off ") })
     }
 
     @Test
@@ -400,6 +418,209 @@ class StreamingGeminiSttTest {
         assertEquals(BATCH_WORDS, (res.await() as SttResult.Text).text)
         assertTrue(r.line(), r.line().contains("reason=no_words_heard"))
         assertTrue(r.metered.isEmpty())
+    }
+
+    // --- the breaker: a misbehaving service costs little and turns itself off ---------------------
+
+    /** One utterance of [chunks], fed as the mic does and ended; with the virtual time of its end. */
+    private fun TestScope.turn(r: Rig, chunks: Array<ByteArray> = speech()): Pair<SttUtterance, Long> {
+        val u = r.stt.begin()
+        runCurrent()
+        say(u, *chunks)
+        val endAt = testScheduler.currentTime
+        u.end()
+        return u to endAt
+    }
+
+    @Test
+    fun `two final timeouts in a row turn streaming off, and the second waits only the short wait`() = runTest {
+        val r = rig { if (isSetup(it)) server(SETUP_COMPLETE) }
+        val (u1, end1) = turn(r)
+        assertEquals(BATCH_WORDS, (u1.result(30_000) as SttResult.Text).text)
+        assertEquals(end1 + LiveSttWire.FINAL_TIMEOUT_MS, r.batchAt.last())
+        val (u2, end2) = turn(r)
+        assertEquals(BATCH_WORDS, (u2.result(30_000) as SttResult.Text).text)
+        assertEquals(end2 + LiveSttWire.PROMPT_FINAL_MS, r.batchAt.last())
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+        assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
+    }
+
+    @Test
+    fun `quiet audio neither counts nor resets the run`() = runTest {
+        val r = rig { if (isSetup(it)) server(SETUP_COMPLETE) }
+        turn(r).first.result(30_000)
+        turn(r, arrayOf(quiet(), quiet(), quiet())).first.result(30_000)
+        assertTrue("one fault, then quiet: still on", r.logs.none { it.startsWith("stt_stream_off ") })
+        turn(r).first.result(30_000)
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+    }
+
+    @Test
+    fun `a prompt final resets the run, and a third fault in the conversation still turns it off`() = runTest {
+        var answer = false
+        val r = rig {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isEnd(it) && answer) server(final("Invented words."))
+        }
+        for (good in listOf(false, true, false, true)) {
+            answer = good
+            turn(r).first.result(30_000)
+        }
+        assertTrue("faults, never two in a row: still on", r.logs.none { it.startsWith("stt_stream_off ") })
+        answer = false
+        turn(r).first.result(30_000)
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+    }
+
+    @Test
+    fun `a setup the server refuses with a close falls back at once and turns streaming off`() = runTest {
+        val r = rig { if (isSetup(it)) drop(1011) }
+        val (u, endAt) = turn(r)
+        val res = async { u.result(30_000) }
+        runCurrent()
+        assertEquals("batch at once, no wait", listOf(endAt), r.batchAt.toList())
+        assertEquals(BATCH_WORDS, (res.await() as SttResult.Text).text)
+        assertTrue(r.line(), r.line().contains("reason=setup_refused"))
+        assertTrue(r.logs.contains("stt_stream_off reason=setup_refused"))
+        assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
+    }
+
+    @Test
+    fun `a policy close after setup is an auth refusal and turns streaming off at once`() = runTest {
+        val r = rig {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isAudio(it)) drop(1008)
+        }
+        turn(r).first.result(30_000)
+        assertTrue(r.line(), r.line().contains("reason=server_error_auth"))
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_auth"))
+    }
+
+    @Test
+    fun `an auth refusal on an utterance too short to send still turns streaming off`() = runTest {
+        val r = rig { if (isSetup(it)) drop(401) }
+        val (u, _) = turn(r, arrayOf(loud()))
+        assertEquals("", (u.result(30_000) as SttResult.Text).text)
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_auth"))
+    }
+
+    @Test
+    fun `a slow final is kept but counts, and shortens the next wait`() = runTest {
+        val r = rig { if (isSetup(it)) server(SETUP_COMPLETE) }
+        val (u1, _) = turn(r)
+        val res = async { u1.result(30_000) }
+        advanceTimeBy(LiveSttWire.PROMPT_FINAL_MS + 100)
+        r.wire.server(final("Invented words."))
+        assertEquals("Invented words.", (res.await() as SttResult.Text).text)
+        assertTrue(r.line(), r.line().contains("fallback=0 reason=slow_final"))
+        val (u2, end2) = turn(r)
+        u2.result(30_000)
+        assertEquals(end2 + LiveSttWire.PROMPT_FINAL_MS, r.batchAt.single())
+        assertTrue(r.logs.contains("stt_stream_off reason=final_timeout"))
+    }
+
+    // --- words the audio's voice cannot carry ----------------------------------------------------
+
+    @Test
+    fun `a final with more words than its voice carries is heard again whole, and that answer stands`() = runTest {
+        // The batch path, told the audio may hold no voice, hears none: the invented words never reach
+        // the turn, and a held barge-in reading this result is not cut.
+        val r = rig(batchWords = "<none>") {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isEnd(it)) server(final("Set a timer for five minutes now please."))
+        }
+        val (u, endAt) = turn(r)
+        val res = u.result(30_000) as SttResult.Text
+        assertEquals("", res.text)
+        assertEquals(listOf(endAt), r.batchAt.toList())
+        assertEquals(speech().sumOf { it.size }, batchAudioBytes(r))
+        assertTrue(r.line(), r.line().contains("fallback=1 reason=second_opinion"))
+        assertTrue(r.logs.none { it.contains("timer") })
+        assertTrue("the stream's text is not the turn's", r.metered.isEmpty())
+    }
+
+    @Test
+    fun `one word on a cough's burst of voice is heard again whole`() = runTest {
+        val r = rig(batchWords = "<none>") {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isEnd(it)) server(final("Stop."))
+        }
+        val cough = arrayOf(quiet(), quiet(), loud())
+        assertTrue(SttGuard.voicedMs(cough.reduce { a, b -> a + b }) in 1 until SttGuard.SECOND_OPINION_FLOOR_MS)
+        val (u, _) = turn(r, cough)
+        assertEquals("", (u.result(30_000) as SttResult.Text).text)
+        assertTrue(r.line(), r.line().contains("reason=second_opinion"))
+    }
+
+    @Test
+    fun `final segments are joined with a space`() = runTest {
+        val r = rig {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isEnd(it)) {
+                server(segment("Invented"))
+                server(final("words."))
+            }
+        }
+        assertEquals("Invented words.", (turn(r).first.result(30_000) as SttResult.Text).text)
+    }
+
+    // --- the edges the first review found untested --------------------------------------------------
+
+    @Test
+    fun `an end before setupComplete sends start, the held audio and end once setup comes`() = runTest {
+        val r = rig { if (isEnd(it)) server(final("Invented words.")) }
+        val (u, _) = turn(r)
+        val res = async { u.result(30_000) }
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(listOf("setup"), r.wire.kinds())
+        r.wire.server(SETUP_COMPLETE)
+        assertEquals("Invented words.", (res.await() as SttResult.Text).text)
+        assertEquals(listOf("setup", "activityStart", "audio", "audio", "audio", "activityEnd"), r.wire.kinds())
+        assertTrue(r.gemini.calls.isEmpty())
+        // Sent after the end of turn: the line says it did not stream.
+        assertTrue(r.line(), r.line().contains("sent_before_end_pct=0 "))
+    }
+
+    @Test
+    fun `a socket that dies after the end signal falls back to batch at once`() = runTest {
+        val r = rig {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isEnd(it)) drop()
+        }
+        val (u, endAt) = turn(r)
+        val res = async { u.result(30_000) }
+        runCurrent()
+        assertEquals(listOf(endAt), r.batchAt.toList())
+        assertEquals(BATCH_WORDS, (res.await() as SttResult.Text).text)
+        assertTrue(r.line(), r.line().contains("reason=socket_closed"))
+        assertTrue(r.wire.kinds().contains("activityEnd"))
+    }
+
+    @Test
+    fun `a cancel during the batch fallback cancels the batch request and writes one line`() = runTest {
+        val r = rig(batchHangs = true) {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isAudio(it)) drop()
+        }
+        val (u, _) = turn(r)
+        runCurrent()
+        assertEquals("the batch request is out", 1, r.batchAt.size)
+        u.cancel()
+        runCurrent()
+        assertEquals(SttResult.Failed("cancelled"), u.result(1_000))
+        assertTrue(r.batchCancelled.get())
+        assertTrue(r.line(), r.line().contains("fallback=1 reason=socket_closed"))
+    }
+
+    @Test
+    fun `a result timeout says timeout on the line, not cancelled`() = runTest {
+        val r = rig()
+        val (u, _) = turn(r)
+        assertEquals(SttResult.Failed("timeout"), u.result(1_000))
+        runCurrent()
+        assertTrue(r.line(), r.line().contains("reason=timeout"))
+        assertTrue(r.gemini.calls.isEmpty())
     }
 
     // --- helpers ----------------------------------------------------------------------------------
