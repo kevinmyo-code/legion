@@ -2,7 +2,7 @@
 
 Every day form (the calendar, school, due, overdue) times every day phrase; the money, service,
 body and memory asks alone, with a day and beside another ask; two asks joined both ways round in
-both orders; a greeting, a name, "tell me" or "please" around them; every word the base refused
+both orders; a greeting, a name, "tell me" or "please" around them; every word a refusal keys on
 where a name and a comma go, alone and after a greeting; the openers and closers of speech, and
 both at once; writes beside a read; someone else; runs of space; follow-ups after a calendar read;
 and the small hours. `tests/test_router_reads_no_widening.py` runs each row through
@@ -256,8 +256,8 @@ CORE = (
     "what reminders do i have",
     "what's my net worth",
 )
-# A word the base refused anywhere in the sentence, said where a name and a comma go: its acts,
-# the engine's own, the spans its window refused, and someone else's.
+# A word a refusal keys on, said where a name and a comma go: the base's acts, the engine's own,
+# spans, and someone else's.
 REFUSED_WORDS = (
     "add", "set", "cancel", "delete", "remove", "move", "mark", "tick", "put", "create", "log",
     "reschedule", "update", "save", "book", "swap", "skip", "start", "finish", "clear", "push",
@@ -342,7 +342,7 @@ def rows() -> list[tuple[str, dict]]:
 
 
 def _framed() -> list[tuple[str, dict]]:
-    """The core asks in the frames the narrowing strips or refuses: a word the base refused where
+    """The core asks in the frames the narrowing strips or refuses: a word a refusal keys on where
     a name and a comma go, the openers and closers of speech and both at once, writes, someone
     else, and runs of space (each judged against the same words single-spaced: `spaced_twin`)."""
     out = [(s, {}) for s in CORE]

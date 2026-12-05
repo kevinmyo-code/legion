@@ -181,6 +181,8 @@ can I afford a coffee, never mind | none
 can I afford a coffee just kidding | none
 can I afford a 2nd coffee | safe_to_spend
 can I afford a gift for Jan | safe_to_spend | ok=safe_to_spend/none
+can I afford lunch on 2 cards | safe_to_spend
+can I afford lunch on the 2nd | none
 
 # ---- lists ----
 what's on Mia's to-do list | none

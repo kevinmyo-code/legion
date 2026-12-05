@@ -135,8 +135,7 @@ _END = re.compile(r"[?.!]+$")
 # "Tell me" and "show me" open an ask (`_bare`); "tell" anywhere else is an act.
 _TELL_ME = re.compile(r"^(tell|show) me ")
 # A word a refusal keys on is never a name and a comma (`_bare`): an act ("Cancel, what's on my
-# calendar"), a day, a span the rule before the narrowing refused anywhere ("Before, ..."), or
-# someone else's ("Mia's, ...").
+# calendar"), a day, a span ("Before, ..."), or someone else's ("Mia's, ...").
 _NOT_A_NAME = re.compile(
     "|".join(
         (
@@ -333,10 +332,10 @@ _NOT_AN_OBJECT = frozenset(
     # Words that take the ask back or turn it round ("a coffee never mind", "a coffee not").
     + "not never nevermind nope wait kidding".split()
 )
-# A date: "on the 5th", "on dec 5", "on the fifth", "the 5th".
+# A date: "on the 5th", "on dec 5", "on the fifth", "the 5th"; never a count ("on 2 cards").
 _DATED = re.compile(
-    r"\bthe \d+(st|nd|rd|th)\b|\bon (the )?(\d|(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec"
-    r"|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth"
+    r"\b(on|the) \d+(st|nd|rd|th)\b|\bon (the \d|(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b"
+    r"|the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth"
     r"|\w+teenth|twentieth|thirtieth)\b)"
 )
 # What may end the thing he may afford and leave it today's: "dinner tonight", "lunch or not".
