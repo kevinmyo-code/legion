@@ -1,3 +1,5 @@
+@file:Suppress("MaxLineLength") // invented calls read best on one line
+
 package com.kevin.legion.service.cascade
 
 import org.json.JSONArray

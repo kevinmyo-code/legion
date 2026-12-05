@@ -49,14 +49,14 @@ class FillerTimingTest {
 
     @Test
     fun `a call of 300 to 900 ms names itself, an instant one never does`() {
-        // Review finding 1: at 700 ms a 300 to 900 ms call never named itself, though a model round still followed.
+        // Review finding 1: at 700 ms a 300 to 900 ms call never named itself, though a round followed.
         // The call starts at 1,000; its line is due at 1,300, before the wait line at 2,100 (600 + 1,500).
         for (runs in listOf(350L, 600L, 900L)) {
-            val heard = FillerTiming.turn(ackMs = 600, tool = ToolRun(1_000, 1_000 + runs), answerAtMs = 5_000, clipMs = clip)
+            val heard = FillerTiming.turn(600, ToolRun(1_000, 1_000 + runs), answerAtMs = 5_000, clipMs = clip)
             assertEquals("runs $runs", listOf(Heard(ACK, 0), Heard(TASK, 1_300)), heard.take(2))
         }
         for (runs in listOf(3L, 50L, 299L)) {
-            val heard = FillerTiming.turn(ackMs = 600, tool = ToolRun(1_000, 1_000 + runs), answerAtMs = 5_000, clipMs = clip)
+            val heard = FillerTiming.turn(600, ToolRun(1_000, 1_000 + runs), answerAtMs = 5_000, clipMs = clip)
             assertTrue("runs $runs: $heard", heard.none { it.kind == TASK })
         }
     }
