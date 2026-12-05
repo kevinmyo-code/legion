@@ -2991,8 +2991,9 @@ internal class CascadeSession(
         // redaction on the tool it stands for, so a folded mail or brief result is redacted.
         audit.toolCall(id, name, false, args.toString())
         toolsInFlight.incrementAndGet()
-        // Named by the task line only while it runs (12-04 review, B1); a held call never runs.
-        val running = if (held != null) null else record.running.start(
+        // Named by the task line only while it runs (12-04 review, B1). A held or refused call returns
+        // at once, inside the time a call must run before it is named, so it never is ([CallsInFlight]).
+        val running = record.running.start(
             ToolFillers.Call(name, args, CascadeRules.isWrite(name, args)), System.currentTimeMillis(),
         )
         followUpEventAsync(FollowUpWindow.Event.ToolCall)
@@ -3018,7 +3019,7 @@ internal class CascadeSession(
             }
         } finally {
             toolsInFlight.decrementAndGet()
-            running?.let(record.running::end)
+            record.running.end(running)
         }
         audit.toolResult(
             LiveAudit.ToolResult(
