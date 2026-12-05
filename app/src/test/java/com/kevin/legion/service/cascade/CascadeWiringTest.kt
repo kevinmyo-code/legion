@@ -350,7 +350,7 @@ class CascadeWiringTest {
         val result = bodyOf(s, "onToolResult")
         assertTrue(result.contains("val write = CascadeRules.isWrite(name, args)"))
         // A cut turn's record says what was done: a write the loop counted, or an action that is no write.
-        assertTrue(result.contains("if (CascadeRules.doneForRecord(name, args, response, writeDone)) {"))
+        assertTrue(result.contains("if (ActOnce.done(name, args, response, writeDone)) {"))
         assertTrue("a write withdraws it", result.indexOf("noteChange(response)") > result.indexOf("if (write) {"))
     }
 
@@ -458,7 +458,7 @@ class CascadeWiringTest {
         val exec = bodyOf(s, "executorFor")
         assertTrue(exec.indexOf("claimWrite(record, name)") in 0 until exec.indexOf("runDated("))
         // The claim is by the rule CascadeWritesTest feeds newSpeech with.
-        assertTrue(exec.contains("if (CascadeRules.acts(name, args) && !claimWrite(record, name))"))
+        assertTrue(exec.contains("if (ActOnce.acts(name, args) && !claimWrite(record, name))"))
         assertTrue(bodyOf(s, "runDated").contains("host.runTool("))
         assertTrue(bodyOf(s, "claimWrite").contains("record.writeCalled = true"))
     }

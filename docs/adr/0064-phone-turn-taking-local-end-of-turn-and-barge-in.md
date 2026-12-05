@@ -31,7 +31,7 @@ car Bluetooth, when Silero cannot load, or with the switch off.
   starts before a reply is audible join the pending turn only when it called no tool or only reads.
   A turn that called anything else (a write, a skip, the volume, a timer, an alarm) is stopped as a
   barge-in stops it, or with barge-in off finishes first; its call is never run again, and a cut
-  one's record tells the next turn it is already done (`CascadeRules.acts`).
+  one's record tells the next turn it is already done (`service/cascade/ActOnce.kt`).
 - **A tap interrupts too (Kevin, 2026-11-10, [[0081-design-language-typeset]]):** a tap on the
   voice control while Alfred speaks runs this same interrupt (flush, "interrupted"), on every
   route including car Bluetooth, and hands the mic back.

@@ -123,24 +123,6 @@ internal object CascadeRules {
         }
 
     /**
-     * A call that acts: anything but a pure read ([ToolReads], the one read list), judged on the tool
-     * it stands for. Every write acts, and so does an action that is no write (a skip, the volume, a
-     * timer, an alarm, a screen, a phone call). It claims its turn before it runs (the session's
-     * `writeCalled`), so his next words never carry that turn into a second run of it ([newSpeech]).
-     */
-    fun acts(name: String, args: JSONObject): Boolean =
-        LiveSurface.resolve(name, args).let { !ToolReads.isRead(it.name, it.args) }
-
-    /**
-     * Whether a call that came back goes in the turn's done list, which a cut turn records as "Already
-     * done and confirmed" so the next turn does not repeat it: a write the loop counted done, or an
-     * action that is no write that came back `success: true`, as a phone command's is
-     * ([PhoneCommands.Marks.done]).
-     */
-    fun doneForRecord(name: String, args: JSONObject, response: JSONObject, writeDone: Boolean): Boolean =
-        writeDone || (acts(name, args) && !isWrite(name, args) && response.optBoolean("success", false))
-
-    /**
      * A call that reads outside text (ADR 0090, CLAUDE.md §7), judged on the tool it stands for,
      * as [isWrite] is: the cascade model sends `look_up` with `domain: ask_mail` and `day` with
      * `get_sitrep`, `track_package` or `flight_status`, never the real names. Until 2026-11-17 the
@@ -178,7 +160,7 @@ internal object CascadeRules {
      * - only reads called: [NewSpeech.MERGE] too. The reads run again in the merged turn, which costs
      *   a lookup, never a repeated write; and a cough that turns out to be no words still gets the
      *   first question answered;
-     * - a write or any other call that acts ([acts]: a skip, a timer) called: [NewSpeech.INTERRUPT]
+     * - a write or any other call that acts ([ActOnce.acts]: a skip, a timer) called: [NewSpeech.INTERRUPT]
      *   when barge-in is on, as ADR 0064's detector would stop the reply: the call is never carried
      *   (it would run twice), the turn's record keeps it as "already done", and a call still running
      *   finishes first (it runs NonCancellable). With barge-in off (Bluetooth, a call) its turn keeps

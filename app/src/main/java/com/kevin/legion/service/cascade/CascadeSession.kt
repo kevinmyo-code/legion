@@ -637,7 +637,7 @@ internal class CascadeSession(
         @Volatile var startMarked = false
 
         /**
-         * A call that acts ([CascadeRules.acts]: a write, a skip, a timer), or a phone command's action,
+         * A call that acts ([ActOnce.acts]: a write, a skip, a timer), or a phone command's action,
          * was called this turn (set as it starts, before it can run): his next words never carry it into
          * a second run ([CascadeRules.newSpeech]).
          */
@@ -3173,7 +3173,7 @@ internal class CascadeSession(
         }
         // Before anything can run: his next words must never carry an action into a second run. Decided
         // with the resume's takeover under one lock (review of 206a8898); the write itself runs outside it.
-        if (CascadeRules.acts(name, args) && !claimWrite(record, name)) {
+        if (ActOnce.acts(name, args) && !claimWrite(record, name)) {
             return@TextToolExecutor JSONObject().put("success", false).put(PhoneCommands.SUPERSEDED, true)
                 .put("message", "Superseded by his next words: not run. Say nothing about it.")
         }
@@ -3356,7 +3356,7 @@ internal class CascadeSession(
             VerbatimSpeech.privateWords(response)?.let { record.privateSpoken = it }
             val write = CascadeRules.isWrite(name, args)
             if (write) noteChange(response)
-            if (CascadeRules.doneForRecord(name, args, response, writeDone)) {
+            if (ActOnce.done(name, args, response, writeDone)) {
                 synchronized(record) { record.writesDone.add(name) }
             }
             if (LoneWordWriteGuard.asks(name, args, response)) record.asked = true
