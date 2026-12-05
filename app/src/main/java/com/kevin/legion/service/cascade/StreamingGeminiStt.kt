@@ -294,11 +294,12 @@ internal class StreamingGeminiStt(
                 }
                 val complete = read(m, beforeEnd = false)
                 dead?.let { return failed(it, pcm) }
-                if (!complete) continue
-                if (finals.size > finalsBeforeEnd) break
-                // No words were ever heard: noise. The batch path now, not at the deadline.
-                if (!interimSeen) return fallBack("no_words_heard", pcm)
-                completedUnanswered = true
+                if (complete) {
+                    if (finals.size > finalsBeforeEnd) break
+                    // No words were ever heard: noise. The batch path now, not at the deadline.
+                    if (!interimSeen) return fallBack("no_words_heard", pcm)
+                    completedUnanswered = true
+                }
             }
             val text = finals.joinToString("").trim()
             if (text.isEmpty()) return fallBack("no_final_after_interim", pcm)

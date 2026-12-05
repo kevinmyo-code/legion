@@ -2497,7 +2497,7 @@ internal class CascadeSession(
             return null
         }
         val started = System.currentTimeMillis()
-        val again = cloudBatch(b)?.begin() ?: b.stt.begin()
+        val again = wholeClipStt(b).begin()
         again.audio(audio, 0, audio.size)
         again.end()
         return when (val r = again.result(b.sttFinalTimeoutMs)) {
@@ -2545,7 +2545,7 @@ internal class CascadeSession(
         val b = backend ?: return null
         val pcm = audio ?: return null
         val started = System.currentTimeMillis()
-        val again = cloudBatch(b)?.begin() ?: b.stt.begin()
+        val again = wholeClipStt(b).begin()
         again.audio(pcm, 0, pcm.size)
         again.end()
         return when (val r = again.result(b.sttFinalTimeoutMs)) {
@@ -4192,6 +4192,9 @@ internal class CascadeSession(
      * kept audio at once uses it: the streaming transcriber is only ever fed live by the mic.
      */
     private fun cloudBatch(b: SpeechBackend): GeminiStt? = (b as? CloudSpeech)?.batch
+
+    /** Where kept audio is transcribed again whole: the cloud's batch transcriber, else the backend's own. */
+    private fun wholeClipStt(b: SpeechBackend): SpeechToText = cloudBatch(b) ?: b.stt
 
     /** Another cloud draft may start for [u] now: its cap is not spent and nothing else refuses. */
     private fun cloudDraftAllowed(u: TurnUtterance): Boolean = u.cloudDraftBudgetLeft && draftRefusal() == null
