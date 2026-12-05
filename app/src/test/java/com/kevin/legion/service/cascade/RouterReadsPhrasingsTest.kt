@@ -51,7 +51,7 @@ class RouterReadsPhrasingsTest {
         val to = r?.args?.optString("to")
         return when {
             r == null -> "none"
-            r.name != "day" -> r.rule
+            r.args.optString("action") != RouterReads.CALENDAR -> listOfNotNull(r.rule, r.slot).joinToString(" ")
             from == to -> "${r.rule} $from"
             else -> "${r.rule} $from..$to"
         }
@@ -71,13 +71,20 @@ class RouterReadsPhrasingsTest {
         assertTrue(rows.size >= MIN_ROWS)
         assertTrue(rows.count { it.expected == "none" } > rows.size / 2)
         val rules = rows.map { it.expected.substringBefore(' ') }.toSet()
-        assertEquals(setOf("none", "day", "window", "due", "follow_up", "todo", "reminders", "groceries"), rules)
+        assertEquals(RULES, rules)
         assertTrue(rows.all { it.flags.keys.all { k -> k in setOf("prev", "at", "engine") } })
     }
 
-    private companion object {
-        const val PATH = "shared/router-reads/phrasings.txt"
-        const val TODAY = "# today:"
-        const val MIN_ROWS = 200
+    companion object {
+        private const val PATH = "shared/router-reads/phrasings.txt"
+        private const val TODAY = "# today:"
+        private const val MIN_ROWS = 200
+
+        /** Every rule the file names; `test_router_reads_phrasings.py` keeps the same set. */
+        val RULES = setOf(
+            "none", "day", "window", "due", "follow_up", "todo", "reminders", "groceries", "list", "brief",
+            "memories", "recall", "last_bought", "budget_names", "balance", "left", "spend", "budget",
+            "service", "recalls", "weight", "workout",
+        )
     }
 }

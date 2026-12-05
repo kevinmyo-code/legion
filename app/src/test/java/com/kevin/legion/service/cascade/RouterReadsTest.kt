@@ -112,31 +112,87 @@ class RouterReadsTest {
 
     // ---- what a router read may be (check_router_reads) ----------------------------------------------
 
+    /** One sentence for every rule but the follow-up. */
     private val examples = listOf(
         "what's on my calendar tomorrow", "what's due this week", "what do I have friday", "what are my reminders",
-        "what's on my to-do list", "what's on my grocery list",
+        "what's on my to-do list", "what's on my grocery list", "what's on my packing list", "give me my daily brief",
+        "what do you remember about me", "what do you remember about Mia", "when did I last buy milk",
+        "what budgets do I have", "what's my balance", "what's safe to spend", "how much did I spend last month",
+        "how's my budget", "when's my next service", "are there any recalls on my car", "what's my weight trend",
+        "what's my workout today",
     )
 
+    private val reads by lazy { examples.map { pick(it)!! } + pick("and tomorrow", listOf("read_calendar"))!! }
+
     @Test
-    fun `every rule's call is a read of his own data, never a write, outside text or a relay`() {
-        val reads = examples.map { pick(it)!! } + pick("and tomorrow", listOf("read_calendar"))!!
-        assertEquals(
-            setOf("day", "due", "window", "reminders", "todo", "groceries", "follow_up"),
-            reads.map { it.rule }.toSet(),
-        )
+    fun `every rule's call is a read of his own data, never a write, mail, web or news, or another relay`() {
+        assertEquals(RouterReadsPhrasingsTest.RULES - "none", reads.map { it.rule }.toSet())
         for (r in reads) {
             val resolved = LiveSurface.resolve(r.name, r.args)
             assertTrue("${r.label} reads", ToolReads.isRead(resolved.name, resolved.args))
             assertFalse("${r.label} writes", CascadeRules.isWrite(r.name, r.args))
-            assertFalse("${r.label} reads outside text", CascadeRules.isReadThrough(r.name, r.args))
-            val relays = resolved.name.startsWith("ask_") || resolved.name in LiveToolbox.DISPATCHED
-            assertFalse("${r.label} relays", relays)
+            val relays = resolved.name.startsWith("ask_")
+            assertTrue("${r.label} relays", !relays || resolved.name in RouterReads.SPECIALISTS)
+            assertTrue("${r.label} asks to record", !relays || r.args.getString("intent") == "ask")
+            assertFalse("${r.label} opens the vault", resolved.name == "show_vault_item")
+            // The brief carries the web's news: its read marks the turn, as the model's own call of it does.
+            assertEquals("${r.label} reads outside text", r.rule == "brief", CascadeRules.isReadThrough(r.name, r.args))
+        }
+        assertTrue(RouterReads.SPECIALISTS.none { it in LiveToolbox.EPISODIC_EXCLUDED_TOOLS })
+    }
+
+    @Test
+    fun `a specialist is asked his own words, to read only`() {
+        val balance = RouterReads.pick("What's my balance?", today)!!
+        assertEquals("look_up", balance.name)
+        assertEquals("ask_money", balance.args.getString("domain"))
+        assertEquals("What's my balance?", balance.args.getString("question"))
+        assertEquals("ask", balance.args.getString("intent"))
+        assertEquals("look_up:ask_money", balance.label)
+        val workout = pick("what's my workout today")!!
+        assertEquals("ask" to "ask_body", workout.name to workout.args.getString("domain"))
+        val service = pick("when's my next service")!!
+        assertEquals("ask" to "ask_fleet", service.name to service.args.getString("domain"))
+    }
+
+    @Test
+    fun `a slot is the bare name he said, and anything more reads nothing`() {
+        val list = pick("What's on my Packing list?")!!
+        assertEquals("packing", list.args.getString("list"))
+        assertEquals("milk", pick("when did I last buy the milk")!!.args.getString("item"))
+        assertEquals("mia's birthday", pick("what do you remember about Mia's birthday")!!.args.getString("query"))
+        for (words in listOf(
+            "what's on my work to-do list", "what's on my packing and camping list", "what's on my Friday list",
+            "when did I last buy milk at Costco", "when did I last buy milk and eggs", "when did I last buy something",
+            "what do you remember about my passport", "what do you remember about my SSN",
+            "what do you remember about our trip to Japan", "what do you remember about it",
+        )) {
+            assertNull(words, pick(words))
+        }
+    }
+
+    /** The tools the phone loop sends a turn, as the model sees them (folded, with their action enums). */
+    private val sent by lazy {
+        val all = CascadeRules.declarations(LiveToolbox.declarations())
+        (0 until all.length()).map { all.getJSONObject(it) }.associateBy { it.getString("name") }
+    }
+
+    @Test
+    fun `every rule's call is one the phone loop's model is sent, with its action or domain`() {
+        for (r in reads) {
+            val decl = sent[r.name]
+            assertTrue("${r.label} is not sent", decl != null)
+            val props = decl!!.getJSONObject("parameters").getJSONObject("properties")
+            val key = if (r.args.has("domain")) "domain" else "action"
+            val enum = props.getJSONObject(key).getJSONArray("enum")
+            val values = (0 until enum.length()).map { enum.getString(it) }
+            assertTrue("${r.label} not in ${r.name}'s $key", r.args.getString(key) in values)
         }
     }
 
     @Test
     fun `a test conversation runs the same reads as a real one`() {
-        for (r in examples.map { pick(it)!! }) {
+        for (r in reads) {
             assertNull("${r.label} refused in test mode", TestTurnPolicy.refusal(r.name, r.args, allowWrites = false))
         }
     }
@@ -144,7 +200,7 @@ class RouterReadsTest {
     // ---- the turn's decision ---------------------------------------------------------------------------
 
     private val noon = today.atTime(12, 0)
-    private val offered = setOf("day", "manage_checklist", "manage_item")
+    private val offered = setOf("day", "manage_checklist", "manage_item", "look_up")
     private fun gate(
         on: Boolean = true,
         asked: Boolean = false,
@@ -229,6 +285,26 @@ class RouterReadsTest {
         turns.elsewhere()
         assertEquals(RouterReads.Decision.Skip("no_rule"), turns.decide("And tomorrow?", noon, gate()))
     }
+
+    @Test
+    fun `a today ask the agenda block answered arms and tomorrow, as its calendar read would have`() =
+        runBlocking {
+            val turns = RouterTurns()
+            val ran = turns.watch(tools)
+            val block = gate(agenda = true)
+            assertEquals(RouterReads.Decision.Skip("agenda"), turns.decide("what's on my calendar today", noon, block))
+            // The model answered from the block and called nothing: "and tomorrow?" reads tomorrow.
+            val next = turns.decide("And tomorrow?", noon, block) as RouterReads.Decision.Run
+            assertEquals("follow_up", next.read.rule)
+            assertEquals("2026-12-04", next.read.args.getString("from"))
+            // Not when the model called something else in that turn, nor after a turn not his.
+            turns.decide("what's on my calendar today", noon, block)
+            ran.run("get_weather", JSONObject(), false)
+            assertEquals(RouterReads.Decision.Skip("no_rule"), turns.decide("And tomorrow?", noon, block))
+            turns.decide("what's on my calendar today", noon, block)
+            turns.elsewhere()
+            assertEquals(RouterReads.Decision.Skip("no_rule"), turns.decide("And tomorrow?", noon, block))
+        }
 
     @Test
     fun `a read not put in the turn is not his turn's call, the model's own calendar call is (N1)`() = runBlocking {

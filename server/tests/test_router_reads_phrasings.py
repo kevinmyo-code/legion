@@ -6,9 +6,9 @@ runs the same rows through `router.decide`, so the two copies of the rule cannot
 silently. A row the engine decides differently today carries `engine=<what it reads>`: asserted
 exactly, so an engine fix and any new drift both fail here until the row is updated.
 
-Only the day specialist's read is compared (the calendar or the list); a read of another domain
-the phone does not port (money, fleet, body) is not the phone's to match. Every sentence is
-invented.
+Only the day specialist's read is compared (the calendar or the list); the phone's own rules
+(a named list, the brief, memory, money, fleet and body asks) must read neither here, unless a row
+says otherwise. Every sentence is invented.
 """
 
 from __future__ import annotations
@@ -23,6 +23,12 @@ from agents.legion.flags import WIDE_READS_ENV
 
 FIXTURE = Path(__file__).resolve().parents[2] / "shared" / "router-reads" / "phrasings.txt"
 CALENDAR_RULES = ("day", "window", "due", "follow_up")
+# The phone's own rules: the engine reads neither the calendar nor the list for them. The same set
+# as RouterReadsPhrasingsTest.RULES, less `none` and the rules above.
+PHONE_RULES = (
+    "groceries", "list", "brief", "memories", "recall", "last_bought", "budget_names", "balance", "left",
+    "spend", "budget", "service", "recalls", "weight", "workout",
+)
 
 
 def _today() -> str:
@@ -57,7 +63,8 @@ def _engine_should(expected: str, flags: dict) -> str:
         return _calendar(window)
     if rule in ("todo", "reminders"):
         return "read_list"
-    return "none"  # `none`, and groceries (the phone's own rule; the engine has none)
+    assert rule == "none" or rule in PHONE_RULES, f"unknown rule {rule}"
+    return "none"
 
 
 def _engine_read(said: str, flags: dict, today: str) -> str:
@@ -93,6 +100,8 @@ def test_the_fixture_is_whole():
         said, expected, flags = row.values
         assert said and expected, row.id
         assert set(flags) <= {"prev", "at", "engine"}, row.id
+        rule = expected.split()[0]
+        assert rule == "none" or rule in CALENDAR_RULES + ("todo", "reminders") + PHONE_RULES, row.id
 
 
 @pytest.mark.parametrize(("said", "expected", "flags"), _rows())

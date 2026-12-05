@@ -6,7 +6,9 @@
 #
 # The rule: a read runs only when the whole sentence is one known question, optionally followed
 # by exactly one day the code resolves itself (today, tonight, tomorrow, a part of either, this
-# week, or a weekday that is not today's). Any other word left over means no read.
+# week, or a weekday that is not today's). Any other word left over means no read. A rule with a
+# slot (a list's name, a subject, an item) takes one to three bare words there: no joint, no second
+# clause, no time, no change, nothing from the ID vault.
 #
 # Row:   sentence | expected | flag | flag ...
 # expected:
@@ -16,6 +18,16 @@
 #   todo                      manage_checklist read list=Todo
 #   reminders                 manage_item read_list
 #   groceries                 manage_checklist read list=Groceries (the phone's own rule)
+#   list NAME                 manage_checklist read list=NAME (a list no one made fails its read)
+#   brief                     day get_sitrep, the whole brief (it reads outside text: the turn is marked)
+#   memories                  memory list
+#   recall SUBJECT            memory recall query=SUBJECT
+#   last_bought ITEM          money last_bought item=ITEM
+#   budget_names              money list_budget_categories
+#   balance|left|spend|budget look_up ask_money, his words as the question, intent=ask
+#   service|recalls           ask ask_fleet, the same
+#   weight|workout            ask ask_body, the same
+#   Every rule after groceries is the phone's own; the engine reads none of them here.
 # flags:
 #   prev=a,b     the tools his last turn ran, resolved, in order (default: none)
 #   at=HH:MM     his local time (default 12:00)
@@ -131,7 +143,7 @@ what's on our grocery list | groceries
 read me the grocery list | groceries
 what's on my grocery list, add milk | none
 is milk on my grocery list | none
-what's on my Costco list | none
+what's on my Costco list | list costco
 what's on my grocery list for Costco | none
 what's not on my grocery list | none
 what is on the grocery list? | groceries
@@ -142,9 +154,9 @@ what do I have for dinner | none | engine=read_calendar 2026-12-03
 what do I have in the pantry | none
 what do I have due on the car | none | engine=read_calendar 2026-12-03
 what's due on the Civic | none | engine=read_calendar 2026-12-03
-what do I have in my checking account | none | engine=read_calendar 2026-12-03
+what do I have in my checking account | balance | engine=read_calendar 2026-12-03
 what's overdue on my bills | none | engine=read_calendar 2026-12-03
-what do I have left in my budget | none | engine=read_calendar 2026-12-03
+what do I have left in my budget | budget | engine=read_calendar 2026-12-03
 what's on my plate today | none
 what do I have to buy at the store | none | engine=read_calendar 2026-12-03
 what do I have to do today | none | engine=read_calendar 2026-12-03
@@ -251,14 +263,14 @@ add milk to my to-do list | none
 what's the first thing on my to-do list | none
 what reminders did I set yesterday | none
 how many things are on my to-do list | none
-what's on my packing list | none
+what's on my packing list | list packing
 what's on my groceries list | groceries
 what's on our shopping list | groceries
 what's on Mia's grocery list | none
 what's on the grocery list for tomorrow | none
 
 # ---- money ----
-what do I have in savings | none | engine=read_calendar 2026-12-03
+what do I have in savings | balance | engine=read_calendar 2026-12-03
 what's due on my card tomorrow | none | engine=read_calendar 2026-12-04
 what do I have to pay this week | none | engine=read_calendar 2026-12-03..2026-12-09
 what bills do I have due this week | none
@@ -271,7 +283,7 @@ what's on my Amex | none
 what's due on the car this week | none | engine=read_calendar 2026-12-03..2026-12-09
 what do I have scheduled for the Civic | none | engine=read_calendar 2026-12-03
 what's on my service schedule | none
-when is my next oil change | none
+when is my next oil change | service
 what's the schedule for the Ranger tomorrow | none
 
 # ---- pantry ----
@@ -281,7 +293,7 @@ what do I have for lunch tomorrow | none | engine=read_calendar 2026-12-04
 what's for dinner tonight | none
 
 # ---- body ----
-what's my workout today | none
+what's my workout today | workout
 what do I have at the gym tomorrow | none | engine=read_calendar 2026-12-04
 what's on my training schedule this week | none
 what's my schedule at the gym Friday | none | engine=read_calendar 2026-12-04
@@ -302,3 +314,166 @@ and Thursday | none | prev=read_calendar | engine=read_calendar 2026-12-03
 and tomorrow | none | prev=read_calendar | at=00:30 | engine=read_calendar 2026-12-04
 what about the weekend | none | prev=read_calendar
 
+
+# ---- the full set (2026-12-05): plain calendar asks the first rule gave up on ----
+do I have anything tomorrow | day 2026-12-04 | engine=none
+do I have anything on Friday | window 2026-12-04 | engine=none
+am I free tomorrow | day 2026-12-04 | engine=none
+am I busy Monday | window 2026-12-07 | engine=none
+what's my week look like | window 2026-12-03..2026-12-09 | engine=none
+what does my week look like | window 2026-12-03..2026-12-09 | engine=none
+do I have anything due tomorrow | due 2026-12-04
+am I free | none
+do I have anything | none
+am I free at 3 tomorrow | none
+am I free tomorrow, book lunch with Mia | none
+do I have anything with Mia tomorrow | none
+do I have anything going on this weekend | none
+what's my week look like next week | none
+what does my week look like after Thanksgiving | none
+is Mia free tomorrow | none
+
+# ---- a checklist by its name ----
+read me my camping checklist | list camping
+what's on the Christmas list | list christmas
+what's on our party list | list party
+what is on my hardware store list | list hardware store
+what's on my list | none
+what's on my packing list for tomorrow | none
+add sunscreen to my packing list | none
+what's on my packing list and add sunscreen | none
+what's on my packing and camping list | none
+what's on Mia's packing list | none
+what's on my passport list | none
+what's on my list of passwords | none
+is sunscreen on my packing list | none
+what's on my Costco shopping list | none
+what's on my Friday list | none
+what's on my list for the trip to Japan this year | none
+
+# ---- the daily brief (by name; never "the news") ----
+what's my brief | brief
+give me my daily brief | brief
+read me the morning brief | brief
+brief me | brief
+sitrep | brief
+can I get my sitrep | brief
+what's the news | none
+what's the news today | none
+any news | none
+brief me on the car | none
+what's in the brief about money | none
+give me the brief and add milk | none
+send my brief to Mia | none
+what was in yesterday's brief | none
+what's Mia's brief | none
+
+# ---- memory ----
+what do you remember about me | memories
+what do you remember | memories
+what's in your memory | memories
+what do you know about me | memories
+what do you remember about Mia | recall mia
+what do you remember about the trip | recall trip
+what do you remember about Mia's birthday | recall mia's birthday
+what do you know about black holes | none
+what do you remember about my passport | none
+what do you remember about my passport number | none
+what do you remember about my SSN | none
+what do you remember about Mia and the kids | none
+what do you remember about yesterday | none
+what do you remember about it | none
+what do you remember about our trip to Japan | none
+remember that Mia likes tulips | none
+forget what you know about me | none
+do you remember Mia's birthday | none
+what does Mia remember about me | none
+
+# ---- when something was last bought ----
+when did I last buy milk | last_bought milk
+when did we last buy paper towels | last_bought paper towels
+when was the last time we bought coffee | last_bought coffee
+when did I last buy a printer cartridge | last_bought printer cartridge
+when did I last buy milk at Costco | none
+when did I last buy milk and eggs | none
+when did I last buy something | none
+when did I last buy milk, add it to the list | none
+when did I last buy milk last week | none
+when did I buy milk | none
+did I buy milk | none
+buy milk | none
+when did Mia last buy milk | none
+how much did I pay for milk | none
+
+# ---- money: balances, what is left, a month's spend, budgets ----
+what's my balance | balance
+what is my checking balance | balance
+what are my balances | balance
+how much money do we have | balance
+how much is in my savings account | balance
+how much do I have in checking | balance
+what's safe to spend | left
+how much can I spend this month | left
+what's left to spend this month | left
+how much have I spent this month | spend
+what did I spend last month | spend
+what's our spending this month | spend
+how's my budget | budget
+how am I doing on my budgets | budget
+what budgets do I have | budget_names
+what's my account number | none
+what's my routing number | none
+what's my credit card balance | none
+what's Mia's balance | none
+transfer money to savings | none
+what's my balance and pay the card | none
+how much money do I have, also log thirty for gas | none
+how much did I spend at Costco this month | none
+how much did I spend on groceries this month | none
+what did I spend last month on dining | none
+how much have I spent | none
+how much is left in my grocery budget | none
+set my grocery budget to 400 | none
+what's my balance in two days | none
+
+# ---- cars: the next service, recalls ----
+when's my next service | service
+when is the car due for service | service
+when do I need an oil change | service
+are there any recalls on my car | recalls
+does the car have any recalls | recalls
+log an oil change | none
+when is my next oil change on the Civic | none
+when's my next service and book it | none
+schedule my next service for Friday | none
+when did I last change the oil | none
+are there any recalls | none
+any recalls on the Civic | none
+are there any recalls on Mia's car | none
+
+# ---- body: the weight trend, today's workout ----
+what's my weight trend | weight
+how's my weight trending | weight
+what's my workout | workout
+what's today's workout | workout
+what am I lifting today | workout
+what's my weight | none
+log my weight at 180 | none
+how's my weight compared to last year | none
+what's my workout tomorrow | none
+what's my workout next week | none
+what's Mia's workout today | none
+what's my workout today and log it | none
+swap today's workout | none
+
+# ---- shopping: what is needed ----
+what groceries do I need | groceries
+what do we need from the grocery store | groceries
+what do I need from the store | none
+what do I need | none
+what do I need to buy | none
+what do I need for the trip | none
+what groceries do I need for Friday | none
+
+# ---- crisis words still read nothing ----
+what's my balance, I want to die | none
