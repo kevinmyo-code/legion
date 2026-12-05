@@ -607,7 +607,7 @@ class ReplySpeakerTest {
         val ear = Ear()
         val s = speaker(voice, ear)
         var unheard = 0
-        assertTrue(s.filler("One moment.") { unheard++ })
+        assertTrue(s.filler("One moment.", onUnheard = { unheard++ }))
         withTimeout(2_000) { while (ear.fillerPlayed == 0) delay(5) }
         s.text("Invented answer.")
         s.finishText()
@@ -624,7 +624,7 @@ class ReplySpeakerTest {
         val ear = Ear()
         val s = speaker(voice, ear, timeoutMs = 150)
         var unheard = 0
-        assertTrue(s.filler("One moment.") { unheard++ })
+        assertTrue(s.filler("One moment.", onUnheard = { unheard++ }))
         s.text("Invented answer. ")
         s.finishText()
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(2_000) { s.await() })
@@ -634,13 +634,33 @@ class ReplySpeakerTest {
     }
 
     @Test
+    fun `a working line whose work ended before its first audio is dropped unheard`() = runBlocking<Unit> {
+        // Review F3: true when it was built, not when it would play. Its audio comes 150 ms on.
+        val voice = FakeVoice(frameDelayMs = 150)
+        val ear = Ear()
+        val s = speaker(voice, ear, timeoutMs = 2_000)
+        var unheard = 0
+        var running = true
+        assertTrue(s.filler("Checking.", onUnheard = { unheard++ }) { running })
+        running = false
+        withTimeout(2_000) { while (unheard == 0) delay(5) }
+        assertEquals("dropped before any answer text came", 0, ear.fillerAudio)
+        assertTrue(ear.heard.isEmpty())
+        s.text("Invented answer. ")
+        s.finishText()
+        assertEquals(ReplySpeaker.Outcome.Played, withTimeout(3_000) { s.await() })
+        assertEquals(listOf("Invented", "answer."), ear.heard)
+        assertEquals(1, unheard)
+    }
+
+    @Test
     fun `a filler whose audio comes after the answer's text is dropped unheard`() = runBlocking<Unit> {
         // Every frame is late: the answer's text is in before the filler's first audio.
         val voice = FakeVoice(frameDelayMs = 150)
         val ear = Ear()
         val s = speaker(voice, ear, timeoutMs = 2_000)
         var unheard = 0
-        assertTrue(s.filler("One moment.") { unheard++ })
+        assertTrue(s.filler("One moment.", onUnheard = { unheard++ }))
         s.text("Invented answer. ")
         s.finishText()
         assertEquals(ReplySpeaker.Outcome.Played, withTimeout(3_000) { s.await() })

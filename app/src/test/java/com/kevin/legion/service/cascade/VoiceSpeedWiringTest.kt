@@ -368,6 +368,9 @@ class VoiceSpeedWiringTest {
         val task = bodyOf(s, "sayToolFiller")
         assertTrue(task.indexOf("fillerSlots.take()") in 0 until task.indexOf("reply.filler("))
         assertTrue(task.contains("reply.filler(line, unheard)"))
+        // 12-05 follow-ups: asked again as it comes off the queue (F3); named from the set alone (F1).
+        assertTrue(task.contains("reply.filler(line, unheard) { record.running.runs(plan.key) }"))
+        assertTrue(Regex("""val say = inFlight\.plan\s""").containsMatchIn(s))
         assertTrue(task.substringAfter("val unheard = {").substringBefore("}").contains("fillerSlots.giveBack(slot)"))
         // ...and a wait line takes its slot under the play gate, before it is said.
         val play = bodyOf(s, "playWaitFiller")

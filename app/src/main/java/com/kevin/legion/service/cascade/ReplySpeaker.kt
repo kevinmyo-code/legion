@@ -165,6 +165,9 @@ internal class ReplySpeaker(
 
     /** Fillers queued, with what to run if one is never heard ([filler]'s onUnheard; a clip drains once). */
     private val unheard = java.util.concurrent.ConcurrentHashMap<SpeechClip, () -> Unit>()
+
+    /** Whether each queued filler is still true to say ([filler]'s due), asked as it comes off the queue. */
+    private val stillDue = java.util.concurrent.ConcurrentHashMap<SpeechClip, () -> Boolean>()
     @Volatile var anyText = false
         private set
 
@@ -294,13 +297,15 @@ internal class ReplySpeaker(
      * A short scripted line ("One moment.") played before the reply, while a slow tool runs. Never
      * part of [spoken] (it claims nothing and is not the answer). Only before any reply text, and
      * dropped unheard if reply text arrives before its first audio does. [onUnheard] runs if it is
-     * queued and then dropped, or its clip ends with no audio (its filler slot is free again).
+     * queued and then dropped, or its clip ends with no audio (its filler slot is free again). [due]
+     * is asked as it comes off the queue: false (the work it names has ended) drops it unheard too.
      */
-    fun filler(line: String, onUnheard: () -> Unit = {}): Boolean {
+    fun filler(line: String, onUnheard: () -> Unit = {}, due: () -> Boolean = { true }): Boolean {
         if (interrupted || anyText) return false
         val clip = tts.speak(normalise(line))
         fillers.add(clip)
         unheard[clip] = onUnheard
+        stillDue[clip] = due
         queue.trySend(clip)
         // Ahead of the answer: the drain waits on its first frame, played or dropped, before the answer's.
         if (!anyAudio) fillerAhead = true
@@ -554,9 +559,11 @@ internal class ReplySpeaker(
                 continue
             }
             val isFiller = clip in fillers
+            // A working line whose work has ended by now would name work that is not running (review F3).
+            val over = isFiller && stillDue.remove(clip)?.invoke() == false
             // The answer's text arrived before the filler's first audio: the filler would only hold
             // the answer up behind it, so it is dropped unheard (2026-11-16).
-            if (isFiller && anyText) {
+            if (isFiller && (anyText || over)) {
                 clip.cancel()
                 unheard.remove(clip)?.invoke()
                 continue

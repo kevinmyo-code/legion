@@ -3223,7 +3223,7 @@ internal class CascadeSession(
                         val nowMs = System.currentTimeMillis()
                         // The line names a call running now, never the round's first (B1): one read of the set.
                         val inFlight = record.running.now(nowMs)
-                        val say = inFlight.plan ?: plan.takeIf { it.slow && !waited }
+                        val say = inFlight.plan
                         val now = FillerTiming.TaskNow(
                             nowMs = nowMs, startAtMs = startAt, slow = plan.slow, waited = waited,
                             sameTurn = turn === record, toolsRunning = inFlight.running,
@@ -3335,7 +3335,8 @@ internal class CascadeSession(
             taskLinePlaying = false
             record.fillerPlayed = false
         }
-        if (!reply.filler(line, unheard)) {
+        // Asked again as it comes off the queue: a call that has ended by then is not named (review F3).
+        if (!reply.filler(line, unheard) { record.running.runs(plan.key) }) {
             fillerSlots.giveBack(slot)
         } else {
             // Queued: no wait line starts until it has played or dropped unheard.

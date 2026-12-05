@@ -46,6 +46,10 @@ internal class CallsInFlight {
         running.firstOrNull { it.call.kind != null && it.call.name == name }?.let { running.remove(it) }
     }
 
+    /** A call whose line is keyed [key] ([ToolFillers.keyOf]) is still running: its line is still true. */
+    @Synchronized
+    fun runs(key: String): Boolean = running.any { ToolFillers.keyOf(it.call.name, it.call.args) == key }
+
     @Synchronized
     fun now(nowMs: Long): Now {
         val named = running.filter {

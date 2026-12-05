@@ -20,9 +20,24 @@ internal class UndoneWrites {
     // the words say "could not confirm", never "didn't go through" (section 7: no unobserved outcome).
     private val unsure = mutableSetOf<String>()
 
+    // The items that went through this turn and have not failed since, as [normal] words ([vouches]).
+    private val landed = mutableSetOf<String>()
+
     /** An unredone failure stands: model sentences that claim an outcome are not spoken. */
     @get:Synchronized
     val blocking: Boolean get() = failed.isNotEmpty()
+
+    /**
+     * [sentence] names an item that went through this turn and none that stands failed, by whole
+     * words: its claim is about the item that went in, so it is true and kept (12-05 review, F5:
+     * "Milk is on your list" after "add milk and it", whose "it" was not understood).
+     */
+    @Synchronized
+    fun vouches(sentence: String): Boolean {
+        val words = " " + normal(TtsTags.strip(sentence)) + " "
+        fun named(item: String) = item.isNotBlank() && " $item " in words
+        return landed.any(::named) && failed.values.none { named(normal(it)) }
+    }
 
     /**
      * One write's outcome, item by item (12-04 review, N3): a call that names several lines (`items`)
@@ -52,8 +67,10 @@ internal class UndoneWrites {
         val key = base + normal(label)
         if (!done) {
             failed[key] = label
+            landed.remove(normal(label))
             if (confirmed) unsure.remove(key) else unsure.add(key)
         } else if (label.isNotBlank()) {
+            landed.add(normal(label))
             failed.remove(key)
             failed.remove(base)
             unsure.remove(key)
@@ -141,9 +158,12 @@ internal class UndoneClaimFilter(private val pending: UndoneWrites) : SentenceFi
 
     /** The held text once the round's calls have run: claims dropped when a failure now stands. */
     fun settle(): String = buildString {
-        for (s in held) if (pending.blocking && claims(s)) dropped++ else append(s)
+        for (s in held) if (drops(s)) dropped++ else append(s)
         held.clear()
     }
+
+    /** A claim while a failure stands, unless it is about an item that went in ([UndoneWrites.vouches]). */
+    private fun drops(sentence: String): Boolean = pending.blocking && claims(sentence) && !pending.vouches(sentence)
 
     private fun route(end: Boolean): String = buildString {
         while (true) {
@@ -159,7 +179,7 @@ internal class UndoneClaimFilter(private val pending: UndoneWrites) : SentenceFi
 
     private fun take(sentence: String, out: StringBuilder) {
         when {
-            pending.blocking -> if (claims(sentence)) dropped++ else out.append(sentence)
+            pending.blocking -> if (drops(sentence)) dropped++ else out.append(sentence)
             held.isNotEmpty() || claims(sentence) -> held.add(sentence)
             else -> out.append(sentence)
         }

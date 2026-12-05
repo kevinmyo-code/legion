@@ -124,6 +124,37 @@ class TaskLineNamesTheCallInFlightTest {
     }
 
     @Test
+    fun `a slow engine call that ended before the line was asked is never named, even on the first ask`() {
+        // The session's line is the set's own plan, never the round's (review F1): nothing runs, nothing named.
+        val flight = CallsInFlight()
+        val slow = ToolFillers.Call("web_search", JSONObject(), write = false, kind = ToolFillers.KIND_SLOW)
+        flight.start(slow, atMs = 0)
+        flight.endEngine("web_search")
+        val now = flight.now(5)
+        assertNull(now.plan)
+        fun ask(waited: Boolean) = FillerTiming.taskStep(
+            FillerTiming.TaskNow(
+                nowMs = 5, startAtMs = 0, slow = true, waited = waited, sameTurn = true,
+                toolsRunning = now.running, answerStarted = false, played = false,
+                lastFillerEndAtMs = -1_000, holdingSaid = 0, linePlaying = false, nameable = now.plan != null,
+            ),
+        )
+        assertEquals(FillerTiming.Step.WAIT, ask(waited = false))
+        assertEquals(FillerTiming.Step.DROP, ask(waited = true))
+    }
+
+    @Test
+    fun `a queued line is still true only while a call it names runs`() {
+        val flight = CallsInFlight()
+        val key = ToolFillers.plan(listOf(slowRead.call))!!.key
+        val id = flight.start(slowRead.call, atMs = 0)
+        assertTrue(flight.runs(key))
+        assertFalse(flight.runs(ToolFillers.plan(listOf(refusedSend.call))!!.key))
+        flight.end(id)
+        assertFalse("ended: the line it built no longer plays", flight.runs(key))
+    }
+
+    @Test
     fun `a slow engine call is named as it starts, and a finished one is gone`() {
         val flight = CallsInFlight()
         val slow = ToolFillers.Call("web_search", JSONObject(), write = false, kind = ToolFillers.KIND_SLOW)
