@@ -64,8 +64,10 @@ class PhoneCommandsTest {
         assertEquals(LocalCommand.Volume(VolumeAction.SET, 40), hit("Set the volume to 40%."))
         assertEquals(LocalCommand.Media(MediaAction.NEXT), hit("Next track."))
         assertEquals(LocalCommand.Media(MediaAction.PREVIOUS), hit("Go back a song."))
-        assertEquals(LocalCommand.OpenScreen("calendar"), hit("Show me my calendar."))
         assertEquals(LocalCommand.ClearTicked("groceries"), hit("Clear the ticked items on Groceries."))
+        assertEquals(LocalCommand.Alarm(23, 0), hit("Set an alarm for 11 tonight."))
+        assertEquals(LocalCommand.Media(MediaAction.PAUSE), hit("Alfred, could you pause the music?"))
+        assertEquals(LocalCommand.Timer(300), hit("Would you set a timer for five minutes?"))
     }
 
     @Test
@@ -90,6 +92,41 @@ class PhoneCommandsTest {
         for (heard in listOf("Take me home.", "Go home.", "go to my lists", "Go back.")) {
             assertEquals(heard, "not_a_command", miss(heard))
         }
+    }
+
+    @Test
+    fun `no screen is opened on the cascade, whatever names it`() {
+        // "Open the garage" is the garage door's sentence; "show me my agenda" is another tool's.
+        for (heard in listOf("Open the garage.", "Show me my agenda.", "Show me my calendar.", "Open settings.")) {
+            assertEquals(heard, "not_a_command", miss(heard))
+        }
+    }
+
+    @Test
+    fun `a night word with an hour that would read as afternoon is not a clear time`() {
+        // Live's matcher reads these as 12:00, 13:00, 14:00, 15:00 and 17:00.
+        for (heard in listOf(
+            "Set an alarm for 12 tonight.", "Set an alarm for one tonight.", "Wake me at 2 at night.",
+            "Alarm for three tonight.", "Set an alarm for 5 at night.",
+        )) {
+            assertEquals(heard, "not_a_command", miss(heard))
+        }
+        assertEquals(LocalCommand.Alarm(18, 0), hit("Set an alarm for 6 tonight."))
+        assertEquals(LocalCommand.Alarm(19, 0), hit("Set an alarm for 7 pm."))
+    }
+
+    @Test
+    fun `a question, an untick, an again and a stutter are left to the model`() {
+        for (heard in listOf(
+            "Pause?", "Next track?", "Set a timer for ten minutes?",
+            "Remove the tick from groceries.", "Remove the tick from Groceries.",
+            "Play that again.", "Play it again.",
+            "Set a timer for ten minutes ten minutes.", "Set a timer for twenty five minutes twenty five minutes.",
+            "Set a timer for a minute a minute.",
+        )) {
+            assertEquals(heard, "not_a_command", miss(heard))
+        }
+        assertEquals(LocalCommand.Timer(600), hit("Set a timer for ten minutes."))
     }
 
     @Test
@@ -137,7 +174,7 @@ class PhoneCommandsTest {
             calls += Triple(name, args, readThrough)
             JSONObject().put("success", true).put("message", "Timer set for 5 minutes.")
         }
-        val ran = checkNotNull(PhoneCommands.run(hitOf("set a timer for five minutes"), tools, { error("no screen") }))
+        val ran = checkNotNull(PhoneCommands.run(hitOf("set a timer for five minutes"), tools))
         assertEquals("Timer set for 5 minutes.", ran.words)
         val (name, args, readThrough) = calls.single()
         assertEquals("clock", name)
@@ -150,21 +187,13 @@ class PhoneCommandsTest {
     fun `a failed tool says what did not happen, a refusal that ran nothing goes to the model`() = runBlocking {
         val hit = hitOf("Pause.")
         suspend fun said(response: JSONObject) =
-            PhoneCommands.run(hit, { _, _, _ -> response }, { error("no screen") })?.words
+            PhoneCommands.run(hit, { _, _, _ -> response })?.words
         assertEquals("Spotify is not connected.", said(fail().put("message", "Spotify is not connected.")))
         assertEquals("That didn't work, so nothing was changed.", said(fail()))
         assertEquals("Done.", said(JSONObject().put("success", true)))
         assertNull(said(fail().put("read_through", true).put("message", "Say so; they can simply ask again.")))
         assertNull(said(fail().put("needs_yes", true)))
         assertNull(said(fail().put(PhoneCommands.SUPERSEDED, true)))
-    }
-
-    @Test
-    fun `a screen opens through its own door and says so`() = runBlocking {
-        val noTool = TextToolExecutor { _, _, _ -> error("no tool") }
-        val ran = PhoneCommands.run(hitOf("Show me my calendar."), noTool, { "Opening ${it.screen}." })
-        assertEquals("Opening calendar.", ran?.words)
-        assertNull(ran?.call)
     }
 
     @Test
@@ -183,20 +212,33 @@ class PhoneCommandsTest {
             }
             override fun onText(delta: String) { events += "text:$delta" }
             override fun onFirstPart(round: Int, ms: Long) { events += "round:$round" }
+            override fun onWriteFact(fact: ScriptedLines.WriteFact) { events += "fact:${fact.said}" }
+            override fun onCodeLine(text: String, facts: List<ScriptedLines.WriteFact>) {
+                events += "line:$text:${facts.size}"
+            }
         }
         val args = JSONObject(mapOf("action" to "clear_ticked", "list" to "Groceries"))
         val response = JSONObject().put("success", true).put("message", "Removed 3 ticked items from \"Groceries\".")
         val call = PhoneCommands.Call("manage_checklist", args, response, 42)
         val ran = PhoneCommands.Ran(call, response.getString("message"))
         val result = PhoneCommands.answer(ran, listener)
+        // A write that went through is told as the loop tells one: its facts, then its words as the code line.
         assertEquals(
-            listOf("calls:[manage_checklist]", "result:manage_checklist:42:true", "text:${ran.words}"),
+            listOf("calls:[manage_checklist]", "result:manage_checklist:42:true", "fact:true", "line:${ran.words}:1"),
             events,
         )
         assertEquals(ran.words, result.text)
         assertEquals(listOf("manage_checklist"), result.writesDone)
+        assertEquals(1, result.codeLines)
         assertNull(result.failure)
         assertEquals(0, result.usage.rounds)
+        // A read is the tool's words, as text; no fact, no code line.
+        events.clear()
+        val timer = JSONObject().put("success", true).put("message", "Timer set for 5 minutes.")
+        val timerArgs = JSONObject(mapOf("action" to "timer_start", "seconds" to 300))
+        val clock = PhoneCommands.Call("clock", timerArgs, timer, 3)
+        PhoneCommands.answer(PhoneCommands.Ran(clock, "Timer set."), listener)
+        assertEquals(listOf("calls:[clock]", "result:clock:3:false", "text:Timer set."), events)
     }
 
     @Test

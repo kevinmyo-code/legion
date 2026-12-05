@@ -382,11 +382,11 @@ fun AssistantSettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 VoiceTurnRow(
                     title = "Simple commands on the phone",
-                    explanation = "when the first thing you say after a tap or the wake word is a timer, an " +
-                        "alarm, pause, skip, volume, opening a screen or clearing ticked items, the phone " +
-                        "does it at once, without asking ${activeName ?: "the assistant"}, and the " +
-                        "conversation ends. Anything else goes to ${activeName ?: "the assistant"} " +
-                        "unchanged. Applies from the next conversation.",
+                    explanation = "when the first thing you say, before anything is said to you, is a timer, " +
+                        "an alarm, pause, skip, volume or clearing ticked items, the phone does it at once, " +
+                        "without asking ${activeName ?: "the assistant"}, and the conversation ends. A tap " +
+                        "qualifies; after the wake word, only when no greeting was spoken. Anything else " +
+                        "goes to ${activeName ?: "the assistant"} unchanged. Applies from the next conversation.",
                     enabled = localCommands,
                     onToggle = { on ->
                         VoiceTurnSettings.setLocalCommands(context, on)

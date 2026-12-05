@@ -25,8 +25,8 @@ class PhoneCommandsWiringTest {
         for (later in listOf("routeTurn(brain", "awaitPrompt()", "routeRead(record", "textLoop!!.answer(")) {
             assertTrue("$later comes after the command", answer.indexOf(later) > at)
         }
-        val local = answer.indexOf("local?.let { PhoneCommands.answer(")
-        assertTrue("a hit answers before the model's branch", local in 0 until answer.indexOf("textLoop!!.answer("))
+        val local = answer.indexOf("commands.reply(local,")
+        assertTrue("a hit answers in place of the model", local in 0 until answer.indexOf("textLoop!!.answer("))
         val turn = bodyOf("runTurn")
         assertTrue("crisis first", turn.indexOf("CrisisDetector.detect(heard)") in 0 until turn.indexOf("answerTurn("))
     }
@@ -34,8 +34,14 @@ class PhoneCommandsWiringTest {
     @Test
     fun `a hit runs on the turn's own executor, is never drafted, and the switch is read once`() {
         assertTrue(bodyOf("phoneCommand").contains("executorFor(record, seq, null)"))
-        assertTrue(bodyOf("draftable").contains("phoneCommandAhead(heard)"))
+        assertTrue(bodyOf("draftable").contains("commands.ahead(heard, userTurns.get()"))
         assertEquals(1, Regex("""VoiceTurnSettings\.localCommands\(""").findAll(session).count())
+    }
+
+    @Test
+    fun `every clip played and every line queued is told to the conversation's commands`() {
+        assertTrue(session.contains("commands.clipStarted(userTurns.get())"))
+        assertTrue(bodyOf("say").contains("commands.lineQueued()"))
     }
 
     /** The body of `fun [name](...)`: from its parameter list's close to its matching brace, or to the blank line. */

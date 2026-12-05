@@ -57,7 +57,6 @@ import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.WakePhrases
 import com.kevin.legion.quiet.QuietMode
 import com.kevin.legion.service.conversationlog.ConversationLog
-import com.kevin.legion.service.local.LocalCommandRunner
 import com.kevin.legion.service.turn.AudioRoute
 import com.kevin.legion.service.turn.BargeInGate
 import com.kevin.legion.service.turn.BluetoothMic
@@ -411,11 +410,15 @@ internal class CascadeSession(
     private val carriedBlock: List<ChatTurn> =
         if (carried.isEmpty()) emptyList() else carried + ChatTurn(fromUser = false, text = RewakeCarry.NOTE)
 
-    /** The "Simple commands on the phone" switch (ADR 0088), read once: it applies from the next conversation. */
-    private val phoneCommandsOn = VoiceTurnSettings.localCommands(ctx)
-
-    /** He opened this conversation by tap or wake word: no opener, no call, no re-woken turns ([PhoneCommands]). */
-    private val opensOwnConversation: Boolean get() = opener == null && !call && carried.isEmpty()
+    /**
+     * ADR 0088's simple commands ([PhoneCommandConversation]): the switch read once (it applies from the
+     * next conversation), and whether he opened this one by tap or wake word (no opener, call or re-wake).
+     */
+    private val commands = PhoneCommandConversation(
+        on = VoiceTurnSettings.localCommands(ctx),
+        hisOwn = opener == null && !call && carried.isEmpty(),
+        log = { LiveLatency.log(LiveLatency.TAG, it) },
+    )
 
     /**
      * This conversation ever read outside text (ADR 0090): a read-through opener's prompt, a
@@ -1266,6 +1269,8 @@ internal class CascadeSession(
     fun say(line: CascadeOpener): Boolean {
         // Still opening (no prompt yet): the line would end the conversation he just opened.
         if (closing.get() || !listens || prefixReady == null) return false
+        // His words after it may answer it: no simple command in this conversation ([PhoneCommandConversation]).
+        commands.lineQueued()
         scope.launch(loop) {
             val previous = turnJob
             turnJob = scope.launch(loop) {
@@ -2233,8 +2238,8 @@ internal class CascadeSession(
                 ?: engineStart?.let {
                     brain?.answer(it, record.engineUtt, executorFor(record, seq, null), listenerFor(record, reply))
                 }
-                ?: local?.let { PhoneCommands.answer(it, listenerFor(record, reply)) }
-                ?: (sent ?: checkNotNull(pfx)).let { p ->
+                ?: commands.reply(local, listenerFor(record, reply)) {
+                    val p = sent ?: checkNotNull(pfx)
                     val tools = router.watch(executorFor(record, seq, ToolGate.offered(p)))
                     val routed = (routing as? RouterReads.Decision.Run)?.read
                     val contents = turnContentsFor(heard, now)
@@ -2391,30 +2396,18 @@ internal class CascadeSession(
         seq: Long,
     ): PhoneCommands.Ran? {
         if (!record.fromUser || record.holdLine) return null
-        val decision = PhoneCommands.decide(
-            heard,
-            PhoneCommands.Turn(
-                on = phoneCommandsOn,
-                first = opensOwnConversation && userTurns.get() == 1,
-                ownWords = record.ownWords,
-                voicedMs = record.voicedMs,
-                phoneBrain = engineBrain == null && !record.engineHeard,
-                drafted = drafted != null,
-                startMarked = record.startMarked,
-                ledgerTurn = record.ledgerTurn,
-            ),
-            CompanionProfile.name(ctx),
+        val facts = PhoneCommands.Turn(
+            on = commands.on,
+            first = commands.first(userTurns.get()),
+            ownWords = record.ownWords,
+            voicedMs = record.voicedMs,
+            phoneBrain = engineBrain == null && !record.engineHeard,
+            drafted = drafted != null,
+            startMarked = record.startMarked,
+            ledgerTurn = record.ledgerTurn,
         )
-        if (phoneCommandsOn) LiveLatency.log(LiveLatency.TAG, PhoneCommands.line(decision))
-        val hit = decision as? PhoneCommands.Decision.Hit ?: return null
         return try {
-            val ran = PhoneCommands.run(
-                hit,
-                executorFor(record, seq, null),
-                { screen -> LocalCommandRunner.run(ctx, screen) { _, _ -> null } },
-            )
-            if (ran == null) LiveLatency.log(LiveLatency.TAG, "phone_command miss=refused_unrun")
-            ran
+            commands.take(heard, facts, CompanionProfile.name(ctx), executorFor(record, seq, null))
         } catch (e: CancellationException) {
             // Cut while its tool ran: his words reach the record with any write that went through.
             withContext(NonCancellable) {
@@ -3484,6 +3477,8 @@ internal class CascadeSession(
             // Once per sentence as its audio starts, a grouped clip's too ([SentencePlayhead]).
             onClipStarted = { text ->
                 lastClipText = text
+                // Words said to him before his first turn: no simple command in this conversation.
+                commands.clipStarted(userTurns.get())
                 // The call is answered when its first audio starts, as a phone's timer is: idempotent,
                 // so a later clip never restarts it.
                 if (callLineUp.get()) CallLine.answered(callId, System.currentTimeMillis())
@@ -4429,12 +4424,8 @@ internal class CascadeSession(
     /** Long enough, and nothing [runTurn] would stop before the model (crisis, the sleep phrase). */
     private fun draftable(heard: String): Boolean =
         SpeculationRules.longEnough(heard) && !CrisisDetector.detect(heard) &&
-            !WakePhrases.isSleepPhrase(heard, CompanionProfile.name(ctx)) && !phoneCommandAhead(heard)
-
-    /** His first words may be a simple command the phone does ([PhoneCommands]): no draft asks the model. */
-    private fun phoneCommandAhead(heard: String): Boolean =
-        phoneCommandsOn && opensOwnConversation && userTurns.get() == 0 &&
-            PhoneCommands.command(heard, CompanionProfile.name(ctx)) != null
+            !WakePhrases.isSleepPhrase(heard, CompanionProfile.name(ctx)) &&
+            !commands.ahead(heard, userTurns.get(), CompanionProfile.name(ctx))
 
     /** The model is asked on [heard]; its text and tool calls are held ([SpeculativeAnswer]). */
     @Suppress("ReturnCount")
