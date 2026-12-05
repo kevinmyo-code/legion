@@ -22,6 +22,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.Locale
+import kotlin.math.abs
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -180,6 +182,8 @@ class TurnTimingPageTest {
         for (n in 2..5) part(n).assertDoesNotExist()
         rule.onNodeWithTag("$BAR_TAG-running", useUnmergedTree = true).assertExists()
         rule.onNodeWithContentDescription("first sound: nothing yet").assertExists()
+        // Nothing routed yet: the path says only the voice, never a dash for what is still to come.
+        rule.onNodeWithText("cloud voice").assertExists()
     }
 
     @Test
@@ -191,6 +195,7 @@ class TurnTimingPageTest {
         said("thinking: not yet")
         part(2).assertExists()
         part(3).assertDoesNotExist()
+        rule.onNodeWithText("cloud transcript, cloud voice").assertExists()
     }
 
     @Test
@@ -212,22 +217,54 @@ class TurnTimingPageTest {
     }
 
     @Test
-    fun `the legend's parts add up to its answer, and each span's width is its part's time`() {
-        show(TurnTimingSamples.finishedUi)
-        val parts = listOf("deciding you had finished", "transcript", "thinking", "voice", "sentence wait and playback")
-            .map { label -> secondsSaid(label) }
-        assertEquals(secondsSaid("answer"), parts.sum(), 0.0001)
+    fun `the legend's parts add up to its answer when no part is a whole hundredth, each within one of its time`() {
+        // The review's turn: 304, 364, 844, 284 and 124 ms. Each rounded alone they show 1.90 against 1.92.
+        val turn = TurnTimingSamples.finishedChat.copy(
+            speechToDecisionMs = 304, transcriptAfterDecisionMs = 364, firstTextAfterDecisionMs = 1_208,
+            voiceFirstAudioMs = 284, answerInHandAfterDecisionMs = 1_492, answerWrittenAfterDecisionMs = 1_494,
+            answerHeardAfterDecisionMs = 1_616,
+        )
+        show(TurnReadouts.of(listOf(turn)))
+        val measured = listOf(304, 364, 844, 284, 124)
+        val shown = LEGEND.map { secondsSaid(it) }
+        assertEquals(1.92, secondsSaid("answer"), 0.0001)
+        rule.onNodeWithContentDescription("answer, first word heard: 1.92 seconds", substring = true).assertExists()
+        assertEquals(secondsSaid("answer"), shown.sum(), 0.0001)
+        shown.forEachIndexed { i, s ->
+            assertTrue("part ${i + 1} shows $s for ${measured[i]} ms", abs(s * 1_000 - measured[i]) < 10)
+        }
+    }
+
+    @Test
+    fun `each span's width is its part's measured time, not the figure the legend shows`() {
+        // A turn so short a hundredth is wide: 14, 36, 64, 44 and 36 ms, shown 0.01 0.04 0.06 0.04 0.04.
+        val turn = TurnTimingSamples.finishedChat.copy(
+            speechToDecisionMs = 14, transcriptAfterDecisionMs = 36, firstTextAfterDecisionMs = 100,
+            voiceFirstAudioMs = 44, answerInHandAfterDecisionMs = 144, answerWrittenAfterDecisionMs = 146,
+            answerHeardAfterDecisionMs = 180,
+        )
+        show(TurnReadouts.of(listOf(turn)))
+        val measured = listOf(14, 36, 64, 44, 36)
+        assertEquals(listOf(0.01, 0.04, 0.06, 0.04, 0.04), LEGEND.map { secondsSaid(it) })
         val bar = rule.onNodeWithTag(BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
         var left = bar.left
-        parts.forEachIndexed { i, p ->
+        measured.forEachIndexed { i, ms ->
             val span = part(i + 1).getUnclippedBoundsInRoot()
             assertEquals("part ${i + 1} starts where the one before ends", left.value, span.left.value, 0.5f)
-            val expected = (bar.right - bar.left).value * p / parts.sum()
+            val expected = (bar.right - bar.left).value.toDouble() * ms / measured.sum()
             val drawn = (span.right - span.left).value.toDouble()
             assertEquals("part ${i + 1} is its share of the answer", expected, drawn, 1.0)
             left = span.right
         }
         assertEquals(bar.right.value, left.value, 0.5f)
+    }
+
+    @Test
+    fun `the page's two-place figures round a half up, as the legend's sum takes the answer`() {
+        for (ms in 0L..20_000L) {
+            val hundredths = shownParts(listOf(ms), ms).single()!! / 10
+            assertEquals("$ms ms", String.format(Locale.US, "%d.%02d", hundredths / 100, hundredths % 100), seconds(ms))
+        }
     }
 
     @Test
@@ -280,5 +317,8 @@ class TurnTimingPageTest {
 
     private companion object {
         const val FRAME_MS = 800L
+        val LEGEND = listOf(
+            "deciding you had finished", "transcript", "thinking", "voice", "sentence wait and playback",
+        )
     }
 }

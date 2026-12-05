@@ -116,6 +116,30 @@ private fun tile(spans: List<BarSpan>, timed: List<Long?>, widthPx: Int, stubPx:
 }
 
 /**
+ * Each part as the legend shows it, in ms to the hundredth of a second ([parts] in ms, null where not
+ * measured or not marked yet). When every part and [answerMs] are measured and the parts add up to it, the
+ * figures shown add up to the answer shown: each part is cut down to its hundredth, and the hundredths
+ * still owed go one each to the parts with the most cut off, the earlier part first on a tie. No part
+ * shown is then a hundredth or more from its measured time, and a zero stays zero. Otherwise there is
+ * no sum to keep, and each part is its own rounding.
+ */
+internal fun shownParts(parts: List<Long?>, answerMs: Long?): List<Long?> {
+    val measured = parts.filterNotNull()
+    if (answerMs == null || measured.size < parts.size || measured.sum() != answerMs) {
+        return parts.map { it?.let(::toHundredth) }
+    }
+    val cut = measured.map { it % MS_PER_HUNDREDTH }
+    val owed = (toHundredth(answerMs) - measured.sum() + cut.sum()) / MS_PER_HUNDREDTH
+    val raised = measured.indices.sortedByDescending { cut[it] }.take(owed.toInt()).toSet()
+    return measured.mapIndexed { i, ms -> ms - cut[i] + if (i in raised) MS_PER_HUNDREDTH else 0L }
+}
+
+/** [ms] to the nearest hundredth of a second, a half up: as the page's two-place figures round it. */
+private fun toHundredth(ms: Long): Long = (ms + MS_PER_HUNDREDTH / 2) / MS_PER_HUNDREDTH * MS_PER_HUNDREDTH
+
+private const val MS_PER_HUNDREDTH = 10L
+
+/**
  * Cells two to a line in reading order, the left ones in one column [Pairing.column] wide, where the
  * pair fits [width] with [gap] between; a pair that does not fit goes one cell to a line, the widest
  * pair first. [widths] are the cells' natural widths.

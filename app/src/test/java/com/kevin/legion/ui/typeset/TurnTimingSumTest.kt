@@ -6,6 +6,8 @@ import com.kevin.legion.ui.typeset.BarSpan.Kind.UNKNOWN
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.random.Random
 
 /**
  * The arithmetic under the turn-timing bar: every width is a measured time, the parts tile the bar to
@@ -103,7 +105,50 @@ class TurnTimingSumTest {
         assertEquals(setOf(5, 6, 4, 3, 1, 0), giveWay(heights, ranks, room = 0, note = 20))
     }
 
+    @Test
+    fun `the parts shown add up to the answer shown, each within a hundredth of its time, a zero still zero`() {
+        val random = Random(SEED)
+        val sets = List(SETS) { List(5) { if (random.nextInt(5) == 0) 0L else random.nextLong(0, 3_000) } }
+        (sets + listOf(listOf(304L, 364L, 844L, 284L, 124L), listOf(0L, 0L, 5L, 0L, 0L))).forEach { parts ->
+            val answer = parts.sum()
+            val shown = shownParts(parts, answer).map { it!! }
+            assertEquals("$parts", (answer + 5) / 10 * 10, shown.sum())
+            parts.forEachIndexed { i, ms ->
+                assertEquals("$parts: part ${i + 1} is to the hundredth", 0L, shown[i] % 10)
+                assertTrue("$parts: part ${i + 1} shows ${shown[i]}", abs(shown[i] - ms) < 10)
+                if (ms == 0L) assertEquals("$parts: a zero part", 0L, shown[i])
+            }
+            assertEquals("the same parts show the same figures", shown, shownParts(parts.toList(), answer))
+            // Where each part's own rounding already adds up, nothing moves.
+            val plain = parts.map { (it + 5) / 10 * 10 }
+            if (plain.sum() == shown.sum()) assertEquals("$parts", plain, shown)
+        }
+    }
+
+    @Test
+    fun `the review's turn - 1_90 by plain rounding against 1_92, the earlier parts take the two hundredths`() {
+        // Every part is 4 ms past its hundredth: a tie, so the first two take one each.
+        val shown = shownParts(listOf(304L, 364L, 844L, 284L, 124L), answerMs = 1_920)
+        assertEquals(listOf(310L, 370L, 840L, 280L, 120L), shown)
+    }
+
+    @Test
+    fun `with any part unmeasured or not marked yet, or no answer yet, each part is its own rounding`() {
+        val plain = listOf(300L, 360L, 840L, 280L, 120L)
+        // An unmeasured voice: no rest either, and nothing to add up to.
+        assertEquals(plain.take(3) + listOf(null, null), shownParts(listOf(304L, 364L, 844L, null, null), 1_920))
+        // Timed from the decision: the deciding part is not measured, so nothing is nudged.
+        assertEquals(listOf(null) + plain.drop(1), shownParts(listOf(null, 364L, 844L, 284L, 124L), 1_616))
+        // Live: parts still to come, and no answer.
+        assertEquals(plain.take(2) + listOf(null, null, null), shownParts(listOf(304L, 364L, null, null, null), null))
+        assertEquals(plain, shownParts(listOf(304L, 364L, 844L, 284L, 124L), answerMs = null))
+        // Parts that do not add up to the answer are never bent to it.
+        assertEquals(plain, shownParts(listOf(304L, 364L, 844L, 284L, 124L), answerMs = 1_930))
+    }
+
     private companion object {
         const val STUB = 24
+        const val SEED = 20_261_205
+        const val SETS = 20_000
     }
 }
