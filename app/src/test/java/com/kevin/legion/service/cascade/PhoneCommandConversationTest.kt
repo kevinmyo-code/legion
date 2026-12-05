@@ -278,6 +278,6 @@ internal class FakeTurnRecord : PhoneCommands.Marks {
     /** What [CascadeRules.newSpeech] does with his new words now, a turn of his running and nothing audible. */
     fun newSpeech(bargeIn: Boolean) = CascadeRules.newSpeech(
         turnRunning = true, replyAudible = false, pendingFromUser = true,
-        toolsCalled = toolsRan.isNotEmpty(), writeCalled = writeCalled, bargeIn = bargeIn,
+        writeCalled = writeCalled, bargeIn = bargeIn,
     )
 }

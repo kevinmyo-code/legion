@@ -156,27 +156,27 @@ internal object CascadeRules {
      * He started speaking while a turn of his was still being answered and nothing of its reply was
      * audible yet (2026-11-16: words said during a lookup waited 6 to 8 s, until the whole previous
      * reply had played, measured):
-     * - no tool called yet: [NewSpeech.MERGE], the rule since before (a pause mid-thought);
-     * - only reads called: [NewSpeech.MERGE] too. The reads run again in the merged turn, which costs
-     *   a lookup, never a repeated write; and a cough that turns out to be no words still gets the
-     *   first question answered;
-     * - a write or any other call that acts ([ActOnce.acts]: a skip, a timer) called: [NewSpeech.INTERRUPT]
-     *   when barge-in is on, as ADR 0064's detector would stop the reply: the call is never carried
-     *   (it would run twice), the turn's record keeps it as "already done", and a call still running
-     *   finishes first (it runs NonCancellable). With barge-in off (Bluetooth, a call) its turn keeps
-     *   today's rule and finishes.
+     * - no tool called yet, or only reads: [NewSpeech.MERGE], the rule since before (a pause
+     *   mid-thought). The reads run again in the merged turn, which costs a lookup, never a repeated
+     *   write; and a cough that turns out to be no words still gets the first question answered;
+     * - a write or any other call that acts ([ActOnce.acts]: a skip, a timer) claimed the turn
+     *   ([writeCalled]): [NewSpeech.INTERRUPT] when barge-in is on, as ADR 0064's detector would stop
+     *   the reply: the call is never carried (it would run twice), the turn's record keeps it as
+     *   "already done", and a call still running finishes first (it runs NonCancellable). With
+     *   barge-in off (Bluetooth, a call) its turn keeps today's rule and finishes.
+     *
+     * The claim alone decides, never a count of tools called: an action claims its turn before it is
+     * counted, so a count read in between would merge a turn whose action already started.
      */
-    @Suppress("LongParameterList")
     fun newSpeech(
         turnRunning: Boolean,
         replyAudible: Boolean,
         pendingFromUser: Boolean,
-        toolsCalled: Boolean,
         writeCalled: Boolean,
         bargeIn: Boolean,
     ): NewSpeech = when {
         !turnRunning || replyAudible || !pendingFromUser -> NewSpeech.NONE
-        !toolsCalled || !writeCalled -> NewSpeech.MERGE
+        !writeCalled -> NewSpeech.MERGE
         bargeIn -> NewSpeech.INTERRUPT
         else -> NewSpeech.NONE
     }

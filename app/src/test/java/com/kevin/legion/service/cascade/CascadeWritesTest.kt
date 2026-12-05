@@ -105,7 +105,7 @@ class CascadeWritesTest {
      */
     private fun newSpeech(name: String, args: JSONObject, bargeIn: Boolean) = CascadeRules.newSpeech(
         turnRunning = true, replyAudible = false, pendingFromUser = true,
-        toolsCalled = true, writeCalled = ActOnce.acts(name, args), bargeIn = bargeIn,
+        writeCalled = ActOnce.acts(name, args), bargeIn = bargeIn,
     )
 
     // Review 12-05 (r3, finding 8): "Next." then "and turn it up" before the reply was audible skipped

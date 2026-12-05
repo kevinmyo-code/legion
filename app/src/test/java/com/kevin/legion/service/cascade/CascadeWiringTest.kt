@@ -510,12 +510,14 @@ class CascadeWiringTest {
         val lock = claim.indexOf("synchronized(turnLock)")
         assertTrue(claim.indexOf("record.merged") in lock until claim.indexOf("record.writeCalled = true"))
         val start = s.substring(s.indexOf("private fun onUserTurnStart()"), s.indexOf("private fun newSpeechFor("))
-        assertTrue(start.contains("when (val action = newSpeechFor(pending, tools)) {"))
+        assertTrue(start.contains("when (val action = newSpeechFor(pending)) {"))
         assertFalse("merged is set nowhere else in the branch", start.contains("merged = true"))
         val decide = s.substring(s.indexOf("private fun newSpeechFor("), s.indexOf("private fun holdFirstHalf("))
         assertTrue("the merge is decided under the lock", decide.contains("= synchronized(turnLock) {"))
         val marked = decide.indexOf("if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true")
         assertTrue("and marked under it", marked > decide.indexOf("writeCalled = pending?.writeCalled == true"))
+        // Decided on the claim alone, read under the same lock: no count of tools read before it.
+        assertFalse(decide.contains("toolsRan"))
     }
 
     @Test

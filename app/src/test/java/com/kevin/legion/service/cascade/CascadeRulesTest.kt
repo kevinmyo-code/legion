@@ -164,47 +164,58 @@ class CascadeRulesTest {
 
     @Test
     fun `new speech before any reply is audible merges a no-tool or read-only turn`() {
-        val noTool = CascadeRules.newSpeech(true, false, true, toolsCalled = false, writeCalled = false, bargeIn = false)
-        assertEquals(CascadeRules.NewSpeech.MERGE, noTool)
-        val reads = CascadeRules.newSpeech(true, false, true, toolsCalled = true, writeCalled = false, bargeIn = false)
-        assertEquals("a lookup no longer holds his words behind its reply", CascadeRules.NewSpeech.MERGE, reads)
-        assertEquals(
-            CascadeRules.NewSpeech.MERGE,
-            CascadeRules.newSpeech(true, false, true, toolsCalled = true, writeCalled = false, bargeIn = true),
-        )
+        for (bargeIn in listOf(false, true)) {
+            assertEquals(
+                "a lookup no longer holds his words behind its reply",
+                CascadeRules.NewSpeech.MERGE,
+                CascadeRules.newSpeech(true, false, true, writeCalled = false, bargeIn = bargeIn),
+            )
+        }
     }
 
     @Test
     fun `a turn that called a write is interrupted like a barge-in, never merged`() {
         assertEquals(
             CascadeRules.NewSpeech.INTERRUPT,
-            CascadeRules.newSpeech(true, false, true, toolsCalled = true, writeCalled = true, bargeIn = true),
+            CascadeRules.newSpeech(true, false, true, writeCalled = true, bargeIn = true),
         )
         // Half-duplex (Bluetooth, a call): no barge-in, so a write's turn keeps today's rule.
         assertEquals(
             CascadeRules.NewSpeech.NONE,
-            CascadeRules.newSpeech(true, false, true, toolsCalled = true, writeCalled = true, bargeIn = false),
+            CascadeRules.newSpeech(true, false, true, writeCalled = true, bargeIn = false),
         )
+    }
+
+    // Review r2 of 71a69328 (N2): an action claims its turn before it is counted as a tool called, so
+    // his words in between saw a claimed turn with no tool and merged it: the action ran twice.
+    @Test
+    fun `a claimed turn is never merged, whatever else is true`() {
+        for (bits in 0 until 16) {
+            val (running, audible, fromUser, bargeIn) = (0 until 4).map { bits shr it and 1 == 1 }
+            assertNotEquals(
+                "running=$running audible=$audible fromUser=$fromUser bargeIn=$bargeIn",
+                CascadeRules.NewSpeech.MERGE,
+                CascadeRules.newSpeech(running, audible, fromUser, writeCalled = true, bargeIn = bargeIn),
+            )
+        }
     }
 
     @Test
     fun `nothing happens with no turn running, a reply already audible, or an opener's turn`() {
-        for (tools in listOf(false, true)) {
-            for (write in listOf(false, true)) {
-                assertEquals(
-                    CascadeRules.NewSpeech.NONE,
-                    CascadeRules.newSpeech(false, false, true, tools, write, bargeIn = true),
-                )
-                assertEquals(
-                    "an audible reply is the barge-in gate's to stop",
-                    CascadeRules.NewSpeech.NONE,
-                    CascadeRules.newSpeech(true, true, true, tools, write, bargeIn = true),
-                )
-                assertEquals(
-                    CascadeRules.NewSpeech.NONE,
-                    CascadeRules.newSpeech(true, false, false, tools, write, bargeIn = true),
-                )
-            }
+        for (write in listOf(false, true)) {
+            assertEquals(
+                CascadeRules.NewSpeech.NONE,
+                CascadeRules.newSpeech(false, false, true, write, bargeIn = true),
+            )
+            assertEquals(
+                "an audible reply is the barge-in gate's to stop",
+                CascadeRules.NewSpeech.NONE,
+                CascadeRules.newSpeech(true, true, true, write, bargeIn = true),
+            )
+            assertEquals(
+                CascadeRules.NewSpeech.NONE,
+                CascadeRules.newSpeech(true, false, false, write, bargeIn = true),
+            )
         }
     }
 

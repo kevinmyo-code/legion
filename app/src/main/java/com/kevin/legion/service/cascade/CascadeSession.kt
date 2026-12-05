@@ -1525,14 +1525,14 @@ internal class CascadeSession(
         val pending = turn?.takeIf { it.fromUser }
         pending?.spokenOver = true
         holdFirstHalf(pending)
-        val tools = pending?.let { synchronized(it) { it.toolsRan.size } } ?: 0
-        when (val action = newSpeechFor(pending, tools)) {
+        when (val action = newSpeechFor(pending)) {
             CascadeRules.NewSpeech.MERGE -> {
                 val p = pending ?: return
                 carry = (carry + " " + p.heard).trim()
                 turnJob?.cancel()
                 speaker?.interrupt()
-                val reason = if (tools > 0) "speech_during_lookup" else "speech_resumed"
+                val looked = synchronized(p) { p.toolsRan.isNotEmpty() }
+                val reason = if (looked) "speech_during_lookup" else "speech_resumed"
                 LiveLatency.log("LIVE_TURN", "turn_merged reason=$reason")
             }
             CascadeRules.NewSpeech.INTERRUPT -> interrupt("speech_during_tools")
@@ -1545,12 +1545,11 @@ internal class CascadeSession(
      * claims its turn with ([claimWrite]): a draft on another dispatcher never starts an action in a
      * turn whose words were just merged, nor is a turn merged whose action just started.
      */
-    private fun newSpeechFor(pending: TurnRecord?, tools: Int): CascadeRules.NewSpeech = synchronized(turnLock) {
+    private fun newSpeechFor(pending: TurnRecord?): CascadeRules.NewSpeech = synchronized(turnLock) {
         CascadeRules.newSpeech(
             turnRunning = turnJob?.isActive == true,
             replyAudible = speaking,
             pendingFromUser = pending != null,
-            toolsCalled = tools > 0,
             writeCalled = pending?.writeCalled == true,
             bargeIn = turnTaker?.bargeIn == true,
         ).also { if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true }
