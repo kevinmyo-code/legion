@@ -11,7 +11,7 @@ tags: [adr]
 
 ## Standing
 
-**AMENDED 2026-12-04 by [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]] (Kevin), for the phone only:** speech-to-text, text-to-speech and the brain stay on the phone. The phone's engine voice client is not built and the phone's own loop does not retire, so the phone keeps its own crisis pre-check (by this ADR's own "until a client's engine voice client ships"). The head unit and the web assistant are not ruled: the lines below still describe them. The text below is the original decision, kept as written.
+**AMENDED 2026-12-04 by [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]] (Kevin), for the phone only:** speech-to-text, text-to-speech and the brain stay on the phone. The phone's engine voice path is not its voice (it stays behind the "Answer on the engine" setting, off for Kevin) and the phone's own loop does not retire, so the phone keeps its own crisis pre-check (by this ADR's own "until a client's engine voice client ships"). The head unit and the web assistant are not ruled: the lines below still describe them. The text below is the original decision, kept as written.
 
 **The engine is the one voice brain for the phone, the head unit and the web assistant (the demo included).** Midcon is not covered. Nothing below is built yet: each line says what is binding for new work, and today's behaviour stays until the named migration step ships.
 

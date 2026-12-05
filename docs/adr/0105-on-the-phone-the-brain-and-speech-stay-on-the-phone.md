@@ -17,12 +17,12 @@ Kevin, 2026-12-04: *"yeah we gonna keep brain on the phone. the engine warm up a
 What this reverses, for the phone only:
 - [[0095-alfreds-brain-runs-on-the-engine]]: the phone is not a thin limb. Its prompt, routing and model-plus-tools loop stay on the phone. "There is no fallback brain on the phone" does not hold: the phone's loop is the brain. The list of what "retires from the phone" does not retire.
 - [[0098-limbs-device-contract-and-relay]]: the phone's own voice turns do not go through the relay, because its own loop runs its own tools. 0104's amendment to 0098 (the crisis pre-check leaves the limbs) does not reach the phone. The rest of the limb contract (device token, manifest) is unchanged.
-- [[0104-one-voice-speech-on-the-engine-shared-voice-module]]: speech-to-text and text-to-speech do not move to the engine for the phone. The phone's engine voice client is not built and the phone's own loop does not retire.
+- [[0104-one-voice-speech-on-the-engine-shared-voice-module]]: speech-to-text and text-to-speech do not move to the engine for the phone. The phone's engine voice path stays behind the "Answer on the engine" setting, off for Kevin, and the phone's own loop does not retire.
 
 What still stands:
 - **The engine brain exists** and stays as built (0095, 0096, 0100). Whether its code is deleted or kept dark is **not ruled**.
 - **The web assistant and the head unit are not ruled.** Whether their brain and speech stay on the engine is open. Ask Kevin before changing either.
-- **The crisis pre-check stays on the phone while speech is on the phone.** This follows 0104's own words: "Until a client's engine voice client ships, that client's own pre-check stays." The phone's engine voice client does not ship, so `ai/CrisisDetector.kt` keeps running on the phone ([[0026-crisis-detector-boundary]]).
+- **The crisis pre-check stays on the phone while speech is on the phone.** This follows 0104's own words: "Until a client's engine voice client ships, that client's own pre-check stays." The phone's engine voice path is not the phone's voice, so `ai/CrisisDetector.kt` keeps running on the phone ([[0026-crisis-detector-boundary]]).
 - **The engine stays the only writer** (0044). The phone reads from Room, queues writes, and says so in words when the engine is down.
 - **Router-run reads run on the phone's loop too** ([[0097-router-run-reads]], amended the same day).
 
