@@ -2,8 +2,10 @@
 
 Every day form (the calendar, school, due, overdue) times every day phrase; the money, service,
 body and memory asks alone, with a day and beside another ask; two asks joined both ways round in
-both orders; a greeting, a name, "tell me" or "please" around them; follow-ups after a calendar
-read; and the small hours. `tests/test_router_reads_no_widening.py` runs each row through
+both orders; a greeting, a name, "tell me" or "please" around them; every word the base refused
+where a name and a comma go, alone and after a greeting; the openers and closers of speech, and
+both at once; writes beside a read; someone else; runs of space; follow-ups after a calendar read;
+and the small hours. `tests/test_router_reads_no_widening.py` runs each row through
 `router.decide` and compares it with the base's picks for the same row
 (`data/router_reads_base_picks.txt`, written by `tools/router_reads_base_snapshot.py`).
 
@@ -234,6 +236,72 @@ DECORATED_DAYS = ("", "today", "tomorrow", "friday", "this friday", "tonight")
 FOLLOW_OPENERS = ("and", "what about", "how about", "and for", "and on")
 FOLLOW_PREVIOUS = ("read_calendar", "read_calendar,safe_to_spend", "read_list")
 
+# One ask each rule reads, plain: the opener, closer, act and spacing rows are built on these.
+CORE = (
+    "what's on my calendar today",
+    "what do i have tomorrow",
+    "what's due today",
+    "any homework due today",
+    "what's on my schedule",
+    "what's overdue",
+    "what's on my calendar this week",
+    "what do i have friday",
+    "can i afford a coffee",
+    "how much can i spend",
+    "when's my next service",
+    "is my car due for service",
+    "what's my workout",
+    "how is my weight",
+    "what do you remember about me",
+    "what reminders do i have",
+    "what's my net worth",
+)
+# A word the base refused anywhere in the sentence, said where a name and a comma go: its acts,
+# the engine's own, the spans its window refused, and someone else's.
+REFUSED_WORDS = (
+    "add", "set", "cancel", "delete", "remove", "move", "mark", "tick", "put", "create", "log",
+    "reschedule", "update", "save", "book", "swap", "skip", "start", "finish", "clear", "push",
+    "share", "send", "tell", "text", "email", "before", "after", "until", "till", "by", "since",
+    "weeks", "mia's", "hers",
+)  # fmt: skip
+REFUSED_OPENERS = ("{W}, ", "okay {w}, ", "hey, {w}, ", "{w}, okay ", "{W}, tell me ", "um {w}, ")
+OPENERS = (
+    "hey there ", "hi ", "hi alfred, ", "yo ", "alright, ", "well ", "oh ", "uh ", "right, ",
+    "so um ", "okay so ", "can you ", "could you ", "would you ", "will you ", "i need you to ",
+    "i want you to ", "i'd like you to ", "please just ", "Jarvis, ", "Mom, ", "Honey, ",
+    "Kevin, ", "Tom, ", "Wait, ", "No, ", "Stop, ", "Remind, ", "Okay so, ", "so tell me ",
+    "now tell me ", "tell us ", "show us ", "tell him ", "tell her ", "tell Tom ", "ask Mia ",
+    "remind me ", "remember ", "tell me again ", "tell me about ", "show me how ", "let me know ",
+    "tell me, ", "show me, ", "hey tell me ", "ok tell me ", "please tell me ", "text Mia ",
+    "tell Mia, ", "Mia ", "hey Mia, ", "Alfred tell me ", "so, ", "also ", "and also ",
+    "hey hey ", "okay okay ", "um, ", "uh, ", "just tell me ", "quick question, ", "question: ",
+    "real quick ", "hello, ", "good morning, ", "Today, ", "Tomorrow, ", "Monday ", "tell me if ",
+    "tell me what ", "tell me when ", "i wonder ", "do you know ", "forget it, ", "never mind, ",
+    "not ", "don't tell me ", "don't ", "never ", "pretend ", "imagine ", "if ", "what if ",
+    "when ", "before ", "after ", "until ",
+)  # fmt: skip
+CLOSERS = (
+    ", never mind", " never mind", ", not", " not", ", or not", ", right", " right", ", ok",
+    " ok", ", okay", " for me please", " please thanks", ", thank you so much", " thanks alfred",
+    " for Mia", " for my wife", ", for Tom", " for her", " instead", " too", " as well",
+    " again please", " though", " anyway", ", I mean tomorrow", ", I mean Friday", " or tomorrow",
+    " and tomorrow", ", wait no", " for me okay", ", please and thank you", " ok thanks",
+    " please?", " thanks!", ", please.", "?", "!", "...", " pls", " okay thanks", ", for me",
+    " then", " first", " again", " last week", " yesterday", " next week",
+    ", please, never mind", " lol", " or what", " or something", ", if you can", " later",
+    " tonight please", " tomorrow please", " mia", ", Mia", " for kevin", " please mia",
+)  # fmt: skip
+# Writes, said alone after a greeting and beside a read.
+WRITES = (
+    "add lunch at noon", "cancel my 3pm", "move the dentist to friday", "invite tom",
+    "pay the electric bill", "buy eggs", "note that", "drop the gym", "postpone lunch",
+    "schedule lunch tomorrow", "set a timer", "put it on the list", "change lunch to 1",
+    "text tom", "book a table", "save it", "delete it", "can you cancel the dentist",
+    "could you invite tom", "would you add milk",
+)  # fmt: skip
+GREETINGS = ("hey, ", "hi alfred, ", "okay, ", "Alfred, ", "um ", "so ", "please ", "Mia, ")
+PEOPLE = ("Mia", "Tom", "mom", "my wife", "her", "them", "alfred", "Kevin")
+
 
 def _join(*parts: str) -> str:
     return " ".join(p for p in parts if p)
@@ -263,6 +331,7 @@ def rows() -> list[tuple[str, dict]]:
     for prev in FOLLOW_PREVIOUS:
         out += [(_join(o, d), {"prev": prev}) for o in FOLLOW_OPENERS for d in follow_days]
         out += [(_join(o, d) + "?", {"prev": prev}) for o in ("and",) for d in follow_days]
+    out += _framed()
     seen, unique = set(), []
     for said, flags in out:
         key = key_of(said, flags)
@@ -270,6 +339,36 @@ def rows() -> list[tuple[str, dict]]:
             seen.add(key)
             unique.append((said, flags))
     return unique
+
+
+def _framed() -> list[tuple[str, dict]]:
+    """The core asks in the frames the narrowing strips or refuses: a word the base refused where
+    a name and a comma go, the openers and closers of speech and both at once, writes, someone
+    else, and runs of space (each judged against the same words single-spaced: `spaced_twin`)."""
+    out = [(s, {}) for s in CORE]
+    for word, shape, s in itertools.product(REFUSED_WORDS, REFUSED_OPENERS, CORE):
+        out.append((shape.format(W=word.capitalize(), w=word) + s, {}))
+    out += [(o + s, {}) for o in OPENERS for s in CORE]
+    out += [(s + c, {}) for c in CLOSERS for s in CORE]
+    out += [(o + s + c, {}) for o in OPENERS[::4] for s in CORE[::4] for c in CLOSERS[::3]]
+    out += [(g + w, {}) for g in GREETINGS for w in WRITES]
+    for w, s, j in itertools.product(WRITES, CORE, (" and ", ", ", " then ", ". ")):
+        out += [(s + j + w, {}), (w + j + s, {})]
+    for p, s in itertools.product(PEOPLE, CORE):
+        out += [(f"{shape} {s}", {}) for shape in (f"tell {p}", f"ask {p}", f"{p},", f"hey {p},")]
+    for s in CORE:
+        gaps = s.split(" ")
+        out += [("  " + s + "  ", {}), (s.replace(" ", "  "), {})]
+        out += [(" ".join(gaps[:i]) + "  " + " ".join(gaps[i:]), {}) for i in range(1, len(gaps))]
+    decorated = [_join(f, d) for f in DAY_FORMS for d in DECORATED_DAYS] + list(OTHERS)
+    out += [(s.replace(" ", "  "), {}) for s in decorated]
+    return out
+
+
+def spaced_twin(said: str) -> str:
+    """The same words with each run of space made one: the head reads a sentence as its twin
+    (`router_reads.calm`), so a row is judged against what the base read for the twin too."""
+    return " ".join(said.split())
 
 
 def key_of(said: str, flags: dict) -> str:
