@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -57,6 +58,7 @@ import com.kevin.legion.ui.common.SectionHeader
 import com.kevin.legion.ui.help.VoiceGuideData
 import com.kevin.legion.util.Temp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
@@ -112,8 +114,16 @@ fun AssistantSettingsScreen(
     // Why streaming is paused after faults and until when, or null ([SttStreamBreaker.pausedWords]).
     fun streamPausedNow() = SttStreamBreaker.PROCESS.pausedWords(
         SystemClock.elapsedRealtime(), System.currentTimeMillis(), ZoneId.systemDefault(),
+        DateFormat.is24HourFormat(context),
     )
     var streamPaused by remember { mutableStateOf(streamPausedNow()) }
+    // The note goes once the time it names passes, not only on the next visit.
+    LaunchedEffect(streamPaused) {
+        val now = SystemClock.elapsedRealtime()
+        val off = SttStreamBreaker.PROCESS.off(now) ?: return@LaunchedEffect
+        delay(off.until - now)
+        streamPaused = streamPausedNow()
+    }
     var timeOfDayLines by remember { mutableStateOf(VoiceEngineSettings.timeOfDayLines(context)) }
     var routerReads by remember { mutableStateOf(RouterReadSettings.on(context)) }
     var bluetoothMic by remember { mutableStateOf(VoiceTurnSettings.bluetoothMic(context)) }
@@ -151,6 +161,7 @@ fun AssistantSettingsScreen(
         enabled = AssistantIgnition.isEnabled(context)
         wakeWordOn = WakeWordPreferences.isEnabled(context)
         temperatureUnit = Temp.unit(context)
+        streamPaused = streamPausedNow()
     }
 
     // Step 2 of the ignition chain: RECORD_AUDIO. Only reached once POST_NOTIFICATIONS is

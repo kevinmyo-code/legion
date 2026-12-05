@@ -30,7 +30,7 @@ class VoiceTurnRowNoteTest {
         breaker.settle("socket_closed", 0)
         breaker.settle("socket_closed", 0)
         val wall = Instant.parse("2026-12-05T09:30:00Z").toEpochMilli()
-        val note = breaker.pausedWords(0, wall, ZoneOffset.UTC)
+        val note = breaker.pausedWords(0, wall, ZoneOffset.UTC, hour24 = true)
         rule.setContent {
             LegionTheme {
                 VoiceTurnRow(

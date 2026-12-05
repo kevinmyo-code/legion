@@ -3,6 +3,7 @@ package com.kevin.legion.service.cascade
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Whether the streaming transcriber ([StreamingGeminiStt]) may open a socket, for the whole process.
@@ -97,13 +98,15 @@ internal class SttStreamBreaker {
 
     /**
      * Settings' line under the streaming switch while it is off at [now]: why, and the time on the
-     * phone's clock ([wallNow], [zone]) it is tried again. Null while it may stream.
+     * phone's clock ([wallNow], [zone]) it is tried again, in the phone's 12- or 24-hour form
+     * ([hour24]). Null while it may stream.
      */
     @Synchronized
-    fun pausedWords(now: Long, wallNow: Long, zone: ZoneId): String? {
+    fun pausedWords(now: Long, wallNow: Long, zone: ZoneId, hour24: Boolean): String? {
         val o = off(now) ?: return null
         val at = Instant.ofEpochMilli(wallNow + (o.until - now)).atZone(zone)
-        return "Paused after ${reasonWords(o.reason)}, trying again at ${HOUR_MINUTE.format(at)}"
+        val clock = if (hour24) HOUR_MINUTE else HOUR_MINUTE_12
+        return "Paused after ${reasonWords(o.reason)}, trying again at ${clock.format(at)}"
     }
 
     /** Off from [now]; nothing when it already is (an overlapping utterance's fault). */
@@ -140,6 +143,7 @@ internal class SttStreamBreaker {
         )
 
         private val HOUR_MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+        private val HOUR_MINUTE_12: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
 
         /** A fault token as Settings says it; never the token itself. */
         private fun reasonWords(token: String): String = when {

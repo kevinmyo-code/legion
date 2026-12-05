@@ -193,17 +193,24 @@ class SttStreamBreakerTest {
         val zone = java.time.ZoneOffset.UTC
         // Monotonic 5 s in; the phone's clock reads 14:00:00 UTC.
         val wall = java.time.Instant.parse("2026-12-05T14:00:00Z").toEpochMilli()
-        assertNull(b.pausedWords(5_000, wall, zone))
+        fun said(breaker: SttStreamBreaker, now: Long, wallNow: Long) =
+            breaker.pausedWords(now, wallNow, zone, hour24 = true)
+        assertNull(said(b, 5_000, wall))
         b.settle("final_timeout", 5_000)
         b.settle("final_timeout", 5_000)
-        assertEquals("Paused after slow answers, trying again at 15:00", b.pausedWords(5_000, wall, zone))
+        assertEquals("Paused after slow answers, trying again at 15:00", said(b, 5_000, wall))
         // Half an hour later on both clocks: the same hour back on.
         val half = SttStreamBreaker.OFF_MS / 2
-        assertEquals("Paused after slow answers, trying again at 15:00", b.pausedWords(5_000 + half, wall + half, zone))
+        assertEquals("Paused after slow answers, trying again at 15:00", said(b, 5_000 + half, wall + half))
         val key = SttStreamBreaker()
         key.settle("server_error_auth", 0)
-        assertEquals("Paused after a refused key, trying again at 15:00", key.pausedWords(0, wall, zone))
-        assertNull("over once the hour is up", b.pausedWords(5_000 + SttStreamBreaker.OFF_MS, wall, zone))
+        assertEquals("Paused after a refused key, trying again at 15:00", said(key, 0, wall))
+        assertEquals(
+            "a phone on the 12-hour clock reads it that way",
+            "Paused after a refused key, trying again at 3:00 PM",
+            key.pausedWords(0, wall, zone, hour24 = false),
+        )
+        assertNull("over once the hour is up", said(b, 5_000 + SttStreamBreaker.OFF_MS, wall))
     }
 
     @Test
