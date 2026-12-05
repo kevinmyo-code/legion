@@ -236,7 +236,7 @@ def test_a_tiny_budget_drops_whole_passages_but_keeps_one(monkeypatch):
 
 
 def test_a_question_the_docs_do_not_cover_finds_nothing():
-    assert search("kubernetes terraform") == []
+    assert search("kubernetes helm") == []
 
 
 # =============================================================================
@@ -256,7 +256,7 @@ def test_an_empty_question_is_refused_in_words(query):
 
 
 def test_an_uncovered_question_says_the_docs_do_not_cover_it():
-    result = _run({"query": "kubernetes terraform"})
+    result = _run({"query": "kubernetes helm"})
     assert not result.is_error
     assert "do not cover" in result.text
     assert result.structured["passages"] == []
