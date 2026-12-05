@@ -10,11 +10,11 @@ import org.json.JSONObject
  * car is fine." (CLAUDE.md sec 7, the honesty clause: no outcome verb).
  *
  * Two timings:
- * - [slow]: a tool with its own model call or a network hop (the specialists, mail, the brief, the
- *   engine, Claude). Said as the call starts.
- * - otherwise (local reads and every write): said only if the tool is still running after
- *   [FAST_DELAY_MS]. A write can be refused by the guard at once; a line at its start could describe
- *   something that never ran.
+ * - [Plan.slow]: an engine tool the engine itself calls slow ([KIND_SLOW]). Said as the call starts.
+ * - every other call, the phone's own tools included: said only if the tool is still running after
+ *   [FAST_DELAY_MS]. Timed, never judged by name (12-04: `day` was slow by name, so "what time is it",
+ *   a 3 to 6 ms read, was told "Checking your day."). A write can be refused by the guard at once; a
+ *   line at its start could describe something that never ran.
  *
  * Every line is a scripted clip ([ScriptedLines.KEEP], warmed and kept on disk like the fillers), so it
  * plays from memory or not at all. Pure: no clock, no Android.
@@ -216,8 +216,8 @@ internal object ToolFillers {
     const val SILENT_KEY = "silent"
 
     /**
-     * The line for this round: a slow read first (the one the wait is for), else the first other
-     * call, said late. A write is never slow (the guard may refuse it at once).
+     * The line for this round: an engine-slow read first (the one the wait is for), else the first
+     * other call, said late. A write is never slow (the guard may refuse it at once).
      */
     fun plan(calls: List<Call>): Plan? {
         val keyed = calls.mapNotNull { c -> keyOf(c.name, c.args)?.let { it to c } }
@@ -227,9 +227,8 @@ internal object ToolFillers {
         return Plan(key, LINES[key] ?: GENERIC, slow = slow != null)
     }
 
-    /** Said as it starts: the engine called it slow, or the phone's own slow read. */
-    private fun isSlow(c: Call): Boolean =
-        if (c.kind != null) c.kind == KIND_SLOW else c.name in ScriptedLines.SLOW_TOOLS
+    /** Said as it starts: only what the engine calls slow. A phone tool earns its line by running long. */
+    private fun isSlow(c: Call): Boolean = c.kind == KIND_SLOW
 
     /**
      * What to say now and what to fetch for next time: the tool's own line when its audio is in

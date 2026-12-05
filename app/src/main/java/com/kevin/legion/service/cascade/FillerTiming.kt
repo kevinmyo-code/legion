@@ -7,13 +7,14 @@ package com.kevin.legion.service.cascade
  * | What | When |
  * |---|---|
  * | Acknowledgement ([Backchannel]) | at eot ([ACK_DELAY_MS]), from memory only |
- * | First wait line ([WaitFillers]) | [FIRST_WAIT_GAP_MS] after the last filler ended (~2.0 s from eot) |
- * | Each further wait line | [NEXT_WAIT_GAP_MS] after the one before ended |
- * | Task line ([ToolFillers]) | not within [SPACING_MS] of the acknowledgement's end |
+ * | First holding line | wait line: [FIRST_WAIT_GAP_MS] after the acknowledgement ended (~2.0 s from eot) |
+ * | | task line: [SPACING_MS] after the acknowledgement ended, its tool still running |
+ * | Each further holding line | [NEXT_WAIT_GAP_MS] after the one before ended, a wait line or a task line alike |
  * | Cap, all kinds | [MAX_PER_TURN] a turn |
  *
- * Before (shipped 263250616): acknowledgement at eot + 600 ms, first wait line 1.8 s after the last
- * filler ended. When no acknowledgement played, the first sound was the wait line at 1.8 s.
+ * A holding line is a wait line ([WaitFillers]) or a task line ([ToolFillers]): one spacing rule for
+ * both ([holdingAtMs]). Before 12-04 each kind had its own clock, so a wait line at 2.1 s was followed
+ * 0.2 to 1.3 s later by a task line, three clips inside 4 s on a phone-loop turn.
  */
 internal object FillerTiming {
     /** The acknowledgement starts as soon as his turn is decided over. */
@@ -29,7 +30,7 @@ internal object FillerTiming {
     /** The first wait line: this long after the last filler ended (or eot, with none). */
     const val FIRST_WAIT_GAP_MS = 1_500L
 
-    /** Each further wait line: this long after the one before ended. */
+    /** Each holding line after the first: this long after the one before ended. */
     const val NEXT_WAIT_GAP_MS = 2_500L
 
     /** Never two clips back to back: a task line waits this long after the acknowledgement's end. */
@@ -40,4 +41,56 @@ internal object FillerTiming {
      * wait sounded like a stutter. The acknowledgement still plays every turn.
      */
     const val MAX_PER_TURN = 4
+
+    /**
+     * When the next holding line may start, [holdingSaid] of them already said this turn and the last
+     * filler of any kind ended at [lastFillerEndAtMs]. After a holding line, [NEXT_WAIT_GAP_MS],
+     * whichever kind it was and whichever kind comes next. Before any: a [task] line (it names the work
+     * that is running) [SPACING_MS] after the acknowledgement, a wait line [FIRST_WAIT_GAP_MS].
+     */
+    fun holdingAtMs(lastFillerEndAtMs: Long, holdingSaid: Int, task: Boolean): Long = lastFillerEndAtMs + when {
+        holdingSaid > 0 -> NEXT_WAIT_GAP_MS
+        task -> SPACING_MS
+        else -> FIRST_WAIT_GAP_MS
+    }
+
+    enum class Kind { ACK, WAIT, TASK }
+
+    /** One filler of a turn: its kind and when it starts, ms from eot. */
+    data class Heard(val kind: Kind, val atMs: Long)
+
+    /** A phone tool that ran from [startAtMs] to [endAtMs], ms from eot. */
+    data class ToolRun(val startAtMs: Long, val endAtMs: Long)
+
+    /**
+     * The fillers a phone-loop turn plays, as a timeline a test and a reader can check: the
+     * acknowledgement at eot, [ackMs] long; [tool] (null: none); the answer's audio ready at
+     * [answerAtMs]; each holding line [clipMs] long. The rules the session runs: a task line only for a
+     * tool still running [ToolFillers.FAST_DELAY_MS] after it started, every holding line by
+     * [holdingAtMs], at most [MAX_PER_TURN] in all, nothing that would start once the answer is ready.
+     * Where a task line and a wait line fall due at once the session plays whichever asks first; this
+     * gives it to the task line.
+     */
+    fun turn(ackMs: Long, tool: ToolRun?, answerAtMs: Long, clipMs: Long): List<Heard> {
+        val heard = mutableListOf(Heard(Kind.ACK, 0))
+        var lastEnd = ackMs
+        var holding = 0
+        var taskOwed = tool != null
+        while (heard.size < MAX_PER_TURN) {
+            val waitAt = WaitFillers.nextAtMs(lastEnd, holding, heard.size) ?: break
+            val taskAt = tool?.takeIf { taskOwed }?.let {
+                maxOf(it.startAtMs + ToolFillers.FAST_DELAY_MS, holdingAtMs(lastEnd, holding, task = true))
+                    .takeIf { at -> at < it.endAtMs }
+            }
+            if (taskAt == null) taskOwed = false
+            val taskFirst = taskAt?.takeIf { it <= waitAt }
+            val at = taskFirst ?: waitAt
+            if (at >= answerAtMs) break
+            heard += Heard(if (taskFirst != null) Kind.TASK else Kind.WAIT, at)
+            if (taskFirst != null) taskOwed = false
+            holding++
+            lastEnd = at + clipMs
+        }
+        return heard
+    }
 }

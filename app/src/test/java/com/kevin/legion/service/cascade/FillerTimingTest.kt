@@ -1,0 +1,75 @@
+package com.kevin.legion.service.cascade
+
+import com.kevin.legion.service.cascade.FillerTiming.Heard
+import com.kevin.legion.service.cascade.FillerTiming.Kind.ACK
+import com.kevin.legion.service.cascade.FillerTiming.Kind.TASK
+import com.kevin.legion.service.cascade.FillerTiming.Kind.WAIT
+import com.kevin.legion.service.cascade.FillerTiming.ToolRun
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * What a phone-loop turn sounds like (12-04): the acknowledgement, then holding lines (wait lines and
+ * task lines) on one spacing rule. Times are ms from the end-of-turn decision; the turns replay the
+ * 12-04 phone run's timings with an 800 ms holding line.
+ */
+class FillerTimingTest {
+    private val clip = 800L
+
+    @Test
+    fun `a 2 s turn is the acknowledgement alone`() {
+        val heard = FillerTiming.turn(ackMs = 600, tool = null, answerAtMs = 2_000, clipMs = clip)
+        assertEquals(listOf(Heard(ACK, 0)), heard)
+    }
+
+    @Test
+    fun `a 4 s turn with an instant tool gets one wait line and no task line`() {
+        // "what's on tomorrow": the calendar read started at 2,398 and took 77 ms; the answer at 4,023.
+        // Before: acknowledgement, "Still on it." at 2,228, then a task line at 2,410: three clips.
+        val heard = FillerTiming.turn(ackMs = 637, tool = ToolRun(2_398, 2_475), answerAtMs = 4_023, clipMs = clip)
+        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 2_137)), heard)
+    }
+
+    @Test
+    fun `an 8 s turn gets a line at about 2 s and one at about 5 s, the second naming the tool still running`() {
+        val slowTool = FillerTiming.turn(ackMs = 600, tool = ToolRun(2_000, 7_000), answerAtMs = 8_000, clipMs = clip)
+        // 600 + 1,500 = 2,100; it ends at 2,900; 2,900 + 2,500 = 5,400, the tool still running; 6,200 + 2,500 > 8,000.
+        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 2_100), Heard(TASK, 5_400)), slowTool)
+        val noTool = FillerTiming.turn(ackMs = 600, tool = null, answerAtMs = 8_000, clipMs = clip)
+        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 2_100), Heard(WAIT, 5_400)), noTool)
+    }
+
+    @Test
+    fun `a tool already running when the first line is due names itself instead of the wait line`() {
+        // A specialist started at 1,200: still running at 1,900, before the wait line's 2,100.
+        val heard = FillerTiming.turn(ackMs = 600, tool = ToolRun(1_200, 6_000), answerAtMs = 6_500, clipMs = clip)
+        assertEquals(listOf(Heard(ACK, 0), Heard(TASK, 1_900), Heard(WAIT, 5_200)), heard)
+    }
+
+    @Test
+    fun `within 4 s at most one holding line, and no two holding lines inside the gap, for any timing`() {
+        for (ack in 300L..700L step 200) {
+            for (len in listOf(WaitFillers.MIN_CLIP_MS, clip, WaitFillers.MAX_CLIP_MS)) {
+                for (start in 1_000L..6_000L step 250) {
+                    for (runs in listOf(0L, 50L, 700L, 1_500L, 3_000L, 6_000L)) {
+                        for (answer in listOf(2_000L, 3_000L, 4_000L, 6_000L, 8_000L, 12_000L)) {
+                            val heard = FillerTiming.turn(ack, ToolRun(start, start + runs), answer, len)
+                            val holding = heard.filter { it.kind != ACK }
+                            val case = "ack=$ack clip=$len tool=$start+$runs answer=$answer: $heard"
+                            if (answer <= 4_000) assertTrue(case, holding.size <= 1)
+                            holding.zipWithNext { a, b ->
+                                assertTrue(case, b.atMs - (a.atMs + len) >= FillerTiming.NEXT_WAIT_GAP_MS)
+                            }
+                            // A task line only for a tool still running FAST_DELAY_MS after it started.
+                            holding.filter { it.kind == TASK }.forEach {
+                                assertTrue(case, it.atMs >= start + ToolFillers.FAST_DELAY_MS && it.atMs < start + runs)
+                            }
+                            assertTrue(case, heard.size <= FillerTiming.MAX_PER_TURN)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

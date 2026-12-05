@@ -740,29 +740,6 @@ object ScriptedLines {
                 WaitLinePools.ALL + com.kevin.legion.service.Farewells.SPOKEN + ClosingLines.LINES +
                 FIXED_DONE_LINES + CallPickup.warmable(com.kevin.legion.ai.ALFRED.defaultName)
             ).toSet()
-
-    /**
-     * The lookups a filler is said for, by the name the model calls (2026-11-16: the router rename
-     * left this list on the old names, and the filler fired once in 15 tool turns). Every one is
-     * followed by a second model round, so the answer is at least that round (~0.7 s) plus the first
-     * TTS audio (~0.66 s) away when it is said:
-     * - `look_up` and `ask`: the specialist routers, each its own model call (~1 s measured);
-     * - `day`: the calendar, the brief (7.5 s with news, measured), parcel and flight mail;
-     * - `ask_engine`, `ask_mail`: the engine's assistant and mail, when called directly;
-     * - the old specialist names, which `ask` still carries as its domain values (Live ran the four
-     *   reads NON_BLOCKING for that reason).
-     * Not here: `phone`, `car`, `manage_item` and the other action tools (writes and instant local
-     * reads, a filler there is noise), `end_conversation`. Only names reach this check, not the
-     * action, so a `day` write (complete_task) gets the filler too; it claims nothing either way.
-     */
-    val SLOW_TOOLS: Set<String> = setOf(
-        "look_up", "ask", "day", "ask_engine", "ask_mail",
-        "ask_fleet", "ask_body", "ask_goals", "ask_pantry", "ask_money", "ask_area",
-    )
-
-    /** A filler is due: a slow tool was asked for and nothing of the answer has been written yet. */
-    fun fillerDue(toolNames: List<String>, anyText: Boolean, fillerPlayed: Boolean): Boolean =
-        !anyText && !fillerPlayed && toolNames.any { it in SLOW_TOOLS }
 }
 
 /** The cascade's `LIVE_LATENCY` lines. The `key_ms=<n>` shape `tools/voice_latency.py` reads. */
