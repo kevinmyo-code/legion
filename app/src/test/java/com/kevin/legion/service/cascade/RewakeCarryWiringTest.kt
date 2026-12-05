@@ -102,7 +102,7 @@ class RewakeCarryWiringTest {
         val s = session()
         assertTrue(
             "his turns and their drafts",
-            s.contains("CascadePrompt.contents(carriedBlock + history, heard, turnPreamble())"),
+            s.contains("CascadePrompt.contents(carriedBlock + history, heard, turnPreamble(), now)"),
         )
         // The note is the prompt's own, never part of what this conversation leaves behind, so a
         // second re-wake cannot stack notes.

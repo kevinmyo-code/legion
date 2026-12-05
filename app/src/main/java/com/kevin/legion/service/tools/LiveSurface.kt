@@ -253,7 +253,7 @@ internal object LiveSurface {
                 ),
                 Action(
                     "get_current_time", "get_current_time",
-                    "the date and time now; call whenever the answer depends on them, never guess",
+                    "the date and time now, only when his turn has no [Said at] stamp; never guess",
                 ),
                 // Standing watches (was its own declaration, ADR 0083).
                 Action("watch_list", "watch", "his standing alerts, with ids", mapOf("action" to "list")),

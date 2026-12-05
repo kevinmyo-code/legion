@@ -7,6 +7,7 @@ import com.kevin.legion.service.TextChatEngine
 import com.kevin.legion.service.checkin.ClosingLines
 import com.kevin.legion.service.tools.LiveSurface
 import com.kevin.legion.service.tools.ToolReads
+import com.kevin.legion.service.tools.day.ChecklistAdds
 import com.kevin.legion.service.tools.day.RelativeDay
 import com.kevin.legion.service.tools.day.SpokenClock
 import com.kevin.legion.service.turn.AudioRoute
@@ -496,6 +497,8 @@ object ScriptedLines {
         val confirmed: Boolean = true,
         /** A router's write (`ask_*`): its own words may carry more than the change ([ClosingRound]). */
         val router: Boolean = false,
+        /** What code says for the lines of a several-line add that did not go in ([ChecklistAdds.Missed]). */
+        val missed: String? = null,
     ) {
         /** What code says for it when it went through: a phrase, the generic line, or nothing. */
         val said: Boolean get() = ok && changed && !silent
@@ -541,6 +544,7 @@ object ScriptedLines {
             silent = name in SILENT || "$name/$action" in SILENT,
             confirmed = confirmed,
             router = router,
+            missed = ChecklistAdds.missedOf(response).line(),
         )
     }
 
@@ -578,6 +582,8 @@ object ScriptedLines {
         val parts = mutableListOf<String>()
         if (kept.isNotEmpty()) parts += doneText(kept + listOfNotNull("and $more more".takeIf { more > 0 }))
         if (generic) parts += GENERIC_DONE
+        // A several-line add that went in only in part: what did not go in is said too, never left to the model.
+        said.mapNotNull { it.missed }.forEach { parts += it }
         unconfirmedLine(unsure)?.let { parts += it }
         return parts.joinToString(" ").replace("?", "").ifEmpty { null }
     }

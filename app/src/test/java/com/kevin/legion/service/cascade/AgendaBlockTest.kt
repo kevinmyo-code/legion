@@ -222,4 +222,15 @@ class AgendaBlockTest {
         val none = AgendaBlock.unavailable(AgendaBlock.READ_FAILED)
         assertEquals(none, AgendaBlock.current(none, 0L, null, readAt + AgendaBlock.MAX_AGE_MS * 2, zone))
     }
+
+    @Test
+    fun `the block holds today only as a fresh real read, never unavailable, withdrawn or aged out`() {
+        val block = "TODAY'S AGENDA, invented."
+        assertTrue(AgendaBlock.holdsToday(block, readAt, null, readAt + 60_000L, zone))
+        assertFalse(AgendaBlock.holdsToday("", readAt, null, readAt, zone))
+        assertFalse(AgendaBlock.holdsToday(block, readAt, LocalTime.of(9, 10), readAt + 60_000L, zone))
+        assertFalse(AgendaBlock.holdsToday(block, readAt, null, readAt + AgendaBlock.MAX_AGE_MS + 1, zone))
+        val none = AgendaBlock.unavailable(AgendaBlock.READ_FAILED)
+        assertFalse(AgendaBlock.holdsToday(none, 0L, null, readAt, zone))
+    }
 }

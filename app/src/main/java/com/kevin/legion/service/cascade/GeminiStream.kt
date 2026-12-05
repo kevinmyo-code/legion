@@ -73,6 +73,9 @@ class StreamedTurn {
     var events = 0
         private set
 
+    /** Each part's kind in arrival order ([RoundTrace.kindOf]), and `grounding` when its metadata first came. */
+    val kinds = mutableListOf<String>()
+
     @Suppress("CyclomaticComplexMethod") // one branch per kind of part the stream can carry
     fun onEvent(ev: JSONObject, onText: (String) -> Unit = {}) {
         events++
@@ -83,11 +86,15 @@ class StreamedTurn {
             ?.let { blockReason = it }
         val cand = ev.optJSONArray("candidates")?.optJSONObject(0) ?: return
         cand.optString("finishReason").takeIf { it.isNotBlank() }?.let { finishReason = it }
-        if (cand.optJSONObject("groundingMetadata") != null) grounded = true
+        if (cand.optJSONObject("groundingMetadata") != null && !grounded) {
+            grounded = true
+            kinds.add(RoundTrace.GROUNDING)
+        }
         val ps = cand.optJSONObject("content")?.optJSONArray("parts") ?: return
         for (i in 0 until ps.length()) {
             val p = ps.optJSONObject(i) ?: continue
             parts.put(p)
+            kinds.add(RoundTrace.kindOf(p))
             p.optJSONObject("functionCall")?.let { fc ->
                 val name = fc.optString("name")
                 if (name.isNotBlank()) {

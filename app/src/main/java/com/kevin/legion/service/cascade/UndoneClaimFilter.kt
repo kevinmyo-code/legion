@@ -1,5 +1,6 @@
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.service.tools.day.ChecklistAdds
 import org.json.JSONObject
 
 /**
@@ -23,10 +24,31 @@ internal class UndoneWrites {
     @get:Synchronized
     val blocking: Boolean get() = failed.isNotEmpty()
 
+    /**
+     * One write's outcome, item by item (12-04 review, N3): a call that names several lines (`items`)
+     * records each, and [missed] (the lines of a call that went through that did not go in) are
+     * failures of their own. A line not understood is held under no name, as the "add what?" case is.
+     * Successes first, so a line that went in never clears the hold a line beside it put there.
+     */
     @Synchronized
-    fun record(tool: String, args: JSONObject, done: Boolean, confirmed: Boolean = true) {
+    fun record(
+        tool: String,
+        args: JSONObject,
+        done: Boolean,
+        confirmed: Boolean = true,
+        missed: ChecklistAdds.Missed = ChecklistAdds.Missed.NONE,
+    ) {
         val base = tool + "/" + args.optString("action") + "/"
-        val label = itemOf(args)
+        val named = missed.named.map { normal(it) }.toSet()
+        val unclear = missed.unclear.map { normal(it) }.toSet()
+        val labels = itemsOf(args).filter { normal(it) !in unclear }.ifEmpty { listOf("") }
+        val (went, stands) = labels.partition { done && normal(it) !in named }
+        went.forEach { one(base, it, true, confirmed) }
+        stands.forEach { one(base, it, false, confirmed) }
+        if (missed.unclear.isNotEmpty()) one(base, "", false, confirmed)
+    }
+
+    private fun one(base: String, label: String, done: Boolean, confirmed: Boolean) {
         val key = base + normal(label)
         if (!done) {
             failed[key] = label
@@ -65,6 +87,17 @@ internal class UndoneWrites {
         /** The item a call is about, as the caller wrote it; blank when it names none. */
         fun itemOf(args: JSONObject): String =
             ITEM_KEYS.map { args.optString(it).trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+
+        // A call that names several things (a several-line add): an array, so read entry by entry.
+        private const val ITEMS = "items"
+
+        /** Every item a call is about: each text entry of `items`, then [itemOf]; repeats dropped. */
+        fun itemsOf(args: JSONObject): List<String> {
+            val listed = args.optJSONArray(ITEMS)?.let { arr ->
+                (0 until arr.length()).mapNotNull { (arr.opt(it) as? String)?.trim() }
+            }.orEmpty()
+            return (listed + itemOf(args)).filter { it.isNotEmpty() }.distinctBy { normal(it) }
+        }
 
         private fun normal(s: String) = s.lowercase().replace(NOT_WORD, " ").trim()
     }
