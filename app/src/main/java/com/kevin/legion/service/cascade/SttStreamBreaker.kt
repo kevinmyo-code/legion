@@ -1,14 +1,20 @@
 package com.kevin.legion.service.cascade
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
 /**
  * Whether the streaming transcriber ([StreamingGeminiStt]) may open a socket, for the whole process.
  * One instance ([PROCESS]) is handed to every conversation's transcriber by
  * [CascadeSession.defaultCloudSpeech], so a service that hangs costs one wait, not one per conversation:
  * most conversations are one or two turns, and a per-conversation count would never trip.
  *
- * - A refusal that would only come again ([FATAL]) turns streaming off at once.
- * - Any other fault counts: [FAULTS_IN_A_ROW] in a row, or [FAULTS_IN_WINDOW] within [OFF_MS], turn
- *   it off. After a fault the next final wait is the short one ([shortWait]).
+ * - A refusal that would only come again ([FATAL]: the key, a bad request) turns streaming off at once.
+ * - Any other fault counts, a busy service (429, 503) included: [FAULTS_IN_A_ROW] in a row, or
+ *   [FAULTS_IN_WINDOW] within [OFF_MS], turn it off. After a fault the next final wait is the short
+ *   one ([shortWait]).
  * - Off lasts [OFF_MS], doubled on each trip with no prompt final between ([MAX_DOUBLINGS]). When it
  *   ends, one utterance probes on the short wait, and one more fault turns it off again.
  * - A prompt final clears the trip, the run and the doubling; the window's faults only age out.
@@ -17,7 +23,9 @@ package com.kevin.legion.service.cascade
  *
  * In memory only. A process restart pays one more trip (at most [LiveSttWire.FINAL_TIMEOUT_MS] plus
  * [LiveSttWire.PROMPT_FINAL_MS]); keeping it across restarts would need storage this pure class does
- * not have, for one wait per restart. Every method takes the caller's clock, so a test drives time.
+ * not have, for one wait per restart. Every method takes the caller's clock, so a test drives time;
+ * production's is [android.os.SystemClock.elapsedRealtime], which a change of the phone's time does
+ * not move. Switching streaming off and on in Settings clears it ([reset]).
  */
 internal class SttStreamBreaker {
     /** Off since [at] for [forMs], because of [reason]. */
@@ -79,6 +87,28 @@ internal class SttStreamBreaker {
         }
     }
 
+    /** He switched streaming off and on again: no pause, no run of faults, no doubling stands. */
+    @Synchronized
+    fun reset() {
+        current = null
+        trips = 0
+        inARow = 0
+        recent.clear()
+    }
+
+    /**
+     * Settings' line under the streaming switch while it is off at [now]: why, and the time on the
+     * phone's clock ([wallNow], [zone]) it is tried again, in the phone's 12- or 24-hour form
+     * ([hour24]). Null while it may stream.
+     */
+    @Synchronized
+    fun pausedWords(now: Long, wallNow: Long, zone: ZoneId, hour24: Boolean): String? {
+        val o = off(now) ?: return null
+        val at = Instant.ofEpochMilli(wallNow + (o.until - now)).atZone(zone)
+        val clock = if (hour24) HOUR_MINUTE else HOUR_MINUTE_12
+        return "Paused after ${reasonWords(o.reason)}, trying again at ${clock.format(at)}"
+    }
+
     /** Off from [now]; nothing when it already is (an overlapping utterance's fault). */
     private fun trip(token: String, now: Long): Off? {
         if (off(now) != null) return null
@@ -103,12 +133,34 @@ internal class SttStreamBreaker {
         const val FAULTS_IN_A_ROW = 2
         const val FAULTS_IN_WINDOW = 3
 
-        /** Refusals that would only come again: streaming is off at once ([OFF_MS]). */
+        /**
+         * Refusals that would only come again: streaming is off at once ([OFF_MS]). A busy service
+         * (`server_error_quota`, `server_error_unavailable`) is not one: it counts as a fault.
+         */
         val FATAL = setOf(
             "server_error_auth",
-            "server_error_quota",
             "server_error_bad_request",
-            StreamingGeminiStt.SETUP_REFUSED,
+        )
+
+        private val HOUR_MINUTE: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+        private val HOUR_MINUTE_12: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+
+        /** A fault token as Settings says it; never the token itself. */
+        private fun reasonWords(token: String): String = when {
+            token == "server_error_auth" -> "a refused key"
+            token == "server_error_bad_request" -> "a refused request"
+            token.startsWith("server_error_") -> "a busy service"
+            token in SLOW -> "slow answers"
+            token.endsWith("_network") || token == StreamingGeminiStt.SOCKET_CLOSED -> "dropped connections"
+            else -> "errors"
+        }
+
+        private val SLOW = setOf(
+            "final_timeout",
+            "no_final_after_interim",
+            "no_final_after_end",
+            StreamingGeminiStt.SLOW_FINAL,
+            StreamingGeminiStt.SETUP_TIMEOUT,
         )
 
         /** Signs of a noisy room, not of a broken service: the turn pays the batch call it would anyway. */

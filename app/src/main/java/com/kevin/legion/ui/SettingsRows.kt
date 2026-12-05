@@ -852,7 +852,14 @@ private fun PreviewProactiveSpeechOff() = LegionTheme {
  * the next conversation; the explanation says so.
  */
 @Composable
-fun VoiceTurnRow(title: String, explanation: String, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+fun VoiceTurnRow(
+    title: String,
+    explanation: String,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    /** A state the switch alone does not show (streaming paused after faults); null for none. */
+    note: String? = null,
+) {
     val sem = LocalLegionSemantics.current
     Surface(Modifier.fillMaxWidth(), tonalElevation = 1.dp) {
         Row(
@@ -867,6 +874,7 @@ fun VoiceTurnRow(title: String, explanation: String, enabled: Boolean, onToggle:
                     style = LegionType.stamp,
                     color = sem.faint,
                 )
+                note?.let { Text(it, style = LegionType.stamp, color = MaterialTheme.colorScheme.onSurface) }
             }
             DeckSwitch(checked = enabled, onCheckedChange = onToggle)
         }

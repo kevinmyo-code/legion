@@ -61,6 +61,44 @@ class SeveralLinesHoldClaimsTest {
         assertFalse(state.undone.blocking)
     }
 
+    // Review r1 B1: a claim that names a line that went in is still dropped while another failure
+    // stands. Kept, each of these says more than went in; a rare dropped true claim is the stated cost.
+
+    @Test
+    fun `a claim naming the line that went in and the one not understood is not spoken`() {
+        val state = TurnState()
+        val unclear = ChecklistAdds.NotAdded("it", ChecklistAdds.NAMES_NOTHING, asks = true)
+        state.noteWrite("manage_checklist", several("milk", "it"), result(listOf("milk"), listOf(unclear)), true)
+        assertEquals("", spoken(state, "Added milk and it to your list."))
+    }
+
+    @Test
+    fun `a claim naming the line that went in and part of one that did not is not spoken`() {
+        val state = TurnState()
+        val notSaved = ChecklistAdds.NotAdded("organic eggs", ChecklistAdds.NOT_SAVED)
+        val partial = result(listOf("milk"), listOf(notSaved))
+        state.noteWrite("manage_checklist", several("milk", "organic eggs"), partial, true)
+        assertEquals("", spoken(state, "Added milk and eggs."))
+    }
+
+    @Test
+    fun `a claim naming the line that went in and a reminder that failed is not spoken`() {
+        val state = TurnState()
+        state.noteWrite("manage_checklist", one("milk"), result(listOf("milk"), emptyList()), true)
+        val reminder = JSONObject().put("action", "set").put("text", "call the dentist")
+        state.noteWrite("set_reminder", reminder, JSONObject().put("success", false), true)
+        assertEquals("", spoken(state, "Milk's on your list and I've set your reminder."))
+    }
+
+    @Test
+    fun `a claim naming the line that went in and everything else is not spoken`() {
+        val state = TurnState()
+        val notSaved = ChecklistAdds.NotAdded("peanut butter", ChecklistAdds.NOT_SAVED)
+        val partial = result(listOf("milk"), listOf(notSaved))
+        state.noteWrite("manage_checklist", several("milk", "peanut butter"), partial, true)
+        assertEquals("", spoken(state, "Milk and everything else is on your list."))
+    }
+
     @Test
     fun `an add where nothing went in holds every line it named`() {
         val state = TurnState()

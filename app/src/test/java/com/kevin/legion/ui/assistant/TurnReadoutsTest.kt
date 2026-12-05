@@ -55,6 +55,33 @@ class TurnReadoutsTest {
     }
 
     @Test
+    fun `a wall clock that stepped mid-turn shows dashes, never a negative or absurd figure`() {
+        // Turn-timing review r2, 9: a network time sync between two marks moved every later one.
+        val back = TurnReadouts.readout(
+            chat.copy(answerHeardAfterDecisionMs = -3_000, firstSound = FirstSound(FirstSound.Kind.ACK, -3_500)),
+        )
+        assertEquals("heard, at a time the clock cannot vouch for", Counter.Answer(null), back.counter)
+        assertEquals(FirstSoundLine.NotMeasured, back.firstSound)
+        val split = back.split!!
+        assertNull(split.answerMs)
+        assertNull(split.rest)
+        assertEquals(450L, split.transcript)
+        val ahead = TurnReadouts.readout(chat.copy(firstTextAfterDecisionMs = 3_601_000, voiceFirstAudioMs = 3_600_000))
+        assertNull("an hour of thinking is a clock step", ahead.split!!.thinking)
+        assertNull(ahead.split!!.voice)
+        assertEquals(Counter.Answer(1_800), ahead.counter)
+        // A step between his speech and the decision: the zero falls back to the decision, said as such.
+        val early = TurnReadouts.readout(chat.copy(speechToDecisionMs = -2_000))
+        assertEquals(Origin.DECISION, early.origin)
+        assertEquals(DECIDED, early.zeroAtMs)
+        assertNull(early.split!!.deciding)
+        assertEquals(Counter.Answer(1_460), early.counter)
+        val earlier = TurnReadouts.of(listOf(chat.copy(answerHeardAfterDecisionMs = 9_000_000), chat)).earlier.single()
+        assertTrue(earlier.answered)
+        assertNull(earlier.answerMs)
+    }
+
+    @Test
     fun `the counter stops when the answer is heard, before the turn is final, and not when it is written`() {
         val r = TurnReadouts.readout(chat.copy(replyEndAfterDecisionMs = null, outcome = null))
         assertEquals(Counter.Answer(1_800), r.counter)

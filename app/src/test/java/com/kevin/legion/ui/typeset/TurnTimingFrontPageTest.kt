@@ -1,12 +1,21 @@
 package com.kevin.legion.ui.typeset
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.kevin.legion.assistant.cards.ChecklistLine
 import com.kevin.legion.assistant.cards.ConversationCard
@@ -15,6 +24,8 @@ import com.kevin.legion.service.cascade.TurnTiming
 import com.kevin.legion.ui.assistant.TurnReadouts
 import com.kevin.legion.ui.assistant.TurnTimingUi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +61,11 @@ class TurnTimingFrontPageTest {
 
     private val card = ConversationCard.Checklist("Groceries", "Lists", listOf(ChecklistLine("Oat milk", false)))
 
-    private fun show(timing: TurnTimingUi?, actions: TypesetHomeActions = TypesetHomeActions()) {
+    private fun show(
+        timing: TurnTimingUi?,
+        actions: TypesetHomeActions = TypesetHomeActions(),
+        call: CallButtonUi? = null,
+    ) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             ShellHome {
@@ -64,6 +79,7 @@ class TurnTimingFrontPageTest {
                         actions = actions,
                         caption = "Added oat milk to the grocery list.",
                         timing = timing,
+                        call = call,
                     )
                 }
             }
@@ -88,6 +104,91 @@ class TurnTimingFrontPageTest {
         assertEquals(1, talked)
     }
 
+    /**
+     * The height the app's window really has on the A25, not its whole display: 832 dp less the
+     * three-button bar (48 dp) and the status bar (32 dp, rounded up). The app is not edge to edge
+     * (MainActivity), so both bars come out of the page. The Call button is up and the turn carries
+     * two flag lines, the most the counter block grows by in practice.
+     */
+    @Test
+    @Config(qualifiers = "w384dp-h752dp")
+    fun `in the A25's real window, with the Call button and two flags, the answer row and path stay whole`() {
+        showWithCall(fellBack = listOf("voice_default"))
+        assertTheAnswerStaysWhole()
+        assertLeftOutIsSaid()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h752dp")
+    fun `with three flags the counter and the answer row stay whole`() {
+        showWithCall(fellBack = listOf("voice_default", "voice_model"))
+        rule.onNodeWithText("Fell back: the cloud voice's standard model").assertIsDisplayed()
+        assertTheAnswerStaysWhole()
+        assertLeftOutIsSaid()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h700dp")
+    fun `on a 700 dp window the counter and the answer row stay whole, and the page says rows were left out`() {
+        showWithCall(fellBack = listOf("voice_default"))
+        assertTheAnswerStaysWhole()
+        assertTrue("rows give way at 700 dp, and the page says so", assertLeftOutIsSaid())
+    }
+
+    private fun showWithCall(fellBack: List<String>) {
+        val flagged = write.copy(fellBack = fellBack)
+        val earlier = listOf(TurnTimingSamples.finishedChat.copy(id = 5), TurnTimingSamples.finishedChat.copy(id = 6))
+        show(TurnReadouts.of(earlier + flagged), call = CallButtonUi("Call", enabled = true, detail = "Call, earpiece"))
+        rule.onNodeWithContentDescription("Call, earpiece").assertIsDisplayed()
+    }
+
+    /** The big counter, the flags, the answer row and the path line, each drawn whole. */
+    private fun assertTheAnswerStaysWhole() {
+        rule.onNodeWithContentDescription(
+            "answer, first word heard: 3.10 seconds, from the end of your speech",
+        ).assertIsDisplayed().assertHeightIsAtLeast(120.dp)
+        rule.onNodeWithText("Asked again: the transcript").assertIsDisplayed()
+        rule.onNodeWithText("Fell back: the cloud voice's default voice").assertIsDisplayed()
+        val answer = rule.onNodeWithContentDescription("answer: 3.10 seconds")
+        assertTrue(placesOnThePage(), answer.isDisplayed())
+        answer.assertHeightIsAtLeast(20.dp)
+        // The path line is measured after every row above it: whole, it means none of them was cut.
+        val path = rule.onNodeWithText("phone loop, cloud transcript, cloud voice").assertIsDisplayed()
+        assertFalse("the path line is cut through", layoutOf(path).didOverflowHeight)
+    }
+
+    /**
+     * Every split row is drawn, or the line saying some were left out is: the rows shown are never
+     * read as the whole sum. True when rows were left out.
+     */
+    private fun assertLeftOutIsSaid(): Boolean {
+        val shown = SPLIT_ROWS.filter { label -> drawn { rule.onNode(rowNamed(label)) } }
+        val said = drawn { rule.onNodeWithText(LEFT_OUT) }
+        assertEquals("rows drawn: $shown", shown.size < SPLIT_ROWS.size, said)
+        return said
+    }
+
+    private fun drawn(node: () -> SemanticsNodeInteraction): Boolean =
+        runCatching { node().isDisplayed() }.getOrDefault(false)
+
+    private fun rowNamed(label: String) = SemanticsMatcher("a split row named $label") { n ->
+        n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("$label: ") }
+    }
+
+    /** Where each block landed, said when the answer row is not drawn, so a miss names its cause. */
+    private fun placesOnThePage(): String = listOf(
+        "Talk to Alfred", "Call, earpiece", "answer, first word heard: 3.10 seconds, from the end of your speech",
+        "first sound: 0.48 seconds, acknowledgement", "deciding you had finished: 0.36 seconds", "answer: 3.10 seconds",
+    ).joinToString("; ", prefix = "root ${rule.onRoot().getUnclippedBoundsInRoot()}; ") { d ->
+        "$d at " + runCatching { rule.onNodeWithContentDescription(d).getUnclippedBoundsInRoot() }.getOrNull()
+    }
+
+    private fun layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
+        val out = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+        return out.single()
+    }
+
     @Test
     fun `with the setting off the cards hold the page as before`() {
         show(timing = null)
@@ -97,6 +198,13 @@ class TurnTimingFrontPageTest {
 
     private companion object {
         const val FRAME_MS = 800L
+        const val LEFT_OUT = "Rows left out for room: not the whole sum."
+
+        /** The worst turn's split rows above the answer row, in order. */
+        val SPLIT_ROWS = listOf(
+            "deciding you had finished", "transcript", "thinking", "model round 1, first token", "add_checklist_item",
+            "model round 2, first token", "voice", "sentence wait and playback",
+        )
         val GLANCE = TypesetGlance(
             dateline = "Monday, 9 November",
             time = "14:20",

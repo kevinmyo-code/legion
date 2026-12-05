@@ -46,6 +46,13 @@ internal class TurnGap(
         if (skip == null) skip = token
     }
 
+    /**
+     * A reply of the turn of his that ended at [replyEotAtMs] belongs to this gap. A turn queued behind
+     * one still answering has its gap by the time that reply sounds: that reply is not its answer, and
+     * its own first sound (an acknowledgement, say) may still come.
+     */
+    fun answers(replyEotAtMs: Long): Boolean = replyEotAtMs == eotAtMs
+
     /** The answer's first audio: the first sound if nothing came before it. */
     @Synchronized
     fun answerHeard(atMs: Long) {

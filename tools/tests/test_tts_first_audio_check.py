@@ -196,3 +196,32 @@ def test_one_capture_read_twice_counts_each_row_once_and_says_how_many_it_droppe
     assert c.main([str(g)]) == 0
     assert capsys.readouterr().out.splitlines() == ["dropped 30 duplicate lines: the same row read "
                                                     "twice (clear the log after each dump)"] + once
+
+
+def test_a_row_with_no_threadtime_stamp_is_refused_never_counted(tmp_path, capsys):
+    # `-v brief` writes no time, pid or tid: two real rows of the same numbers would read as one.
+    brief = "I/LIVE_LATENCY( 1234): " + line(STD, 700).split("LIVE_LATENCY: ", 1)[1]
+    f = tmp_path / "brief.log"
+    f.write_text("\n".join([line(STD, 650), brief]) + "\n", encoding="utf-8")
+    assert c.main([str(f)]) == 1
+    printed = capsys.readouterr().out
+    assert "line 2 is a tts_first_audio row with no threadtime stamp" in printed
+    assert "-v threadtime" in printed
+    assert "median" not in printed
+    # Other lines with no stamp (logcat's own banner) are no rows and pass.
+    f.write_text("--------- beginning of main\n" + line(STD, 650) + "\n", encoding="utf-8")
+    assert c.main([str(f)]) == 0
+
+
+def test_a_byte_order_mark_is_read_and_utf16_is_refused_in_words(tmp_path, capsys):
+    rows = "\n".join(line(STD, 600 + i, ms=1000 * i) for i in range(3)) + "\n"
+    bom = tmp_path / "bom.log"
+    bom.write_text(rows, encoding="utf-8-sig")
+    assert c.main([str(bom)]) == 0
+    assert capsys.readouterr().out.startswith(f"{STD}: voice_ms n=3 ")
+    wide = tmp_path / "wide.log"
+    wide.write_text(rows, encoding="utf-16")
+    assert c.main([str(wide)]) == 1
+    printed = capsys.readouterr().out
+    assert "is UTF-16" in printed and "Save it as UTF-8" in printed
+    assert "no usable" not in printed

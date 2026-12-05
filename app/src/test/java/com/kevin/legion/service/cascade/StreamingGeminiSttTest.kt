@@ -196,7 +196,7 @@ class StreamingGeminiSttTest {
     }
 
     @Test
-    fun `a quota error falls back and turns streaming off`() = runTest {
+    fun `a quota error falls back and only counts, and a second in a row turns streaming off`() = runTest {
         val r = rig {
             if (isSetup(it)) server(SETUP_COMPLETE)
             if (isAudio(it)) server("""{"error":{"code":429,"message":"invented"}}""")
@@ -208,13 +208,15 @@ class StreamingGeminiSttTest {
         u.end()
         assertEquals(BATCH_WORDS, (u.result(30_000) as SttResult.Text).text)
         assertTrue(r.line(), r.line().contains("reason=server_error_quota"))
-        assertTrue(r.logs.contains("stt_stream_off reason=server_error_quota off_s=3600"))
+        assertTrue("a busy service is not a refusal", r.logs.none { it.startsWith("stt_stream_off ") })
         val next = r.stt.begin() as StreamingGeminiStt.Utterance
-        assertFalse(next.streaming)
+        assertTrue(next.streaming)
+        runCurrent()
         say(next, *speech())
         next.end()
         assertEquals(BATCH_WORDS, (next.result(30_000) as SttResult.Text).text)
-        assertEquals("no second socket", 1, r.wire.connects)
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_quota off_s=3600"))
+        assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
         assertTrue(r.metered.isEmpty())
     }
 
@@ -478,17 +480,53 @@ class StreamingGeminiSttTest {
     }
 
     @Test
-    fun `a setup the server refuses with a close, plain too, falls back at once and turns streaming off`() = runTest {
-        val r = rig { if (isSetup(it)) drop(1011) }
+    fun `a setup refused as a bad request, plain too, falls back at once and turns streaming off`() = runTest {
+        val r = rig { if (isSetup(it)) drop(1007) }
         val (u, endAt) = turn(r)
         val res = async { u.result(30_000) }
         runCurrent()
         assertEquals("batch at once, no wait", listOf(endAt), r.batchAt.toList())
         assertEquals("once with the vocabulary, once without", 2, r.wire.connects)
         assertEquals(BATCH_WORDS, (res.await() as SttResult.Text).text)
-        assertTrue(r.line(), r.line().contains("reason=setup_refused"))
-        assertTrue(r.logs.contains("stt_stream_off reason=setup_refused off_s=3600"))
+        assertTrue(r.line(), r.line().contains("reason=server_error_bad_request"))
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_bad_request off_s=3600"))
         assertFalse((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
+    }
+
+    @Test
+    fun `a server's own close before setup is a fault - no plain retry, batch at once, still streaming`() = runTest {
+        // 1011: the server's internal error. A busy server is not a refusal of the vocabulary.
+        val r = rig { if (isSetup(it)) drop(1011) }
+        val (u, endAt) = turn(r)
+        val res = async { u.result(30_000) }
+        runCurrent()
+        assertEquals("batch at once, no wait", listOf(endAt), r.batchAt.toList())
+        assertEquals("no plain retry", 1, r.wire.connects)
+        assertEquals(BATCH_WORDS, (res.await() as SttResult.Text).text)
+        assertTrue(r.line(), r.line().contains("reason=socket_closed"))
+        assertTrue(r.line(), r.line().contains("setup=na"))
+        assertTrue(r.logs.none { it.startsWith("stt_stream_off ") || it.startsWith("stt_stream_plain ") })
+        assertTrue((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
+    }
+
+    @Test
+    fun `a busy answer to the setup is a fault, and two in a row turn streaming off`() = runTest {
+        val r = rig { if (isSetup(it)) drop(503) }
+        turn(r).first.result(30_000)
+        assertEquals("no plain retry", 1, r.wire.connects)
+        assertTrue(r.logs.none { it.startsWith("stt_stream_off ") })
+        turn(r).first.result(30_000)
+        assertTrue(r.logs.contains("stt_stream_off reason=server_error_unavailable off_s=3600"))
+    }
+
+    @Test
+    fun `a turn too short or all quiet does not count a dead socket against the stream`() = runTest {
+        // No network: every socket closes unanswered.
+        val r = rig { if (isSetup(it)) drop() }
+        repeat(2) { turn(r, arrayOf(loud())).first.result(30_000) }
+        repeat(2) { turn(r, arrayOf(quiet(), quiet(), quiet())).first.result(30_000) }
+        assertTrue(r.logs.none { it.startsWith("stt_stream_off ") })
+        assertTrue((r.stt.begin() as StreamingGeminiStt.Utterance).streaming)
     }
 
     @Test

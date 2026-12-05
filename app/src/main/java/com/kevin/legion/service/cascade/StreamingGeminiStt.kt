@@ -1,5 +1,6 @@
 package com.kevin.legion.service.cascade
 
+import android.os.SystemClock
 import com.kevin.legion.service.cascade.SttStreamBreaker.Companion.FATAL
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,8 @@ internal class StreamingGeminiStt(
     private val meter: (model: String, usage: JSONObject?) -> Unit = { _, _ -> },
     /** Shared by every conversation in production ([SttStreamBreaker.PROCESS]); a test passes its own. */
     private val breaker: SttStreamBreaker = SttStreamBreaker(),
-    private val now: () -> Long = System::currentTimeMillis,
+    /** Monotonic ([SystemClock.elapsedRealtime]): the breaker's pause survives a change of the phone's time. */
+    private val now: () -> Long = SystemClock::elapsedRealtime,
     private val setupTimeoutMs: Long = LiveSttWire.SETUP_TIMEOUT_MS,
     private val finalTimeoutMs: Long = LiveSttWire.FINAL_TIMEOUT_MS,
     private val promptFinalMs: Long = LiveSttWire.PROMPT_FINAL_MS,
@@ -322,8 +324,9 @@ internal class StreamingGeminiStt(
         private fun read(m: LiveSttWire.Msg, beforeEnd: Boolean): Boolean {
             when (m) {
                 LiveSttWire.Msg.SetupComplete -> setUp(beforeEnd)
-                // Any answer that refuses the setup refuses every later one: [SETUP_REFUSED] trips at once.
-                is LiveSttWire.Msg.Error -> fail(if (setupDone || m.token in FATAL) m.token else SETUP_REFUSED)
+                // Before setup as after: a bad request may be the vocabulary's ([retryPlain]); a busy
+                // service is an ordinary fault, never a refusal.
+                is LiveSttWire.Msg.Error -> fail(m.token)
                 is LiveSttWire.Msg.Closed -> fail(closedToken(m.code))
                 LiveSttWire.Msg.Blocked -> fail(BLOCKED)
                 is LiveSttWire.Msg.Content -> {
@@ -479,14 +482,11 @@ internal class StreamingGeminiStt(
         }
 
         /**
-         * A socket that closed, as a token. Before `setupComplete`, any answer from the server (an HTTP
-         * status on the upgrade, a close frame) is [SETUP_REFUSED] unless it names auth, quota or a bad
-         * request; a close with no answer (no network) is [SOCKET_CLOSED] and only counts.
+         * A socket that closed, as a token ([LiveSttWire.closeToken]), before `setupComplete` as after:
+         * only auth and a bad request refuse ([FATAL]); a busy service, a server's own close or no
+         * answer at all ([SOCKET_CLOSED]) only counts.
          */
-        private fun closedToken(code: Int): String {
-            val token = LiveSttWire.closeToken(code) ?: return SOCKET_CLOSED
-            return if (setupDone || token in FATAL) token else SETUP_REFUSED
-        }
+        private fun closedToken(code: Int): String = LiveSttWire.closeToken(code) ?: SOCKET_CLOSED
 
         /**
          * Closes the socket. One whose setup never completed is cancelled instead: an upgrade that never
@@ -502,7 +502,9 @@ internal class StreamingGeminiStt(
         private fun settle() {
             if (settled || streamKey == null) return
             settled = true
-            val off = breaker.settle(dead ?: reason, now()) ?: return
+            // A turn too short or all quiet never waited on the stream: its dead socket says nothing either.
+            val token = if (reason == TOO_SHORT || reason == QUIET) reason else dead ?: reason
+            val off = breaker.settle(token, now()) ?: return
             log("stt_stream_off reason=${off.reason} off_s=${off.forMs / MS_PER_S}")
         }
 
@@ -570,7 +572,6 @@ internal class StreamingGeminiStt(
 
         const val BLOCKED = "blocked"
         const val SOCKET_CLOSED = LiveSttWire.SOCKET_CLOSED
-        const val SETUP_REFUSED = "setup_refused"
         const val SETUP_TIMEOUT = "setup_timeout"
         const val QUIET = "quiet"
         const val TOO_SHORT = "too_short"
@@ -586,8 +587,8 @@ internal class StreamingGeminiStt(
         /** The end-of-turn marker on the audio channel, compared by identity. */
         private val END = ByteArray(0)
 
-        /** Refusals a setup with `customVocabulary` on it may have earned: tried again once without it. */
-        private val PLAIN_RETRY = setOf(SETUP_REFUSED, "server_error_bad_request")
+        /** The refusal a setup with `customVocabulary` on it may have earned: tried again once without it. */
+        private val PLAIN_RETRY = setOf("server_error_bad_request")
 
         /** Fallbacks after the service did answer (or the phone chose not to wait): not a failed call. */
         private val ANSWERED = setOf(QUIET, NO_WORDS_HEARD, EMPTY_FINAL, SECOND_OPINION)

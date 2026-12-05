@@ -581,11 +581,11 @@ internal class GeminiTts(
         get() = listOfNotNull(modelFallback?.let { "model_$it" }, "voice".takeIf { fallbackVoice })
             .joinToString("+").ifEmpty { "none" }
 
-    /** Moves the conversation to Standard, once, and logs why. */
-    private fun toStandard(reason: String) {
+    /** Moves the conversation to Standard, once, and logs why; [mark] is a warm-up's ` warm=1`. */
+    private fun toStandard(reason: String, mark: String = "") {
         if (modelFallback != null || model == CloudTtsModel.STANDARD) return
         modelFallback = reason
-        log("tts_model_fallback from=${model.wire} to=${CloudSpeechWire.TTS_MODEL} reason=$reason")
+        log("tts_model_fallback from=${model.wire} to=${CloudSpeechWire.TTS_MODEL} reason=$reason$mark")
     }
 
     /** [CloudSpeechWire.STYLE] until Google refuses the field once; then none, for this process. */
@@ -737,7 +737,7 @@ internal class GeminiTts(
                         if (!fallbackVoice) {
                             fallbackVoice = true
                             refusedVoice = voice to now()
-                            log("tts_voice_fallback from=$voice to=${CloudSpeechWire.FALLBACK_VOICE}")
+                            log("tts_voice_fallback from=$voice to=${CloudSpeechWire.FALLBACK_VOICE}$warmMark")
                         }
                         request(asked, styleNow)
                     }
@@ -768,7 +768,7 @@ internal class GeminiTts(
             val refused = sentModel
             if (bytes != 0L || !modelRefused(o, refused, allowFallback)) return o
             val reason = refusalReason(o)
-            toStandard(reason)
+            toStandard(reason, warmMark)
             // A warm-up never re-renders, and so never overwrites, a line Standard already keeps: it ends
             // here with no audio and no remedy tried (Ok with no bytes is no refusal to answer).
             val held = warmUp && keptAudio(text, take) != null

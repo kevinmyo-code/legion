@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.kevin.legion.R
 import com.kevin.legion.service.cascade.TurnTiming
@@ -210,13 +214,19 @@ private fun FirstSoundBlock(line: FirstSoundLine) {
 
 @Composable
 private fun SplitTable(s: TurnReadout.Split) {
+    // Which rows are a model round or a tool under "thinking": they give way first (12-05 fit review).
+    val detail = listOf(false, false, false) + s.thinkingDetail.map { true } + listOf(false, false)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        SplitRow(stringResource(R.string.turn_timing_row_deciding), s.deciding)
-        SplitRow(stringResource(R.string.turn_timing_row_transcript), s.transcript)
-        SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
-        s.thinkingDetail.forEach { DetailRow(it) }
-        SplitRow(stringResource(R.string.turn_timing_row_voice), s.voice)
-        SplitRow(stringResource(R.string.turn_timing_row_rest), s.rest)
+        // Measured after the answer row and the path line, in what they leave: on a short window these
+        // rows give way whole, and the answer row and the path line never do.
+        GiveWayRows(detail, Modifier.weight(1f, fill = false)) {
+            SplitRow(stringResource(R.string.turn_timing_row_deciding), s.deciding)
+            SplitRow(stringResource(R.string.turn_timing_row_transcript), s.transcript)
+            SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
+            s.thinkingDetail.forEach { DetailRow(it) }
+            SplitRow(stringResource(R.string.turn_timing_row_voice), s.voice)
+            SplitRow(stringResource(R.string.turn_timing_row_rest), s.rest)
+        }
         SplitRow(stringResource(R.string.turn_timing_row_answer), s.answerMs, sum = true)
         Text(
             pathWords(s.path),
@@ -227,8 +237,53 @@ private fun SplitTable(s: TurnReadout.Split) {
     }
 }
 
+/**
+ * [rows] in order, each whole or not at all. When they do not all fit, the rows marked in [detail]
+ * go first, from the last up, then the others from the last up: no row is ever cut through. A row
+ * left out is said in one line under the rest, so the rows shown are never read as the whole sum.
+ */
 @Composable
-private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) {
+private fun GiveWayRows(detail: List<Boolean>, modifier: Modifier, rows: @Composable () -> Unit) {
+    val leftOut: @Composable () -> Unit = {
+        Text(
+            stringResource(R.string.turn_timing_rows_left_out),
+            style = TypesetType.smallItalic,
+            color = SoftColors.text2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    Layout(listOf(rows, leftOut), modifier) { (measurables, notes), constraints ->
+        val each = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val placed = measurables.map { it.measure(each) }
+        val note = notes.single().measure(each)
+        val marked = placed.indices.partition { detail.getOrElse(it) { false } }
+        var height = placed.sumOf { it.height }
+        // When any row must go, the line that says so takes its room first.
+        val room = if (height > constraints.maxHeight) constraints.maxHeight - note.height else constraints.maxHeight
+        val dropped = mutableSetOf<Int>()
+        for (i in marked.first.reversed() + marked.second.reversed()) {
+            if (height <= room) break
+            dropped += i
+            height -= placed[i].height
+        }
+        if (dropped.isNotEmpty()) height += note.height
+        layout(constraints.constrainWidth(placed.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(height)) {
+            var y = 0
+            placed.forEachIndexed { i, row ->
+                if (i !in dropped) {
+                    row.placeRelative(0, y)
+                    y += row.height
+                }
+            }
+            if (dropped.isNotEmpty()) note.placeRelative(0, y)
+        }
+    }
+}
+
+@Composable
+private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) = Column {
+    // One child, rule and row together, so a row that gives way ([GiveWayRows]) takes its rule with it.
     HorizontalDivider(thickness = 1.dp, color = if (sum) SoftColors.text else SoftColors.barRule)
     val weight = if (sum) FontWeight.SemiBold else FontWeight.Normal
     val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))
@@ -438,6 +493,7 @@ private val RETRIED: Map<String, Int> = mapOf(
 
 private val FELL_BACK: Map<String, Int> = mapOf(
     "voice_default" to R.string.turn_timing_fell_back_voice_default,
+    "voice_model" to R.string.turn_timing_fell_back_voice_model,
     "voice_to_cloud" to R.string.turn_timing_fell_back_voice_to_cloud,
 )
 

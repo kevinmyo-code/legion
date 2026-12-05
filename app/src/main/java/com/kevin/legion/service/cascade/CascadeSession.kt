@@ -3224,7 +3224,7 @@ internal class CascadeSession(
                         val nowMs = System.currentTimeMillis()
                         // The line names a call running now, never the round's first (B1): one read of the set.
                         val inFlight = record.running.now(nowMs)
-                        val say = inFlight.plan ?: plan.takeIf { it.slow && !waited }
+                        val say = inFlight.plan
                         val now = FillerTiming.TaskNow(
                             nowMs = nowMs, startAtMs = startAt, slow = plan.slow, waited = waited,
                             sameTurn = turn === record, toolsRunning = inFlight.running,
@@ -3346,7 +3346,8 @@ internal class CascadeSession(
             taskLinePlaying = false
             record.fillerPlayed = false
         }
-        if (!reply.filler(line, unheard)) {
+        // Asked again as it comes off the queue: a call that has ended by then is not named (review F3).
+        if (!reply.filler(line, unheard) { record.running.runs(plan.key) }) {
             fillerSlots.giveBack(slot)
         } else {
             // Queued: no wait line starts until it has played or dropped unheard.
@@ -3381,11 +3382,10 @@ internal class CascadeSession(
             scope = scope,
             play = { pcm ->
                 playGate.withLock {
-                    answerGotGate()
-                    if (answerAudible && !answerWritten) {
-                        answerWritten = true
-                        timing?.let { watchAnswerHeard(it, p, gen) }
-                    }
+                    val marks = answerGotGate()
+                    val first = answerAudible && !answerWritten
+                    if (first) answerWritten = true
+                    watchAnswerHeard(timing?.takeIf { first }, marks, p)
                     p.write(pcm, gen)
                 }
             },
@@ -3462,13 +3462,15 @@ internal class CascadeSession(
         answerAudioStarted = true
         val askedAtMs = reply?.firstAskedAtMs
         eotAtMs?.let {
+            // A turn queued behind this reply's own holds the session's gap by now: not its answer.
+            val gap = turnGap?.takeIf { g -> g.answers(it) }
             LiveLatency.log(LiveLatency.TAG, "eot_reply_ms=${now - it}")
             backend?.tts?.let { tts ->
                 answerMarks = TtsFirstAudio(
                     eotAtMs = it,
                     model = tts.speakingModel,
                     fallback = tts.fallback,
-                    textAtMs = turnGap?.facts?.firstTextAtMs(),
+                    textAtMs = gap?.facts?.firstTextAtMs(),
                     sentAtMs = askedAtMs,
                     byteAtMs = now,
                     chars = reply?.firstAskedChars ?: 0,
@@ -3479,10 +3481,10 @@ internal class CascadeSession(
             }
             answerInHandAtMs = now
             answerAskedAtMs?.let { asked -> lastFirstAudioMs = now - asked }
-            turnGap?.answerHeard(now)
-            logFirstSound()
+            gap?.answerHeard(now)
+            if (gap != null) logFirstSound()
             // tts_first_ms rides on this line, from the reply's first clip asked of the voice.
-            turnGap?.line(now, askedAtMs)?.let { line -> LiveLatency.log(LiveLatency.TAG, line) }
+            gap?.line(now, askedAtMs)?.let { line -> LiveLatency.log(LiveLatency.TAG, line) }
         }
     }
 
@@ -3492,50 +3494,32 @@ internal class CascadeSession(
     }
 
     /**
-     * Under the play gate, just before the answer's first audio is written: the readout's written mark
-     * now, and its heard mark once the playback head passes every frame already in the track (a
-     * filler or working line queued ahead counted, not assumed gone). The heard time is the readout's
-     * answer; LIVE_LATENCY peer: `tts_first_audio played_ms`, taken by the same watch at the same point.
+     * Under the play gate, just before the answer's first audio is written: one watch for when it is
+     * HEARD, the playback head past every frame already in the track (a filler or working line queued
+     * ahead counted, not assumed gone), ended by a flush or rebuild of the player
+     * ([ReplyPlayer.trackGeneration]) so a later reply's audio never stamps it. Its time is the readout's heard mark
+     * ([timing], with the written mark now) and `tts_first_audio played_ms` ([marks], or none).
      */
-    private fun watchAnswerHeard(timing: TurnTimingMarks, p: ReplyPlayer, gen: Int) {
-        timing.mark(TurnMark.AnswerWritten(System.currentTimeMillis()))
+    private fun watchAnswerHeard(timing: TurnTimingMarks?, marks: TtsFirstAudio?, p: ReplyPlayer) {
+        if (timing == null && marks == null) return
+        timing?.mark(TurnMark.AnswerWritten(System.currentTimeMillis()))
+        val track = p.trackGeneration()
         val before = p.writtenFrames()
         scope.launch(loop) {
-            HeadPast.await(before, p::headFrames, HEARD_WATCH_MS, HEARD_POLL_MS, watching = { p.generation() == gen })
-                ?.let { timing.mark(TurnMark.AnswerHeard(it)) }
+            val heard = HeadPast.await(
+                before, p::headFrames, HEARD_WATCH_MS, HEARD_POLL_MS, watching = { p.trackGeneration() == track },
+            )
+            heard?.let { timing?.mark(TurnMark.AnswerHeard(it)) }
+            marks?.let { LiveLatency.log(LiveLatency.TAG, it.line(heard)) }
         }
     }
 
-    /** The answer's first write got the play gate: how long a filler clip held it (0 when none). */
-    private fun answerGotGate() {
-        val at = answerInHandAtMs ?: return
+    /** The answer's first write got the play gate: how long a filler clip held it, and its line's marks. */
+    private fun answerGotGate(): TtsFirstAudio? {
+        val at = answerInHandAtMs ?: return null
         answerInHandAtMs = null
         LiveLatency.log(LiveLatency.TAG, "answer_hold_ms=${System.currentTimeMillis() - at}")
-        answerMarks?.let { marks ->
-            answerMarks = null
-            watchAnswerPlayed(marks)
-        }
-    }
-
-    /**
-     * The answer's first write is about to go: its `tts_first_audio` line once the playback head moves
-     * past everything written before it (the answer is being heard), or played_ms=none after the watch.
-     */
-    private fun watchAnswerPlayed(marks: TtsFirstAudio) {
-        val p = player
-        val from = p?.writtenFrames()
-        if (p == null || from == null) {
-            LiveLatency.log(LiveLatency.TAG, marks.line(null))
-            return
-        }
-        scope.launch(loop) {
-            val until = System.currentTimeMillis() + HEARD_WATCH_MS
-            var played: Long? = null
-            while (played == null && System.currentTimeMillis() < until) {
-                if ((p.headFrames() ?: -1L) > from) played = System.currentTimeMillis() else delay(HEARD_POLL_MS)
-            }
-            LiveLatency.log(LiveLatency.TAG, marks.line(played))
-        }
+        return answerMarks.also { answerMarks = null }
     }
 
     private fun onReplyAudible() {
