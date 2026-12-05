@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-11-17
-amended: 2026-12-03
+amended: 2026-12-04
 decided-by: Kevin
 source: "[[decisions#2026-11-17 - Alfred's brain moves to the engine; the phone becomes a thin limb (Kevin)]]"
 tags: [adr]
@@ -10,6 +10,8 @@ tags: [adr]
 # 97. Router-run reads: code may run the read a question plainly asks for
 
 ## Standing
+
+**AMENDED 2026-12-04 (Kevin):** router-run reads extend from the engine to the phone's own loop, which stays the brain on the phone ([[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]). Same limits. See the 2026-12-04 amendment below.
 
 **AMENDED 2026-12-03 (Kevin):** more reads, a day follow-up's read, and two reads whose answer code says with no model round, behind `LEGION_AGENTS_WIDE_READS`. See the amendment below; the limits are unchanged.
 
@@ -73,3 +75,18 @@ Kevin: *"skip the second round more often: widen router-run reads (ADR 0097) and
 
 - Code-said answers come only from a router read, never from the model's own call. The model also calls `read_list` and `read_calendar` before a write (to find the line to tick), and a turn that ended on the read would drop that write.
 - No tool result gains `speak_verbatim` or `ends_turn`, so the web door and `/mcp` are unchanged.
+
+## Amendment 2026-12-04: the phone's loop runs router reads too (Kevin)
+
+Kevin, on plan Q1 (router-run reads, code-said answers and the day follow-up on the phone loop): *"yeah not everything needs tools and be that strict. go with ur pick."*
+
+**Standing.** The phone's own voice loop may run the one read a question plainly asks for before the model's first round:
+- **Recorded as a tool call of that turn**, with its result, exactly as on the engine. For CLAUDE.md section 7's "pull-based tools always", it counts as pulled.
+- **Reads only.** Never a write. Every write still goes through its tool, its guards and its confirm gate.
+- **The allow shape.** A read runs only when the whole sentence is one known question, plus at most one day the code resolves itself. Any other word left over means no read, and the model answers as before.
+- **Never third-party text.** No mail, web or news read runs this way ([[0090-no-write-after-third-party-text]]).
+- **The 2026-12-03 amendment's day follow-up and answers code says** extend to the phone too, under the same honesty rules. So do the two plan picks the engine table lacks: the grocery list read and the time said by code.
+- **The full set comes after the first version lands.** Kevin: *"i waht the full set added once first version lands"*. Then the phone's reads extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. The limits stay: never mail, web or news; never a write; not a vague ask; never the ID vault ([[0076-the-id-vault]]).
+- **The agenda block** ([[0093-voice-agenda-block-is-a-bounded-push-exception]]) does not retire with the phone loop, which stays. By plan pick Q1(c) it stays until router reads on the phone cover today's asks, then retires.
+
+**Two tables.** The rule lives twice: in Kotlin on the phone and in Python on the engine. The shared fixture `shared/router-reads/phrasings.txt` is read by tests on both sides; what it does not pin, and the engine's open wrong reads, are in [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]'s Consequences.
