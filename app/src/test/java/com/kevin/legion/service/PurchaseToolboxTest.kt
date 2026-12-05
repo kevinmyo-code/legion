@@ -7,7 +7,6 @@ import com.kevin.legion.purchases.PurchaseMatch
 import com.kevin.legion.purchases.PurchaseOutcome
 import com.kevin.legion.purchases.PurchasesBackend
 import com.kevin.legion.purchases.PurchasesController
-import com.kevin.legion.service.cascade.RouterReads
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -175,27 +174,6 @@ class PurchaseToolboxTest {
         val message = r.getString("message")
         assertTrue(message, message.startsWith("I have no record of buying conditioner"))
         assertFalse(message.contains("never bought", ignoreCase = true))
-    }
-
-    @Test
-    fun `last counts the entries it matched, so the router seeds a find and never a no record`() {
-        // The read the router runs for a one-word item, through the real tool: first a log that holds none.
-        val read = RouterReads.pick("when did I last buy shampoo", LocalDate.of(2026, 10, 4))!!
-        val none = call("action" to "last", "item" to "shampoo")
-        assertEquals(0, none.getInt(PurchaseToolbox.MATCHES))
-        assertFalse(RouterReads.found(read, none))
-        backend.last = PurchaseOutcome.Ok(
-            listOf(
-                PurchaseMatch(entry("shampoo"), exact = true, timesLogged = 2),
-                PurchaseMatch(entry("dog shampoo"), exact = false, timesLogged = 1),
-            ),
-        )
-        val two = call("action" to "last", "item" to "shampoo")
-        assertEquals(2, two.getInt(PurchaseToolbox.MATCHES))
-        assertTrue(RouterReads.found(read, two))
-        // A failed read carries no count: it is a failure, never a no record.
-        backend.last = PurchaseOutcome.Unreachable("no engine")
-        assertFalse(call("action" to "last", "item" to "shampoo").has(PurchaseToolbox.MATCHES))
     }
 
     @Test

@@ -8,15 +8,12 @@
 # by exactly one day the code resolves itself (today, tonight, tomorrow, a part of either, this
 # week, or a weekday that is not today's). Any other word left over means no read. A list's name
 # is one to three bare words: no joint, no second clause, no time, no change, no filler ("again",
-# "thanks"), nothing from the ID vault. An item or a subject is searched for, so it reads only when
-# it is ONE word of letters (a leading article dropped), none of those words: the one case where his
-# words are what the model's own search would send. Any more words and the model would search a
-# cleaned-up item his words need not find ("our coffee" finds only an older "Our Family coffee"), so
-# nothing is read and the model searches itself. A subject must also be the one word a recall scores
-# (not a pronoun, two letters, or a possessive). A search that finds nothing is never put in the turn
-# (phone: GeminiTextLoopRouterReadTest), never a false "no record". This file says which read runs,
-# not what it finds. A sentence that says the companion's name (the `companion:` line below) reads
-# nothing.
+# "thanks"), nothing from the ID vault. Nothing his words name is searched for: when an item was
+# last bought, or what is remembered about a subject, reads nothing, because a filter on the sentence
+# cannot know what the model's own search would send ("our coffee" finds only an older "Our Family
+# coffee", "one" finds Purina ONE). Those rows stay as sentences that must read nothing. This file
+# says which read runs, not what it finds. A sentence that says the companion's name (the
+# `companion:` line below) reads nothing.
 #
 # Row:   sentence | expected | flag | flag ...
 # expected:
@@ -29,8 +26,6 @@
 #   list NAME                 manage_checklist read list=NAME (a list no one made fails its read)
 #   brief                     day get_sitrep, the whole brief (it reads outside text: the turn is marked)
 #   memories                  memory list
-#   recall SUBJECT            memory recall query=SUBJECT
-#   last_bought ITEM          money last_bought item=ITEM
 #   budget_names              money list_budget_categories
 #   balance|left|spend|budget look_up ask_money, his words as the question, intent=ask
 #   Every rule after groceries is the phone's own; the engine reads none of them here. No car or
@@ -392,8 +387,8 @@ what do you remember about me | memories
 what do you remember | memories
 what's in your memory | memories
 what do you know about me | memories
-what do you remember about Mia | recall mia
-what do you remember about the trip | recall trip
+what do you remember about Mia | none
+what do you remember about the trip | none
 what do you remember about Mia's birthday | none
 what do you remember about Mia's | none
 what do you remember about her mom | none
@@ -433,11 +428,11 @@ forget what you know about me | none
 do you remember Mia's birthday | none
 what does Mia remember about me | none
 
-# ---- when something was last bought ----
-when did I last buy milk | last_bought milk
-when did I last buy eggs | last_bought eggs
-when did we last buy the coffee | last_bought coffee
-when was the last time we bought coffee | last_bought coffee
+# ---- when something was last bought: never read ahead of the model ----
+when did I last buy milk | none
+when did I last buy eggs | none
+when did we last buy the coffee | none
+when was the last time we bought coffee | none
 when did we last buy paper towels | none
 when did I last buy a printer cartridge | none
 when did I last buy t-shirts | none
@@ -470,7 +465,7 @@ how much did I pay for milk | none
 
 # ---- an item of more than one word: a word the model would drop narrows the search to another
 # purchase ("our coffee" to "Our Family coffee", "new shoes" to "New Balance shoes", "milk and eggs"
-# to a custard tart). No read; the model searches the item it makes of his words ----
+# to a custard tart). No read, as for every item; the model searches the item it makes of his words ----
 when did I last buy my vitamins | none
 when was the last time I bought any eggs | none
 when did I last buy any coffee | none

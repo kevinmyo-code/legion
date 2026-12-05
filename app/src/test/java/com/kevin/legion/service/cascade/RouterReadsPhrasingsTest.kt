@@ -87,7 +87,7 @@ class RouterReadsPhrasingsTest {
         /** Every rule the file names; `test_router_reads_phrasings.py` keeps the same set. */
         val RULES = setOf(
             "none", "day", "window", "due", "follow_up", "todo", "reminders", "groceries", "list", "brief",
-            "memories", "recall", "last_bought", "budget_names", "balance", "left", "spend", "budget",
+            "memories", "budget_names", "balance", "left", "spend", "budget",
         )
     }
 }

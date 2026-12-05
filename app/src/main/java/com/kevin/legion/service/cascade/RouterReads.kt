@@ -1,8 +1,6 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.ai.CrisisDetector
-import com.kevin.legion.memory.MemoryScore
-import com.kevin.legion.service.PurchaseToolbox
 import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.tools.LiveSurface
 import org.json.JSONArray
@@ -15,15 +13,13 @@ import java.util.Locale
 /**
  * One read code runs before the model's first round ([RouterReads]): the rule that picked it, and the
  * call as the model would send it ([name] is the declared tool: `day`, `manage_checklist`, `look_up`...).
- * [slot]: the name, item or subject his words gave the read, when its rule takes one. [found]: for a
- * read that searches his words, the result's field counting what it found ([RouterReads.found]).
+ * [slot]: the list name his words gave the read, when its rule takes one.
  */
 class RouterRead(
     val rule: String,
     val name: String,
     val args: JSONObject,
     val slot: String? = null,
-    val found: String? = null,
 ) {
     /** `day:read_calendar`, `look_up:ask_money`: the call's tool and its action or domain, for the log line. */
     val label: String get() = "$name:${args.optString("action").ifEmpty { args.optString("domain") }}"
@@ -42,18 +38,16 @@ class RouterRead(
  * router on the server, which marks the rows it still decides differently.
  *
  * The reads: today's or another day's calendar, "what's due", the reminders, the to-do list, the
- * grocery list, a checklist by its name, the daily brief, what is remembered, when something was last
- * bought, the budget names, and the day follow-up "and tomorrow?" after a calendar read. Balances,
- * what is left in the budgets and a month's spend have no direct read on the phone: their read is the
- * money helper the model would ask (`look_up` `ask_money`), asked in his own words, to read only. A
- * list's name is one to three bare words ([slot]), and a list that does not exist fails its read; a
- * failed read is never put in the turn. An item or a subject is searched for, so it reads only when
- * it is one clean word ([word]): the one case where his words are the words the model's own call
- * would search. Any more and the model would search a cleaned-up subject his words need not find, so
- * nothing is read. Nor is a search that found nothing put in the turn ([found]): "no record" is never
- * the model's first round. A sentence that names the companion has a word left over, so it reads
- * nothing. Not here: the engine's guard
- * (`router_guard.py`), its code-said answers, the time.
+ * grocery list, a checklist by its name, the daily brief, what is remembered, the budget names, and
+ * the day follow-up "and tomorrow?" after a calendar read. Balances, what is left in the budgets and a
+ * month's spend have no direct read on the phone: their read is the money helper the model would ask
+ * (`look_up` `ask_money`), asked in his own words, to read only. A list's name is one to three bare
+ * words ([slot]), and a list that does not exist fails its read; a failed read is never put in the
+ * turn. Nothing his words name is searched for (when an item was last bought, what is remembered about
+ * a subject): a filter on the sentence cannot know what the model's own search would send, so those
+ * read nothing and the model searches itself. A sentence that names the companion has a word left
+ * over, so it reads nothing. Not here: the engine's guard (`router_guard.py`), its code-said answers,
+ * the time.
  *
  * What may never be a router read (`RouterReadsTest` checks every rule's call): a write, mail, web
  * search or news, a helper outside [SPECIALISTS], the ID vault. The brief carries outside text, so its
@@ -186,19 +180,6 @@ object RouterReads {
         Plain(
             Regex("^(?:what do you (?:remember|know) about me|what do you remember|what(?:'s| is) in your memory)$"),
         ) { _, _ -> RouterRead("memories", MEMORY, JSONObject().put("action", "list")) },
-        // One word, and the one word a recall scores: a pronoun or a two-letter name scores none and would
-        // read the newest memories, a possessive scores another word.
-        Plain(Regex("^what do you remember about (.+)$")) { said, _ ->
-            word(said)?.takeIf { MemoryScore.terms(it) == listOf(it) }?.let {
-                RouterRead("recall", MEMORY, JSONObject().put("action", "recall").put("query", it), it, "count")
-            }
-        },
-        Plain(Regex("^(?:when did $WE last buy|when was the last time $WE bought) (.+)$")) { said, _ ->
-            word(said)?.let {
-                val args = JSONObject().put("action", "last_bought").put("item", it)
-                RouterRead("last_bought", MONEY, args, it, PurchaseToolbox.MATCHES)
-            }
-        },
         Plain(Regex("^what budgets do $WE have$")) { _, _ ->
             RouterRead("budget_names", MONEY, JSONObject().put("action", "list_budget_categories"))
         },
@@ -237,15 +218,13 @@ object RouterReads {
     /** A slot word: letters, an apostrophe or a hyphen, nothing else. */
     private val SLOT_WORD = Regex("[a-z][a-z'-]*")
 
-    /** A searched slot ([word]): letters only, nothing else. */
-    private val CLEAN_WORD = Regex("[a-z]+")
     private val ARTICLE = Regex("^(?:a|an|the|some) ")
 
     /**
      * Words a slot never holds: a joint or a second clause, a pronoun or a vague thing, a time, a
-     * change, another list's word, a filler said after the item ("again", "thanks"), and some of the
-     * ID vault's words. That last part is spelling, not the vault's boundary: a recall reads only what
-     * was remembered, and the vault is never a memory (ADR 0076).
+     * change, another list's word, a filler said after the name ("again", "thanks"), and some of the
+     * ID vault's words. That last part is spelling, not the vault's boundary: a list read never opens
+     * the vault (ADR 0076).
      */
     private val NOT_A_SLOT = setOf(
         "and", "or", "also", "then", "but", "plus", "with", "without", "for", "from", "at", "to", "on", "in",
@@ -268,13 +247,6 @@ object RouterReads {
         val words = bare.split(' ')
         return bare.takeIf { words.size <= MAX_SLOT_WORDS && words.all { SLOT_WORD.matches(it) && it !in NOT_A_SLOT } }
     }
-
-    /**
-     * [said] as a searched slot (an item, a subject): one word of letters, a leading article dropped, and
-     * none of [NOT_A_SLOT]. Only then is it what the model's own search would send.
-     */
-    private fun word(said: String): String? =
-        said.replaceFirst(ARTICLE, "").takeIf { CLEAN_WORD.matches(it) && it !in NOT_A_SLOT }
 
     private val FOLLOW_UP = Regex("^(?:and|what about|how about)$REST")
 
@@ -433,14 +405,6 @@ object RouterReads {
      */
     fun cameBack(response: JSONObject): Boolean = response.optBoolean("success", !response.has("error"))
 
-    /**
-     * A read that searches his words ([RouterRead.found]) found something: its count is above zero. A
-     * search that found nothing, or a result with no count, is not put in the turn: his words may carry
-     * a word the item or the memory does not, and the model, as with no read, may search cleaner words.
-     */
-    fun found(read: RouterRead, response: JSONObject): Boolean =
-        read.found == null || response.optInt(read.found, 0) > 0
-
     /** The model turn that stands for the read: its call, with the stand-in signature and no id. */
     fun modelContent(read: RouterRead): JSONObject = JSONObject().put("role", "model").put(
         "parts",
@@ -455,7 +419,7 @@ object RouterReads {
     data class Outcome(
         val read: RouterRead,
         val ms: Long,
-        /** It came back ([cameBack]); a search that found nothing came back and was not put in the turn. */
+        /** It came back ([cameBack]). */
         val ok: Boolean,
         /** It was put into the turn as the model's first call. */
         val seeded: Boolean,

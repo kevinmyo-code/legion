@@ -1,7 +1,6 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.ai.AgentResult
-import com.kevin.legion.service.PurchaseToolbox
 import com.kevin.legion.service.ReadThroughLedger
 import com.kevin.legion.service.ReadThroughWriteGuard
 import com.kevin.legion.service.TextToolExecutor
@@ -15,7 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.time.LocalDate
 import java.util.Collections
 
 /**
@@ -199,86 +197,6 @@ class GeminiTextLoopRouterReadTest {
             assertEquals(listOf(read), heard.dropped)
         }
     }
-
-    // ---- a search of his words that found nothing: never "no record" in the model's first round ----
-
-    private val day = LocalDate.of(2026, 12, 3)
-
-    /** The read [words] pick, with the field its result counts its finds in. */
-    private fun searched(words: String) = RouterReads.pick(words, day)!!
-
-    @Test
-    fun `a search that found nothing is not put in the turn - the model searches cleaner words itself`() =
-        runBlocking {
-            val routed = searched("when did I last buy oatmilk")
-            val milk = JSONObject().put("action", "last_bought").put("item", "oat milk")
-            val found = JSONObject().put("success", true).put("message", "You logged \"oat milk\" on Nov 30 (Mia).")
-                .put(PurchaseToolbox.MATCHES, 1)
-            val noRecord = "I have no record of buying oatmilk."
-            for (miss in listOf(
-                // The log spells it otherwise, so his one word finds no purchase.
-                JSONObject().put("success", true).put("message", noRecord).put(PurchaseToolbox.MATCHES, 0),
-                // A result that says nothing of what it found is not taken as a find.
-                JSONObject().put("success", true).put("message", noRecord),
-            )) {
-                var first = true
-                val tools = Ran {
-                    if (first) {
-                        first = false
-                        miss
-                    } else {
-                        found
-                    }
-                }
-                val t = Scripted(ok(call("money", milk)), ok(text("You last bought oat milk on Nov 30.")))
-                val heard = Heard()
-                val r = loop(t).answer(prefix, asked, tools, heard, routed = routed)
-
-                assertEquals("round 1 is sent as without a read", asked.toString(), contentsOf(t.bodies[0]).toString())
-                // The model's own call runs, once, with its own words: not refused, not taken for the code's.
-                assertEquals(listOf("oatmilk", "oat milk"), tools.calls.map { it.second.getString("item") })
-                assertEquals(listOf("money"), r.toolsRan)
-                assertEquals("You last bought oat milk on Nov 30.", r.text)
-                assertTrue(heard.routerReads.isEmpty())
-                assertEquals(listOf(routed), heard.dropped)
-                val o = r.router!!
-                assertTrue(o.ok && !o.seeded)
-                assertTrue(
-                    RouterReads.line(RouterReads.Decision.Run(routed), o, r.toolsRan).endsWith("model_called=money"),
-                )
-            }
-        }
-
-    @Test
-    fun `a recall that found nothing is not put in the turn either, and one that found a memory is`() =
-        runBlocking {
-            val routed = searched("what do you remember about Mia")
-            for (count in listOf(0, 1)) {
-                val recalled = JSONObject().put("success", true).put("count", count)
-                val t = Scripted(ok(text("Her birthday is in May.")))
-                val r = loop(t).answer(prefix, asked, Ran { recalled }, Heard(), routed = routed)
-                assertEquals(count == 1, r.router!!.seeded)
-                assertEquals(if (count == 1) 3 else 1, contentsOf(t.bodies[0]).length())
-            }
-        }
-
-    @Test
-    fun `a search that found something is the model's first call, and the turn answers in one round`() =
-        runBlocking {
-            val routed = searched("when did I last buy coffee")
-            val found = JSONObject().put("success", true)
-                .put("message", "You logged \"coffee\" on Nov 30 (Mia).").put(PurchaseToolbox.MATCHES, 1)
-            val t = Scripted(ok(text("You last bought coffee on Nov 30.")))
-            val heard = Heard()
-            val r = loop(t).answer(prefix, asked, Ran { found }, heard, routed = routed)
-            assertEquals("one model round", 1, t.bodies.size)
-            val fr = contentsOf(t.bodies[0]).getJSONObject(2).getJSONArray("parts").getJSONObject(0)
-                .getJSONObject("functionResponse")
-            assertEquals(found.toString(), fr.getJSONObject("response").toString())
-            assertTrue(r.router!!.seeded)
-            assertEquals(listOf(routed), heard.routerReads)
-            assertTrue(heard.dropped.isEmpty())
-        }
 
     @Test
     fun `after a failed read the model's own call is the turn's one call`() = runBlocking {

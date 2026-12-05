@@ -1,7 +1,6 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.LiveToolbox
-import com.kevin.legion.service.PurchaseToolbox
 import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.testturn.TestTurnPolicy
 import com.kevin.legion.service.tools.LiveSurface
@@ -120,9 +119,8 @@ class RouterReadsTest {
     private val examples = listOf(
         "what's on my calendar tomorrow", "what's due this week", "what do I have friday", "what are my reminders",
         "what's on my to-do list", "what's on my grocery list", "what's on my packing list", "give me my daily brief",
-        "what do you remember about me", "what do you remember about Mia", "when did I last buy milk",
-        "what budgets do I have", "what's my balance", "what's left to spend this month",
-        "how much did I spend last month", "how's my budget",
+        "what do you remember about me", "what budgets do I have", "what's my balance",
+        "what's left to spend this month", "how much did I spend last month", "how's my budget",
     )
 
     private val reads by lazy { examples.map { pick(it)!! } + pick("and tomorrow", listOf("read_calendar"))!! }
@@ -165,8 +163,6 @@ class RouterReadsTest {
     fun `a slot is the bare name he said, and anything more reads nothing`() {
         val list = pick("What's on my Packing list?")!!
         assertEquals("packing", list.args.getString("list"))
-        assertEquals("milk", pick("when did I last buy the milk")!!.args.getString("item"))
-        assertEquals("trip", pick("what do you remember about the trip")!!.args.getString("query"))
         for (words in listOf(
             "what's on my work to-do list", "what's on my packing and camping list", "what's on my Friday list",
             "when did I last buy milk at Costco", "when did I last buy something",
@@ -181,59 +177,26 @@ class RouterReadsTest {
     }
 
     @Test
-    fun `an item of more than one word reads nothing, and a search counts what it found`() {
-        // Searched whole, a word the model would drop narrows the search to another purchase: "our coffee"
-        // finds only an older "Our Family coffee", "new shoes" finds "New Balance shoes".
+    fun `a search of his words reads nothing - the model makes its own search`() {
+        // A filter on the sentence cannot know what the model would search: an item or a subject is its call.
         for (words in listOf(
-            "when did we last buy our coffee", "when did I last buy new shoes", "when did I last buy milk and eggs",
-            "when did I last buy vitamins now", "when did I last buy just eggs", "when did I last buy half and half",
-            "when did we last buy paper towels", "when did I last buy my vitamins", "when did I last buy t-shirts",
+            "when did I last buy milk", "when did I last buy the milk", "when was the last time we bought coffee",
+            "when did we last buy our coffee", "when did I last buy one", "when did I last buy a",
+            "what do you remember about Mia", "what do you remember about the trip",
+            "what do you remember about earlier",
         )) {
             assertNull(words, pick(words))
         }
-        for (item in listOf("milk", "eggs", "coffee")) {
-            assertEquals(item, pick("when did I last buy $item")!!.args.getString("item"))
-        }
-        assertEquals(PurchaseToolbox.MATCHES, pick("when did I last buy coffee")!!.found)
-        assertEquals("count", pick("what do you remember about Mia")!!.found)
-        // Not a search: an empty list or an empty day is the answer, and is handed over as it came.
-        for (words in listOf("what's on my packing list", "what's on my calendar today", "what do you remember")) {
-            assertNull(words, pick(words)!!.found)
-        }
-    }
-
-    @Test
-    fun `a subject reads only when it is the one word a recall scores`() {
-        for (subject in listOf(
-            "her", "him", "his", "hers", "she", "he", "us", "we", "them", "they", "it", "Al", "Mia's", "passport",
-            "SSN", "her garden", "her mom", "her though", "my morning routine", "Mia's birthday",
-        )) {
-            assertNull(subject, pick("what do you remember about $subject"))
-        }
-        assertEquals("mia", pick("what do you remember about Mia")!!.args.getString("query"))
-        assertEquals("amy", pick("what do you remember about Amy")!!.args.getString("query"))
-    }
-
-    @Test
-    fun `a search with nothing found, or no count, is not a find`() {
-        val read = pick("when did I last buy milk")!!
-        assertFalse(RouterReads.found(read, JSONObject().put("success", true).put(PurchaseToolbox.MATCHES, 0)))
-        assertFalse(RouterReads.found(read, JSONObject().put("success", true)))
-        assertTrue(RouterReads.found(read, JSONObject().put("success", true).put(PurchaseToolbox.MATCHES, 2)))
-        val calendar = pick("what's on my calendar today")!!
-        assertTrue(RouterReads.found(calendar, JSONObject().put("success", true).put("count", 0)))
     }
 
     @Test
     fun `a sentence that says the companion's name reads nothing, whatever the name is`() {
-        val milk = "when did we last buy milk Jeeves"
-        assertNull(RouterReads.pick(milk, today, companion = "Jeeves"))
-        assertNull(RouterReads.pick("what do you remember about Mia, jeeves", today, companion = "Jeeves"))
         assertNull(RouterReads.pick("what's on my packing list Jeeves", today, companion = "Jeeves"))
         // The name is his setting, not a word list: the same words read under another name.
-        assertNull(RouterReads.pick("when did we last buy sage", today, companion = "Sage"))
-        assertEquals("sage", RouterReads.pick("when did we last buy sage", today, companion = "Jeeves")!!.slot)
-        val decided = RouterReads.decide(milk, noon, emptyList(), gate(tools = setOf("money")), "Jeeves")
+        val sage = "what's on my sage list"
+        assertNull(RouterReads.pick(sage, today, companion = "Sage"))
+        assertEquals("sage", RouterReads.pick(sage, today, companion = "Jeeves")!!.slot)
+        val decided = RouterReads.decide(sage, noon, emptyList(), gate(), "Sage")
         assertEquals(RouterReads.Decision.Skip("no_rule"), decided)
     }
 
