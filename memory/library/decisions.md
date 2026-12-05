@@ -8366,3 +8366,24 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
     read as afternoon, a question unless it starts with can, could, would or will, any untick
     wording, "again", and words said twice in a row all go to the model;
   - a write done on the phone is told as the loop tells one, so a cut-off reply owes it.
+
+## 2026-12-05 - An off-cloud backup copy on AWS (proposed)
+
+- **Ruling (Kevin, relayed by the orchestrator):** learn AWS by using it for something real and
+  small; start with a backup slice; the database stays where it is; the budget may grow a little.
+  That is the whole ruling. No quote was relayed.
+- **Found while building:** the monthly dump goes to the operator's Google Drive through a user
+  OAuth login, not a Google bucket; it is a plain `pg_dump` with no encryption of LEGION's own; and
+  the database is Supabase on AWS `us-east-1`, not on Google.
+- **Proposed by the builder, not ruled** (ADR 0106, status `proposed`): the engine pushes the same
+  dump after the Drive upload, encrypted with age to a household-held key, through a Google ID token
+  traded at AWS STS for a PUT-only role. No key is stored on either side. A daily Lambda checks the
+  newest copy and alarms. The bucket uses Object Lock in GOVERNANCE mode for 35 days and Glacier IR
+  after 30 days, and expires copies at 366 days. Terraform is in `deploy/aws/`, and GitHub OIDC
+  gives a read-only plan role and a dev-only apply role. The region is `us-east-2`. It costs under
+  $0.01 a month.
+- **Rejected:** the AWS side pulling from Google (no Google bucket exists, and it would need a
+  long-lived Drive token on AWS), and a GitHub Actions copier (the same problem, or database
+  credentials in GitHub).
+- **Off by default:** the four `LEGION_BACKUP_*` settings unset leave everything as it was. No AWS
+  account exists yet; `docs/aws-setup.md` lists the steps that are done by hand.

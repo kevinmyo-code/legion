@@ -110,6 +110,7 @@ Format and the test for whether something deserves an ADR:
 | 0103 | [[0103-demo-voice-first-and-browser-turn-taking\|The demo is voice-first, and the browser takes turns the way the phone does]] | accepted | 2026-11-17 | - |
 | 0104 | [[0104-one-voice-speech-on-the-engine-shared-voice-module\|One voice: speech on the engine, a shared Android voice module, persona by surface]] | accepted | 2026-11-19 | 2026-12-04 |
 | 0105 | [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone\|On the phone, Alfred's brain and speech stay on the phone; the engine is data]] | accepted | 2026-12-04 | 2026-12-05 |
+| 0106 | [[0106-off-cloud-backup-copy-on-aws\|An off-cloud copy of the monthly backup, on AWS, optional and additive]] | proposed | 2026-12-05 | - |
 
 ## Superseded
 
