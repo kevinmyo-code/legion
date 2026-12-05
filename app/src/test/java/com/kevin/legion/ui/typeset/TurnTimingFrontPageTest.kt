@@ -2,11 +2,14 @@ package com.kevin.legion.ui.typeset
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.kevin.legion.assistant.cards.ChecklistLine
 import com.kevin.legion.assistant.cards.ConversationCard
@@ -15,6 +18,7 @@ import com.kevin.legion.service.cascade.TurnTiming
 import com.kevin.legion.ui.assistant.TurnReadouts
 import com.kevin.legion.ui.assistant.TurnTimingUi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,7 +54,11 @@ class TurnTimingFrontPageTest {
 
     private val card = ConversationCard.Checklist("Groceries", "Lists", listOf(ChecklistLine("Oat milk", false)))
 
-    private fun show(timing: TurnTimingUi?, actions: TypesetHomeActions = TypesetHomeActions()) {
+    private fun show(
+        timing: TurnTimingUi?,
+        actions: TypesetHomeActions = TypesetHomeActions(),
+        call: CallButtonUi? = null,
+    ) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             ShellHome {
@@ -64,6 +72,7 @@ class TurnTimingFrontPageTest {
                         actions = actions,
                         caption = "Added oat milk to the grocery list.",
                         timing = timing,
+                        call = call,
                     )
                 }
             }
@@ -86,6 +95,36 @@ class TurnTimingFrontPageTest {
         rule.onNodeWithText("To do: Oat milk").assertDoesNotExist()
         rule.onNodeWithContentDescription("Talk to Alfred").performClick()
         assertEquals(1, talked)
+    }
+
+    /**
+     * The height the app's window really has on the A25, not its whole display: 832 dp less the
+     * three-button bar (48 dp) and the status bar (32 dp, rounded up). The app is not edge to edge
+     * (MainActivity), so both bars come out of the page. The Call button is up and the turn carries
+     * two flag lines, the most the counter block grows by in practice.
+     */
+    @Test
+    @Config(qualifiers = "w384dp-h752dp")
+    fun `in the A25's real window, with the Call button and two flags, the answer row and path stay whole`() {
+        val flagged = write.copy(fellBack = listOf("voice_default"))
+        val earlier = listOf(TurnTimingSamples.finishedChat.copy(id = 5), TurnTimingSamples.finishedChat.copy(id = 6))
+        show(TurnReadouts.of(earlier + flagged), call = CallButtonUi("Call", enabled = true, detail = "Call, earpiece"))
+        rule.onNodeWithContentDescription("Call, earpiece").assertIsDisplayed()
+        rule.onNodeWithContentDescription(
+            "answer, first word heard: 3.10 seconds, from the end of your speech",
+        ).assertIsDisplayed().assertHeightIsAtLeast(120.dp)
+        rule.onNodeWithText("Asked again: the transcript").assertIsDisplayed()
+        rule.onNodeWithText("Fell back: the cloud voice's default voice").assertIsDisplayed()
+        rule.onNodeWithContentDescription("answer: 3.10 seconds").assertIsDisplayed().assertHeightIsAtLeast(20.dp)
+        // The path line is measured after every row above it: whole, it means none of them was cut.
+        val path = rule.onNodeWithText("phone loop, cloud transcript, cloud voice").assertIsDisplayed()
+        assertFalse("the path line is cut through", layoutOf(path).didOverflowHeight)
+    }
+
+    private fun layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
+        val out = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+        return out.single()
     }
 
     @Test

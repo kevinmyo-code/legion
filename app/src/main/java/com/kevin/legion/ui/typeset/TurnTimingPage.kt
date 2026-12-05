@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.kevin.legion.R
 import com.kevin.legion.service.cascade.TurnTiming
@@ -214,7 +216,11 @@ private fun SplitTable(s: TurnReadout.Split) {
         SplitRow(stringResource(R.string.turn_timing_row_deciding), s.deciding)
         SplitRow(stringResource(R.string.turn_timing_row_transcript), s.transcript)
         SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
-        s.thinkingDetail.forEach { DetailRow(it) }
+        // Measured last, in what the rows below leave: on a short window the rounds and tools give way,
+        // whole rows at a time, and the answer row and the path line never do (12-05 fit review).
+        if (s.thinkingDetail.isNotEmpty()) {
+            WholeRows(Modifier.weight(1f, fill = false)) { s.thinkingDetail.forEach { DetailRow(it) } }
+        }
         SplitRow(stringResource(R.string.turn_timing_row_voice), s.voice)
         SplitRow(stringResource(R.string.turn_timing_row_rest), s.rest)
         SplitRow(stringResource(R.string.turn_timing_row_answer), s.answerMs, sum = true)
@@ -224,6 +230,30 @@ private fun SplitTable(s: TurnReadout.Split) {
             color = SoftColors.text2,
             modifier = Modifier.padding(start = 14.dp),
         )
+    }
+}
+
+/** [rows] top to bottom, each placed only whole: from the first that does not fit on, none is drawn. */
+@Composable
+private fun WholeRows(modifier: Modifier, rows: @Composable () -> Unit) {
+    Layout(rows, modifier) { measurables, constraints ->
+        val each = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        var used = 0
+        val fit = buildList {
+            for (m in measurables) {
+                val row = m.measure(each)
+                if (used + row.height > constraints.maxHeight) break
+                used += row.height
+                add(row)
+            }
+        }
+        layout(constraints.constrainWidth(fit.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(used)) {
+            var y = 0
+            fit.forEach {
+                it.placeRelative(0, y)
+                y += it.height
+            }
+        }
     }
 }
 
