@@ -8,6 +8,7 @@ it), so the format the restore runbook decrypts is proven against the real tool.
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import hashlib
 import os
@@ -159,14 +160,13 @@ def test_sends_only_the_encrypted_file_signed_and_checksummed(tmp_path):
     assert body.startswith(b"age-encryption.org/v1")
     assert headers["x-amz-security-token"] == "session-example"
     assert headers["x-amz-content-sha256"] == hashlib.sha256(body).hexdigest()
-    assert headers["content-md5"] and headers["x-amz-checksum-sha256"]
+    assert headers["content-md5"] == base64.b64encode(hashlib.md5(body).digest()).decode()
     assert headers["Content-Length"] == str(len(body))
     auth = headers["Authorization"]
     assert auth.startswith("AWS4-HMAC-SHA256 Credential=ASIAEXAMPLE/")
     assert "/us-east-2/s3/aws4_request" in auth
     assert (
-        "SignedHeaders=content-md5;host;x-amz-checksum-sha256;x-amz-content-sha256;"
-        "x-amz-date;x-amz-security-token"
+        "SignedHeaders=content-md5;host;x-amz-content-sha256;x-amz-date;x-amz-security-token"
     ) in auth
     assert line == (
         f"Off-cloud copy: s3://household-backups/legion/2026-12-01/legion-2026-12-01.dump.age, "
@@ -274,3 +274,17 @@ def test_encrypt_round_trips_through_the_stock_age_cli(tmp_path):
         capture_output=True,
     ).stdout
     assert opened == plain.read_bytes()
+
+
+def test_a_malformed_sts_answer_is_said_and_never_raised(tmp_path):
+    http = FakeHttp(sts=(200, "<not-xml"))
+    line = offsite.push(
+        _dump(tmp_path),
+        "2026-12-01",
+        env=FULL,
+        http=http,
+        encryptor=_fake_encrypt,
+        token=lambda: "t",
+    )
+    assert line.startswith("Off-cloud copy: NOT sent") and "ParseError" in line
+    assert http.puts == []

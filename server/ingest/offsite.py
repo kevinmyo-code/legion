@@ -233,19 +233,15 @@ def authorization(
     )
 
 
-def digests(path: Path) -> tuple[str, str, str]:
-    """(sha256 hex, sha256 base64, md5 base64) in one read. Object Lock refuses a PUT that
-    carries no integrity header, so both kinds are sent."""
+def digests(path: Path) -> tuple[str, str]:
+    """(sha256 hex, md5 base64) in one read. The SHA-256 is the signed payload hash S3 checks;
+    Content-MD5 is the integrity header S3 requires on a PUT into an Object Lock bucket."""
     sha, md5 = hashlib.sha256(), hashlib.md5(usedforsecurity=False)
     with path.open("rb") as handle:
         while chunk := handle.read(_CHUNK):
             sha.update(chunk)
             md5.update(chunk)
-    return (
-        sha.hexdigest(),
-        base64.b64encode(sha.digest()).decode(),
-        base64.b64encode(md5.digest()).decode(),
-    )
+    return sha.hexdigest(), base64.b64encode(md5.digest()).decode()
 
 
 def put_object(
@@ -260,11 +256,10 @@ def put_object(
     """One signed PUT, the body streamed from disk. Returns the bytes sent."""
     host = f"{config.bucket}.s3.{config.region}.amazonaws.com"
     url_path = "/" + quote(key, safe="/~")
-    sha_hex, sha_b64, md5_b64 = digests(path)
+    sha_hex, md5_b64 = digests(path)
     amz_date = now().strftime("%Y%m%dT%H%M%SZ")
     headers = {
         "content-md5": md5_b64,
-        "x-amz-checksum-sha256": sha_b64,
         "x-amz-content-sha256": sha_hex,
         "x-amz-date": amz_date,
         "x-amz-security-token": credentials.session_token,
@@ -309,7 +304,7 @@ def push(
     http=requests,
 ) -> str:
     """Encrypt the dump at `path` and put it in S3. Returns the watermark sentence ("" when off).
-    Never raises for a copy that did not happen: the Drive backup has already succeeded."""
+    Never raises: the Drive backup has already succeeded, and nothing here may undo that."""
     config = config_from(env)
     if config is None:
         return ""
@@ -320,7 +315,7 @@ def push(
         sealed = encryptor(path, config.recipient)
         credentials = assume_role(config, token(), http=http)
         size = put_object(config, credentials, key, sealed, http=http)
-    except (OffsiteError, requests.RequestException, OSError) as exc:
+    except Exception as exc:  # noqa: BLE001 - said in the watermark; never fails the Drive run
         return (
             f"Off-cloud copy: NOT sent to s3://{config.bucket}/{key}. {type(exc).__name__}: {exc}"
         )
