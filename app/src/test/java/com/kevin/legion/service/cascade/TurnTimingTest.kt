@@ -48,7 +48,7 @@ class TurnTimingTest {
     }
 
     @Test
-    fun `a chat turn - the ack is the first sound, the answer is its own number, and it counts up before it is final`() {
+    fun `a chat turn - the ack is the first sound, the answer its own number, counting up until final`() {
         start()
         assertEquals(340L, turn().speechToDecisionMs)
         assertNull(turn().transcriptAfterDecisionMs)

@@ -1978,7 +1978,11 @@ internal class CascadeSession(
             ((stt as? SttResult.Text)?.decodeMs?.let { " stt_decode_ms=$it" } ?: "") +
             " stt_backend=${u.backend.kind.token}" + if (fromDraft != null) " stt_spec=true" else "")
         turnGap?.timing?.mark(
-            TurnMark.Transcript(eotAtMs, System.currentTimeMillis(), u.backend.kind, u.engine != null, fromDraft != null),
+            TurnMark.Transcript(
+                eotAtMs, System.currentTimeMillis(), u.backend.kind,
+                engine = u.engine != null,
+                draft = fromDraft != null,
+            ),
         )
         val words = when (stt) {
             is SttResult.Failed -> {
