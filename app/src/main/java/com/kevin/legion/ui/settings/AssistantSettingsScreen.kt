@@ -35,6 +35,7 @@ import com.kevin.legion.service.AssistantIgnition
 import com.kevin.legion.service.WakeEngineKind
 import com.kevin.legion.service.WakeWordEngine
 import com.kevin.legion.service.WakeWordPreferences
+import com.kevin.legion.service.cascade.RouterReadSettings
 import com.kevin.legion.service.cascade.TurnTimingSettings
 import com.kevin.legion.service.cascade.VoiceEngineSettings
 import com.kevin.legion.service.conversationlog.ConversationLog
@@ -106,6 +107,7 @@ fun AssistantSettingsScreen(
     var speculate by remember { mutableStateOf(VoiceEngineSettings.speculate(context)) }
     var streamStt by remember { mutableStateOf(VoiceEngineSettings.streamStt(context)) }
     var timeOfDayLines by remember { mutableStateOf(VoiceEngineSettings.timeOfDayLines(context)) }
+    var routerReads by remember { mutableStateOf(RouterReadSettings.on(context)) }
     var bluetoothMic by remember { mutableStateOf(VoiceTurnSettings.bluetoothMic(context)) }
     var localCommands by remember { mutableStateOf(VoiceTurnSettings.localCommands(context)) }
     var asyncLookups by remember { mutableStateOf(VoiceTurnSettings.asyncLookups(context)) }
@@ -306,6 +308,21 @@ fun AssistantSettingsScreen(
                     onToggle = { on ->
                         VoiceEngineSettings.setTimeOfDayLines(context, on)
                         timeOfDayLines = on
+                    },
+                )
+
+                // Router reads on the phone (ADR 0097): on by default; the adb door sets the same switch.
+                Spacer(Modifier.height(8.dp))
+                VoiceTurnRow(
+                    title = "Look up plain questions first",
+                    explanation = "when a question plainly asks for today's or tomorrow's calendar, a weekday, " +
+                        "this week, what's due, your reminders, your to-do list or your grocery list, the " +
+                        "phone reads it before asking for the answer, so the reply comes sooner. Anything " +
+                        "less plain is answered as before. Applies from the next question.",
+                    enabled = routerReads,
+                    onToggle = { on ->
+                        RouterReadSettings.setOn(context, on)
+                        routerReads = on
                     },
                 )
 

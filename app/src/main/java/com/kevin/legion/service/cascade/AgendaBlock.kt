@@ -124,6 +124,13 @@ internal object AgendaBlock {
         }
     }
 
+    /**
+     * The block his turn carries at [nowMs] is [read] itself, a real read of today: not an
+     * "unavailable" line, not withdrawn, not aged out. Only then does it hold today's calendar.
+     */
+    fun holdsToday(read: String, readAtMs: Long, changedAt: LocalTime?, nowMs: Long, zone: ZoneId): Boolean =
+        read.isNotEmpty() && readAtMs > 0L && current(read, readAtMs, changedAt, nowMs, zone) == read
+
     private fun events(events: List<AgendaEvent>, readAtMs: Long, zone: ZoneId): String {
         val label = "Today's calendar events"
         if (events.isEmpty()) return "- $label (EMPTY: read, and nothing is on the calendar today)."

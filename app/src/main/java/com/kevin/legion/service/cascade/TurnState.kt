@@ -1,5 +1,7 @@
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.service.tools.day.ChecklistAdds
+
 /** What one answered turn of [GeminiTextLoop] has seen so far: its text, its writes and its filter counts. */
 internal class TurnState {
     val text = StringBuilder()
@@ -41,7 +43,8 @@ internal class TurnState {
             done -> writesDone.add(tool)
             !confirmed -> writesUnconfirmed.add(tool)
         }
-        undone.record(tool, args, done, confirmed)
+        // A several-line add that went in only in part: its lines that did not go in still hold claims back.
+        undone.record(tool, args, done, confirmed, ChecklistAdds.missedOf(response))
         return done
     }
 
@@ -50,4 +53,9 @@ internal class TurnState {
 
     /** A closing round's text was not spoken: it followed confirmed writes alone ([ClosingRound]). */
     var closingDropped = false
+
+    /** Code's read ahead of round 1 ([GeminiTextLoop.answer]'s `routed`), and where it sits in the contents. */
+    var router: RouterReads.Outcome? = null
+    var seedAt = -1
+    val seeded: Boolean get() = router?.seeded == true
 }

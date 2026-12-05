@@ -499,12 +499,18 @@ internal class ReplySpeaker(
         for (clip in queue) {
             if (interrupted) {
                 clip.cancel()
+                unheard.remove(clip)?.invoke()
                 continue
             }
             current = clip
             val first = withTimeoutOrNull(firstFrameTimeoutMs) { clip.frames.receiveCatching() }
             if (first == null) {
                 clip.cancel()
+                // Never heard: its owner is told (12-04 review, finding 4: a task line's flags stayed set
+                // and no wait line played for the rest of the turn). A filler is not the answer: the
+                // reply goes on without it.
+                unheard.remove(clip)?.invoke()
+                if (clip in fillers && !interrupted) continue
                 return if (interrupted) Outcome.Interrupted else Outcome.Failed("first_audio_timeout")
             }
             val firstPcm = first.getOrNull()

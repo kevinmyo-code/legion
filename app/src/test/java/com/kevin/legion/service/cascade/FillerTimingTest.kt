@@ -42,9 +42,46 @@ class FillerTimingTest {
 
     @Test
     fun `a tool already running when the first line is due names itself instead of the wait line`() {
-        // A specialist started at 1,200: still running at 1,900, before the wait line's 2,100.
+        // A specialist started at 1,200: still running at 1,500, before the wait line's 2,100.
         val heard = FillerTiming.turn(ackMs = 600, tool = ToolRun(1_200, 6_000), answerAtMs = 6_500, clipMs = clip)
-        assertEquals(listOf(Heard(ACK, 0), Heard(TASK, 1_900), Heard(WAIT, 5_200)), heard)
+        assertEquals(listOf(Heard(ACK, 0), Heard(TASK, 1_500), Heard(WAIT, 4_800)), heard)
+    }
+
+    @Test
+    fun `a call of 300 to 900 ms names itself, an instant one never does`() {
+        // Review finding 1: at 700 ms a 300 to 900 ms call never named itself, though a round followed.
+        // The call starts at 1,000; its line is due at 1,300, before the wait line at 2,100 (600 + 1,500).
+        for (runs in listOf(350L, 600L, 900L)) {
+            val heard = FillerTiming.turn(600, ToolRun(1_000, 1_000 + runs), answerAtMs = 5_000, clipMs = clip)
+            assertEquals("runs $runs", listOf(Heard(ACK, 0), Heard(TASK, 1_300)), heard.take(2))
+        }
+        for (runs in listOf(3L, 50L, 299L)) {
+            val heard = FillerTiming.turn(600, ToolRun(1_000, 1_000 + runs), answerAtMs = 5_000, clipMs = clip)
+            assertTrue("runs $runs: $heard", heard.none { it.kind == TASK })
+        }
+    }
+
+    @Test
+    fun `the session's rule - not judged before the delay, then said only while its call runs`() {
+        fun at(now: Long, running: Boolean, slow: Boolean = false, waited: Boolean = false, playing: Boolean = false,
+               answer: Boolean = false, played: Boolean = false) = FillerTiming.taskStep(
+            FillerTiming.TaskNow(
+                nowMs = now, startAtMs = 1_000, slow = slow, waited = waited, sameTurn = true, toolsRunning = running,
+                answerStarted = answer, played = played, lastFillerEndAtMs = 0, holdingSaid = 0, linePlaying = playing,
+            ),
+        )
+        // Its call may not have reached the executor yet: never dropped inside the delay.
+        assertEquals(FillerTiming.Step.WAIT, at(1_100, running = false))
+        assertEquals(FillerTiming.Step.SAY, at(1_300, running = true))
+        assertEquals(FillerTiming.Step.DROP, at(1_300, running = false))
+        // A line already playing: wait for it.
+        assertEquals(FillerTiming.Step.WAIT, at(1_300, running = true, playing = true))
+        // Never after the answer's text, never twice a turn.
+        assertEquals(FillerTiming.Step.DROP, at(1_300, running = true, answer = true))
+        assertEquals(FillerTiming.Step.DROP, at(1_300, running = true, played = true))
+        // The engine's slow call: at once, running or not; once it has had to wait, only while it runs.
+        assertEquals(FillerTiming.Step.SAY, at(1_000, running = false, slow = true))
+        assertEquals(FillerTiming.Step.DROP, at(1_000, running = false, slow = true, waited = true))
     }
 
     @Test

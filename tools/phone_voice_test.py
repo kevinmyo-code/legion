@@ -6,6 +6,8 @@ r"""Drive the phone's voice assistant from the laptop over adb, then score it li
     python tools/phone_voice_test.py run --allow-writes write_todo     that case's writes really happen (real data!)
     python tools/phone_voice_test.py end                     close a test conversation left open
     python tools/phone_voice_test.py score RUN.log           re-score a saved run
+    python tools/phone_voice_test.py latency --cases t3,t4 --reps 8 --ab router_reads
+    python tools/phone_voice_test.py latency-table RAW.log   (time fixed clips: phone_latency.py)
 
 What it does, per case: opens a TEST conversation on the phone (the app's adb-only door,
 `service/testturn/`), sends each turn as Kevin's own words (typed) or as a WAV fed in place of the
@@ -70,6 +72,7 @@ def _load(name: str, file: str):
 
 voice_eval = _load("voice_eval_for_phone", "voice_eval.py")
 adbmod = _load("phone_adb_for_voice", "phone/adb.py")
+latency = _load("phone_latency_for_voice", "phone_latency.py")
 
 
 # --------------------------------------------------------------------------- parsers (pure)
@@ -479,7 +482,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--cases", action="append")
     s.add_argument("--only")
     s.add_argument("--grade", action="store_true")
+    latency.add_parsers(sub)
     a = ap.parse_args(argv)
+    if a.cmd in ("latency", "latency-table"):
+        return latency.main(a, sys.modules[__name__])
     if a.cmd == "score":
         return score_file(Path(a.log), a)
     if a.cmd == "run":
