@@ -380,11 +380,13 @@ private class RowLine(val cells: List<Placeable>, val xs: List<Int>, val rank: I
 private fun MeasureScope.placeRows(groups: List<List<Measurable>>, constraints: Constraints): MeasureResult {
     val width = constraints.maxWidth
     val loose = Constraints(maxWidth = width)
-    val legend = cellLines(groups[0], width, LEGEND_GAP.roundToPx(), LEGEND, pinned = groups[0].lastIndex)
-    val under = cellLines(groups[1], width, 0, UNDER_THINKING, pinned = null)
-    val note = groups[3].single().measure(loose)
-    val path = groups[4].single().measure(loose)
-    val earlier = groups[5].map { RowLine(listOf(it.measure(Constraints.fixedWidth(width))), listOf(0), EARLIER) }
+    val (legendCells, underCells, stripCell) = groups
+    val (noteCell, pathCell, earlierLines) = groups.drop(CELL_GROUPS)
+    val legend = cellLines(legendCells, width, LEGEND_GAP.roundToPx(), LEGEND, pinned = legendCells.lastIndex)
+    val under = cellLines(underCells, width, 0, UNDER_THINKING, pinned = null)
+    val note = noteCell.single().measure(loose)
+    val path = pathCell.single().measure(loose)
+    val earlier = earlierLines.map { RowLine(listOf(it.measure(Constraints.fixedWidth(width))), listOf(0), EARLIER) }
     val lines = legend + under + earlier
     val gaps = LEGEND_TOP.roundToPx() + if (under.isEmpty()) 0 else UNDER_TOP.roundToPx()
     val natural = gaps + path.height + lines.sumOf { it.height }
@@ -392,7 +394,7 @@ private fun MeasureScope.placeRows(groups: List<List<Measurable>>, constraints: 
     val dropped = giveWay(lines.map { it.height }, lines.map { it.rank }, height - gaps - path.height, note.height)
     val kept = lines.filterIndexed { i, _ -> i !in dropped }
     val stripHeight = kept.filter { it.rank == UNDER_THINKING }.sumOf { it.height }
-    val strip = groups[2].single().measure(Constraints.fixed(STRIP_WIDTH.roundToPx(), stripHeight))
+    val strip = stripCell.single().measure(Constraints.fixed(STRIP_WIDTH.roundToPx(), stripHeight))
     val noted = dropped.any { lines[it].rank != EARLIER }
     return layout(width, height) {
         var y = LEGEND_TOP.roundToPx()
@@ -400,11 +402,12 @@ private fun MeasureScope.placeRows(groups: List<List<Measurable>>, constraints: 
         if (under.isNotEmpty()) y += UNDER_TOP.roundToPx()
         strip.place(0, y)
         kept.filter { it.rank == UNDER_THINKING }.forEach { y = it.placeAt(this, y) }
-        if (noted && y + note.height + path.height <= height) {
+        // On a window too short for both, the line saying rows were left out wins over the path.
+        if (noted && y + note.height <= height) {
             note.place(0, y)
             y += note.height
         }
-        path.place(0, y)
+        if (y + path.height <= height) path.place(0, y)
         var foot = height - kept.filter { it.rank == EARLIER }.sumOf { it.height }
         kept.filter { it.rank == EARLIER }.forEach { foot = it.placeAt(this, foot) }
     }
@@ -437,6 +440,9 @@ internal fun heldMs(elapsedMs: Long): Long = (elapsedMs - RUNNING_HOLD_MS).coerc
 
 internal const val BAR_TAG = "turn-timing-bar"
 internal const val ROWS_TAG = "turn-timing-rows"
+
+/** The groups before the note, the path and the earlier turns: legend cells, cells under thinking, the strip. */
+private const val CELL_GROUPS = 3
 
 private const val THINKING = 3
 private const val VOICE = 4

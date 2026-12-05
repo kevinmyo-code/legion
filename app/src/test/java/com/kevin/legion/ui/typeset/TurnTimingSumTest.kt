@@ -6,11 +6,14 @@ import com.kevin.legion.ui.typeset.BarSpan.Kind.UNKNOWN
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * The arithmetic under the turn-timing bar: every width is a measured time, the parts tile the bar to
  * the pixel, a part not measured gets no width of its own, and lines give way whole, in order.
  */
+@RunWith(RobolectricTestRunner::class) // the file's type styles load the app's fonts
 class TurnTimingSumTest {
 
     private val stub: (BarSpan) -> Int = { STUB * it.numbers.size }

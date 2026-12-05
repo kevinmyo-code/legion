@@ -23,16 +23,19 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.kevin.legion.R
 import com.kevin.legion.service.cascade.TurnTiming
@@ -139,8 +142,12 @@ private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         Text(label.uppercase(Locale.US), style = LABEL, color = SoftColors.text2, modifier = hidden)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(hidden) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(hidden.counterLine()) {
                 val color = if (counter is Counter.Running) SoftColors.text2 else SoftColors.text
                 val style = COUNTER.copy(color = color)
                 if (counter is Counter.Running) {
@@ -162,6 +169,19 @@ private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
         Text(what, style = ITALIC_BODY, color = SoftColors.text2, modifier = hidden)
     }
     r.flags.forEach { Text(flagWords(it), style = TypesetType.small, color = SoftColors.caution) }
+}
+
+/**
+ * The counter in a box as tall as its line height (92), not its font's (about 127 dp): the font's
+ * ascent and descent are shared out in proportion, so the baseline sits where a 92 line puts it and
+ * only empty ascent above the figures' tops hangs outside the box. Nothing is drawn there.
+ */
+private fun Modifier.counterLine(): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val box = COUNTER.lineHeight.roundToPx()
+    val baseline = p[FirstBaseline].takeIf { it != AlignmentLine.Unspecified } ?: p.height
+    val below = if (p.height > 0) box * (p.height - baseline) / p.height else 0
+    layout(p.width, box) { p.place(0, box - below - baseline) }
 }
 
 /** The counter's label and the line under it, as string resources. */
@@ -226,7 +246,7 @@ private fun FirstSoundBeside(line: FirstSoundLine, modifier: Modifier) {
         VerticalDivider(thickness = 1.dp, color = SoftColors.barRule)
         Column(Modifier.padding(start = 12.dp).clearAndSetSemantics {}, horizontalAlignment = Alignment.End) {
             Text(label.uppercase(Locale.US), style = TypesetType.caps, color = SoftColors.text2)
-            Text(figure, style = FIRST_FIGURE, color = SoftColors.text)
+            Text(figure, style = TypesetType.fig, color = SoftColors.text)
             Text(what, style = TypesetType.smallItalic, color = SoftColors.text2, textAlign = TextAlign.End)
         }
     }
@@ -412,17 +432,8 @@ internal const val RUNNING_HOLD_MS = 150L
 /** Lining, tabular figures, so a column of numbers and the ticking counter hold still. */
 internal const val TABULAR = "lnum, tnum"
 
-/**
- * A line box exactly as tall as the style's line height. Left alone, a one-line Text is as tall as its
- * font (a 92 counter about 127 dp); the figures still sit inside the 92.
- */
-private val EXACT_LINE = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None)
-
 /** The hero size of the scale (92, Display cut), tabular so its digits do not jitter as it runs. */
-private val COUNTER = TypesetType.time.copy(fontFeatureSettings = TABULAR, lineHeightStyle = EXACT_LINE)
-
-/** The first sound's figure beside it: the scale's 34, in a 36 line. */
-private val FIRST_FIGURE = TypesetType.fig.copy(lineHeightStyle = EXACT_LINE)
+private val COUNTER = TypesetType.time.copy(fontFeatureSettings = TABULAR)
 
 /** The counter's unit: the scale's 34, regular. */
 private val UNIT = TypesetType.fig.copy(fontWeight = FontWeight.Normal)
