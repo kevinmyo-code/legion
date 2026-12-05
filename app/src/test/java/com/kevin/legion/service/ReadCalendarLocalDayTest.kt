@@ -131,6 +131,9 @@ class ReadCalendarLocalDayTest {
         val r = LiveToolbox.dispatch(context, "get_current_time", JSONObject())!!
         val message = r.getString("message")
         assertTrue(message, message.contains("Today is 2027-03-09"))
-        assertTrue(message, message.startsWith("Tuesday, March 9, 2027 at 9:40 PM"))
+        // 12-04: the words to say and his local time, never a zone id to convert from.
+        assertTrue(message, message.startsWith("It is nine forty at night (9:40 PM on Tuesday, March 9, 2027)"))
+        assertTrue(message, message.contains("his local time, UTC-06:00, already in his zone"))
+        assertFalse(message, message.contains("America/") || message.contains("Chicago"))
     }
 }
