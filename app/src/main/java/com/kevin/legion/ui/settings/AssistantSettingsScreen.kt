@@ -119,9 +119,11 @@ fun AssistantSettingsScreen(
     var streamPaused by remember { mutableStateOf(streamPausedNow()) }
     // The note goes once the time it names passes, not only on the next visit.
     LaunchedEffect(streamPaused) {
-        val now = SystemClock.elapsedRealtime()
-        val off = SttStreamBreaker.PROCESS.off(now) ?: return@LaunchedEffect
-        delay(off.until - now)
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            val off = SttStreamBreaker.PROCESS.off(now) ?: break
+            delay((off.until - now).coerceAtLeast(1))
+        }
         streamPaused = streamPausedNow()
     }
     var timeOfDayLines by remember { mutableStateOf(VoiceEngineSettings.timeOfDayLines(context)) }
