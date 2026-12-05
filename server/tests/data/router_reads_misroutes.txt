@@ -286,3 +286,27 @@ and tomorrow | none | prev=read_calendar | at=00:30
 and the day after | none | prev=read_calendar
 and tomorrow morning | none | prev=read_calendar
 and Mia | none | prev=read_calendar
+
+# ---- a service ask about something that is not a car: a car is a car word or a name he capitalises
+is the dishwasher due for service | none
+is any maintenance due on the house | none
+is any service due on my account | none
+when is the boiler due for service | none
+is any maintenance due on our pool | none
+is the Ranger due for service | next_service
+is any maintenance due on the Fit | next_service
+when is the car due for service | next_service
+
+# ---- a read of today's figure beside a day ask that reads another day
+what do I have tomorrow and what's my workout | none
+what do I have Friday and can I afford lunch | none
+what's due tomorrow and what's safe to spend | none
+what do I have today and what's my workout | read_calendar 2026-12-03 + get_todays_workout | ok=read_calendar 2026-12-03 + get_todays_workout/none
+
+# ---- an ask left to the model that reaches back into the read one, or asks a read's subject
+what's on my calendar today and what about Mia's | none
+what do I have today and what does Mia have | none
+what's due today and what's due for Mia | none
+what do I have tomorrow and how much can I spend | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what's due today and how about tomorrow | none
+what's due today and how are my grades | read_calendar 2026-12-03 | ok=read_calendar 2026-12-03/none

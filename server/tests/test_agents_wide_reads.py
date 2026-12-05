@@ -160,12 +160,6 @@ WIDE = [
         [("read_calendar", TODAY_ARGS), ("safe_to_spend", {})],
     ),
     # a due ask with more after it: read, but the model answers the rest
-    (
-        "what's due today and when is my dentist appointment",
-        "generalist",
-        (),
-        [("read_calendar", TODAY_ARGS)],
-    ),
     ("what's due today and how are my grades", "generalist", (), [("read_calendar", TODAY_ARGS)]),
     # an ask that names school: code would say reminders too, so the model answers the read
     ("what's due for school this week", "generalist", (), [("read_calendar", WEEK)]),
@@ -176,6 +170,8 @@ WIDE = [
     # words after the ask that are not a day, and school work with no day named (2026-12-05)
     ("what's due today for chemistry", "generalist", (), []),
     ("any assignments due", "generalist", (), []),
+    # the other ask asks the calendar again: today's read would be taken for its answer
+    ("what's due today and when is my dentist appointment", "generalist", (), []),
     # a follow-up after more than one read: the phone's rule too
     ("and this week", "day", ("read_calendar", "read_calendar"), []),
     ("is anything due before my meeting on Friday", "generalist", (), []),

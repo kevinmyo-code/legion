@@ -63,6 +63,25 @@ def _read(said: str, flags: dict) -> str:
     return " + ".join(out) or "none"
 
 
+def test_the_turn_hands_the_router_his_clock_as_hours_and_minutes(monkeypatch):
+    """`turn._local_fact` is what `router.decide` gets as `local_time`: a 24-hour "HH:MM" on his
+    clock, so an evening is not read as the small hours."""
+    import datetime as dt
+
+    from agents.legion import turn
+
+    for hour, minute in ((1, 30), (23, 45)):
+        local = dt.datetime(2026, 12, 3, hour, minute, tzinfo=dt.UTC)
+        monkeypatch.setattr(turn, "local_now", lambda *_a, local=local: (local, 0, False))
+        fact = turn._local_fact(None, local, 0)
+        assert fact == {"day": "2026-12-03", "time": f"{hour:02d}:{minute:02d}"}
+    said = "what do I have tomorrow"
+    late = router.decide(said, router.GENERALIST, False, False, "2026-12-03", False, (), "23:45")
+    small = router.decide(said, router.GENERALIST, False, False, "2026-12-03", False, (), "01:30")
+    assert [r["args"] for r in late.reads] == [{"from": "2026-12-04", "to": "2026-12-04"}]
+    assert not small.reads
+
+
 def test_the_data_is_whole():
     rows = _rows()
     assert len(rows) >= 230
