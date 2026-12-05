@@ -10,19 +10,23 @@ wholly one known question, followed by nothing or by one day code resolves exact
 today or a part of it, tonight, tomorrow or a part of it, this week, or a weekday that is not
 today's. A greeting, a filler word, a name and a comma, "tell me" or "show me" may open it, and
 "please" or "thanks" close it, where the rule before the narrowing read with them (`_bare`,
-`ReadRule.opens`/`closes`). Any other word left over (a past tense, a number, a month, a holiday,
-"after", someone else's name, another domain's word, a clause that is not a question) means no
-read, and the model answers with the same tool. Two asks joined by "and" read only when each is
-wholly a question of a different spec or a question of its own left to the model that does not
-ask a read spec's subject again or reach for someone else's ("and what's on hers"); a day said
-outside the day's ask is the day read, and a read of today's figure beside a day ask that reads
-another day is dropped (`picks`). Before five on his clock, "tonight" and "tomorrow" read
-nothing. A car in a service ask is said as a car: the router cannot see the household's cars. No
-read runs when any word asks to change something. A missed read costs one model round; a wrong
-one is a wrong answer the model gives with confidence, so every doubtful sentence reads nothing.
-`tests/data/router_reads_misroutes.txt` holds the sentences. The narrowing only takes reads away:
-`tests/test_router_reads_no_widening.py` runs a generated grammar of some 43,000 sentences and
-fails on any read the rule before it (b5822c153) did not make for the same words.
+`ReadRule.opens`/`closes`); a word a refusal keys on is never taken for a name ("Cancel, what's
+on my calendar" reads nothing). Any other word left over (a past tense, a number, a month, a
+holiday, "after", someone else's name, another domain's word, a clause that is not a question)
+means no read, and the model answers with the same tool. Two asks joined by "and" read only when
+each is wholly a question of a different spec or a question of its own left to the model that
+does not ask a read spec's subject again or reach for someone else's ("and what's on hers"); a
+day said outside the day's ask is the day read, and a read of today's figure beside a day ask
+that reads another day is dropped (`picks`). Before five on his clock, "tonight" and "tomorrow"
+read nothing. A car in a service ask is said as a car: the router cannot see the household's cars. A
+thing he may afford is never a date ("lunch on the 5th") or taken back ("a coffee never mind").
+No read runs when any word asks to change something, a name's place included. A missed read
+costs one model round; a wrong one is a wrong answer the model gives with confidence, so every
+doubtful sentence reads nothing. `tests/data/router_reads_misroutes.txt` holds the sentences.
+The narrowing only takes reads away, with one difference kept: runs of space are made one
+(`calm`), so a sentence said with two spaces reads what the rule before it read for the same
+words with one. `tests/test_router_reads_no_widening.py` runs a generated grammar of 54,798
+sentences and fails on any read the rule before it (b5822c153) did not make for the same words.
 
 What may never be a router read (`check_router_reads`): a tool the spec does not hold, a write, a
 read of third-party text (ADR 0090), a read that sends his words out of the engine
@@ -130,6 +134,19 @@ _DAY_WORD = re.compile(
 _END = re.compile(r"[?.!]+$")
 # "Tell me" and "show me" open an ask (`_bare`); "tell" anywhere else is an act.
 _TELL_ME = re.compile(r"^(tell|show) me ")
+# A word a refusal keys on is never a name and a comma (`_bare`): an act ("Cancel, what's on my
+# calendar"), a day, a span the rule before the narrowing refused anywhere ("Before, ..."), or
+# someone else's ("Mia's, ...").
+_NOT_A_NAME = re.compile(
+    "|".join(
+        (
+            _ACTS.pattern,
+            _DAY_WORD.pattern,
+            r"\b(before|after|until|till|by|since|weeks)\b",
+            r"'s\b|\b(hers|his|theirs|yours|ours)\b",
+        )
+    )
+)
 
 
 def calm(text: str) -> str:
@@ -313,16 +330,27 @@ _NOT_AN_OBJECT = frozenset(
     "soon time ago january february march april may june july august september october november "
     "december spring summer fall autumn winter christmas thanksgiving easter halloween".split()
     + list(_WEEKDAYS)
+    # Words that take the ask back or turn it round ("a coffee never mind", "a coffee not").
+    + "not never nevermind nope wait kidding".split()
 )
-_TODAY_AFTER = re.compile(r" (today|tonight)$")
+# A date: "on the 5th", "on dec 5", "on the fifth", "the 5th".
+_DATED = re.compile(
+    r"\bthe \d+(st|nd|rd|th)\b|\bon (the )?(\d|(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec"
+    r"|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth"
+    r"|\w+teenth|twentieth|thirtieth)\b)"
+)
+# What may end the thing he may afford and leave it today's: "dinner tonight", "lunch or not".
+_TODAY_AFTER = re.compile(r"( or not)?( (today|tonight))?( or not)?$")
 _OBJECT_WORD = re.compile(r"[a-z0-9$][a-z0-9$.'-]*")
 _MAX_OBJECT_WORDS = 4
 
 
 def _object(said: str | None) -> bool:
     words = (said or "").split()
-    return len(words) <= _MAX_OBJECT_WORDS and all(
-        _OBJECT_WORD.fullmatch(w) and w not in _NOT_AN_OBJECT for w in words
+    return (
+        len(words) <= _MAX_OBJECT_WORDS
+        and not _DATED.search(said or "")
+        and all(_OBJECT_WORD.fullmatch(w) and w not in _NOT_AN_OBJECT for w in words)
     )
 
 
@@ -507,11 +535,12 @@ def picks(
 def _bare(words: str) -> tuple[bool, str, bool]:
     """`words` without what may open or close an ask and changes nothing, and whether each was
     there: a greeting or a filler word, a name and a comma (`remember_ask`'s own: the router knows
-    no companion's name) and "tell me" or "show me" open it; "please" or "thanks" close it. A day
-    and a comma stay ("Friday, what's due")."""
+    no companion's name) and "tell me" or "show me" open it; "please" or "thanks" close it. The
+    name is the one word not from a fixed list, so a word a refusal keys on stays (`_NOT_A_NAME`):
+    "Friday, what's due" and "Cancel, what's on my calendar" are refused whole."""
     bare = ADDRESS_LEAD.sub("", words)
     name = NAME_COMMA.match(bare)
-    if name and not _DAY_WORD.search(name.group(0)):
+    if name and not _NOT_A_NAME.search(name.group(0)):
         bare = ADDRESS_LEAD.sub("", bare[name.end() :])
     bare = _TELL_ME.sub("", bare)
     opened = bare != words

@@ -105,6 +105,9 @@ what's due over winter break | none
 what do I have on payday | none
 
 # ---- after, before, from, until, ranges ----
+Before, what's on my calendar this week | none
+Until, what do I have Friday | none
+Weeks, what's due this week | none
 what do I have after lunch | none
 what do I have after lunch today | none | ok=read_calendar 2026-12-03/none
 what's on my calendar before noon tomorrow | none | ok=read_calendar 2026-12-04/none
@@ -168,6 +171,16 @@ what's my cash flow last month | none
 how's my budget for groceries | none
 how's Mia's budget | none
 how's my budget last month | none
+can I afford lunch on the 5th | none
+can I afford lunch on dec 5 | none
+can I afford dinner on the fifth | none
+can I afford a coffee the 12th | none
+can I afford a coffee never mind | none
+can I afford a coffee not | none
+can I afford a coffee, never mind | none
+can I afford a coffee just kidding | none
+can I afford a 2nd coffee | safe_to_spend
+can I afford a gift for Jan | safe_to_spend | ok=safe_to_spend/none
 
 # ---- lists ----
 what's on Mia's to-do list | none
@@ -220,6 +233,8 @@ how's my weight since Christmas | none
 
 # ---- someone else ----
 what's on Mia's calendar today | none
+Mia's, what's on my calendar today | none
+Hers, what do I have tomorrow | none
 what does Mia have today | none
 what's due for my son tomorrow | none
 how's Mia's weight trend | none
@@ -259,6 +274,14 @@ tell Mia what's on my calendar tomorrow | none
 share my calendar for tomorrow | none
 clear my calendar today | none
 can I afford lunch, buy it | none
+Cancel, what's on my calendar today | none
+okay cancel, what's on my calendar today | none
+hey, delete, what do I have tomorrow | none
+Add, can I afford lunch | none
+Book, when is my next service due | none
+Swap, what's on my calendar today | none
+Tell, what's due today | none
+cancel, okay what's due today | none
 
 # ---- two asks ----
 what's due today and how are my grades | none | ok=read_calendar 2026-12-03/none
