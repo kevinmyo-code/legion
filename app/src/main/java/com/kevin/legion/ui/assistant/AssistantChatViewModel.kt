@@ -10,6 +10,7 @@ import com.kevin.legion.claude.ProblemReport
 import com.kevin.legion.service.AriaForegroundService
 import com.kevin.legion.service.AssistantChatStore
 import com.kevin.legion.service.ChatEntry
+import com.kevin.legion.service.cascade.TurnTimingReadout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,8 @@ data class AssistantChatUiState(
     val entries: List<ChatEntry>,
     /** A typed reply still arriving (text so far, possibly empty), or null. */
     val pendingReply: String?,
+    /** The turn-timing readout; null while "Show turn timing" is off, so the page draws as it always has. */
+    val timing: TurnTimingUi? = null,
 ) {
     val hasConversation: Boolean get() = entries.isNotEmpty() || pendingReply != null
 }
@@ -52,15 +55,23 @@ class AssistantChatViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    val state: StateFlow<AssistantChatUiState> = combine(companionName, AssistantChatStore.transcript) { name, t ->
-        AssistantChatUiState(name, t.entries, t.pendingTypedReply)
+    private val timingOn = TurnTimingReadout.showing(application)
+
+    val state: StateFlow<AssistantChatUiState> = combine(
+        companionName, AssistantChatStore.transcript, timingOn, TurnTimingReadout.feed.turns,
+    ) { name, t, on, turns ->
+        AssistantChatUiState(name, t.entries, t.pendingTypedReply, timing = if (on) TurnReadouts.of(turns) else null)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
         // The store's current value, not empty: ChatPanelState's first observation is its baseline,
         // and an empty first value would make an old conversation look like a reply that just arrived.
-        AssistantChatStore.transcript.value.let { AssistantChatUiState(companionName.value, it.entries,
-            it.pendingTypedReply) },
+        AssistantChatStore.transcript.value.let {
+            AssistantChatUiState(
+                companionName.value, it.entries, it.pendingTypedReply,
+                timing = if (timingOn.value) TurnReadouts.of(TurnTimingReadout.feed.turns.value) else null,
+            )
+        },
     )
 
     /** The companion can change in Settings while this ViewModel lives; re-read on ON_RESUME. */

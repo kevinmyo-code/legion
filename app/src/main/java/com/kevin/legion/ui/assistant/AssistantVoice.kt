@@ -38,6 +38,8 @@ data class AssistantVoice(
     val call: () -> Unit,
     val typedChat: TypedChatUi,
     val panel: ChatPanelState,
+    /** The turn-timing readout ([TurnReadouts]); null while its setting is off. */
+    val timing: TurnTimingUi? = null,
 )
 
 /**
@@ -105,6 +107,7 @@ fun rememberAssistantVoice(onOpenSettings: () -> Unit): AssistantVoice {
         call = call,
         typedChat = typedChat,
         panel = panel,
+        timing = chat.timing,
     )
 }
 

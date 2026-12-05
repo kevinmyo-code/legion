@@ -53,7 +53,8 @@ class VoiceQuickwinsWiringTest {
         // Every turn of his starts a fresh timeline and clears the last turn's marks.
         val schedule = bodyOf(s, "scheduleBackchannel")
         val resets = listOf(
-            "answerAskedAtMs = null", "turnEndsConversation = false", "turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs)",
+            "answerAskedAtMs = null", "turnEndsConversation = false",
+            "turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs, timing)",
         )
         for (reset in resets) {
             assertTrue(reset, schedule.indexOf(reset) in 0 until schedule.indexOf("Backchannel.decide("))
