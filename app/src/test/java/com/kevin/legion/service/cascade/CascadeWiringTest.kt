@@ -500,6 +500,24 @@ class CascadeWiringTest {
         assertTrue(bodyOf(s, "resumeThroughClip").contains("turn?.resumeClaimed = true"))
     }
 
+    // Review r1 of 1b82c541 (N2): an adopted draft runs its calls on another dispatcher. His next words
+    // merging the turn and an action claiming it are decided under the one lock, so exactly one wins.
+    // A source pin, as the lock test above: the race is sub-millisecond and the session has no seam for it.
+    @Test
+    fun `an action and a merge of its turn are decided atomically under the turn lock`() {
+        val s = session()
+        val claim = bodyOf(s, "claimWrite")
+        val lock = claim.indexOf("synchronized(turnLock)")
+        assertTrue(claim.indexOf("record.merged") in lock until claim.indexOf("record.writeCalled = true"))
+        val start = s.substring(s.indexOf("private fun onUserTurnStart()"), s.indexOf("private fun holdFirstHalf("))
+        val decided = start.indexOf("val action = synchronized(turnLock) {")
+        assertTrue("the merge is decided under the lock", decided >= 0)
+        val marked = start.indexOf("if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true")
+        assertTrue("and marked under it", marked > start.indexOf("writeCalled = pending?.writeCalled == true", decided))
+        assertTrue(marked < start.indexOf("when (action) {"))
+        assertEquals("merged is set nowhere else in the branch", 1, Regex("merged = true").findAll(start).count())
+    }
+
     @Test
     fun `speech over a first half still being transcribed holds its words for the next turn`() {
         val s = session()

@@ -1526,18 +1526,22 @@ internal class CascadeSession(
         pending?.spokenOver = true
         holdFirstHalf(pending)
         val tools = pending?.let { synchronized(it) { it.toolsRan.size } } ?: 0
-        val action = CascadeRules.newSpeech(
-            turnRunning = turnJob?.isActive == true,
-            replyAudible = speaking,
-            pendingFromUser = pending != null,
-            toolsCalled = tools > 0,
-            writeCalled = pending?.writeCalled == true,
-            bargeIn = turnTaker?.bargeIn == true,
-        )
+        // Decided and marked under the lock an action claims its turn with ([claimWrite]): a draft on
+        // another dispatcher never starts an action in a turn whose words were just merged, nor is a
+        // turn merged whose action just started.
+        val action = synchronized(turnLock) {
+            CascadeRules.newSpeech(
+                turnRunning = turnJob?.isActive == true,
+                replyAudible = speaking,
+                pendingFromUser = pending != null,
+                toolsCalled = tools > 0,
+                writeCalled = pending?.writeCalled == true,
+                bargeIn = turnTaker?.bargeIn == true,
+            ).also { if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true }
+        }
         when (action) {
             CascadeRules.NewSpeech.MERGE -> {
                 val p = pending ?: return
-                p.merged = true
                 carry = (carry + " " + p.heard).trim()
                 turnJob?.cancel()
                 speaker?.interrupt()
@@ -3151,12 +3155,13 @@ internal class CascadeSession(
     }
 
     /**
-     * A write may start in [record]: under [turnLock], the lock a resume takes over a turn with, so the
-     * two never both happen. False when a resume claimed the turn (its merged turn runs the write once).
+     * A write may start in [record]: under [turnLock], the lock a resume takes over a turn with and his
+     * next words merge it under, so the two never both happen. False when a resume claimed the turn or
+     * his words were merged into the next one (its merged turn runs the write once).
      */
     private fun claimWrite(record: TurnRecord, name: String): Boolean {
         val mayRun = synchronized(turnLock) {
-            if (record.resumeClaimed) {
+            if (record.resumeClaimed || record.merged) {
                 false
             } else {
                 record.writeCalled = true
