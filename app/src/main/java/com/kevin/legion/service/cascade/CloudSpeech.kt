@@ -661,8 +661,6 @@ internal class GeminiTts(
         /** A warm-up fetch: its own gate, behind every reply ([warmGate]). */
         private val warmUp: Boolean get() = warmKey != null
 
-        /** A warm-up whose line Standard already holds, once the model fell back: nothing more is sent. */
-        private var warmDone = false
         private val outcome = CompletableDeferred<TtsOutcome>()
         private var job: Job? = null
         private var odd: Byte? = null
@@ -729,7 +727,7 @@ internal class GeminiTts(
             var puckTried = false
             var unstyledIn: String? = null
             var o = firstRequest(asked)
-            while (bytes == 0L && !warmDone) {
+            while (bytes == 0L) {
                 o = when {
                     !puckTried && CloudSpeechWire.isVoiceRefused(o) && mayRetryInPuck(sentIn) -> {
                         puckTried = true
@@ -766,9 +764,10 @@ internal class GeminiTts(
             val reason = refusalReason(o)
             refusedModel = Triple("$sentModel|$voice", reason, now())
             toStandard(reason)
-            // A warm-up never re-renders, and so never overwrites, a line Standard already keeps.
-            warmDone = warmUp && keptAudio(text, take) != null
-            return if (warmDone) o else request(asked, styleNow)
+            // A warm-up never re-renders, and so never overwrites, a line Standard already keeps: it ends
+            // here with no audio and no remedy tried (Ok with no bytes is no refusal to answer).
+            val held = warmUp && keptAudio(text, take) != null
+            return if (held) StreamOutcome.Ok else request(asked, styleNow)
         }
 
         /**
