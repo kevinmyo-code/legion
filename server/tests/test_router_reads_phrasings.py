@@ -26,9 +26,10 @@ CALENDAR_RULES = ("day", "window", "due", "follow_up")
 # The phone's own rules: the engine reads neither the calendar nor the list for them. The same set
 # as RouterReadsPhrasingsTest.RULES, less `none` and the rules above.
 PHONE_RULES = (
-    "groceries", "list", "brief", "memories", "recall", "last_bought", "budget_names", "balance", "left",
-    "spend", "budget", "service", "recalls", "weight", "workout",
+    "groceries", "list", "brief", "memories", "recall", "last_bought", "budget_names",
+    "balance", "left", "spend", "budget", "service", "recalls", "weight", "workout",
 )
+KNOWN_RULES = ("none", *CALENDAR_RULES, "todo", "reminders", *PHONE_RULES)
 
 
 def _today() -> str:
@@ -101,7 +102,7 @@ def test_the_fixture_is_whole():
         assert said and expected, row.id
         assert set(flags) <= {"prev", "at", "engine"}, row.id
         rule = expected.split()[0]
-        assert rule == "none" or rule in CALENDAR_RULES + ("todo", "reminders") + PHONE_RULES, row.id
+        assert rule in KNOWN_RULES, row.id
 
 
 @pytest.mark.parametrize(("said", "expected", "flags"), _rows())
