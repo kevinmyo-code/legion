@@ -1120,9 +1120,11 @@ internal const val CHAT_FIRST_CLAUSE =
  * segments without a second copy of this text. Never in the pack: it carries [CANNOT_CLAUSE].
  */
 internal val SHARED_TOOL_RULES =
-    "Use your search tool for anything current or specific - news, scores, prices, weather " +
+    // 12-04: "anything current or specific" sent a chat question (an octopus fact) to Google Search on
+    // every run; a fact that does not change is the model's own to answer.
+    "Use your search tool only for what changes - news, scores, prices, weather " +
     "and forecasts - and whenever the user asks you to look something up, " +
-    "and base your answer on what it finds. " +
+    "and base your answer on what it finds. General knowledge needs no search. " +
     CHAT_FIRST_CLAUSE +
     // 2026-10-27 (Kevin): tool results are written as plain facts, and read out word for word
     // they break the register. The facts, including "nothing was written", must still arrive.
