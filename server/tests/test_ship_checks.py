@@ -583,9 +583,21 @@ def test_frozen_live_paths_hold_unless_named_with_a_reason():
     assert sc.frozen_live_problems(["server/demos/x.py"], frozen, {}) == []
 
 
-def _card(*extra: str) -> str:
+EVALS = [
+    "eval voice21: PASS (60/60 = 1.00 (bar 0.85) -> PASS, cap $0.45)",
+    "eval homes: PASS (24/24 = 1.00 (bar 0.85) -> PASS, cap $0.20)",
+]
+
+
+def _card(*extra: str, evals=EVALS) -> str:
     return "\n".join(
-        ["gate: PASS first run (spent about $0.04)", "chip turn: PASS", *extra, "RESULT: PASS"]
+        [
+            "gate: PASS first run (spent about $0.04)",
+            "chip turn: PASS",
+            *evals,
+            *extra,
+            "RESULT: PASS",
+        ]
     )
 
 
@@ -601,6 +613,19 @@ def test_gate_run_must_be_the_engine_for_this_sha_on_its_first_attempt():
     assert "the engine scorecard has no 'RESULT: PASS'" in sc.gate_problems(
         "gate: PASS\nchip turn: PASS\nRESULT: FAIL (x)", f"Gates engine {FIX}", 1, FIX, []
     )
+
+
+def test_gate_needs_every_eval_suite_to_pass():
+    title = f"Gates engine {FIX}"
+    # A scorecard from before the gate ran the suites: refused, the suites never ran.
+    assert sc.gate_problems(_card(evals=[]), title, 1, FIX, []) == [
+        "the engine scorecard has no 'eval voice21: PASS' line",
+        "the engine scorecard has no 'eval homes: PASS' line",
+    ]
+    missed = [EVALS[0], "eval homes: 19/24 = 0.79 (bar 0.85) -> FAIL"]
+    assert sc.gate_problems(_card(evals=missed), title, 1, FIX, []) == [
+        "the engine scorecard has no 'eval homes: PASS' line"
+    ]
 
 
 def test_gate_extras_must_be_exactly_the_ones_the_ship_names():
