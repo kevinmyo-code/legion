@@ -383,7 +383,9 @@ private fun MeasureScope.placeRows(groups: List<List<Measurable>>, constraints: 
     val (legendCells, underCells, stripCell) = groups
     val (noteCell, pathCell, earlierLines) = groups.drop(CELL_GROUPS)
     val legend = cellLines(legendCells, width, LEGEND_GAP.roundToPx(), LEGEND, pinned = legendCells.lastIndex)
-    val under = cellLines(underCells, width, 0, UNDER_THINKING, pinned = null)
+    // A detail row's own indent sits between its pair; drawn, the two stand the column gap apart.
+    val underGap = UNDER_GAP.roundToPx() - DETAIL_INDENT.roundToPx()
+    val under = cellLines(underCells, width, underGap, UNDER_THINKING, pinned = null)
     val note = noteCell.single().measure(loose)
     val path = pathCell.single().measure(loose)
     val earlier = earlierLines.map { RowLine(listOf(it.measure(Constraints.fixedWidth(width))), listOf(0), EARLIER) }
@@ -459,6 +461,12 @@ private val ANSWER_FIGURE_MIN = 40.dp
 private val LEGEND_GAP = 12.dp
 private val LEGEND_TOP = 6.dp
 private val UNDER_TOP = 2.dp
+
+/** The gap drawn between a pair of detail rows, as the prototype's. */
+private val UNDER_GAP = 10.dp
+
+/** A detail row's start padding (`DetailRow`), which clears the strip and lies empty. */
+private val DETAIL_INDENT = 14.dp
 private val STRIP_WIDTH = 4.dp
 private val RULED_STEP = 4.dp
 private val RULED_STROKE = 2.dp

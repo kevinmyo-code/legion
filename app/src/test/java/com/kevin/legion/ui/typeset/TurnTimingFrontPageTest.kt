@@ -242,7 +242,11 @@ class TurnTimingFrontPageTest {
     }
 
     private fun drawnBoxes(): List<Pair<String, DpRect>> {
-        val labelled = (LEGEND + "answer" + UNDER_THINKING + LONG_TOOL).map { it to { rule.onNode(rowNamed(it)) } }
+        val labelled = (LEGEND + "answer").map { it to { rule.onNode(rowNamed(it)) } }
+        // A detail row draws nothing in its 14 dp start indent; a pair's right row lies over its left's edge.
+        val details = (UNDER_THINKING + LONG_TOOL).mapNotNull { name ->
+            bounds { rule.onNode(rowNamed(name)) }?.let { name to it.copy(left = it.left + DETAIL_INDENT) }
+        }
         val described = listOf(COUNTER_LABEL, FIRST_SOUND_LABEL, CALL, "Talk to Alfred").map { d ->
             d to { rule.onNode(described(d)) }
         }
@@ -250,7 +254,7 @@ class TurnTimingFrontPageTest {
             .plus(FLAGS).map { t -> t to { rule.onNodeWithText(t) } }
         val bar = listOf(BAR_TAG to { rule.onNodeWithTag(BAR_TAG, useUnmergedTree = true) })
         return (labelled + described + texts + bar).distinctBy { it.first }
-            .mapNotNull { (name, node) -> bounds(node)?.let { name to it } }
+            .mapNotNull { (name, node) -> bounds(node)?.let { name to it } } + details
     }
 
     /** The free space left at the foot of the timing column, printed for the report; and what gave way. */
@@ -298,6 +302,7 @@ class TurnTimingFrontPageTest {
         const val EARLIER_WORDS = "first sound 0.45 s · answer 1.80 s"
         const val LONG_TOOL = "get_exercise_alternatives"
         val EARLIER_RULE = 1.dp
+        val DETAIL_INDENT = 14.dp
         val FLAGS = listOf("Fell back: the cloud voice's standard model", "Fell back: the cloud voice's default voice")
 
         /** The five parts' legend entries, in order. */
