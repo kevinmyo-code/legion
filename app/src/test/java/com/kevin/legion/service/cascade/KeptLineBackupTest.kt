@@ -8,7 +8,7 @@ import org.w3c.dom.Element
 
 /**
  * The kept voice lines (`filesDir/scripted-tts/`, [KeptLineAudio], in app storage since 2026-11-21)
- * stay on this phone: never in a cloud backup or a device transfer. They are up to 40 MB of renders,
+ * stay on this phone: never in a cloud backup or a device transfer. They are up to 48 MB of renders,
  * the laptop voice's among them (CC BY-NC), and any voice re-renders them on its own (review B1 of
  * 06a5ce79). Reads both Android backup rule files.
  */

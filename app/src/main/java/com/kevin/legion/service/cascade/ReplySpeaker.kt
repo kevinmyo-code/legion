@@ -187,7 +187,7 @@ internal class ReplySpeaker(
     @Volatile var firstAudioFromMemory = false
         private set
 
-    /** A scripted filler left the queue before the answer's first audio: that audio reached the drain late. */
+    /** A scripted filler was queued before the answer's first audio: the drain reaches that audio late. */
     @Volatile var fillerAhead = false
         private set
 
@@ -302,6 +302,8 @@ internal class ReplySpeaker(
         fillers.add(clip)
         unheard[clip] = onUnheard
         queue.trySend(clip)
+        // Ahead of the answer: the drain waits on its first frame, played or dropped, before the answer's.
+        if (!anyAudio) fillerAhead = true
         return true
     }
 
@@ -520,7 +522,6 @@ internal class ReplySpeaker(
                 continue
             }
             current = clip
-            if (!anyAudio && clip in fillers) fillerAhead = true
             val first = withTimeoutOrNull(firstFrameTimeoutMs) { clip.frames.receiveCatching() }
             if (first == null) {
                 clip.cancel()

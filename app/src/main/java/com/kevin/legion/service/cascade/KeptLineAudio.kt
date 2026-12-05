@@ -106,18 +106,18 @@ internal class KeptLineAudio(
 
     companion object {
         /**
-         * Every line one voice may keep is [ScriptedLines.KEEP] (about 170 lines on 12-05: acks, fillers,
-         * ~80 tool lines, wait lines, closers, done lines, pickups) plus the second render of the 21
-         * backchannels and wait lines ([Backchannel.TAKES]): about 190 files for one model in one voice.
+         * Every line one voice may keep is [ScriptedLines.KEEP] (227 lines on 12-05: acks, fillers,
+         * tool lines, wait lines, closers, done lines, pickups) plus the second render of the 21
+         * backchannels and wait lines ([Backchannel.TAKES]): 248 files for one model in one voice.
          * The cap holds three such sets: his voice on Standard and on Lighter ([CloudTtsModel], kept
          * apart by model), and the fallback voice, so switching models evicts neither. Only lines
          * warmed or said ever land here; the APK's clips are not counted (they are never written here).
          * `KeptLineAudioTest` fails when the keep set outgrows it.
          */
-        const val MAX_FILES = 600
+        const val MAX_FILES = 750
 
-        /** [MAX_FILES] lines at ~1.3 s a line of 24 kHz PCM16 (62.4 KB) is 37.4 MB; 40 MB holds them. */
-        const val MAX_BYTES = 40L * 1024 * 1024
+        /** [MAX_FILES] lines at ~1.3 s a line of 24 kHz PCM16 (62.4 KB) is 46.8 MB; 48 MB holds them. */
+        const val MAX_BYTES = 48L * 1024 * 1024
 
         /** A line used again within this long does not touch its file again ([used]). */
         const val USE_MARK_EVERY_MS = 60L * 60 * 1000
