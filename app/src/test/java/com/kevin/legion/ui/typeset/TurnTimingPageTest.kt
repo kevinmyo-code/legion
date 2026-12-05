@@ -12,6 +12,8 @@ import androidx.compose.ui.text.TextStyle
 import com.kevin.legion.service.cascade.TurnTiming
 import com.kevin.legion.ui.assistant.TurnReadouts
 import com.kevin.legion.ui.assistant.TurnTimingUi
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,12 +49,14 @@ class TurnTimingPageTest {
     fun `a finished turn - the answer figure, its label, the first sound and the split`() {
         show(TurnTimingSamples.finishedUi)
         rule.onNodeWithContentDescription(
-            "answer, first word of the reply: 1.80 seconds, from the end of your speech",
+            "answer, first word heard: 1.80 seconds, from the end of your speech",
         ).assertExists()
         rule.onNodeWithContentDescription("first sound: 0.45 seconds, acknowledgement").assertExists()
         rule.onNodeWithContentDescription("deciding you had finished: 0.34 seconds").assertExists()
         rule.onNodeWithContentDescription("thinking: 0.55 seconds").assertExists()
         rule.onNodeWithContentDescription("model round 1, first token: 0.52 seconds").assertExists()
+        rule.onNodeWithContentDescription("voice: 0.41 seconds").assertExists()
+        rule.onNodeWithContentDescription("sentence wait and playback: 0.05 seconds").assertExists()
         rule.onNodeWithContentDescription("answer: 1.80 seconds").assertExists()
         rule.onNodeWithText("phone loop, cloud transcript, cloud voice").assertExists()
         rule.onNodeWithText("Most live one to two years.").assertExists()
@@ -72,15 +76,46 @@ class TurnTimingPageTest {
     fun `the live figure is the clock read each frame minus the zero, not a count of its own`() {
         rule.mainClock.autoAdvance = false
         rule.setContent { TypesetPage { LiveFigure(zeroAtMs = 1_000, clock = { now }, style = TextStyle.Default) } }
-        now = 2_200
+        now = 2_350
         rule.mainClock.advanceTimeBy(FRAME_MS)
-        rule.onNodeWithText("1.20").assertExists()
-        now = 2_450
+        rule.onNodeWithText("1.2").assertExists()
+        now = 2_600
         rule.mainClock.advanceTimeBy(FRAME_MS)
-        rule.onNodeWithText("1.45").assertExists()
+        rule.onNodeWithText("1.4").assertExists()
         // The frame clock moving with the wall clock still is no time at all.
         rule.mainClock.advanceTimeBy(FRAME_MS * 5)
-        rule.onNodeWithText("1.45").assertExists()
+        rule.onNodeWithText("1.4").assertExists()
+    }
+
+    @Test
+    fun `the running counter never shows more than the answer it stops on`() {
+        // The answer heard at 1.78 s reaches the screen up to the hold later; the counter never passed it.
+        val answerMs = 1_780L
+        for (late in 0L..RUNNING_HOLD_MS) {
+            val shown = runningSeconds(answerMs + late).toDouble() * 1_000
+            assertTrue("$late ms late it showed $shown", shown <= answerMs)
+        }
+        assertEquals("0.0", runningSeconds(40))
+    }
+
+    private val answerFirst = TurnTimingSamples.finishedChat.copy(
+        firstSound = TurnTiming.FirstSound(TurnTiming.FirstSound.Kind.ANSWER, 1_460),
+        outcome = TurnTiming.Outcome.CUT,
+    )
+
+    @Test
+    fun `the answer as the first sound shows its heard figure, and a cut while it worked is said in words`() {
+        show(TurnReadouts.of(listOf(answerFirst.copy(cut = "speech_during_tools"))))
+        rule.onNodeWithContentDescription("first sound: 1.80 seconds, was the answer: nothing played before it")
+            .assertExists()
+        rule.onNodeWithText("Cut: you spoke while it was working").assertExists()
+    }
+
+    @Test
+    fun `a cut this build has no words for says cut, never its raw token`() {
+        show(TurnReadouts.of(listOf(answerFirst.copy(cut = "a_reason_with_no_words"))))
+        rule.onNodeWithText("Cut").assertExists()
+        rule.onNodeWithText("a_reason_with_no_words", substring = true).assertDoesNotExist()
     }
 
     @Test

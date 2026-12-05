@@ -35,8 +35,11 @@ data class TurnReadout(
         /** Still waiting for the answer: the counter runs from [TurnReadout.zeroAtMs]. */
         data class Running(val stage: Stage) : Counter
 
-        /** The answer's first audio reached the player [ms] after the zero. */
-        data class Answer(val ms: Long) : Counter
+        /**
+         * The answer's first word was HEARD (the playback head passed every frame before it) [ms] after
+         * the zero. Null [ms]: it was written to the player, and when it was heard was not measured.
+         */
+        data class Answer(val ms: Long?) : Counter
 
         /** The turn ended with no answer. */
         data class NoAnswer(val why: NoAnswerWhy) : Counter
@@ -52,8 +55,8 @@ data class TurnReadout(
         /** A sound before the answer, heard [ms] after the zero. */
         data class Heard(val kind: SoundKind, val ms: Long) : FirstSoundLine
 
-        /** Nothing played before the answer. */
-        data object WasTheAnswer : FirstSoundLine
+        /** Nothing played before the answer: the first sound is the answer, heard [ms] after the zero. */
+        data class WasTheAnswer(val ms: Long) : FirstSoundLine
 
         /** The turn is over and no first sound was measured. */
         data object NotMeasured : FirstSoundLine
@@ -61,19 +64,25 @@ data class TurnReadout(
 
     enum class SoundKind { ACKNOWLEDGEMENT, WORKING_LINE, WAIT_LINE }
 
-    /** The split rows tile the wait: deciding + transcript + thinking + voice = [answerMs] when all are measured. */
+    /**
+     * The split rows tile the wait: deciding + transcript + thinking + voice + [rest] = [answerMs] when
+     * all are measured. [voice] is the voice's own time to first audio; [rest] is the time around it,
+     * waiting for a sentence to send and for the player to sound it, a filler ahead included.
+     */
     data class Split(
         val deciding: Long?,
         val transcript: Long?,
         val thinking: Long?,
         val thinkingDetail: List<Detail>,
         val voice: Long?,
+        val rest: Long?,
         val answerMs: Long?,
         val path: Path,
     )
 
     sealed interface Detail {
-        data class Round(val round: Int, val firstTokenMs: Long) : Detail
+        /** [firstTokenMs] null with [drafted]: a kept draft's round 1, not timed from its request. */
+        data class Round(val round: Int, val firstTokenMs: Long?, val drafted: Boolean = false) : Detail
 
         data class Tool(val name: String, val ms: Long?) : Detail
 
@@ -109,7 +118,10 @@ data class EarlierTurn(
     val decidedAtMs: Long,
     /** Null when nothing played before the answer, or nothing was measured. */
     val firstSoundMs: Long?,
+    /** When the answer was heard; null when there was no answer or it was not measured ([answered]). */
     val answerMs: Long?,
+    /** The answer reached the player (its heard time may still be unmeasured). */
+    val answered: Boolean,
     /** Both figures count from the phone's decision: no end of his speech was marked. */
     val fromDecision: Boolean,
     /** Its cut, failure, retries and fallbacks: the line names them and carries the accent. */
@@ -129,7 +141,7 @@ object TurnReadouts {
     fun readout(t: TurnTiming): TurnReadout {
         val offset = t.speechToDecisionMs ?: 0L
         val origin = if (t.speechToDecisionMs != null) TurnReadout.Origin.SPEECH_END else TurnReadout.Origin.DECISION
-        val answer = t.answerAfterDecisionMs?.plus(offset)
+        val answer = t.answerHeardAfterDecisionMs?.plus(offset)
         return TurnReadout(
             id = t.id,
             origin = origin,
@@ -143,6 +155,7 @@ object TurnReadouts {
 
     private fun counter(t: TurnTiming, answer: Long?): TurnReadout.Counter = when {
         answer != null -> TurnReadout.Counter.Answer(answer)
+        t.isFinal && t.cut == null && t.answerWrittenAfterDecisionMs != null -> TurnReadout.Counter.Answer(null)
         t.isFinal -> TurnReadout.Counter.NoAnswer(
             when {
                 t.cut != null -> TurnReadout.NoAnswerWhy.CUT
@@ -160,7 +173,8 @@ object TurnReadouts {
         return when {
             heard == null && t.isFinal -> TurnReadout.FirstSoundLine.NotMeasured
             heard == null -> TurnReadout.FirstSoundLine.NothingYet
-            heard.kind == FirstSound.Kind.ANSWER -> TurnReadout.FirstSoundLine.WasTheAnswer
+            heard.kind == FirstSound.Kind.ANSWER ->
+                TurnReadout.FirstSoundLine.WasTheAnswer(heard.heardAfterDecisionMs + offset)
             else -> TurnReadout.FirstSoundLine.Heard(KINDS.getValue(heard.kind), heard.heardAfterDecisionMs + offset)
         }
     }
@@ -172,17 +186,27 @@ object TurnReadouts {
     )
 
     private fun split(t: TurnTiming, answer: Long?): TurnReadout.Split {
+        // In the order they came in: a read the router ran before round 1 is listed before it.
         val thinkingDetail = buildList {
-            t.rounds.forEach { add(TurnReadout.Detail.Round(it.round, it.firstTokenMs)) }
             if (t.path == TurnTiming.AnswerPath.ENGINE) add(TurnReadout.Detail.EngineRounds)
-            t.tools.forEach { add(TurnReadout.Detail.Tool(it.name, it.ms)) }
+            t.thinking.forEach {
+                when (it) {
+                    is TurnTiming.ModelRound -> add(
+                        TurnReadout.Detail.Round(it.round, it.firstTokenMs, drafted = it.firstTokenMs == null),
+                    )
+                    is TurnTiming.ToolTime -> add(TurnReadout.Detail.Tool(it.name, it.ms))
+                }
+            }
         }
+        val voice = t.voiceFirstAudioMs?.takeIf { it >= 0 }
         return TurnReadout.Split(
             deciding = t.speechToDecisionMs,
             transcript = t.transcriptAfterDecisionMs?.takeIf { it >= 0 },
             thinking = between(t.transcriptAfterDecisionMs, t.firstTextAfterDecisionMs),
             thinkingDetail = thinkingDetail,
-            voice = between(t.firstTextAfterDecisionMs, t.answerAfterDecisionMs),
+            voice = voice,
+            rest = voice?.let { v -> between(t.firstTextAfterDecisionMs, t.answerHeardAfterDecisionMs)?.minus(v) }
+                ?.takeIf { it >= 0 },
             answerMs = answer,
             path = TurnReadout.Path(t.path, t.draftKept, t.speechBackend, t.voiceBackend),
         )
@@ -201,11 +225,13 @@ object TurnReadouts {
 
     private fun earlier(t: TurnTiming): EarlierTurn {
         val r = readout(t)
+        val answer = r.counter as? TurnReadout.Counter.Answer
         return EarlierTurn(
             id = t.id,
             decidedAtMs = t.decisionAtMs,
             firstSoundMs = (r.firstSound as? TurnReadout.FirstSoundLine.Heard)?.ms,
-            answerMs = (r.counter as? TurnReadout.Counter.Answer)?.ms,
+            answerMs = answer?.ms,
+            answered = answer != null,
             fromDecision = r.origin == TurnReadout.Origin.DECISION,
             flags = r.flags,
         )

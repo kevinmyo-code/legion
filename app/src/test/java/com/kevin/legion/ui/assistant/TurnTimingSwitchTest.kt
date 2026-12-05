@@ -62,7 +62,7 @@ class TurnTimingSwitchTest {
 
         // The next turn is timed from its start: the end of his speech is there.
         val next = checkNotNull(feed.start(DECIDED + 20_000, DECIDED + 19_660, "cloud"))
-        next.mark(TurnMark.AnswerPlaying(DECIDED + 21_460))
+        next.mark(TurnMark.AnswerHeard(DECIDED + 21_460))
         advanceUntilIdle()
         val latest = vm.state.value.timing!!.latest!!
         assertEquals(TurnReadout.Origin.SPEECH_END, latest.origin)
@@ -74,6 +74,26 @@ class TurnTimingSwitchTest {
         assertNull(vm.state.value.timing)
         next.mark(TurnMark.ReplyEnded(DECIDED + 25_000))
         TurnTimingSettings.setShow(app, true)
+        advanceUntilIdle()
+        assertEquals(TurnTimingUi(latest = null, earlier = emptyList()), vm.state.value.timing)
+    }
+
+    @Test
+    fun `a new conversation opens on an empty readout, never the last one's figures`() = runTest(dispatcher) {
+        TurnTimingSettings.setShow(app, true)
+        val vm = AssistantChatViewModel(app)
+        backgroundScope.launch { vm.state.collect {} }
+        val last = checkNotNull(TurnTimingReadout.forConversation(app).start(DECIDED, DECIDED - 340, "cloud"))
+        last.mark(TurnMark.AnswerHeard(DECIDED + 1_460))
+        advanceUntilIdle()
+        assertEquals(TurnReadout.Counter.Answer(1_800), vm.state.value.timing!!.latest!!.counter)
+
+        // The next conversation's session takes its feed as it opens.
+        TurnTimingReadout.forConversation(app)
+        advanceUntilIdle()
+        assertEquals(TurnTimingUi(latest = null, earlier = emptyList()), vm.state.value.timing)
+        // The last conversation's reply ending late does not bring it back.
+        last.mark(TurnMark.ReplyEnded(DECIDED + 5_000))
         advanceUntilIdle()
         assertEquals(TurnTimingUi(latest = null, earlier = emptyList()), vm.state.value.timing)
     }

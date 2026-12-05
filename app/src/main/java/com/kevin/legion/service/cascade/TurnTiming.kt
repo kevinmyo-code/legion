@@ -7,7 +7,9 @@ package com.kevin.legion.service.cascade
  *
  * **Clocks.** Every `...AfterDecisionMs` counts from the phone's end-of-turn decision
  * ([decisionAtMs]), not from his last word: [speechToDecisionMs] is that offset, measured separately
- * (about 0.3-0.6 s on the 2026-12-04 bench). All on the phone's wall clock.
+ * (about 0.3-0.6 s on the 2026-12-04 bench). All on the phone's wall clock, not a monotonic one: the
+ * zero and the first-sound stamps are the voice loop's own wall-clock marks, the ones its LIVE_LATENCY
+ * lines are built on, so the readout and the log agree to the millisecond.
  *
  * **Absent is not zero.** A null field is one the phone did not measure this turn; nothing here is
  * ever filled with 0 or a guess. The record updates as marks arrive and is final once [outcome] is
@@ -22,7 +24,10 @@ data class TurnTiming(
     val speechToDecisionMs: Long?,
     /** The voice the reply is spoken in (`laptop`, `cloud`) when the turn started; a later swap is in [fellBack]. */
     val voiceBackend: String?,
-    /** Decision to his final transcript in hand. */
+    /**
+     * Decision to his final transcript in hand. Null for a turn queued behind the one before it: its
+     * words were read only when that turn finished, so when they came in is not known.
+     */
     val transcriptAfterDecisionMs: Long? = null,
     /** Who transcribed him: `engine`, `cloud`, `laptop`, or `cloud_draft` (an early transcript started at a pause). */
     val speechBackend: String? = null,
@@ -30,13 +35,14 @@ data class TurnTiming(
     val path: AnswerPath? = null,
     /**
      * The answer was a draft the phone started at a pause and kept ([SpeculativeAnswer]): its round 1
-     * first token counts from when the draft was kept, not from its request.
+     * first token is not timed from its request ([ModelRound.firstTokenMs] is null).
      */
     val draftKept: Boolean = false,
-    /** The phone loop's model rounds, in order. Empty on an engine turn: the phone does not see the engine's rounds. */
-    val rounds: List<ModelRound> = emptyList(),
-    /** Tools this turn ran, in the order they finished. */
-    val tools: List<ToolTime> = emptyList(),
+    /**
+     * The phone loop's model rounds and the tools, in the order they came in: a read the router ran
+     * before round 1 is listed before it. No rounds on an engine turn: the phone does not see them.
+     */
+    val thinking: List<Step> = emptyList(),
     /** The first thing he heard after his turn, and what it was. Null: nothing measured as heard yet. */
     val firstSound: FirstSound? = null,
     /** Decision to the reply's first text reaching the phone (the model's, or the engine's first sentence). */
@@ -46,18 +52,24 @@ data class TurnTiming(
     /** Decision to the answer's first audio in hand (`eot_reply_ms`). */
     val answerInHandAfterDecisionMs: Long? = null,
     /**
-     * Decision to the answer's first audio written to the player: in hand plus the time a filler clip
-     * held the player (`answer_hold_ms`). Playback starts a few tens of ms later; that is not measured
-     * per turn. This is "the answer", and never the acknowledgement ([firstSound]).
+     * Decision to the answer's first audio WRITTEN to the player, after any filler that held the play
+     * gate. Kept for comparison, never drawn: a filler queued in the same track is still ahead of it.
      */
-    val answerAfterDecisionMs: Long? = null,
+    val answerWrittenAfterDecisionMs: Long? = null,
+    /**
+     * Decision to the answer's first audio HEARD: the playback head passed every frame written before
+     * it, as for [firstSound]. This is "the answer", and never the acknowledgement. LIVE_LATENCY peer:
+     * `tts_first_audio played_ms` (the same watch on the same frames); with nothing played before the
+     * answer, also the first-sound line's `first_sound_ms` with `kind=answer`.
+     */
+    val answerHeardAfterDecisionMs: Long? = null,
     /** Decision to the reply's audio drained (played to the end). Null when cut or never spoken. */
     val replyEndAfterDecisionMs: Long? = null,
     /** Requests asked again this turn (`transcript`, `transcript_hedge`, `voice`), in order. */
     val retried: List<String> = emptyList(),
     /** Fallbacks this turn (`voice_default`, `voice_to_cloud`), in order. */
     val fellBack: List<String> = emptyList(),
-    /** How the reply was cut (`barge_in`, `tap`), or null. */
+    /** How the reply was cut (`barge_in`, `tap`, `speech_during_tools`), or null. */
     val cut: String? = null,
     /** What failed (`engine_lost`, `voice_lost`, `transcript`), in order. */
     val failed: List<String> = emptyList(),
@@ -66,31 +78,37 @@ data class TurnTiming(
 ) {
     val isFinal: Boolean get() = outcome != null
 
-    /** His last voiced frame to the answer's first audio at the player: the whole wait. Null unless both measured. */
+    /** His last voiced frame to the answer's first word heard: the whole wait. Null unless both measured. */
     val totalMs: Long?
-        get() = speechToDecisionMs?.let { s -> answerAfterDecisionMs?.let { s + it } }
+        get() = speechToDecisionMs?.let { s -> answerHeardAfterDecisionMs?.let { s + it } }
 
     enum class AnswerPath { PHONE_LOOP, ENGINE }
 
-    /** One model round: its first token, from that round's request sent (`llm_first_ms`). */
-    data class ModelRound(val round: Int, val firstTokenMs: Long)
+    /** A model round or a tool, under "thinking". */
+    sealed interface Step
+
+    /**
+     * One model round: its first token, from that round's request sent (`llm_first_ms`). Null for a
+     * kept draft's round 1, whose first token is counted from when the draft was kept, not its request.
+     */
+    data class ModelRound(val round: Int, val firstTokenMs: Long?) : Step
 
     /** One tool. [ms] is null when the engine ran it: the phone sees its name, not its time. */
-    data class ToolTime(val name: String, val ms: Long?)
+    data class ToolTime(val name: String, val ms: Long?) : Step
 
     /**
      * The first sound and when it was HEARD (the playback head moved past its first frames), from the
-     * decision. [kind] [Kind.ANSWER] means nothing played before the answer.
+     * decision. [kind] [Kind.ANSWER] means nothing played before the answer: then it is the answer's heard time.
      */
     data class FirstSound(val kind: Kind, val heardAfterDecisionMs: Long) {
         enum class Kind { ACK, TASK_LINE, WAIT_LINE, ANSWER }
     }
 
     enum class Outcome {
-        /** The answer's audio reached the player and was not cut. */
+        /** The answer's audio was written to the player and was not cut. */
         ANSWERED,
 
-        /** He (or a tap) cut the turn; [answerAfterDecisionMs] says whether the answer had started. */
+        /** He (or a tap) cut the turn; [answerHeardAfterDecisionMs] says whether the answer was heard. */
         CUT,
 
         /** Something failed ([failed]) and no answer audio reached the player. */

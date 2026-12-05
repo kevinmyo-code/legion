@@ -582,6 +582,8 @@ internal class CascadeSession(
         val fromUser: Boolean = true,
         /** The voiced time of the clip his words came from ([SttGuard.voicedMs]); null when not measured. */
         val voicedMs: Long? = null,
+        /** This turn's own readout marks ([TurnTimingMarks]); null for a turn not timed. */
+        val timing: TurnTimingMarks? = null,
     ) {
         val reply = StringBuffer()
 
@@ -1582,6 +1584,8 @@ internal class CascadeSession(
         scheduleWaitFillers(u, eotAtMs)
         val timing = turnGap?.timing
         val previous = turnJob
+        // Queued behind a turn still running: its words are read only when that one ends.
+        val queued = previous?.isActive == true
         // A turn queued behind one still running is decided as soon as its words are in, not when
         // the queue reaches it: the engine's 5 s hold would not wait that long (review R2, round 3).
         u.engine?.takeIf { previous?.isActive == true }?.let { e -> scope.launch(loop) { decideEarly(u, e) } }
@@ -1589,7 +1593,7 @@ internal class CascadeSession(
         turnJob = scope.launch(loop) {
             previous?.join()
             try {
-                runTurn(u, eotAtMs)
+                runTurn(u, eotAtMs, timing, queued)
             } finally {
                 timing?.mark(TurnMark.Finish)
                 firstHalf.end(u)
@@ -1772,9 +1776,10 @@ internal class CascadeSession(
         turnGap?.ended(toolSound, lastFillerEndAtMs + (player?.aheadMs() ?: 0L))
     }
 
-    private fun noteTaskFiller(text: String) {
+    /** [timing]: the turn whose reply says it; another turn's line is not this turn's first sound. */
+    private fun noteTaskFiller(text: String, timing: TurnTimingMarks?) {
         taskLinePlaying = true
-        toolSound = turnGap?.started(TurnGap.TOOL, System.currentTimeMillis()) ?: -1
+        toolSound = turnGap?.started(TurnGap.TOOL, System.currentTimeMillis(), foreign = timing !== turnGap?.timing) ?: -1
         logFirstSound()
         audit.filler("task", text)
         saidThisTurn.add(text)
@@ -1984,7 +1989,7 @@ internal class CascadeSession(
     }
 
     @Suppress("LongMethod", "ReturnCount", "CyclomaticComplexMethod") // one exit per way a turn ends
-    private suspend fun runTurn(u: TurnUtterance, eotAtMs: Long) {
+    private suspend fun runTurn(u: TurnUtterance, eotAtMs: Long, timing: TurnTimingMarks?, queued: Boolean) {
         // An engine turn cancelled after its early go (a stop or goodbye over it, round 4): never said.
         if (u.engine?.cancelled == true) return
         // The cloud draft's transcript, when the phone confirmed the turn on the same audio.
@@ -1997,9 +2002,9 @@ internal class CascadeSession(
             if (fromDraft != null) " stt_spec=true" else " stt_spec_miss=${specMiss(u)}")
         // Only words in hand are a transcript; a failure is marked below, never timed as one.
         if (stt is SttResult.Text) {
-            turnGap?.timing?.mark(
+            timing?.mark(
                 TurnMark.Transcript(
-                    eotAtMs, System.currentTimeMillis(), u.backend.kind,
+                    System.currentTimeMillis().takeUnless { queued }, u.backend.kind,
                     engine = u.engine != null,
                     draft = fromDraft != null,
                 ),
@@ -2009,11 +2014,14 @@ internal class CascadeSession(
             is SttResult.Failed -> {
                 discardDraftOf(u, "stt_failed")
                 if (stt.reason == "cancelled") return
-                turnGap?.timing?.mark(TurnMark.Failed("transcript"))
+                timing?.mark(TurnMark.Failed("transcript"))
                 // The engine could not answer: said so, never a second brain ([EngineUtterance.SWITCHED_OFF]
                 // is the server's own rollback, and the phone's transcriber and loop take that turn).
                 val lost = u.engine?.takeIf { stt.reason != EngineUtterance.SWITCHED_OFF }
-                if (lost != null) return engineFailed(lost, stt.reason == EngineUtterance.MISSED)
+                if (lost != null) {
+                    timing?.mark(TurnMark.Failed("engine_lost"))
+                    return engineFailed(lost, stt.reason == EngineUtterance.MISSED)
+                }
                 val recovered = recoverWords(u, stt.reason) ?: return
                 val recoveredStop = endsConversation(recovered)
                 noteGoodbye(recovered, recoveredStop, recoveredStop, null, kept = true)
@@ -2099,7 +2107,7 @@ internal class CascadeSession(
             discardDraftOf(u, "not_answered")
             return
         }
-        val record = TurnRecord(heard, voicedMs = (stt as? SttResult.Text)?.voicedMs)
+        val record = TurnRecord(heard, voicedMs = (stt as? SttResult.Text)?.voicedMs, timing = timing)
         // Words carried from a dropped turn are not in this audio: the engine gets them as a transcript.
         record.engineUtt = u.engine?.takeIf { heard == words.trim() }
         record.engineHeard = u.engine != null
@@ -2144,7 +2152,7 @@ internal class CascadeSession(
         // The route waits for the attach (at most [EngineBrainRules.ATTACH_MS]): cancelled there (a tap, a
         // merge), the turn is cleared and his words reach the record exactly as when the prompt build waits.
         val engineStart = routeTurn(brain, record, heard, drafted)
-        if (record.fromUser) turnGap?.timing?.mark(TurnMark.Routed(engineStart != null, drafted != null))
+        record.timing?.mark(TurnMark.Routed(engineStart != null, drafted != null))
         // The engine answers: a draft the phone's own model made ahead is never adopted before it (it
         // was, once, ahead of this route). Speculation is off with a brain; this closes any that ran.
         if (engineStart != null && drafted != null) drafted.discard()
@@ -2190,7 +2198,7 @@ internal class CascadeSession(
         val routing = his?.let { routeRead(record, heard, it, drafted, now) }
         // An engine turn's text comes a sentence at a time and its `done` trails the last one: no
         // sentence is held for a group ([BreathGroups]) until that wait is measured on the phone.
-        var reply = newSpeaker(eotAtMs, grouped = engineStart == null)
+        var reply = newSpeaker(eotAtMs, grouped = engineStart == null, timing = record.timing)
         var outcome: ReplySpeaker.Outcome = ReplySpeaker.Outcome.Interrupted
         try {
             // A confirmed draft replays what it held (text, marks) and only now may run its tools.
@@ -2292,7 +2300,7 @@ internal class CascadeSession(
                 val again = if (voice.kind == SpeechBackend.Kind.CLOUD) {
                     null
                 } else {
-                    revoice(voice, failed.reason, heardMoment(heard, record), words, unsaid) ?: return
+                    revoice(voice, failed.reason, heardMoment(heard, record), words, unsaid, record.timing) ?: return
                 }
                 outcome = again?.also { reply = it }?.await() ?: failed
                 if (outcome is ReplySpeaker.Outcome.Failed) {
@@ -2301,6 +2309,7 @@ internal class CascadeSession(
                     unsaid()
                     answeredOnce = true
                     turnsAnswered.incrementAndGet()
+                    record.timing?.mark(TurnMark.Failed("voice_lost"))
                     sayVoiceLost(outcome.reason)
                     return
                 }
@@ -2338,7 +2347,7 @@ internal class CascadeSession(
         }
         // His answer to the check-in has been replied to: that is the whole exchange ([afterReply]).
         if (record.fromUser && checkInStep == CheckInStep.ANSWERED) checkInStep = CheckInStep.REPLIED
-        afterReply()
+        afterReply(record.timing)
     }
 
     /** The router's call for his turn on the phone loop ([RouterReads]); its line is logged with the result. */
@@ -2777,7 +2786,6 @@ internal class CascadeSession(
         val close = engineBrain?.failed(missed) == true
         val words = if (missed) MISSED_LINE else EngineBrain.lostWords(utt)
         LiveLatency.log(LiveLatency.TAG, "engine_lost close=${if (close) 1 else 0} missed=${if (missed) 1 else 0}")
-        turnGap?.timing?.mark(TurnMark.Failed("engine_lost"))
         if (close) engineLost(words) else sayMissedLine(words)
     }
 
@@ -2968,6 +2976,7 @@ internal class CascadeSession(
         moment: Handover.Moment,
         words: String,
         beforeGivingUp: () -> Unit,
+        timing: TurnTimingMarks?,
     ): ReplySpeaker? {
         if (!swapToCloud(failed, "tts", reason)) {
             beforeGivingUp()
@@ -2975,8 +2984,9 @@ internal class CascadeSession(
             return null
         }
         LiveLatency.log(LiveLatency.TAG, "reply_revoiced backend=${backend?.kind?.token} chars=${words.length}")
-        turnGap?.timing?.mark(TurnMark.FellBack("voice_to_cloud"))
-        return newSpeaker(null).also { it.say(words) }
+        timing?.mark(TurnMark.FellBack("voice_to_cloud"))
+        // The same turn's answer, said again: its first word heard is still the turn's answer.
+        return newSpeaker(null, timing = timing).also { it.say(words) }
     }
 
     /**
@@ -3154,7 +3164,7 @@ internal class CascadeSession(
             record.reply.append(delta)
             if (!record.holdLine) reply.text(delta)
             if (record.fromUser && turn === record) turnGap?.facts?.firstText(System.currentTimeMillis())
-            if (record.fromUser) turnGap?.timing?.mark(TurnMark.FirstText(System.currentTimeMillis()))
+            record.timing?.mark(TurnMark.FirstText(System.currentTimeMillis()))
         }
 
         override fun onToolCalls(names: List<String>) {
@@ -3235,7 +3245,7 @@ internal class CascadeSession(
             if (writeDone) synchronized(record) { record.writesDone.add(name) }
             if (LoneWordWriteGuard.asks(name, args, response)) record.asked = true
             LiveLatency.log(LiveLatency.TAG, "tool_ms=$ms tool=$name sent=true async=false")
-            if (record.fromUser) turnGap?.timing?.mark(TurnMark.Tool(name, ms))
+            record.timing?.mark(TurnMark.Tool(name, ms))
         }
 
         // An engine-side tool leaves the audit lines a phone-run one does (the test harness and the drive
@@ -3243,7 +3253,7 @@ internal class CascadeSession(
         // engine's own outcome token, redacted by name like any read-through tool's.
         override fun onEngineTool(name: String, ok: Boolean, outcome: String) {
             record.running.endEngine(name)
-            if (record.fromUser) turnGap?.timing?.mark(TurnMark.Tool(name, null))
+            record.timing?.mark(TurnMark.Tool(name, null))
             val id = "e${toolSeq.incrementAndGet()}"
             audit.toolCall(id, name, false, "{}")
             val body = JSONObject().put("success", ok).put("outcome", outcome.take(MAX_OUTCOME_CHARS))
@@ -3270,7 +3280,7 @@ internal class CascadeSession(
 
         override fun onFirstPart(round: Int, ms: Long) {
             LiveLatency.log(LiveLatency.TAG, "llm_first_ms=$ms round=$round")
-            if (record.fromUser) turnGap?.timing?.mark(TurnMark.FirstToken(round, ms))
+            record.timing?.mark(TurnMark.FirstToken(round, ms))
         }
 
         override fun onRound(trace: RoundTrace) = LiveLatency.log(LiveLatency.TAG, trace.line())
@@ -3338,22 +3348,36 @@ internal class CascadeSession(
         }
     }
 
-    private fun newSpeaker(eotAtMs: Long?, grouped: Boolean = true): ReplySpeaker {
+    /** [timing]: the turn of his this reply answers, for the readout's answer marks; null for any other line. */
+    @Suppress("LongMethod", "CyclomaticComplexMethod") // every hook of one reply's speaker, in one place
+    private fun newSpeaker(eotAtMs: Long?, grouped: Boolean = true, timing: TurnTimingMarks? = null): ReplySpeaker {
         val b = backend!!
         val p = player!!
         val gen = p.generation()
         var audible = false
         var answerAudible = false
+        var answerWritten = false
         var self: ReplySpeaker? = null
+        timingFeed?.voicing = timing
         return ReplySpeaker(
             tts = b.tts,
             scope = scope,
-            play = { pcm -> playGate.withLock { answerGotGate(); p.write(pcm, gen) } },
+            play = { pcm ->
+                playGate.withLock {
+                    answerGotGate()
+                    if (answerAudible && !answerWritten) {
+                        answerWritten = true
+                        timing?.let { watchAnswerHeard(it, p, gen) }
+                    }
+                    p.write(pcm, gen)
+                }
+            },
             firstFrameTimeoutMs = b.ttsFirstAudioTimeoutMs,
             groupSentences = grouped,
             // A grouped clip's caption, audit and history move by what is out of the speaker.
             aheadMs = { p.aheadMs() },
             onFirstAudio = { _, filler ->
+                if (!filler) timing?.mark(TurnMark.AnswerInHand(System.currentTimeMillis(), self?.firstAskedAtMs))
                 turnAudioStarted = true
                 val now = System.currentTimeMillis()
                 if (filler) {
@@ -3382,7 +3406,7 @@ internal class CascadeSession(
             },
             // Count only, never the words.
             onFillerDropped = { LiveLatency.log(LiveLatency.TAG, "reply_filler_dropped n=1") },
-            onFillerStarted = { text -> noteTaskFiller(text) },
+            onFillerStarted = { text -> noteTaskFiller(text, timing) },
             // Only a turn of his has a wait to fill ([DeadAir]): its first answer clip asked of the voice.
             onAnswerAsked = { answerAsked(eotAtMs) },
             onFillerPlayed = {
@@ -3435,12 +3459,26 @@ internal class CascadeSession(
         if (eotAtMs != null && answerAskedAtMs == null) answerAskedAtMs = System.currentTimeMillis()
     }
 
+    /**
+     * Under the play gate, just before the answer's first audio is written: the readout's written mark
+     * now, and its heard mark once the playback head passes every frame already in the track (a
+     * filler or working line queued ahead counted, not assumed gone). The heard time is the readout's
+     * answer; LIVE_LATENCY peer: `tts_first_audio played_ms`, taken by the same watch at the same point.
+     */
+    private fun watchAnswerHeard(timing: TurnTimingMarks, p: ReplyPlayer, gen: Int) {
+        timing.mark(TurnMark.AnswerWritten(System.currentTimeMillis()))
+        val before = p.writtenFrames()
+        scope.launch(loop) {
+            HeadPast.await(before, p::headFrames, HEARD_WATCH_MS, HEARD_POLL_MS, watching = { p.generation() == gen })
+                ?.let { timing.mark(TurnMark.AnswerHeard(it)) }
+        }
+    }
+
     /** The answer's first write got the play gate: how long a filler clip held it (0 when none). */
     private fun answerGotGate() {
         val at = answerInHandAtMs ?: return
         answerInHandAtMs = null
         LiveLatency.log(LiveLatency.TAG, "answer_hold_ms=${System.currentTimeMillis() - at}")
-        turnGap?.timing?.mark(TurnMark.AnswerPlaying(System.currentTimeMillis()))
     }
 
     private fun onReplyAudible() {
@@ -3461,11 +3499,11 @@ internal class CascadeSession(
      * again, or hang up because he asked, because the conversation was a one-shot, or because an
      * unprompted check-in has had its one exchange (Kevin, 2026-11-23).
      */
-    private suspend fun afterReply() {
+    private suspend fun afterReply(timing: TurnTimingMarks? = null) {
         player?.awaitDrained()
         engineBrain?.runDeviceActions()
         lastReplyEndAtMs = System.currentTimeMillis()
-        turnGap?.timing?.mark(TurnMark.ReplyEnded(lastReplyEndAtMs))
+        timing?.mark(TurnMark.ReplyEnded(lastReplyEndAtMs))
         delay(MicReopen.settleMs(CallAudioMode.route(audioManager)))
         speaking = false
         playbackActive = false
@@ -3636,6 +3674,9 @@ internal class CascadeSession(
         fillerJobs.endTurn()
         audit.interrupted(source)
         LiveLatency.log("LIVE_TURN", "interrupted source=$source speaking=$wasSpeaking")
+        // The reply being said and the newest turn (its job was just cancelled); the same turn, or a
+        // queued one, and a turn already final is left as it is.
+        timingFeed?.voicing?.mark(TurnMark.Cut(source))
         turnGap?.timing?.mark(TurnMark.Cut(source))
         host.phase(Phase.LISTENING, "Listening...")
         if (source == "tap") backToListening()
@@ -3749,7 +3790,6 @@ internal class CascadeSession(
      */
     private suspend fun sayVoiceLost(reason: String) {
         LiveLatency.log(LiveLatency.TAG, "reply_voice_lost reason=$reason")
-        turnGap?.timing?.mark(TurnMark.Failed("voice_lost"))
         val b = backend
         val p = player
         if (closing.get() || b == null || p == null) {

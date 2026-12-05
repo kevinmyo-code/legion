@@ -38,10 +38,13 @@ class TurnTimingFrontPageTest {
 
     private val write = TurnTimingSamples.finishedChat.copy(
         id = 7,
-        rounds = listOf(TurnTiming.ModelRound(1, 420), TurnTiming.ModelRound(2, 550)),
-        tools = listOf(TurnTiming.ToolTime("add_checklist_item", 380)),
+        thinking = listOf(
+            TurnTiming.ModelRound(1, 420),
+            TurnTiming.ToolTime("add_checklist_item", 380),
+            TurnTiming.ModelRound(2, 550),
+        ),
         firstSound = TurnTiming.FirstSound(TurnTiming.FirstSound.Kind.ACK, 120),
-        transcriptAfterDecisionMs = 480, firstTextAfterDecisionMs = 2_250, answerAfterDecisionMs = 2_740,
+        transcriptAfterDecisionMs = 480, firstTextAfterDecisionMs = 2_250, answerHeardAfterDecisionMs = 2_740,
         speechToDecisionMs = 360, retried = listOf("transcript"),
     )
 
@@ -74,7 +77,7 @@ class TurnTimingFrontPageTest {
         val earlier = listOf(TurnTimingSamples.finishedChat.copy(id = 5), TurnTimingSamples.finishedChat.copy(id = 6))
         show(TurnReadouts.of(earlier + write), TypesetHomeActions(onTalk = { talked++ }))
         rule.onNodeWithContentDescription(
-            "answer, first word of the reply: 3.10 seconds, from the end of your speech",
+            "answer, first word heard: 3.10 seconds, from the end of your speech",
         ).assertIsDisplayed().assertHeightIsAtLeast(120.dp)
         rule.onNodeWithContentDescription("first sound: 0.48 seconds, acknowledgement").assertIsDisplayed()
             .assertHeightIsAtLeast(36.dp)

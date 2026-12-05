@@ -5,7 +5,7 @@
 
     <string name="turn_timing_since_speech">since you stopped speaking</string>
     <string name="turn_timing_since_decision">since the phone decided you had finished</string>
-    <string name="turn_timing_answer_label">answer, first word of the reply</string>
+    <string name="turn_timing_answer_label">answer, first word heard</string>
     <string name="turn_timing_no_answer_label">no answer</string>
     <string name="turn_timing_from_speech">from the end of your speech</string>
     <string name="turn_timing_from_decision">from the phone\'s decision that you had finished</string>
@@ -30,8 +30,10 @@
     <string name="turn_timing_row_transcript">transcript</string>
     <string name="turn_timing_row_thinking">thinking</string>
     <string name="turn_timing_row_voice">voice</string>
+    <string name="turn_timing_row_rest">sentence wait and playback</string>
     <string name="turn_timing_row_answer">answer</string>
     <string name="turn_timing_sub_round">model round %1$d, first token</string>
+    <string name="turn_timing_sub_round_drafted">model round %1$d, early draft</string>
     <string name="turn_timing_sub_engine_rounds">model rounds, on the engine</string>
 
     <string name="turn_timing_path_line">%1$s, %2$s transcript, %3$s voice</string>
@@ -51,6 +53,11 @@
     <string name="turn_timing_fell_back_voice_to_cloud">the reply said again on the cloud voice</string>
     <string name="turn_timing_cut_barge_in">you spoke over it</string>
     <string name="turn_timing_cut_tap">a tap</string>
+    <string name="turn_timing_cut_speech_during_tools">you spoke while it was working</string>
+    <string name="turn_timing_bare_retried">Asked again</string>
+    <string name="turn_timing_bare_fell_back">Fell back</string>
+    <string name="turn_timing_bare_cut">Cut</string>
+    <string name="turn_timing_bare_failed">Failed</string>
     <string name="turn_timing_failed_engine_lost">lost the engine</string>
     <string name="turn_timing_failed_voice_lost">lost the voice</string>
     <string name="turn_timing_failed_transcript">no transcript</string>

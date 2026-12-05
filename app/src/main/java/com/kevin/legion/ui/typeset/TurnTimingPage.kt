@@ -52,7 +52,7 @@ import java.util.Locale
 /**
  * The turn-timing readout (Settings > Assistant > Show turn timing; `.scratch/lab/turn-timing/c-counter.html`,
  * prototype C): the reply's caption, shrunk, then one big counter from the end of his speech that
- * stops on the answer's first audio, the first sound on its own ruled line, where the time went, and
+ * stops when the answer's first word is heard, the first sound on its own ruled line, where the time went, and
  * one line for each older turn at the foot. Every figure is the phone's own measurement
  * ([TurnTiming]); one it did not take is a dash. The accent is only for a cut, a retry, a fallback or
  * a failure, always with the words.
@@ -125,7 +125,7 @@ private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
                 Text(seconds(figure), style = style, modifier = Modifier.alignByBaseline())
             }
             // No unit after a dash: "no answer" is not a number of seconds.
-            if (counter !is Counter.NoAnswer) {
+            if (counter is Counter.Running || figure != null) {
                 Text(
                     stringResource(R.string.turn_timing_unit),
                     style = UNIT.copy(color = color),
@@ -151,33 +151,49 @@ private fun counterWords(r: TurnReadout): Pair<Int, Int> {
     }
 }
 
-/** The running figure: the wall clock read on each frame, minus the turn's zero. Never an increment of its own. */
+/**
+ * The running figure: the wall clock read on each frame, minus the turn's zero. Never an increment of
+ * its own. In tenths and held back by [RUNNING_HOLD_MS], so it never shows more than the figure it
+ * stops on: the answer's heard mark reaches the screen a poll and a frame or two after it was taken.
+ */
 @Composable
 internal fun LiveFigure(zeroAtMs: Long, clock: () -> Long, style: TextStyle, modifier: Modifier = Modifier) {
     var now by remember { mutableLongStateOf(clock()) }
     LaunchedEffect(zeroAtMs) {
         while (true) withFrameMillis { now = clock() }
     }
-    Text(seconds((now - zeroAtMs).coerceAtLeast(0)), style = style, modifier = modifier)
+    Text(runningSeconds(now - zeroAtMs), style = style, modifier = modifier)
+}
+
+/** The running counter's text for [elapsedMs]: tenths, rounded down, [RUNNING_HOLD_MS] behind. */
+internal fun runningSeconds(elapsedMs: Long): String {
+    val tenths = (elapsedMs - RUNNING_HOLD_MS).coerceAtLeast(0) / MS_PER_TENTH
+    return String.format(Locale.US, "%.1f", tenths / TENTHS_PER_S)
 }
 
 @Composable
 private fun FirstSoundBlock(line: FirstSoundLine) {
     val what = when (line) {
         is FirstSoundLine.Heard -> stringResource(KINDS.getValue(line.kind))
-        FirstSoundLine.WasTheAnswer -> stringResource(R.string.turn_timing_first_was_answer)
+        is FirstSoundLine.WasTheAnswer -> stringResource(R.string.turn_timing_first_was_answer)
         FirstSoundLine.NothingYet -> stringResource(R.string.turn_timing_first_nothing_yet)
         FirstSoundLine.NotMeasured -> stringResource(R.string.turn_timing_first_not_measured)
     }
-    val figure = when (line) {
-        is FirstSoundLine.Heard -> seconds(line.ms) + " " + stringResource(R.string.turn_timing_unit)
-        FirstSoundLine.NotMeasured -> DASH
+    val ms = when (line) {
+        is FirstSoundLine.Heard -> line.ms
+        is FirstSoundLine.WasTheAnswer -> line.ms
+        else -> null
+    }
+    val figure = when {
+        ms != null -> seconds(ms) + " " + stringResource(R.string.turn_timing_unit)
+        line == FirstSoundLine.NotMeasured -> DASH
         else -> ""
     }
     val label = stringResource(R.string.turn_timing_first_sound)
-    val description = when (line) {
-        is FirstSoundLine.Heard -> stringResource(R.string.turn_timing_a11y_counter, label, spoken(line.ms), what)
-        else -> stringResource(R.string.turn_timing_a11y_pair, label, what)
+    val description = if (ms != null) {
+        stringResource(R.string.turn_timing_a11y_counter, label, spoken(ms), what)
+    } else {
+        stringResource(R.string.turn_timing_a11y_pair, label, what)
     }
     HorizontalDivider(Modifier.padding(top = 10.dp), thickness = 1.dp, color = SoftColors.barRule)
     Row(
@@ -200,6 +216,7 @@ private fun SplitTable(s: TurnReadout.Split) {
         SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
         s.thinkingDetail.forEach { DetailRow(it) }
         SplitRow(stringResource(R.string.turn_timing_row_voice), s.voice)
+        SplitRow(stringResource(R.string.turn_timing_row_rest), s.rest)
         SplitRow(stringResource(R.string.turn_timing_row_answer), s.answerMs, sum = true)
         Text(
             pathWords(s.path),
@@ -216,7 +233,8 @@ private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) {
     val weight = if (sum) FontWeight.SemiBold else FontWeight.Normal
     val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clearAndSetSemantics { contentDescription = description },
+        // 2 dp, not more: with the voice's own row and the one around it, the answer row must still fit the A25.
+        Modifier.fillMaxWidth().padding(vertical = 2.dp).clearAndSetSemantics { contentDescription = description },
     ) {
         Text(
             label,
@@ -235,7 +253,10 @@ private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) {
 @Composable
 private fun DetailRow(d: Detail) {
     val (label, ms) = when (d) {
-        is Detail.Round -> stringResource(R.string.turn_timing_sub_round, d.round) to d.firstTokenMs
+        is Detail.Round -> stringResource(
+            if (d.drafted) R.string.turn_timing_sub_round_drafted else R.string.turn_timing_sub_round,
+            d.round,
+        ) to d.firstTokenMs
         is Detail.Tool -> d.name to d.ms
         Detail.EngineRounds -> stringResource(R.string.turn_timing_sub_engine_rounds) to null
     }
@@ -259,7 +280,7 @@ private fun DetailRow(d: Detail) {
 
 @Composable
 private fun EarlierLine(e: EarlierTurn) {
-    val answer = e.answerMs?.let { withUnitText(it) }
+    val answer = if (e.answered) withUnit(e.answerMs) else null
     val first = e.firstSoundMs?.let { withUnitText(it) }
     val figures = when {
         answer == null -> stringResource(R.string.turn_timing_earlier_none)
@@ -305,8 +326,8 @@ private fun flagWords(f: TurnReadout.Flag): String {
         is TurnReadout.Flag.Cut -> R.string.turn_timing_flag_cut to CUT[f.what]
         is TurnReadout.Flag.Failed -> R.string.turn_timing_flag_failed to FAILED[f.what]
     }
-    // A token this build has no words for is shown as the token: still said, never dropped.
-    return stringResource(template, words?.let { stringResource(it) } ?: f.what)
+    // A token this build has no words for is still said, as the flag alone: never a raw token on screen.
+    return words?.let { stringResource(template, stringResource(it)) } ?: stringResource(BARE.getValue(f::class))
 }
 
 @Composable
@@ -343,7 +364,15 @@ internal fun seconds(ms: Long?): String = ms?.let { String.format(Locale.US, "%.
 internal const val DASH = "–"
 
 private const val MS_PER_S = 1000.0
+private const val MS_PER_TENTH = 100L
+private const val TENTHS_PER_S = 10.0
 private const val CAPTION_LINES = 2
+
+/**
+ * How far the running counter stays behind the clock: longer than the heard watch's poll plus the
+ * frames it takes the mark to reach the screen, so the counter only ever rises to its final figure.
+ */
+internal const val RUNNING_HOLD_MS = 150L
 
 /** Lining, tabular figures, so a column of numbers and the ticking counter hold still. */
 private const val TABULAR = "lnum, tnum"
@@ -385,6 +414,14 @@ private val KINDS = mapOf(
     TurnReadout.SoundKind.WAIT_LINE to R.string.turn_timing_kind_wait,
 )
 
+/** Each flag alone, for a token this build has no words for. */
+private val BARE = mapOf(
+    TurnReadout.Flag.Retried::class to R.string.turn_timing_bare_retried,
+    TurnReadout.Flag.FellBack::class to R.string.turn_timing_bare_fell_back,
+    TurnReadout.Flag.Cut::class to R.string.turn_timing_bare_cut,
+    TurnReadout.Flag.Failed::class to R.string.turn_timing_bare_failed,
+)
+
 /** The one-word name of each flag, for an older turn's line. */
 private val SHORT = mapOf(
     TurnReadout.Flag.Retried::class to R.string.turn_timing_short_retried,
@@ -407,6 +444,7 @@ private val FELL_BACK: Map<String, Int> = mapOf(
 private val CUT: Map<String, Int> = mapOf(
     "barge_in" to R.string.turn_timing_cut_barge_in,
     "tap" to R.string.turn_timing_cut_tap,
+    "speech_during_tools" to R.string.turn_timing_cut_speech_during_tools,
 )
 
 private val FAILED: Map<String, Int> = mapOf(
@@ -422,10 +460,11 @@ internal object TurnTimingSamples {
     val finishedChat = TurnTiming(
         id = 3, decisionAtMs = DECIDED, speechToDecisionMs = 340, voiceBackend = "cloud",
         transcriptAfterDecisionMs = 450, speechBackend = "cloud", path = TurnTiming.AnswerPath.PHONE_LOOP,
-        rounds = listOf(TurnTiming.ModelRound(round = 1, firstTokenMs = 520)),
+        thinking = listOf(TurnTiming.ModelRound(round = 1, firstTokenMs = 520)),
         firstSound = TurnTiming.FirstSound(TurnTiming.FirstSound.Kind.ACK, heardAfterDecisionMs = 110),
         firstTextAfterDecisionMs = 1_000, voiceFirstAudioMs = 410, answerInHandAfterDecisionMs = 1_410,
-        answerAfterDecisionMs = 1_460, replyEndAfterDecisionMs = 5_600, outcome = TurnTiming.Outcome.ANSWERED,
+        answerWrittenAfterDecisionMs = 1_412, answerHeardAfterDecisionMs = 1_460, replyEndAfterDecisionMs = 5_600,
+        outcome = TurnTiming.Outcome.ANSWERED,
     )
 
     val live = TurnTiming(

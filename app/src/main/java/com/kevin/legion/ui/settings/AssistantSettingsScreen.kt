@@ -480,9 +480,10 @@ fun AssistantSettingsScreen(
                 VoiceTurnRow(
                     title = "Show turn timing",
                     explanation = "during a conversation the front page shows a large counter from when you " +
-                        "stop speaking until the answer starts, then the first sound and where the time went, " +
-                        "as measured on this phone. Takes effect from your next turn, in a conversation " +
-                        "already open too.",
+                        "stop speaking until you hear the first word of the answer, then the first sound and " +
+                        "where the time went, as measured on this phone. The figures stop when the phone plays " +
+                        "the sound, so a Bluetooth speaker's own delay is not in them. Takes effect from " +
+                        "your next turn, in a conversation already open too.",
                     enabled = showTurnTiming,
                     onToggle = { on ->
                         TurnTimingSettings.setShow(context, on)

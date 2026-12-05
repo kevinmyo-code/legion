@@ -14,25 +14,23 @@ internal sealed interface TurnMark {
     val ends: Boolean get() = false
 
     /**
-     * His final transcript was in hand at [atMs]. [eotAtMs] is the caller's own turn, so a queued turn's
-     * transcript never lands on the turn after it. [engine]: the engine transcribed him; [draft]: an
-     * early cloud transcript started at a pause was kept.
+     * His final transcript was in hand at [atMs]; null for a turn queued behind another, read when that
+     * one finished. [engine]: the engine transcribed him; [draft]: an early cloud transcript started at
+     * a pause was kept.
      */
     data class Transcript(
-        val eotAtMs: Long,
-        val atMs: Long,
+        val atMs: Long?,
         val backend: SpeechBackend.Kind,
         val engine: Boolean,
         val draft: Boolean,
     ) : TurnMark {
         override fun applyTo(t: TurnTiming): TurnTiming {
-            if (eotAtMs != t.decisionAtMs) return t
             val who = when {
                 draft -> "cloud_draft"
                 engine -> "engine"
                 else -> backend.token
             }
-            return t.copy(transcriptAfterDecisionMs = atMs - t.decisionAtMs, speechBackend = who)
+            return t.copy(transcriptAfterDecisionMs = atMs?.let { it - t.decisionAtMs }, speechBackend = who)
         }
     }
 
@@ -44,14 +42,20 @@ internal sealed interface TurnMark {
         )
     }
 
-    /** A phone loop round's first token, [ms] after its request was sent. */
+    /**
+     * A phone loop round's first token, [ms] after its request was sent. A kept draft's round 1 is
+     * replayed from when it was kept (0 when it came before), so it is not timed.
+     */
     data class FirstToken(val round: Int, val ms: Long) : TurnMark {
-        override fun applyTo(t: TurnTiming) = t.copy(rounds = t.rounds + TurnTiming.ModelRound(round, ms))
+        override fun applyTo(t: TurnTiming): TurnTiming {
+            val timed = ms.takeUnless { t.draftKept && round == 1 }
+            return t.copy(thinking = t.thinking + TurnTiming.ModelRound(round, timed))
+        }
     }
 
     /** A tool finished; [ms] null for one the engine ran (the phone did not time it). */
     data class Tool(val name: String, val ms: Long?) : TurnMark {
-        override fun applyTo(t: TurnTiming) = t.copy(tools = t.tools + TurnTiming.ToolTime(name, ms))
+        override fun applyTo(t: TurnTiming) = t.copy(thinking = t.thinking + TurnTiming.ToolTime(name, ms))
     }
 
     /** The reply's text reached the phone at [atMs]; only the first counts. */
@@ -61,13 +65,17 @@ internal sealed interface TurnMark {
     }
 
     /**
-     * The first sound ([TurnGap]'s kind: `backchannel`, `tool`, `wait`, `answer`) was heard at [atMs].
-     * Null [atMs]: handed over and never heard, which is not a measurement and is not kept.
+     * A filler ([TurnGap]'s kind: `backchannel`, `tool`, `wait`) was the first sound, heard at [atMs].
+     * Null [atMs]: handed over and never heard, which is not a measurement and is not kept. The
+     * answer is never taken from here: its own reply marks it ([AnswerHeard]), so an answer of the
+     * turn before can never be this turn's first sound. The earlier of two first sounds stands.
      */
     data class Heard(val kind: String?, val atMs: Long?) : TurnMark {
         override fun applyTo(t: TurnTiming): TurnTiming {
             val k = KINDS[kind] ?: return t
-            return atMs?.let { t.copy(firstSound = FirstSound(k, it - t.decisionAtMs)) } ?: t
+            val ms = (atMs ?: return t) - t.decisionAtMs
+            val before = t.firstSound
+            return if (before == null || ms < before.heardAfterDecisionMs) t.copy(firstSound = FirstSound(k, ms)) else t
         }
 
         private companion object {
@@ -75,23 +83,44 @@ internal sealed interface TurnMark {
                 TurnGap.BACKCHANNEL to FirstSound.Kind.ACK,
                 TurnGap.TOOL to FirstSound.Kind.TASK_LINE,
                 TurnGap.WAIT to FirstSound.Kind.WAIT_LINE,
-                TurnGap.ANSWER to FirstSound.Kind.ANSWER,
             )
         }
     }
 
-    /** The answer's first audio was in hand at [atMs]; [askedAtMs]: its first clip was asked of the voice. */
+    /** The answer's first audio was in hand at [atMs]; [askedAtMs]: its first clip asked of the voice. First only. */
     data class AnswerInHand(val atMs: Long, val askedAtMs: Long?) : TurnMark {
-        override fun applyTo(t: TurnTiming) = t.copy(
-            answerInHandAfterDecisionMs = atMs - t.decisionAtMs,
-            voiceFirstAudioMs = askedAtMs?.let { atMs - it },
-        )
+        override fun applyTo(t: TurnTiming) = if (t.answerInHandAfterDecisionMs != null) {
+            t
+        } else {
+            t.copy(
+                answerInHandAfterDecisionMs = atMs - t.decisionAtMs,
+                voiceFirstAudioMs = askedAtMs?.let { atMs - it },
+            )
+        }
     }
 
-    /** The answer's first audio was written to the player at [atMs], after any filler holding it. */
-    data class AnswerPlaying(val atMs: Long) : TurnMark {
-        override fun applyTo(t: TurnTiming) =
-            if (t.answerAfterDecisionMs != null) t else t.copy(answerAfterDecisionMs = atMs - t.decisionAtMs)
+    /** The answer's first audio was written to the player at [atMs], after any filler holding the gate. First only. */
+    data class AnswerWritten(val atMs: Long) : TurnMark {
+        override fun applyTo(t: TurnTiming) = if (t.answerWrittenAfterDecisionMs != null) {
+            t
+        } else {
+            t.copy(answerWrittenAfterDecisionMs = atMs - t.decisionAtMs)
+        }
+    }
+
+    /**
+     * The playback head passed every frame written before the answer's first audio at [atMs]: the
+     * answer is being heard. First only; with no filler heard before it, it is the first sound too.
+     */
+    data class AnswerHeard(val atMs: Long) : TurnMark {
+        override fun applyTo(t: TurnTiming): TurnTiming {
+            if (t.answerHeardAfterDecisionMs != null) return t
+            val ms = atMs - t.decisionAtMs
+            return t.copy(
+                answerHeardAfterDecisionMs = ms,
+                firstSound = t.firstSound ?: FirstSound(FirstSound.Kind.ANSWER, ms),
+            )
+        }
     }
 
     /** The reply's audio drained at [atMs]. */
@@ -100,7 +129,7 @@ internal sealed interface TurnMark {
         override fun applyTo(t: TurnTiming) = t.copy(replyEndAfterDecisionMs = atMs - t.decisionAtMs)
     }
 
-    /** The reply was cut ([source]: `barge_in`, `tap`). */
+    /** The reply was cut ([source]: `barge_in`, `tap`, `speech_during_tools`). */
     data class Cut(val source: String) : TurnMark {
         override val ends get() = true
         override fun applyTo(t: TurnTiming) = t.copy(cut = source)
@@ -129,15 +158,24 @@ internal sealed interface TurnMark {
 
     companion object {
         /**
-         * The mark in one of [CloudSpeech]'s own log lines (`stt_cloud_retry ...`), or null. Only the
-         * line's first token is read.
+         * The mark in one of [CloudSpeech]'s own log lines (`stt_cloud_retry ...`), or null. The line's
+         * first token says which; a warm-up fetch's line (`warm=1`) is no turn's and is null.
          */
-        fun ofSpeechLine(line: String): TurnMark? = when (line.substringBefore(' ')) {
-            "stt_cloud_retry" -> Retried("transcript")
-            "stt_cloud_hedge" -> Retried("transcript_hedge")
-            "tts_cloud_retry" -> Retried("voice")
-            "tts_voice_fallback" -> FellBack("voice_default")
-            else -> null
+        fun ofSpeechLine(line: String): TurnMark? = if (WARM in line.split(' ')) {
+            null
+        } else {
+            when (line.substringBefore(' ')) {
+                "stt_cloud_retry" -> Retried("transcript")
+                "stt_cloud_hedge" -> Retried("transcript_hedge")
+                "tts_cloud_retry" -> Retried("voice")
+                "tts_voice_fallback" -> FellBack("voice_default")
+                else -> null
+            }
         }
+
+        /** True for a line about transcribing him (`stt_...`); false for one about the voice. */
+        fun isSpeechToText(line: String): Boolean = line.startsWith("stt_")
+
+        private const val WARM = "warm=1"
     }
 }

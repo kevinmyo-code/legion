@@ -29,10 +29,11 @@ class TurnReadoutsTest {
     private val chat = live {
         it.copy(
             transcriptAfterDecisionMs = 450, speechBackend = "cloud", path = TurnTiming.AnswerPath.PHONE_LOOP,
-            rounds = listOf(TurnTiming.ModelRound(1, 520)),
+            thinking = listOf(TurnTiming.ModelRound(1, 520)),
             firstSound = FirstSound(FirstSound.Kind.ACK, 110),
             firstTextAfterDecisionMs = 1_000, voiceFirstAudioMs = 410, answerInHandAfterDecisionMs = 1_410,
-            answerAfterDecisionMs = 1_460, replyEndAfterDecisionMs = 5_600, outcome = TurnTiming.Outcome.ANSWERED,
+            answerWrittenAfterDecisionMs = 1_412, answerHeardAfterDecisionMs = 1_460, replyEndAfterDecisionMs = 5_600,
+            outcome = TurnTiming.Outcome.ANSWERED,
         )
     }
 
@@ -54,10 +55,21 @@ class TurnReadoutsTest {
     }
 
     @Test
-    fun `the counter stops on the answer's first audio, before the turn is final`() {
+    fun `the counter stops when the answer is heard, before the turn is final, and not when it is written`() {
         val r = TurnReadouts.readout(chat.copy(replyEndAfterDecisionMs = null, outcome = null))
         assertEquals(Counter.Answer(1_800), r.counter)
         assertTrue(r.split != null)
+        // Written to the player behind a working line, not heard yet: still running.
+        val behind = TurnReadouts.readout(
+            chat.copy(answerHeardAfterDecisionMs = null, replyEndAfterDecisionMs = null, outcome = null),
+        )
+        assertEquals(Counter.Running(Stage.VOICING), behind.counter)
+        // Over, written, and its heard time never measured: answered, with a dash, never the written time.
+        val unheard = TurnReadouts.readout(chat.copy(answerHeardAfterDecisionMs = null))
+        assertEquals(Counter.Answer(null), unheard.counter)
+        val earlier = TurnReadouts.of(listOf(chat.copy(answerHeardAfterDecisionMs = null), chat)).earlier.single()
+        assertTrue(earlier.answered)
+        assertNull(earlier.answerMs)
     }
 
     @Test
@@ -69,9 +81,10 @@ class TurnReadoutsTest {
         assertEquals(340L, s.deciding)
         assertEquals(450L, s.transcript)
         assertEquals(550L, s.thinking)
-        assertEquals(460L, s.voice)
+        assertEquals("the voice's own time to first audio", 410L, s.voice)
+        assertEquals("the sentence wait and the player around it", 50L, s.rest)
         assertEquals(1_800L, s.answerMs)
-        assertEquals(s.answerMs, listOf(s.deciding, s.transcript, s.thinking, s.voice).sumOf { it!! })
+        assertEquals(s.answerMs, listOf(s.deciding, s.transcript, s.thinking, s.voice, s.rest).sumOf { it!! })
         assertEquals(listOf(Detail.Round(1, 520)), s.thinkingDetail)
         assertEquals(TurnReadout.Path(TurnTiming.AnswerPath.PHONE_LOOP, false, "cloud", "cloud"), s.path)
         assertTrue(r.flags.isEmpty())
@@ -81,23 +94,44 @@ class TurnReadoutsTest {
     fun `a tool turn lists each round and each tool under thinking, and a working line as first sound`() {
         val r = TurnReadouts.readout(
             chat.copy(
-                rounds = listOf(TurnTiming.ModelRound(1, 420), TurnTiming.ModelRound(2, 550)),
-                tools = listOf(TurnTiming.ToolTime("add_checklist_item", 380)),
+                thinking = listOf(
+                    TurnTiming.ToolTime("read_calendar", 40),
+                    TurnTiming.ModelRound(1, 420),
+                    TurnTiming.ToolTime("add_checklist_item", 380),
+                    TurnTiming.ModelRound(2, 550),
+                ),
                 firstSound = FirstSound(FirstSound.Kind.TASK_LINE, 1_640),
             ),
         )
         assertEquals(
-            listOf(Detail.Round(1, 420), Detail.Round(2, 550), Detail.Tool("add_checklist_item", 380)),
+            listOf(
+                Detail.Tool("read_calendar", 40), Detail.Round(1, 420),
+                Detail.Tool("add_checklist_item", 380), Detail.Round(2, 550),
+            ),
             r.split!!.thinkingDetail,
         )
         assertEquals(FirstSoundLine.Heard(SoundKind.WORKING_LINE, 1_980), r.firstSound)
     }
 
     @Test
-    fun `with no acknowledgement the first sound was the answer, with no second figure`() {
-        val r = TurnReadouts.readout(chat.copy(firstSound = FirstSound(FirstSound.Kind.ANSWER, 1_500)))
-        assertEquals(FirstSoundLine.WasTheAnswer, r.firstSound)
+    fun `with no acknowledgement the first sound was the answer, at its heard figure`() {
+        val r = TurnReadouts.readout(chat.copy(firstSound = FirstSound(FirstSound.Kind.ANSWER, 1_460)))
+        assertEquals(FirstSoundLine.WasTheAnswer(1_800), r.firstSound)
         assertEquals(Counter.Answer(1_800), r.counter)
+    }
+
+    @Test
+    fun `a kept draft's round 1 has no figure, marked as the early draft`() {
+        val r = TurnReadouts.readout(
+            chat.copy(
+                draftKept = true,
+                thinking = listOf(TurnTiming.ModelRound(1, null), TurnTiming.ModelRound(2, 300)),
+            ),
+        )
+        assertEquals(
+            listOf(Detail.Round(1, null, drafted = true), Detail.Round(2, 300)),
+            r.split!!.thinkingDetail,
+        )
     }
 
     @Test
@@ -106,14 +140,16 @@ class TurnReadoutsTest {
             live {
                 it.copy(
                     transcriptAfterDecisionMs = 600, speechBackend = "engine", path = TurnTiming.AnswerPath.ENGINE,
-                    tools = listOf(TurnTiming.ToolTime("read_calendar", null)),
-                    answerAfterDecisionMs = 2_100, outcome = TurnTiming.Outcome.ANSWERED,
+                    thinking = listOf(TurnTiming.ToolTime("read_calendar", null)),
+                    answerWrittenAfterDecisionMs = 2_050, answerHeardAfterDecisionMs = 2_100,
+                    outcome = TurnTiming.Outcome.ANSWERED,
                 )
             },
         )
         val s = r.split!!
         assertNull(s.thinking)
         assertNull(s.voice)
+        assertNull(s.rest)
         assertEquals(listOf(Detail.EngineRounds, Detail.Tool("read_calendar", null)), s.thinkingDetail)
         assertEquals(2_440L, s.answerMs)
         assertEquals(FirstSoundLine.NotMeasured, r.firstSound)

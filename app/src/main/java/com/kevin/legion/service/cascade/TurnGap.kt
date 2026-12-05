@@ -21,7 +21,7 @@ package com.kevin.legion.service.cascade
 internal class TurnGap(
     private val eotAtMs: Long,
     private val speechEndAtMs: Long = 0L,
-    /** The turn's on-screen readout ([TurnTimingMarks]), null while it is off. */
+    /** The turn's on-screen readout ([TurnTimingMarks]): its first filler heard. Null while it is off. */
     val timing: TurnTimingMarks? = null,
 ) {
     private class Sound(val kind: String, val startMs: Long, var endMs: Long?)
@@ -33,6 +33,9 @@ internal class TurnGap(
     private var logged = false
     private var firstKind: String? = null
     private var firstAtMs = 0L
+
+    /** The first sound came from another turn's reply: not this turn's first sound on the readout. */
+    private var firstForeign = false
     private var heardAtMs: Long? = null
     private var firstLogged = false
     private var skip: String? = null
@@ -83,7 +86,7 @@ internal class TurnGap(
     }
 
     private fun soundLine(heard: Long?): String {
-        timing?.mark(TurnMark.Heard(firstKind, heard))
+        if (!firstForeign) timing?.mark(TurnMark.Heard(firstKind, heard))
         val kind = firstKind?.let { if (it == BACKCHANNEL) "ack" else it } ?: "none"
         val handed = firstKind?.let { "${firstAtMs - eotAtMs}" } ?: "none"
         val afterSpeech = if (heard != null && speechEndAtMs > 0) "${heard - speechEndAtMs}" else "none"
@@ -91,12 +94,16 @@ internal class TurnGap(
             "first_sound_after_speech_ms=$afterSpeech kind=$kind skip=${skip ?: "-"}"
     }
 
-    /** A filler clip of [kind] started at [atMs]; the returned id ends it ([ended]). */
+    /**
+     * A filler clip of [kind] started at [atMs]; the returned id ends it ([ended]). [foreign]: a working
+     * line of the turn before, still answering after this turn was decided.
+     */
     @Synchronized
-    fun started(kind: String, atMs: Long): Int {
+    fun started(kind: String, atMs: Long, foreign: Boolean = false): Int {
         if (firstKind == null) {
             firstKind = kind
             firstAtMs = atMs
+            firstForeign = foreign
         }
         sounds += Sound(kind, atMs, null)
         return sounds.size - 1
@@ -115,7 +122,6 @@ internal class TurnGap(
     fun line(answerAtMs: Long, ttsAskedAtMs: Long? = null): String? {
         if (logged) return null
         logged = true
-        timing?.mark(TurnMark.AnswerInHand(answerAtMs, ttsAskedAtMs))
         var cursor = eotAtMs
         var after = EOT
         var maxGap = 0L

@@ -8,10 +8,14 @@ import kotlinx.coroutines.flow.update
 
 /**
  * The readout's recent turns, newest last ([turns]), and the start of each new one ([start]). Every
- * conversation holds the one feed ([TurnTimingReadout.forConversation]); it records only while
- * [recording] is on ("Show turn timing"), checked at each turn's start, so the switch takes effect
- * from the next turn of a conversation already open. Off, [start] hands back null and every mark of
- * that turn is a skipped null check.
+ * conversation holds the one feed ([TurnTimingReadout.forConversation]), emptied as it opens; it records
+ * only while [recording] is on ("Show turn timing"), checked at each turn's start, so the switch takes
+ * effect from the next turn of a conversation already open. Off, [start] hands back null and every mark
+ * of that turn is a skipped null check.
+ *
+ * Each turn's marks go through its own [TurnTimingMarks], which the voice loop carries on the turn
+ * (its record, its reply's speaker): a mark of one turn never lands on another, and a new turn never
+ * ends the one before it, which ends on its own reply's end, cut or failure.
  */
 internal class TurnTimingFeed(private val keep: Int = KEEP, recording: Boolean = true) {
     private val _turns = MutableStateFlow<List<TurnTiming>>(emptyList())
@@ -20,7 +24,15 @@ internal class TurnTimingFeed(private val keep: Int = KEEP, recording: Boolean =
     private val _recording = MutableStateFlow(recording)
     val recording: StateFlow<Boolean> = _recording.asStateFlow()
 
-    @Volatile private var live: TurnTimingMarks? = null
+    /** The newest turn: a retry or hedge of a transcript belongs to it while its words are not in. */
+    @Volatile private var newest: TurnTimingMarks? = null
+
+    /**
+     * The turn whose reply the voice is saying now, set as each reply's speaker is made (null for a
+     * line of no turn of his): a voice retry or fallback belongs to it, and a cut cuts it.
+     */
+    @Volatile var voicing: TurnTimingMarks? = null
+
     private var nextId = 0L
 
     /** Turns below this id were started before the last [clear]; their late marks are dropped. */
@@ -30,15 +42,13 @@ internal class TurnTimingFeed(private val keep: Int = KEEP, recording: Boolean =
     private val listLock = Any()
 
     /**
-     * A turn of his was decided at [eotAtMs]; [speechEndAtMs] is his last voiced frame (0: none). The
-     * turn before it is finished first if it was still open. Null while not [recording]: a turn is
-     * timed whole or not at all, never from its middle.
+     * A turn of his was decided at [eotAtMs]; [speechEndAtMs] is his last voiced frame (0: none). Null
+     * while not [recording]: a turn is timed whole or not at all, never from its middle.
      */
     @Synchronized
     fun start(eotAtMs: Long, speechEndAtMs: Long, voiceBackend: String?): TurnTimingMarks? {
-        live?.mark(TurnMark.Finish)
         if (!_recording.value) {
-            live = null
+            newest = null
             return null
         }
         val first = TurnTiming(
@@ -48,25 +58,32 @@ internal class TurnTimingFeed(private val keep: Int = KEEP, recording: Boolean =
             voiceBackend = voiceBackend,
         )
         put(first)
-        return TurnTimingMarks(first, ::put).also { live = it }
+        return TurnTimingMarks(first, ::put).also { newest = it }
     }
 
-    /** A cloud speech log line: a retry or fallback ([TurnMark.ofSpeechLine]) for the open turn. */
+    /**
+     * A cloud speech log line: a retry or fallback ([TurnMark.ofSpeechLine]) for the turn it belongs
+     * to. A transcript's goes to the newest turn while its words are not in; the voice's to the turn
+     * being voiced ([voicing]). Neither open: it is dropped, never put on whatever turn is live.
+     */
     fun speechLine(line: String) {
-        val open = live ?: return
-        TurnMark.ofSpeechLine(line)?.let(open::mark)
+        val mark = TurnMark.ofSpeechLine(line) ?: return
+        val to = if (TurnMark.isSpeechToText(line)) newest?.takeIf { it.awaitingWords } else voicing
+        to?.mark(mark)
     }
 
-    /** On: the next turn is timed. Off: nothing is kept, and the open turn's later marks are dropped. */
+    /** On: the next turn is timed. Off: nothing is kept, and the open turns' later marks are dropped. */
     @Synchronized
     fun setRecording(on: Boolean) {
         _recording.value = on
         if (!on) clear()
     }
 
+    /** Empty: a new conversation, or the setting off. Turns already started drop their later marks. */
     @Synchronized
     fun clear() {
-        live = null
+        newest = null
+        voicing = null
         synchronized(listLock) {
             floorId = nextId
             _turns.value = emptyList()
@@ -93,6 +110,10 @@ internal class TurnTimingFeed(private val keep: Int = KEEP, recording: Boolean =
 internal class TurnTimingMarks(start: TurnTiming, private val publish: (TurnTiming) -> Unit) {
     private var turn = start
 
+    /** Open, and his words not in yet (no transcript, none failed). */
+    val awaitingWords: Boolean
+        get() = synchronized(this) { !turn.isFinal && turn.speechBackend == null && TRANSCRIPT !in turn.failed }
+
     fun mark(m: TurnMark) {
         synchronized(this) {
             if (turn.isFinal) return
@@ -105,9 +126,13 @@ internal class TurnTimingMarks(start: TurnTiming, private val publish: (TurnTimi
 
     private fun outcomeOf(t: TurnTiming) = when {
         t.cut != null -> TurnTiming.Outcome.CUT
-        t.answerAfterDecisionMs != null -> TurnTiming.Outcome.ANSWERED
+        t.answerWrittenAfterDecisionMs != null -> TurnTiming.Outcome.ANSWERED
         t.failed.isNotEmpty() -> TurnTiming.Outcome.FAILED
         else -> TurnTiming.Outcome.UNANSWERED
+    }
+
+    private companion object {
+        const val TRANSCRIPT = "transcript"
     }
 }
 
@@ -117,11 +142,17 @@ internal object TurnTimingReadout {
 
     @Volatile private var loaded = false
 
-    /** The feed for a conversation opening now. It times a turn only while the setting is on. */
-    fun forConversation(context: Context): TurnTimingFeed = loaded(context)
+    /**
+     * The feed for a conversation opening now, emptied: a new conversation never opens on the last
+     * one's figures. It times a turn only while the setting is on.
+     */
+    fun forConversation(context: Context): TurnTimingFeed = loaded(context).also { it.clear() }
 
     /** "Show turn timing", live: the saved setting, then every flip of it, at once. */
     fun showing(context: Context): StateFlow<Boolean> = loaded(context).recording
+
+    /** The setting flipped: the feed follows at once ([TurnTimingFeed.setRecording]). */
+    fun setRecording(context: Context, on: Boolean) = loaded(context).setRecording(on)
 
     /** The saved setting is read once per process; after that [TurnTimingSettings.setShow] keeps the feed in step. */
     private fun loaded(context: Context): TurnTimingFeed {
@@ -146,7 +177,7 @@ internal object TurnTimingSettings {
 
     fun setShow(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_SHOW, on).apply()
-        TurnTimingReadout.forConversation(context).setRecording(on)
+        TurnTimingReadout.setRecording(context, on)
     }
 
     private fun prefs(context: Context) =
