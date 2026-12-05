@@ -6,6 +6,7 @@ import com.kevin.legion.service.LiveToolbox
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -156,14 +157,93 @@ class CascadeWritesTest {
         val ok = JSONObject().put("success", true)
         val failed = JSONObject().put("success", false).put("message", "Nothing is playing.")
         val next = call("action" to "next")
-        assertTrue(ActOnce.done("control_music", next, ok, writeDone = false))
-        assertTrue(ActOnce.done("clock", call("action" to "timer_start"), ok, writeDone = false))
-        assertFalse("not done, not recorded", ActOnce.done("control_music", next, failed, false))
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("control_music", next, ok))
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("clock", call("action" to "timer_start"), ok))
+        assertEquals("not done, not recorded", ActOnce.Outcome.NOTHING, ActOnce.outcome("control_music", next, failed))
         val read = call("action" to "read_calendar", "from" to "today")
-        assertFalse("a read is never an action done", ActOnce.done("day", read, ok, writeDone = false))
+        assertEquals("a read is never an action done", ActOnce.Outcome.NOTHING, ActOnce.outcome("day", read, ok))
         val add = call("action" to "add", "list" to "invented", "text" to "invented")
-        assertTrue(ActOnce.done("manage_checklist", add, ok, writeDone = true))
-        assertFalse("as the loop counted it", ActOnce.done("manage_checklist", add, ok, false))
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("manage_checklist", add, ok))
+        assertEquals("(Interrupted. Already done and confirmed: control_music.)", cutRecord("control_music", next, ok))
+        // A router's write says so; a goal set again says nothing changed.
+        val record = call("domain" to "ask_body", "question" to "invented", "intent" to "record")
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("ask", record, JSONObject().put("success", true).put("changed", true)))
+        val goal = call("aspect" to "body", "statement" to "invented")
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("set_goal", goal, ok))
+        assertEquals(ActOnce.Outcome.NOTHING, ActOnce.outcome("set_goal", goal, JSONObject().put("success", true).put("changed", false)))
+    }
+
+    // Review r1 of 1b82c541 (B1): "delete all the dead plants" then "...on the balcony" was recorded as
+    // done when the delete only counted. A result that changed nothing yet is never "done"; its turn is
+    // still claimed, so his next words are never merged with it.
+    @Test
+    fun `a call whose result changed nothing yet is claimed but never recorded as done`() {
+        val count = JSONObject().put("success", true).put("committed", false).put("matchedCount", 4)
+            .put("message", "4 record(s) match. Nothing has been deleted yet.")
+        val draft = JSONObject().put("success", true).put("committed", false).put("draftToken", "t1")
+        val rows = listOf(
+            Triple("records", call("action" to "delete_record", "aspectName" to "Plants", "recordTypeName" to "Plant"), count),
+            Triple("records", call("action" to "create_aspect", "description" to "invented"), draft),
+            Triple("records", call("action" to "update_aspect", "aspectName" to "Plants", "description" to "invented"), draft),
+            Triple("records", call("action" to "aspect_clerk", "instruction" to "invented"), JSONObject().put("success", true).put("message", "Done: 2 rows.")),
+            Triple("ask_engine", call("question" to "invented"), JSONObject().put("success", true).put("message", "invented")),
+            Triple("browser", call("action" to "click"), JSONObject().put("success", false).put("needs_confirmation", true).put("confirm", "t2")),
+            Triple("place_call", call("contact" to "invented"), JSONObject().put("success", false).put("message", "Before I dial, say this back.")),
+            Triple("place", call("action" to "tag_place", "label" to "invented"), JSONObject().put("success", false).put("needsConfirmation", true)),
+            Triple("clear_codes", call(), JSONObject().put("success", true).put("needsConfirmation", true)),
+            Triple("email", call("action" to "draft", "to" to "invented"), JSONObject().put("success", true).put("draft_id", "d1").put("sent", false)),
+            Triple("email", call("action" to "open"), JSONObject().put("success", true).put("sent", false)),
+            Triple("claude_session", call("action" to "idea"), JSONObject().put("success", true).put("saved", false)),
+            Triple("manage_checklist", call("action" to "add", "list" to "invented"), JSONObject().put("success", false).put("needs_answer", true)),
+        )
+        for ((name, args, response) in rows) {
+            assertEquals("$name $args", ActOnce.Outcome.NOTHING, ActOnce.outcome(name, args, response))
+            assertNull("$name $args: no done note", cutRecord(name, args, response))
+            assertEquals("$name $args, barge-in on", CascadeRules.NewSpeech.INTERRUPT, newSpeech(name, args, true))
+            assertEquals("$name $args, barge-in off", CascadeRules.NewSpeech.NONE, newSpeech(name, args, false))
+        }
+    }
+
+    // Review r1 of 1b82c541 (N1): a skip sent with no read-back, or a call that timed out, may have run.
+    // The next model is told so, in words that neither claim it nor send it again unasked.
+    @Test
+    fun `a call sent with no word back is recorded as sent, not confirmed`() {
+        val next = call("action" to "next")
+        val unread = JSONObject().put("success", false).put("dispatched", true)
+            .put("message", "I sent the skip, and the player reported nothing back, so I can't say whether it took.")
+        val timedOut = JSONObject().put("success", false).put("message", "That took too long and timed out.")
+            .put(ActOnce.TIMED_OUT, true)
+        val add = call("action" to "add", "list" to "invented", "text" to "invented")
+        for ((name, args, response) in listOf(
+            Triple("control_music", next, unread),
+            Triple("clock", call("action" to "timer_start"), timedOut),
+            Triple("manage_checklist", add, timedOut),
+        )) {
+            assertEquals("$name $args", ActOnce.Outcome.SENT, ActOnce.outcome(name, args, response))
+            val note = checkNotNull(cutRecord(name, args, response))
+            assertEquals("(Interrupted. Sent, not confirmed: $name. ${ActOnce.SENT_RULE})", note)
+            assertFalse(note, note.contains("done", ignoreCase = true))
+            assertFalse(note, note.replace("not confirmed", "").contains("confirmed"))
+        }
+        // A read that timed out is nothing to record; a confirmed skip is done.
+        val read = call("action" to "read_calendar", "from" to "today")
+        assertEquals(ActOnce.Outcome.NOTHING, ActOnce.outcome("day", read, timedOut))
+        val confirmed = JSONObject().put("success", true).put("dispatched", true)
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("control_music", next, confirmed))
+        assertEquals(
+            "(Interrupted. Already done and confirmed: clock. Sent, not confirmed: control_music. ${ActOnce.SENT_RULE})",
+            ActOnce.cutNote(listOf("clock", "clock"), listOf("control_music")),
+        )
+        assertNull(ActOnce.cutNote(emptyList(), emptyList()))
+    }
+
+    /** The cut turn's note as the session's record makes it: the call's outcome, then [ActOnce.cutNote]. */
+    private fun cutRecord(name: String, args: JSONObject, response: JSONObject): String? {
+        val outcome = ActOnce.outcome(name, args, response)
+        return ActOnce.cutNote(
+            listOfNotNull(name.takeIf { outcome == ActOnce.Outcome.DONE }),
+            listOfNotNull(name.takeIf { outcome == ActOnce.Outcome.SENT }),
+        )
     }
 
     private companion object {

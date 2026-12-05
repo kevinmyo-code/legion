@@ -232,6 +232,18 @@ class PhoneCommandsTest {
         }
     }
 
+    // Review r1 of 1b82c541 (N1): "Next." whose read-back said nothing was sent and may have taken. A cut
+    // turn's record says so ("sent, not confirmed"), never that it is done, and never drops it.
+    @Test
+    fun `a skip sent with no read-back is noted sent, never done`() = runBlocking {
+        val record = FakeTurnRecord()
+        val unread = fail().put("dispatched", true)
+            .put("message", "I sent the skip, and the player reported nothing back, so I can't say whether it took.")
+        checkNotNull(PhoneCommands.run(hitOf("Next."), { _, _, _ -> unread }, record))
+        assertTrue(record.doneNames.isEmpty())
+        assertEquals(listOf("control_music"), record.sentNames)
+    }
+
     @Test
     fun `every command kind marks its turn before the tool runs, so his words during the run are never merged`() =
         runBlocking {

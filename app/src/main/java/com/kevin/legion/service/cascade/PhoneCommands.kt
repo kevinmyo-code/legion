@@ -82,10 +82,10 @@ internal object PhoneCommands {
         fun unrun(name: String)
 
         /**
-         * An action that is no write came back done: a cut turn's record says it was already done, as it
-         * says of a write. A write's own result tells the record ([answer]).
+         * The tool came back ([ActOnce.outcome]): a cut turn's record says it was already done, or sent
+         * and not confirmed, before [answer] tells the result again.
          */
-        fun done(name: String)
+        fun ended(name: String, outcome: ActOnce.Outcome)
     }
 
     /** Whether [heard], on [turn], is done on the phone. Pure: [ledger] is only read. */
@@ -146,11 +146,7 @@ internal object PhoneCommands {
         val startedAt = now()
         val response = withContext(NonCancellable) {
             tools.run(name, args, false).also {
-                if (unrun(it)) {
-                    marks.unrun(name)
-                } else if (!CascadeRules.isWrite(name, args) && it.optBoolean("success", false)) {
-                    marks.done(name)
-                }
+                if (unrun(it)) marks.unrun(name) else marks.ended(name, ActOnce.outcome(name, args, it))
             }
         }
         val call = Call(name, args, response, now() - startedAt)

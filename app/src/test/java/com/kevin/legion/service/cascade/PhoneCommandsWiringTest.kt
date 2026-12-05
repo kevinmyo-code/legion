@@ -47,7 +47,7 @@ class PhoneCommandsWiringTest {
     @Test
     fun `a hit is marked as the loop marks a call, and a cut one is recorded as a cut model turn is`() {
         val marks = session.substring(session.indexOf("fun commandMarks("), session.indexOf("fun routeRead("))
-        for (step in listOf("claimWrite(record, name)", "record.toolsRan.add(name)", "record.writesDone.add(name)")) {
+        for (step in listOf("claimWrite(record, name)", "record.toolsRan.add(name)", "record.ended(name, outcome)")) {
             assertTrue(step, marks.contains(step))
         }
         val command = bodyOf("phoneCommand")

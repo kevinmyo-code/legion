@@ -20,12 +20,72 @@ internal object ActOnce {
     fun acts(name: String, args: JSONObject): Boolean =
         LiveSurface.resolve(name, args).let { !ToolReads.isRead(it.name, it.args) }
 
+    /** What a call that came back left behind, as a cut turn's record says it ([cutNote]). */
+    enum class Outcome {
+        /** It happened: "Already done and confirmed". */
+        DONE,
+
+        /** It was sent and nothing said whether it took (a skip with no read-back, a timeout). */
+        SENT,
+
+        /** Nothing to record: a read, a failure, a draft or a question. */
+        NOTHING,
+    }
+
     /**
-     * Whether a call that came back goes in the turn's done list, which a cut turn records as "Already
-     * done and confirmed" so the next turn does not repeat it: a write the loop counted done, or an
-     * action that is no write that came back `success: true`, as a phone command's is
-     * ([PhoneCommands.Marks.done]).
+     * Read from the result alone, judged on the tool the call stands for. [Outcome.DONE] only when it
+     * came back `success: true` and no field of it says nothing changed yet ([changedNothing]): a
+     * draft, a count asked before a delete, a question, a mail draft. [Outcome.SENT] when it failed
+     * but was sent ([DISPATCHED]) or timed out ([TIMED_OUT]), so it may have run.
      */
-    fun done(name: String, args: JSONObject, response: JSONObject, writeDone: Boolean): Boolean =
-        writeDone || (acts(name, args) && !CascadeRules.isWrite(name, args) && response.optBoolean("success", false))
+    fun outcome(name: String, args: JSONObject, response: JSONObject): Outcome {
+        val (tool, toolArgs) = LiveSurface.resolve(name, args)
+        return when {
+            ToolReads.isRead(tool, toolArgs) -> Outcome.NOTHING
+            response.optBoolean("success", false) ->
+                if (changedNothing(tool, response)) Outcome.NOTHING else Outcome.DONE
+            response.optBoolean(DISPATCHED, false) || response.optBoolean(TIMED_OUT, false) -> Outcome.SENT
+            else -> Outcome.NOTHING
+        }
+    }
+
+    /**
+     * A successful result that changed nothing yet: a draft (`committed: false`), a question
+     * (`needs_confirmation`, `needsConfirmation`, `needs_answer`), a mail draft (`draft_id`,
+     * `sent: false`), an idea read back (`saved: false`), or `changed: false`. A sub-agent's prose
+     * answer (a router, [PROSE_PREFIX], or the records clerk, [CLERK]) changed something only when it
+     * says `changed: true`; a router's write says so, and the clerk never does.
+     */
+    private fun changedNothing(tool: String, response: JSONObject): Boolean {
+        val asks = QUESTIONS.any { response.optBoolean(it, false) } || response.has("draft_id")
+        val prose = tool.startsWith(PROSE_PREFIX) || tool == CLERK
+        return asks || NOT_YET.any { !response.optBoolean(it, true) } || !response.optBoolean("changed", !prose)
+    }
+
+    /**
+     * What a cut turn's record adds to the words he heard, so the next model neither repeats a call
+     * that happened nor says one happened that may not have; null when there is nothing to tell.
+     */
+    fun cutNote(done: List<String>, sent: List<String>): String? {
+        fun names(calls: List<String>) = calls.distinct().takeIf { it.isNotEmpty() }?.joinToString(", ")
+        val parts = listOfNotNull(
+            names(done)?.let { "Already done and confirmed: $it." },
+            names(sent)?.let { "Sent, not confirmed: $it. $SENT_RULE" },
+        )
+        return if (parts.isEmpty()) null else "(Interrupted. ${parts.joinToString(" ")})"
+    }
+
+    /** A sent call's rule for the next model: it may or may not have taken. */
+    const val SENT_RULE = "It may not have taken: never say it happened, and do not send it again unless the user asks."
+
+    /** On a result: the action was sent, whatever `success` says (a skip whose read-back said nothing). */
+    const val DISPATCHED = "dispatched"
+
+    /** On a result the loop made itself: the call ran out of time, so it may have run. */
+    const val TIMED_OUT = "timed_out"
+
+    private val QUESTIONS = listOf("needs_confirmation", "needsConfirmation", LoneWordWriteGuard.NEEDS_ANSWER)
+    private val NOT_YET = listOf("committed", "sent", "saved")
+    private const val PROSE_PREFIX = "ask_"
+    private const val CLERK = "aspect_clerk"
 }

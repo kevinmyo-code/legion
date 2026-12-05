@@ -616,8 +616,21 @@ internal class CascadeSession(
         @Volatile var dateCalls = 0
         val toolsRan = mutableListOf<String>()
 
-        /** Writes that went through, and actions that are no write that did: a cut turn records them as done. */
+        /** Calls that acted and came back done ([ActOnce.Outcome.DONE]): a cut turn records them as done. */
         val writesDone = mutableListOf<String>()
+
+        /** Calls sent with no word back whether they took ([ActOnce.Outcome.SENT]): a cut turn says so. */
+        val writesSent = mutableListOf<String>()
+
+        /** A call came back: noted for a cut turn's record ([withWrites]). */
+        fun ended(name: String, outcome: ActOnce.Outcome) {
+            val into = when (outcome) {
+                ActOnce.Outcome.DONE -> writesDone
+                ActOnce.Outcome.SENT -> writesSent
+                ActOnce.Outcome.NOTHING -> return
+            }
+            synchronized(this) { into.add(name) }
+        }
 
         /** Each write's facts as its result came in, and those whose code line played whole ([OwedWrites]). */
         val writes = TurnWrites()
@@ -2458,8 +2471,8 @@ internal class CascadeSession(
             synchronized(record) { record.toolsRan.remove(name) }
         }
 
-        override fun done(name: String) {
-            synchronized(record) { record.writesDone.add(name) }
+        override fun ended(name: String, outcome: ActOnce.Outcome) {
+            record.ended(name, outcome)
         }
     }
 
@@ -3104,13 +3117,13 @@ internal class CascadeSession(
     }
 
     /**
-     * What history keeps of an interrupted reply: the words heard, plus the writes that DID happen,
-     * so the next turn knows not to do them again (the hand-over openers carry the same note).
+     * What history keeps of an interrupted reply: the words heard, plus the calls that DID happen and
+     * those sent with no word back ([ActOnce.cutNote]), so the next turn neither does them again nor
+     * says they happened (the hand-over openers carry the done half).
      */
     private fun withWrites(spoken: String, r: TurnRecord): String {
-        val writes = synchronized(r) { r.writesDone.distinct() }
-        if (writes.isEmpty()) return spoken
-        return (spoken + " (Interrupted. Already done and confirmed: ${writes.joinToString(", ")}.)").trim()
+        val note = synchronized(r) { ActOnce.cutNote(r.writesDone, r.writesSent) } ?: return spoken
+        return "$spoken $note".trim()
     }
 
     // The date, the place and this conversation's context ride in the first user turn.
@@ -3356,9 +3369,7 @@ internal class CascadeSession(
             VerbatimSpeech.privateWords(response)?.let { record.privateSpoken = it }
             val write = CascadeRules.isWrite(name, args)
             if (write) noteChange(response)
-            if (ActOnce.done(name, args, response, writeDone)) {
-                synchronized(record) { record.writesDone.add(name) }
-            }
+            record.ended(name, ActOnce.outcome(name, args, response))
             if (LoneWordWriteGuard.asks(name, args, response)) record.asked = true
             LiveLatency.log(LiveLatency.TAG, "tool_ms=$ms tool=$name sent=true async=false")
             record.timing?.mark(TurnMark.Tool(name, ms))
