@@ -11,7 +11,8 @@ import kotlinx.coroutines.delay
 internal object HeadPast {
     /**
      * The time the head passed [frames], polled every [pollMs] while [watching] holds, up to [watchMs];
-     * null when it did not. A null head is a track not playing yet (still starting): watched on.
+     * null when it did not. A null head is a track not playing yet (still starting): watched on. A head
+     * read as [watching] ended is not trusted: it may be a later track's.
      */
     suspend fun await(
         frames: Long,
@@ -23,7 +24,7 @@ internal object HeadPast {
     ): Long? {
         val until = clock() + watchMs
         while (watching() && clock() < until) {
-            if ((head() ?: -1L) > frames) return clock()
+            if ((head() ?: -1L) > frames) return clock().takeIf { watching() }
             delay(pollMs)
         }
         return null

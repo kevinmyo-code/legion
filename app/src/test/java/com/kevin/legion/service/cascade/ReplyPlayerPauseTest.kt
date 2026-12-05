@@ -2,6 +2,7 @@ package com.kevin.legion.service.cascade
 
 import android.media.AudioTrack
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -56,19 +57,36 @@ class ReplyPlayerPauseTest {
     }
 
     @Test
-    fun `a rebuild ends every writer and head watch from before it, as a flush does`() = runBlocking<Unit> {
-        // Turn-timing review r2, 4: the new track counts frames from zero, so a watch from before would
-        // read the next reply's audio as its own.
+    fun `a reply begun before a rebuild plays whole on the new track`() {
+        // Review r1 B2: a Bluetooth connect while the reply is being thought about rebuilds the track;
+        // the speaker read its generation before, and every clip of the reply must still be written.
         val p = started()
         val gen = p.generation()
         p.rebuild()
-        assertFalse("a writer from before the rebuild writes nothing", p.write(pcm(20), gen))
-        assertTrue("a writer after it builds the new track", p.write(pcm(20), p.generation()))
-        val stale = HeadPast.await(
-            0, p::headFrames, watchMs = DONE_MS, pollMs = 10, watching = { p.generation() == gen },
-        )
-        assertNull("the old watch ends, unheard", stale)
+        assertTrue(p.write(pcm(100), gen))
+        assertTrue(p.write(pcm(300), gen))
+        assertEquals("both clips on the new track", rate / MS_PER_S * 400L, p.writtenFrames())
     }
+
+    @Test
+    fun `a rebuild during a head watch ends it with no time, though the next reply plays past its mark`() =
+        runBlocking {
+            // Turn-timing review r2, 4: the new track counts frames from zero, so a watch from before
+            // would read the next reply's audio as its own and stamp a figure.
+            val p = started()
+            val track = p.trackGeneration()
+            val before = p.writtenFrames()
+            val watch = async(Dispatchers.Default) {
+                HeadPast.await(
+                    before, p::headFrames, watchMs = DONE_MS, pollMs = 10, watching = { p.trackGeneration() == track },
+                )
+            }
+            delay(50)
+            p.rebuild()
+            assertTrue(p.write(pcm(200), p.generation()))
+            assertTrue("the new track is past the old mark", checkNotNull(p.headFrames()) > before)
+            assertNull("the old watch ends, unheard", withTimeout(DONE_MS) { watch.await() })
+        }
 
     @Test
     fun `a write while paused waits for the resume, then finishes`() {

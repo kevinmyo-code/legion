@@ -3374,7 +3374,7 @@ internal class CascadeSession(
                     val marks = answerGotGate()
                     val first = answerAudible && !answerWritten
                     if (first) answerWritten = true
-                    watchAnswerHeard(timing?.takeIf { first }, marks, p, gen)
+                    watchAnswerHeard(timing?.takeIf { first }, marks, p)
                     p.write(pcm, gen)
                 }
             },
@@ -3485,17 +3485,18 @@ internal class CascadeSession(
     /**
      * Under the play gate, just before the answer's first audio is written: one watch for when it is
      * HEARD, the playback head past every frame already in the track (a filler or working line queued
-     * ahead counted, not assumed gone), ended by a flush or rebuild of the player ([HeadPast]'s
-     * generation guard) so a later reply's audio never stamps it. Its time is the readout's heard mark
+     * ahead counted, not assumed gone), ended by a flush or rebuild of the player
+     * ([ReplyPlayer.trackGeneration]) so a later reply's audio never stamps it. Its time is the readout's heard mark
      * ([timing], with the written mark now) and `tts_first_audio played_ms` ([marks], or none).
      */
-    private fun watchAnswerHeard(timing: TurnTimingMarks?, marks: TtsFirstAudio?, p: ReplyPlayer, gen: Int) {
+    private fun watchAnswerHeard(timing: TurnTimingMarks?, marks: TtsFirstAudio?, p: ReplyPlayer) {
         if (timing == null && marks == null) return
         timing?.mark(TurnMark.AnswerWritten(System.currentTimeMillis()))
+        val track = p.trackGeneration()
         val before = p.writtenFrames()
         scope.launch(loop) {
             val heard = HeadPast.await(
-                before, p::headFrames, HEARD_WATCH_MS, HEARD_POLL_MS, watching = { p.generation() == gen },
+                before, p::headFrames, HEARD_WATCH_MS, HEARD_POLL_MS, watching = { p.trackGeneration() == track },
             )
             heard?.let { timing?.mark(TurnMark.AnswerHeard(it)) }
             marks?.let { LiveLatency.log(LiveLatency.TAG, it.line(heard)) }

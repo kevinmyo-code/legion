@@ -806,7 +806,7 @@ class CascadeWiringTest {
         // or rebuild of the player, so a later reply's audio never stamps played_ms.
         assertFalse(s.contains("fun watchAnswerPlayed("))
         assertEquals(1, Regex("""HeadPast\.await\(""").findAll(s).count())
-        assertTrue(heard.contains("watching = { p.generation() == gen }"))
+        assertTrue(heard.contains("watching = { p.trackGeneration() == track }"))
         assertTrue(heard.contains("it.line(heard)"))
     }
 

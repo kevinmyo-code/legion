@@ -33,6 +33,9 @@ internal class ReplyPlayer(
     private var track: AudioTrack? = null
     @Volatile private var framesWritten = 0L
     private val generation = AtomicInteger(0)
+
+    // Bumped by every flush, rebuild and release: the head a watch reads is still the track it started on.
+    private val trackGen = AtomicInteger(0)
     @Volatile private var released = false
 
     /** The track's buffer in frames (its default start threshold before API 31, [ShortClip]). */
@@ -43,6 +46,13 @@ internal class ReplyPlayer(
 
     /** The generation a writer must carry; a [flush] in between makes its writes no-ops. */
     fun generation(): Int = generation.get()
+
+    /**
+     * The track a playback-head watch must still be on ([HeadPast]): a [flush], [rebuild] or [release]
+     * in between ends the watch, since the frame count starts again at zero and a later reply's audio
+     * would read as the watched clip's. Not the write [generation]: a reply begun before a rebuild plays on.
+     */
+    fun trackGeneration(): Int = trackGen.get()
 
     /**
      * Writes [pcm] (blocking while the buffer is full, or while [pause]d). False once flushed or
@@ -104,6 +114,7 @@ internal class ReplyPlayer(
     /** Drops everything queued and playing now, a [pause] included. */
     fun flush() {
         generation.incrementAndGet()
+        trackGen.incrementAndGet()
         synchronized(lock) {
             paused = false
             track?.let {
@@ -119,11 +130,11 @@ internal class ReplyPlayer(
 
     /**
      * Rebuilds on the next write (the call-audio mode changed); a [pause]d buffer goes with the track.
-     * Like a [flush] it ends every writer and head watch of the old track ([generation]): the new
-     * track's frame count starts again at zero, and a watch from before would read it as its own.
+     * A writer's [generation] stands, so a reply begun before plays on the new route; a head watch of
+     * the old track ends ([trackGeneration]).
      */
     fun rebuild() = synchronized(lock) {
-        generation.incrementAndGet()
+        trackGen.incrementAndGet()
         paused = false
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
         track = null
@@ -209,6 +220,7 @@ internal class ReplyPlayer(
         released = true
         paused = false
         generation.incrementAndGet()
+        trackGen.incrementAndGet()
         track?.let { runCatching { it.pause(); it.flush(); it.release() } }
         track = null
     }
