@@ -312,7 +312,11 @@ private fun DetailRow(d: Detail) {
             if (d.drafted) R.string.turn_timing_sub_round_drafted else R.string.turn_timing_sub_round,
             d.round,
         ) to d.firstTokenMs
-        is Detail.Tool -> d.name to d.ms
+        // A read run before round 1 and not put in the turn is not the answer's source.
+        is Detail.Tool -> {
+            val name = if (d.used) d.name else stringResource(R.string.turn_timing_sub_tool_unused, d.name)
+            name to d.ms
+        }
         Detail.EngineRounds -> stringResource(R.string.turn_timing_sub_engine_rounds) to null
     }
     val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))

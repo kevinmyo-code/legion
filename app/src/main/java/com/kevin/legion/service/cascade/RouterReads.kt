@@ -1,6 +1,7 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.ai.CrisisDetector
+import com.kevin.legion.memory.MemoryScore
 import com.kevin.legion.service.PurchaseToolbox
 import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.tools.LiveSurface
@@ -183,13 +184,14 @@ object RouterReads {
         Plain(
             Regex("^(?:what do you (?:remember|know) about me|what do you remember|what(?:'s| is) in your memory)$"),
         ) { _, _ -> RouterRead("memories", MEMORY, JSONObject().put("action", "list")) },
+        // A subject with no word a recall scores (a pronoun, a two-letter name) would read the newest memories.
         Plain(Regex("^what do you remember about (.+)$")) { said, _ ->
-            slot(said)?.let {
+            slot(said)?.takeIf { MemoryScore.terms(it).isNotEmpty() }?.let {
                 RouterRead("recall", MEMORY, JSONObject().put("action", "recall").put("query", it), it, "count")
             }
         },
         Plain(Regex("^(?:when did $WE last buy|when was the last time $WE bought) (.+)$")) { said, _ ->
-            slot(said, ITEM_WORDS)?.let {
+            slot(said)?.let {
                 val args = JSONObject().put("action", "last_bought").put("item", it)
                 RouterRead("last_bought", MONEY, args, it, PurchaseToolbox.MATCHES)
             }
@@ -254,23 +256,11 @@ object RouterReads {
         "too", "so", "if",
     ) + WEEKDAYS
 
-    /**
-     * Words of [NOT_A_SLOT] a bought item's name holds (half and half, cream of wheat, Just Egg, Now
-     * Foods): an item may hold them. The search needs every word, so one said as filler finds nothing,
-     * and a search that found nothing is not put in the turn ([found]). Not in a list's name, nor in a
-     * memory's subject: a recall scores any word, so a word too many still finds something.
-     */
-    private val ITEM_WORDS = setOf("and", "of", "so", "just", "now", "too", "ok")
-
-    /**
-     * [said] as a slot (a leading article dropped), when it is one to three bare words and none of
-     * [NOT_A_SLOT] but those in [allowed].
-     */
-    private fun slot(said: String, allowed: Set<String> = emptySet()): String? {
+    /** [said] as a slot (a leading article dropped), when it is one to three bare words and none of [NOT_A_SLOT]. */
+    private fun slot(said: String): String? {
         val bare = said.replaceFirst(ARTICLE, "")
         val words = bare.split(' ')
-        val bareWords = words.all { SLOT_WORD.matches(it) && (it !in NOT_A_SLOT || it in allowed) }
-        return bare.takeIf { words.size <= MAX_SLOT_WORDS && bareWords }
+        return bare.takeIf { words.size <= MAX_SLOT_WORDS && words.all { SLOT_WORD.matches(it) && it !in NOT_A_SLOT } }
     }
 
     private val FOLLOW_UP = Regex("^(?:and|what about|how about)$REST")

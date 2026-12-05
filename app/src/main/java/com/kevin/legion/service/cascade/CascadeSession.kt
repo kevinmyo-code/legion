@@ -3313,6 +3313,7 @@ internal class CascadeSession(
 
         // A read not in the turn is not the bench's first tool of it: the model's own first call is (#521 T1).
         override fun onRouterReadDropped(read: RouterRead) {
+            record.timing?.mark(TurnMark.ToolUnused(read.name))
             if (record.fromUser && turn === record) turnGap?.facts?.toolWithdrawn(read.name)
         }
     }

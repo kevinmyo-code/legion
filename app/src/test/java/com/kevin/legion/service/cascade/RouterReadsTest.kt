@@ -181,22 +181,30 @@ class RouterReadsTest {
     }
 
     @Test
-    fun `an item may hold the words a bought item's name does, and its search counts what it found`() {
-        for ((words, item) in listOf(
-            "when did I last buy half and half" to "half and half",
-            "when did I last buy cream of wheat" to "cream of wheat",
-            "when did we last buy Just Egg" to "just egg",
-            "when did I last buy milk and eggs" to "milk and eggs",
+    fun `a filler inside the item reads nothing, and a search counts what it found`() {
+        // Searched whole, a filler narrows the search to another purchase ("milk and eggs" finds a custard tart).
+        for (words in listOf(
+            "when did I last buy milk and eggs", "when did I last buy vitamins now", "when did I last buy just eggs",
+            "when did I last buy eggs and bacon", "when did I last buy milk and cookies",
+            "when did I last buy half and half",
         )) {
-            val read = pick(words)!!
-            assertEquals(words, item, read.args.getString("item"))
-            assertEquals(PurchaseToolbox.MATCHES, read.found)
+            assertNull(words, pick(words))
         }
+        assertEquals(PurchaseToolbox.MATCHES, pick("when did I last buy cream cheese")!!.found)
         assertEquals("count", pick("what do you remember about Mia")!!.found)
         // Not a search: an empty list or an empty day is the answer, and is handed over as it came.
         for (words in listOf("what's on my packing list", "what's on my calendar today", "what do you remember")) {
             assertNull(words, pick(words)!!.found)
         }
+    }
+
+    @Test
+    fun `a subject with no word a recall scores reads nothing`() {
+        for (subject in listOf("her", "him", "his", "hers", "she", "he", "us", "we", "them", "they", "it", "Al")) {
+            assertNull(subject, pick("what do you remember about $subject"))
+        }
+        assertEquals("her garden", pick("what do you remember about her garden")!!.args.getString("query"))
+        assertEquals("amy", pick("what do you remember about Amy")!!.args.getString("query"))
     }
 
     @Test

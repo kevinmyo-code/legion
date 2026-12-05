@@ -32,7 +32,10 @@ object PurchaseToolbox {
 
     const val TOOL_NAME = "bought_log"
 
-    /** A `last` result's count of the entries it matched (0 is no record); the router reads it, not the words. */
+    /**
+     * A `last` result's count of the distinct item texts it matched (0 is no record), which may be more
+     * than the answer names; the router reads it, not the words.
+     */
     const val MATCHES = "matches"
 
     /** Test seam: swapped for a controller over a fake backend. Production builds the real one. */

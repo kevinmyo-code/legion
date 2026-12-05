@@ -93,8 +93,11 @@ data class TurnTiming(
      */
     data class ModelRound(val round: Int, val firstTokenMs: Long?) : Step
 
-    /** One tool. [ms] is null when the engine ran it: the phone sees its name, not its time. */
-    data class ToolTime(val name: String, val ms: Long?) : Step
+    /**
+     * One tool. [ms] is null when the engine ran it: the phone sees its name, not its time. [used]
+     * false: code's read before round 1 ran and was not put in the turn, so the answer did not come from it.
+     */
+    data class ToolTime(val name: String, val ms: Long?, val used: Boolean = true) : Step
 
     /**
      * The first sound and when it was HEARD (the playback head moved past its first frames), from the

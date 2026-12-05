@@ -84,7 +84,8 @@ data class TurnReadout(
         /** [firstTokenMs] null with [drafted]: a kept draft's round 1, not timed from its request. */
         data class Round(val round: Int, val firstTokenMs: Long?, val drafted: Boolean = false) : Detail
 
-        data class Tool(val name: String, val ms: Long?) : Detail
+        /** [used] false: a read code ran before round 1 that was not put in the turn. */
+        data class Tool(val name: String, val ms: Long?, val used: Boolean = true) : Detail
 
         /** The engine ran the model rounds; the phone does not see them. */
         data object EngineRounds : Detail
@@ -207,7 +208,7 @@ object TurnReadouts {
                     is TurnTiming.ModelRound -> add(
                         TurnReadout.Detail.Round(it.round, sane(it.firstTokenMs), drafted = it.firstTokenMs == null),
                     )
-                    is TurnTiming.ToolTime -> add(TurnReadout.Detail.Tool(it.name, sane(it.ms)))
+                    is TurnTiming.ToolTime -> add(TurnReadout.Detail.Tool(it.name, sane(it.ms), it.used))
                 }
             }
         }

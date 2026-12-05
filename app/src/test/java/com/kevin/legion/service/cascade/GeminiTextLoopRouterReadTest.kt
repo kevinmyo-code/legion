@@ -265,10 +265,10 @@ class GeminiTextLoopRouterReadTest {
     @Test
     fun `a search that found something is the model's first call, and the turn answers in one round`() =
         runBlocking {
-            val routed = searched("when did I last buy half and half")
+            val routed = searched("when did I last buy cream cheese")
             val found = JSONObject().put("success", true)
-                .put("message", "You logged \"half and half\" on Nov 30 (Mia).").put(PurchaseToolbox.MATCHES, 1)
-            val t = Scripted(ok(text("You last bought half and half on Nov 30.")))
+                .put("message", "You logged \"cream cheese\" on Nov 30 (Mia).").put(PurchaseToolbox.MATCHES, 1)
+            val t = Scripted(ok(text("You last bought cream cheese on Nov 30.")))
             val heard = Heard()
             val r = loop(t).answer(prefix, asked, Ran { found }, heard, routed = routed)
             assertEquals("one model round", 1, t.bodies.size)

@@ -63,6 +63,17 @@ class TurnTimingPageTest {
     }
 
     @Test
+    fun `a router read not put in the turn is shown as not used, so it is not read as the answer's source`() {
+        val thinking = listOf(
+            TurnTiming.ToolTime("money", 210, used = false),
+            TurnTiming.ModelRound(round = 1, firstTokenMs = 520),
+        )
+        show(TurnReadouts.of(listOf(TurnTimingSamples.finishedChat.copy(thinking = thinking))))
+        rule.onNodeWithContentDescription("money, not used: 0.21 seconds").assertExists()
+        rule.onNodeWithContentDescription("money: 0.21 seconds").assertDoesNotExist()
+    }
+
+    @Test
     fun `a live turn is announced by its label and stage, never by its ticking number`() {
         show(TurnTimingSamples.liveUi)
         rule.onNodeWithContentDescription("since you stopped speaking: thinking").assertExists()

@@ -164,6 +164,21 @@ class TurnTimingTest {
     }
 
     @Test
+    fun `a router read not put in the turn stays listed, marked not used, and the model's own call is used`() {
+        start()
+        transcript(900)
+        marks.mark(TurnMark.Routed(engine = false, draftKept = false))
+        marks.mark(TurnMark.Tool("money", 210))
+        marks.mark(TurnMark.ToolUnused("money"))
+        marks.mark(TurnMark.FirstToken(1, 800))
+        marks.mark(TurnMark.Tool("money", 190))
+        assertEquals(
+            listOf(ToolTime("money", 210, used = false), ModelRound(1, 800), ToolTime("money", 190)),
+            turn().thinking,
+        )
+    }
+
+    @Test
     fun `a kept draft's round 1 is not timed from its request, so it carries no figure`() {
         start()
         transcript(400)

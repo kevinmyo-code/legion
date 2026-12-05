@@ -58,6 +58,15 @@ internal sealed interface TurnMark {
         override fun applyTo(t: TurnTiming) = t.copy(thinking = t.thinking + TurnTiming.ToolTime(name, ms))
     }
 
+    /** Code's read before round 1 (the turn's first [name] tool) ran and was not put in the turn. */
+    data class ToolUnused(val name: String) : TurnMark {
+        override fun applyTo(t: TurnTiming): TurnTiming {
+            val i = t.thinking.indexOfFirst { it is TurnTiming.ToolTime && it.name == name }
+            val read = t.thinking.getOrNull(i) as? TurnTiming.ToolTime ?: return t
+            return t.copy(thinking = t.thinking.toMutableList().also { it[i] = read.copy(used = false) })
+        }
+    }
+
     /** The reply's text reached the phone at [atMs]; only the first counts. */
     data class FirstText(val atMs: Long) : TurnMark {
         override fun applyTo(t: TurnTiming) =
