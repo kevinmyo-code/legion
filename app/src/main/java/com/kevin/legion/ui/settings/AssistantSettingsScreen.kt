@@ -378,15 +378,15 @@ fun AssistantSettingsScreen(
                     },
                 )
 
-                // Voice cost work phase 2: simple commands done on the phone, no model. Off by default.
+                // ADR 0088: simple commands done on the phone, no model (the cascade, 2026-12-05). Off by default.
                 Spacer(Modifier.height(8.dp))
                 VoiceTurnRow(
                     title = "Simple commands on the phone",
-                    explanation = "timers, alarms, pause, skip, volume, \"that's all\", opening a " +
-                        "screen and clearing ticked items are recognised on the phone and done at once, " +
-                        "without asking ${activeName ?: "the assistant"}. Anything else goes to " +
-                        "${activeName ?: "the assistant"} unchanged. Not over car Bluetooth. Applies " +
-                        "from the next conversation.",
+                    explanation = "when the first thing you say after a tap or the wake word is a timer, an " +
+                        "alarm, pause, skip, volume, opening a screen or clearing ticked items, the phone " +
+                        "does it at once, without asking ${activeName ?: "the assistant"}, and the " +
+                        "conversation ends. Anything else goes to ${activeName ?: "the assistant"} " +
+                        "unchanged. Applies from the next conversation.",
                     enabled = localCommands,
                     onToggle = { on ->
                         VoiceTurnSettings.setLocalCommands(context, on)

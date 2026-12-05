@@ -57,6 +57,7 @@ import com.kevin.legion.service.TextToolExecutor
 import com.kevin.legion.service.WakePhrases
 import com.kevin.legion.quiet.QuietMode
 import com.kevin.legion.service.conversationlog.ConversationLog
+import com.kevin.legion.service.local.LocalCommandRunner
 import com.kevin.legion.service.turn.AudioRoute
 import com.kevin.legion.service.turn.BargeInGate
 import com.kevin.legion.service.turn.BluetoothMic
@@ -410,6 +411,12 @@ internal class CascadeSession(
     private val carriedBlock: List<ChatTurn> =
         if (carried.isEmpty()) emptyList() else carried + ChatTurn(fromUser = false, text = RewakeCarry.NOTE)
 
+    /** The "Simple commands on the phone" switch (ADR 0088), read once: it applies from the next conversation. */
+    private val phoneCommandsOn = VoiceTurnSettings.localCommands(ctx)
+
+    /** He opened this conversation by tap or wake word: no opener, no call, no re-woken turns ([PhoneCommands]). */
+    private val opensOwnConversation: Boolean get() = opener == null && !call && carried.isEmpty()
+
     /**
      * This conversation ever read outside text (ADR 0090): a read-through opener's prompt, a
      * read-through tool, or a turn that started marked by the one-turn carry. It leaves nothing to
@@ -588,6 +595,8 @@ internal class CascadeSession(
         val voicedMs: Long? = null,
         /** This turn's own readout marks ([TurnTimingMarks]); null for a turn not timed. */
         val timing: TurnTimingMarks? = null,
+        /** [heard] is this clip's own transcript: no words carried from before, none recovered ([PhoneCommands]). */
+        val ownWords: Boolean = false,
     ) {
         val reply = StringBuffer()
 
@@ -2113,7 +2122,12 @@ internal class CascadeSession(
             discardDraftOf(u, "not_answered")
             return
         }
-        val record = TurnRecord(heard, voicedMs = (stt as? SttResult.Text)?.voicedMs, timing = timing)
+        val record = TurnRecord(
+            heard,
+            voicedMs = (stt as? SttResult.Text)?.voicedMs,
+            timing = timing,
+            ownWords = stt is SttResult.Text && heard == words.trim(),
+        )
         // Words carried from a dropped turn are not in this audio: the engine gets them as a transcript.
         record.engineUtt = u.engine?.takeIf { heard == words.trim() }
         record.engineHeard = u.engine != null
@@ -2155,15 +2169,18 @@ internal class CascadeSession(
         if (record.startMarked) outsideTextRead = true
         val seq = turnSeq.getAndIncrement()
         val brain = engineBrain
+        // ADR 0088: a simple command is done on the phone, after the crisis check and the read-through
+        // carry and before any route, prompt wait, router read or model round. Null: on as before.
+        val local = phoneCommand(record, heard, drafted, seq)
         // The route waits for the attach (at most [EngineBrainRules.ATTACH_MS]): cancelled there (a tap, a
         // merge), the turn is cleared and his words reach the record exactly as when the prompt build waits.
         val engineStart = routeTurn(brain, record, heard, drafted)
-        record.timing?.mark(TurnMark.Routed(engineStart != null, drafted != null))
+        record.timing?.mark(TurnMark.Routed(engineStart != null, drafted != null, phoneCommand = local != null))
         // The engine answers: a draft the phone's own model made ahead is never adopted before it (it
         // was, once, ahead of this route). Speculation is off with a brain; this closes any that ran.
         if (engineStart != null && drafted != null) drafted.discard()
         // The engine answers without the phone's prompt; only the phone loop waits for it.
-        val pfx = if (engineStart != null) null else try {
+        val pfx = if (engineStart != null || local != null) null else try {
             awaitPrompt()
         } catch (e: CancellationException) {
             // Interrupted or merged while the prompt was still building: no stale turn, and his
@@ -2187,6 +2204,10 @@ internal class CascadeSession(
         val sent = if (engineStart != null) {
             fullToolsUsed = true
             LiveLatency.log(LiveLatency.TAG, "tool_set=engine why=engine_answered")
+            router.elsewhere()
+            null
+        } else if (local != null) {
+            LiveLatency.log(LiveLatency.TAG, "tool_set=none why=phone_command")
             router.elsewhere()
             null
         } else {
@@ -2215,6 +2236,7 @@ internal class CascadeSession(
                 ?: engineStart?.let {
                     brain?.answer(it, record.engineUtt, executorFor(record, seq, null), listenerFor(record, reply))
                 }
+                ?: local?.let { PhoneCommands.answer(it, listenerFor(record, reply)) }
                 ?: (sent ?: checkNotNull(pfx)).let { p ->
                     val tools = router.watch(executorFor(record, seq, ToolGate.offered(p)))
                     val routed = (routing as? RouterReads.Decision.Run)?.read
@@ -2234,7 +2256,8 @@ internal class CascadeSession(
             // of its own composing (T5; no fallback brain).
             val unsaid = if (engineStart != null && record.kind.isPrompt) promptUnsaid(brain?.lastEnd, result) else null
             if (unsaid != null && handlePromptUnsaid(record, unsaid, reply)) return
-            LiveLatency.log(LiveLatency.TAG, CascadeLines.usage(MODEL, result.usage))
+            // A command the phone did asked no model: no usage line.
+            if (local == null) LiveLatency.log(LiveLatency.TAG, CascadeLines.usage(MODEL, result.usage))
             routing?.let { LiveLatency.log(LiveLatency.TAG, RouterReads.line(it, result.router, result.toolsRan)) }
             router.settled(result.router)
             // A tool turn that ended on filler was asked once more ([FillerTurn]): counts only.
@@ -2353,7 +2376,56 @@ internal class CascadeSession(
         }
         // His answer to the check-in has been replied to: that is the whole exchange ([afterReply]).
         if (record.fromUser && checkInStep == CheckInStep.ANSWERED) checkInStep = CheckInStep.REPLIED
+        // A command done on the phone ends the conversation once its words have played, as on Live (ADR 0088).
+        if (local != null) dismissAfterReply = true
         afterReply(record.timing)
+    }
+
+    /**
+     * ADR 0088 on the cascade ([PhoneCommands]): his turn done on the phone, or null for the model. A
+     * hit's tool runs here through this turn's own executor, so every guard and audit row applies; a
+     * guard that refused it ran nothing, and the model answers.
+     */
+    @Suppress("ReturnCount") // not his turn, not a hit, or the hit's run
+    private suspend fun phoneCommand(
+        record: TurnRecord,
+        heard: String,
+        drafted: SpeculativeAnswer?,
+        seq: Long,
+    ): PhoneCommands.Ran? {
+        if (!record.fromUser || record.holdLine) return null
+        val decision = PhoneCommands.decide(
+            heard,
+            PhoneCommands.Turn(
+                on = phoneCommandsOn,
+                first = opensOwnConversation && userTurns.get() == 1,
+                ownWords = record.ownWords,
+                voicedMs = record.voicedMs,
+                phoneBrain = engineBrain == null && !record.engineHeard,
+                drafted = drafted != null,
+                startMarked = record.startMarked,
+                ledgerTurn = record.ledgerTurn,
+            ),
+            CompanionProfile.name(ctx),
+        )
+        if (phoneCommandsOn) LiveLatency.log(LiveLatency.TAG, PhoneCommands.line(decision))
+        val hit = decision as? PhoneCommands.Decision.Hit ?: return null
+        return try {
+            val ran = PhoneCommands.run(
+                hit,
+                executorFor(record, seq, null),
+                { screen -> LocalCommandRunner.run(ctx, screen) { _, _ -> null } },
+            )
+            if (ran == null) LiveLatency.log(LiveLatency.TAG, "phone_command miss=refused_unrun")
+            ran
+        } catch (e: CancellationException) {
+            // Cut while its tool ran: his words reach the record with any write that went through.
+            withContext(NonCancellable) {
+                if (turn === record) turn = null
+                if (carry.isBlank()) recordTurn(heard, withWrites("", record), record.readThrough, record.fromUser)
+            }
+            throw e
+        }
     }
 
     /** The router's call for his turn on the phone loop ([RouterReads]); its line is logged with the result. */
@@ -3067,7 +3139,7 @@ internal class CascadeSession(
         // Before anything can run: his next words must never carry a write into a second run. Decided
         // with the resume's takeover under one lock (review of 206a8898); the write itself runs outside it.
         if (CascadeRules.isWrite(name, args) && !claimWrite(record, name)) {
-            return@TextToolExecutor JSONObject().put("success", false)
+            return@TextToolExecutor JSONObject().put("success", false).put(PhoneCommands.SUPERSEDED, true)
                 .put("message", "Superseded by his next words: not run. Say nothing about it.")
         }
         // One heard word changes nothing without his yes (2026-11-19, lone_word_write).
@@ -4360,7 +4432,12 @@ internal class CascadeSession(
     /** Long enough, and nothing [runTurn] would stop before the model (crisis, the sleep phrase). */
     private fun draftable(heard: String): Boolean =
         SpeculationRules.longEnough(heard) && !CrisisDetector.detect(heard) &&
-            !WakePhrases.isSleepPhrase(heard, CompanionProfile.name(ctx))
+            !WakePhrases.isSleepPhrase(heard, CompanionProfile.name(ctx)) && !phoneCommandAhead(heard)
+
+    /** His first words may be a simple command the phone does ([PhoneCommands]): no draft asks the model. */
+    private fun phoneCommandAhead(heard: String): Boolean =
+        phoneCommandsOn && opensOwnConversation && userTurns.get() == 0 &&
+            PhoneCommands.command(heard, CompanionProfile.name(ctx)) != null
 
     /** The model is asked on [heard]; its text and tool calls are held ([SpeculativeAnswer]). */
     @Suppress("ReturnCount")

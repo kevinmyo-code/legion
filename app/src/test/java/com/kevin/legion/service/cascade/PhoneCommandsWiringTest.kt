@@ -1,0 +1,62 @@
+package com.kevin.legion.service.cascade
+
+import com.kevin.legion.testutil.MainSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Where ADR 0088's simple commands sit in the cascade, read from source (the session needs a live
+ * Context to construct): after the crisis check and the read-through carry, before any route,
+ * prompt wait, router read or model round, on the turn's own executor.
+ */
+class PhoneCommandsWiringTest {
+
+    private val session = MainSource.read(MainSource.CASCADE_SESSION)
+        .replace(Regex("""/\*[\s\S]*?\*/"""), "")
+        .replace(Regex("""//[^\n]*"""), "")
+
+    @Test
+    fun `the command is decided after the crisis check and the carry, before the router and the model`() {
+        val answer = bodyOf("answerTurn")
+        val at = answer.indexOf("phoneCommand(record, heard, drafted, seq)")
+        assertTrue("the hook is in answerTurn", at >= 0)
+        assertTrue("after the read-through carry", answer.indexOf("readThroughCarry.startTurn(") in 0 until at)
+        for (later in listOf("routeTurn(brain", "awaitPrompt()", "routeRead(record", "textLoop!!.answer(")) {
+            assertTrue("$later comes after the command", answer.indexOf(later) > at)
+        }
+        val local = answer.indexOf("local?.let { PhoneCommands.answer(")
+        assertTrue("a hit answers before the model's branch", local in 0 until answer.indexOf("textLoop!!.answer("))
+        val turn = bodyOf("runTurn")
+        assertTrue("crisis first", turn.indexOf("CrisisDetector.detect(heard)") in 0 until turn.indexOf("answerTurn("))
+    }
+
+    @Test
+    fun `a hit runs on the turn's own executor, is never drafted, and the switch is read once`() {
+        assertTrue(bodyOf("phoneCommand").contains("executorFor(record, seq, null)"))
+        assertTrue(bodyOf("draftable").contains("phoneCommandAhead(heard)"))
+        assertEquals(1, Regex("""VoiceTurnSettings\.localCommands\(""").findAll(session).count())
+    }
+
+    /** The body of `fun [name](...)`: from its parameter list's close to its matching brace, or to the blank line. */
+    private fun bodyOf(name: String): String {
+        val start = session.indexOf("fun $name(")
+        assertTrue("no fun $name(", start >= 0)
+        var depth = 0
+        var i = session.indexOf('(', start)
+        while (true) {
+            if (session[i] == '(') depth++ else if (session[i] == ')' && --depth == 0) break
+            i++
+        }
+        val open = session.indexOf('{', i)
+        val eq = session.indexOf('=', i)
+        if (eq in i until open) return session.substring(eq, session.indexOf("\n\n", eq))
+        depth = 0
+        var j = open
+        while (true) {
+            if (session[j] == '{') depth++ else if (session[j] == '}' && --depth == 0) break
+            j++
+        }
+        return session.substring(open, j)
+    }
+}

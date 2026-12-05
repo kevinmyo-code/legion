@@ -42,6 +42,7 @@
     <string name="turn_timing_path_phone">phone loop</string>
     <string name="turn_timing_path_phone_draft">phone loop, early draft kept</string>
     <string name="turn_timing_path_engine">engine</string>
+    <string name="turn_timing_path_phone_command">phone, no model</string>
     <string name="turn_timing_speech_draft">early cloud</string>
 
     <string name="turn_timing_flag_retried">Asked again: %1$s</string>

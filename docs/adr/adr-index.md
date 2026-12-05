@@ -92,7 +92,7 @@ Format and the test for whether something deserves an ADR:
 | 0085 | [[0085-open-loops-are-proposed-never-asserted\|Open loops are proposed from his own words, never asserted, and nothing is tracked without his yes]] | accepted | 2026-11-10 | - |
 | 0086 | [[0086-alfred-drafts-email-kevin-sends\|Alfred drafts email in Kevin's Gmail; it sends only on Kevin's own "send"]] | accepted | 2026-11-10 | 2026-11-17 |
 | 0087 | [[0087-live-surface-diet-and-scripted-opening\|The Live tool surface is a budget; a tap opens the mic with a scripted line]] | accepted | 2026-11-10 | 2026-11-17 |
-| 0088 | [[0088-simple-commands-on-the-phone\|Simple commands are done on the phone; everything else goes to Alfred unchanged]] | accepted | 2026-11-10 | - |
+| 0088 | [[0088-simple-commands-on-the-phone\|Simple commands are done on the phone; everything else goes to Alfred unchanged]] | accepted | 2026-11-10 | 2026-12-05 |
 | 0089 | [[0089-receipts-retired\|Receipt photos are retired]] | accepted | 2026-11-12 | - |
 | 0090 | [[0090-no-write-after-third-party-text\|No write tool runs in a turn that read third-party text]] | accepted | 2026-11-13 | 2026-11-21 |
 | 0091 | [[0091-alfred-greets-from-your-real-day\|Alfred greets like a person, from facts about your real day]] | accepted | 2026-11-13 | - |

@@ -82,7 +82,8 @@ data class TurnTiming(
     val totalMs: Long?
         get() = speechToDecisionMs?.let { s -> answerHeardAfterDecisionMs?.let { s + it } }
 
-    enum class AnswerPath { PHONE_LOOP, ENGINE }
+    /** [PHONE_COMMAND]: a simple command the phone did itself, with no model round (ADR 0088). */
+    enum class AnswerPath { PHONE_LOOP, ENGINE, PHONE_COMMAND }
 
     /** A model round or a tool, under "thinking". */
     sealed interface Step

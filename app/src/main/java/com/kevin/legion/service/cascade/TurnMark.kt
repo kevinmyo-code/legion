@@ -34,10 +34,17 @@ internal sealed interface TurnMark {
         }
     }
 
-    /** The turn was routed: the engine answers, or the phone loop ([draftKept]: a kept draft, never on the engine). */
-    data class Routed(val engine: Boolean, val draftKept: Boolean) : TurnMark {
+    /**
+     * The turn was routed: the engine answers, the phone did a simple command with no model ([phoneCommand],
+     * [PhoneCommands]), or the phone loop ([draftKept]: a kept draft, never on the engine).
+     */
+    data class Routed(val engine: Boolean, val draftKept: Boolean, val phoneCommand: Boolean = false) : TurnMark {
         override fun applyTo(t: TurnTiming) = t.copy(
-            path = if (engine) TurnTiming.AnswerPath.ENGINE else TurnTiming.AnswerPath.PHONE_LOOP,
+            path = when {
+                engine -> TurnTiming.AnswerPath.ENGINE
+                phoneCommand -> TurnTiming.AnswerPath.PHONE_COMMAND
+                else -> TurnTiming.AnswerPath.PHONE_LOOP
+            },
             draftKept = draftKept && !engine,
         )
     }

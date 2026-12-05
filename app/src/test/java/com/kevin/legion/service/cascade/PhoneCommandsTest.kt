@@ -1,0 +1,233 @@
+package com.kevin.legion.service.cascade
+
+import com.kevin.legion.service.ReadThroughLedger
+import com.kevin.legion.service.ReadThroughWriteGuard
+import com.kevin.legion.service.TextToolExecutor
+import com.kevin.legion.service.local.LocalCommand
+import com.kevin.legion.service.local.MediaAction
+import com.kevin.legion.service.local.VolumeAction
+import com.kevin.legion.ui.assistant.TurnReadout
+import com.kevin.legion.ui.assistant.TurnReadouts
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * ADR 0088 on the cascade (2026-12-05): his final transcript, punctuation and capitals included, is
+ * done on the phone only when every word is one command's, on his first turn, and only when the
+ * model's own call of the same tool would have run. Anything else is a miss, and the model answers.
+ */
+@RunWith(RobolectricTestRunner::class) // org.json, and the guards read LiveToolbox
+class PhoneCommandsTest {
+
+    private val ledger = ReadThroughLedger()
+
+    private fun turn(
+        voicedMs: Long? = VOICED,
+        first: Boolean = true,
+        startMarked: Boolean = false,
+        ledgerTurn: Long = ledger.current(),
+    ) = PhoneCommands.Turn(
+        on = true, first = first, ownWords = true, voicedMs = voicedMs, phoneBrain = true, drafted = false,
+        startMarked = startMarked, ledgerTurn = ledgerTurn,
+    )
+
+    private fun decide(heard: String, t: PhoneCommands.Turn = turn()) = PhoneCommands.decide(heard, t, NAME, ledger)
+
+    private fun hit(heard: String): LocalCommand {
+        val d = decide(heard)
+        assertTrue("expected a hit for \"$heard\", got $d", d is PhoneCommands.Decision.Hit)
+        return (d as PhoneCommands.Decision.Hit).command
+    }
+
+    private fun miss(heard: String, t: PhoneCommands.Turn = turn()): String {
+        val d = decide(heard, t)
+        assertTrue("expected a miss for \"$heard\", got $d", d is PhoneCommands.Decision.Miss)
+        return (d as PhoneCommands.Decision.Miss).reason
+    }
+
+    @Test
+    fun `a free transcript with its punctuation and capitals is read as the command it is`() {
+        assertEquals(LocalCommand.Media(MediaAction.PAUSE), hit("Pause."))
+        assertEquals(LocalCommand.Media(MediaAction.PAUSE), hit("Pause the music."))
+        assertEquals(LocalCommand.Timer(300), hit("set a timer for five minutes"))
+        assertEquals(LocalCommand.Timer(300), hit("Set a timer for 5 minutes, please."))
+        assertEquals(LocalCommand.Timer(300), hit("set a timer for 5 minutes please"))
+        assertEquals(LocalCommand.Alarm(7, 0), hit("Wake me up at 7 a.m."))
+        assertEquals(LocalCommand.Volume(VolumeAction.UP, null), hit("Alfred, turn it up."))
+        assertEquals(LocalCommand.Volume(VolumeAction.SET, 40), hit("Set the volume to 40%."))
+        assertEquals(LocalCommand.Media(MediaAction.NEXT), hit("Next track."))
+        assertEquals(LocalCommand.Media(MediaAction.PREVIOUS), hit("Go back a song."))
+        assertEquals(LocalCommand.OpenScreen("calendar"), hit("Show me my calendar."))
+        assertEquals(LocalCommand.ClearTicked("groceries"), hit("Clear the ticked items on Groceries."))
+    }
+
+    @Test
+    fun `anything not wholly one command goes to the model`() {
+        for (heard in listOf(
+            "pause the dishwasher reminder", "next week", "Next week?", "What's next?",
+            "set a timer for five minutes and pause the music", "Pause and turn it down.",
+            "don't pause", "Don't pause the music.", "do not pause", "Set a timer for 1.5 minutes.",
+            "set a timer", "play some jazz", "Set an alarm for 7.", "Set a timer for ten minutes for the pasta.",
+        )) {
+            assertEquals(heard, "not_a_command", miss(heard))
+        }
+    }
+
+    @Test
+    fun `the cascade reads stricter than Live where a phrase means something else here`() {
+        // Its own stop rule closes a conversation and leaves "never mind" after a question to the model.
+        for (heard in listOf("That's all.", "never mind", "Go to sleep.", "Quiet.")) {
+            assertEquals(heard, "not_a_command", miss(heard))
+        }
+        // A drive, not the home screen; the app's back, not the music.
+        for (heard in listOf("Take me home.", "Go home.", "go to my lists", "Go back.")) {
+            assertEquals(heard, "not_a_command", miss(heard))
+        }
+    }
+
+    @Test
+    fun `only his first turn of a conversation he opened, with his own words, on the phone's brain`() {
+        assertEquals("not_first_turn", miss("Pause.", turn(first = false)))
+        assertEquals("off", miss("Pause.", turn().copy(on = false)))
+        assertEquals("engine", miss("Pause.", turn().copy(phoneBrain = false)))
+        assertEquals("drafted", miss("Pause.", turn().copy(drafted = true)))
+        assertEquals("carried_words", miss("Pause.", turn().copy(ownWords = false)))
+    }
+
+    @Test
+    fun `a one word command needs a voiced clip, a longer one rests on its words`() {
+        assertEquals("unvoiced", miss("Pause.", turn(voicedMs = null)))
+        assertEquals("unvoiced", miss("Next.", turn(voicedMs = SttGuard.MIN_VOICED_MS - 1)))
+        assertTrue(decide("Pause.", turn(voicedMs = SttGuard.MIN_VOICED_MS)) is PhoneCommands.Decision.Hit)
+        assertTrue(decide("Pause the music.", turn(voicedMs = null)) is PhoneCommands.Decision.Hit)
+    }
+
+    @Test
+    fun `a write after outside text misses as the real guard would refuse it, a timer still runs`() {
+        // His turn before this one read outside text: ADR 0090's one-turn carry.
+        ledger.readOutside()
+        ledger.answered(ledger.current())
+        val carried = turn()
+        val clear = "Clear the ticked items on Groceries."
+        assertEquals("guard", miss(clear, carried))
+        assertTrue(decide("Set a timer for five minutes.", carried) is PhoneCommands.Decision.Hit)
+        // Deciding changed nothing: the real guard still refuses the model's own call of it.
+        val args = JSONObject(mapOf("action" to "clear_ticked", "list" to "Groceries"))
+        assertNotNull(ReadThroughWriteGuard.check("manage_checklist", args, false, null, carried.ledgerTurn, ledger))
+        // A turn that starts marked (the cascade's own carry) misses the same way.
+        val fresh = ReadThroughLedger()
+        val marked = turn(startMarked = true, ledgerTurn = fresh.current())
+        assertTrue(PhoneCommands.decide(clear, marked, NAME, fresh) is PhoneCommands.Decision.Miss)
+        val unmarked = turn(ledgerTurn = fresh.current())
+        assertTrue(PhoneCommands.decide(clear, unmarked, NAME, fresh) is PhoneCommands.Decision.Hit)
+        assertNull(ReadThroughWriteGuard.check("manage_checklist", args, false, null, fresh.current(), fresh))
+    }
+
+    @Test
+    fun `a hit runs the model's own call through the turn's executor and says the tool's words`() = runBlocking {
+        val calls = mutableListOf<Triple<String, JSONObject, Boolean>>()
+        val tools = TextToolExecutor { name, args, readThrough ->
+            calls += Triple(name, args, readThrough)
+            JSONObject().put("success", true).put("message", "Timer set for 5 minutes.")
+        }
+        val ran = checkNotNull(PhoneCommands.run(hitOf("set a timer for five minutes"), tools, { error("no screen") }))
+        assertEquals("Timer set for 5 minutes.", ran.words)
+        val (name, args, readThrough) = calls.single()
+        assertEquals("clock", name)
+        assertEquals("timer_start", args.getString("action"))
+        assertEquals(300, args.getInt("seconds"))
+        assertEquals(false, readThrough)
+    }
+
+    @Test
+    fun `a failed tool says what did not happen, a refusal that ran nothing goes to the model`() = runBlocking {
+        val hit = hitOf("Pause.")
+        suspend fun said(response: JSONObject) =
+            PhoneCommands.run(hit, { _, _, _ -> response }, { error("no screen") })?.words
+        assertEquals("Spotify is not connected.", said(fail().put("message", "Spotify is not connected.")))
+        assertEquals("That didn't work, so nothing was changed.", said(fail()))
+        assertEquals("Done.", said(JSONObject().put("success", true)))
+        assertNull(said(fail().put("read_through", true).put("message", "Say so; they can simply ask again.")))
+        assertNull(said(fail().put("needs_yes", true)))
+        assertNull(said(fail().put(PhoneCommands.SUPERSEDED, true)))
+    }
+
+    @Test
+    fun `a screen opens through its own door and says so`() = runBlocking {
+        val noTool = TextToolExecutor { _, _, _ -> error("no tool") }
+        val ran = PhoneCommands.run(hitOf("Show me my calendar."), noTool, { "Opening ${it.screen}." })
+        assertEquals("Opening calendar.", ran?.words)
+        assertNull(ran?.call)
+    }
+
+    @Test
+    fun `the answer is the tool's result then its words, with no model round`() {
+        val events = mutableListOf<String>()
+        val listener = object : GeminiTextLoop.Listener {
+            override fun onToolCalls(names: List<String>) { events += "calls:$names" }
+            override fun onToolResult(
+                name: String,
+                args: JSONObject,
+                response: JSONObject,
+                ms: Long,
+                writeDone: Boolean,
+            ) {
+                events += "result:$name:$ms:$writeDone"
+            }
+            override fun onText(delta: String) { events += "text:$delta" }
+            override fun onFirstPart(round: Int, ms: Long) { events += "round:$round" }
+        }
+        val args = JSONObject(mapOf("action" to "clear_ticked", "list" to "Groceries"))
+        val response = JSONObject().put("success", true).put("message", "Removed 3 ticked items from \"Groceries\".")
+        val call = PhoneCommands.Call("manage_checklist", args, response, 42)
+        val ran = PhoneCommands.Ran(call, response.getString("message"))
+        val result = PhoneCommands.answer(ran, listener)
+        assertEquals(
+            listOf("calls:[manage_checklist]", "result:manage_checklist:42:true", "text:${ran.words}"),
+            events,
+        )
+        assertEquals(ran.words, result.text)
+        assertEquals(listOf("manage_checklist"), result.writesDone)
+        assertNull(result.failure)
+        assertEquals(0, result.usage.rounds)
+    }
+
+    @Test
+    fun `the timing readout says the phone did it, with its tool and no model round`() {
+        val feed = TurnTimingFeed()
+        val marks = checkNotNull(feed.start(DECISION, DECISION - 300, voiceBackend = "cloud"))
+        marks.mark(TurnMark.Transcript(DECISION + 400, SpeechBackend.Kind.CLOUD, engine = false, draft = false))
+        marks.mark(TurnMark.Routed(engine = false, draftKept = false, phoneCommand = true))
+        marks.mark(TurnMark.Tool("clock", 35))
+        marks.mark(TurnMark.FirstText(DECISION + 440))
+        marks.mark(TurnMark.AnswerHeard(DECISION + 900))
+        marks.mark(TurnMark.ReplyEnded(DECISION + 2_000))
+        val split = checkNotNull(TurnReadouts.readout(feed.turns.value.last()).split)
+        assertEquals(TurnTiming.AnswerPath.PHONE_COMMAND, split.path.answeredBy)
+        assertEquals(listOf<TurnReadout.Detail>(TurnReadout.Detail.Tool("clock", 35)), split.thinkingDetail)
+        assertEquals(40L, split.thinking)
+    }
+
+    @Test
+    fun `the log line names the command or the reason, never his words`() {
+        assertEquals("phone_command hit=timer", PhoneCommands.line(decide("set a timer for five minutes")))
+        assertEquals("phone_command miss=not_a_command", PhoneCommands.line(decide("pause the dishwasher reminder")))
+    }
+
+    private fun hitOf(heard: String) = decide(heard) as PhoneCommands.Decision.Hit
+
+    private fun fail() = JSONObject().put("success", false)
+
+    private companion object {
+        const val NAME = "Alfred"
+        const val VOICED = 400L
+        const val DECISION = 10_000L
+    }
+}

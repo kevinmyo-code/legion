@@ -399,6 +399,7 @@ private fun pathWords(p: TurnReadout.Path): String {
         TurnTiming.AnswerPath.PHONE_LOOP ->
             stringResource(if (p.draftKept) R.string.turn_timing_path_phone_draft else R.string.turn_timing_path_phone)
         TurnTiming.AnswerPath.ENGINE -> stringResource(R.string.turn_timing_path_engine)
+        TurnTiming.AnswerPath.PHONE_COMMAND -> stringResource(R.string.turn_timing_path_phone_command)
         null -> DASH
     }
     val speech = when (p.speech) {

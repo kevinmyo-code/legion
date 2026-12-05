@@ -8322,3 +8322,17 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Not ruled:** whether the web assistant and the head unit keep their brain and speech on the engine; whether the engine brain's code is deleted or kept dark. "Answer on the engine" still exists in the phone's settings and is off for Kevin.
 - ADR 0105 written. ADR 0092, 0093, 0095, 0097, 0098 and 0104 amended 2026-12-04.
 
+## 2026-12-05 - Simple commands on the phone's cascade (Kevin)
+
+- **Before:** ADR 0088's simple commands (timers, alarms, playback, volume, a named screen, clearing
+  ticked lines) were wired only into the Live path, which ADR 0092 retired on the phone. The "Simple
+  commands on the phone" switch did nothing on the cascade, the voice the phone uses.
+- **Kevin's words:** *"yes wire it. anything that makes it faster"*, toward the 2x target of
+  2026-12-04 (ADR 0105).
+- **Built:** the cascade offers his final transcript to the same matcher after the crisis pre-check
+  and before any router read or model round; a hit runs the same tool through the turn's own
+  executor and says the tool's own words, then the conversation ends. Builder's picks, recorded in
+  ADR 0088's 2026-12-05 amendment: the transcript replaces Vosk (the speech guard plus a voiced clip
+  for one word stand in for the 0.8 confidence floor); first turn of a tapped or woken conversation
+  only; over car Bluetooth too; dismissals left to the cascade's stop rule. The switch stays off by
+  default until it has run on the phone.

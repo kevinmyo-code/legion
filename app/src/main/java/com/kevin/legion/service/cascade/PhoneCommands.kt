@@ -1,0 +1,198 @@
+package com.kevin.legion.service.cascade
+
+import com.kevin.legion.service.ReadThroughLedger
+import com.kevin.legion.service.ReadThroughWriteGuard
+import com.kevin.legion.service.TextToolExecutor
+import com.kevin.legion.service.local.LocalAction
+import com.kevin.legion.service.local.LocalCommand
+import com.kevin.legion.service.local.LocalCommandMatcher
+import com.kevin.legion.service.local.LocalCommandPlan
+import com.kevin.legion.service.local.LocalCommandRunner
+import com.kevin.legion.service.local.LocalMatch
+import com.kevin.legion.service.local.MediaAction
+import com.kevin.legion.service.local.Utterance
+import org.json.JSONObject
+
+/**
+ * ADR 0088's simple commands on the cascade (2026-12-05): a timer, an alarm, pause/resume/next/
+ * previous, volume, a named screen or clearing ticked lines is done by the phone with no model
+ * round, before the router's read (ADR 0097) and before the model. A miss changes nothing: the
+ * same words go to the model exactly as before.
+ *
+ * The words are the cascade's own final transcript, the one the model would act on, read by
+ * [LocalCommandMatcher]: every word accounted for by one command, or a miss. Vosk's per-word
+ * confidence floor does not apply (there is none to read); what stands in for it is the gate
+ * every transcript already passes before the model ([SttGuard]: noise and other languages
+ * dropped), plus a voiced clip for a one-word command, so a burst read as "Pause." is never acted on.
+ *
+ * Only his first turn of a conversation he opened by a tap or the wake word: no opener, no call,
+ * no re-woken conversation. A later turn may answer what was just said ("Next." after the first of
+ * three events), which this matcher cannot see.
+ */
+internal object PhoneCommands {
+
+    /** What the session knows of his turn once its final words are in hand, before routing. */
+    data class Turn(
+        /** The "Simple commands on the phone" switch, read when the conversation opened. */
+        val on: Boolean,
+        /** His first turn of a conversation he opened by tap or wake word (no opener, call or re-wake carry). */
+        val first: Boolean,
+        /** These words are this clip's own transcript: no words carried from before, none recovered. */
+        val ownWords: Boolean,
+        /** The clip's voiced time ([SttGuard.voicedMs]); null when not measured. */
+        val voicedMs: Long?,
+        /** The phone's loop answers: no engine brain, and the engine did not hear this clip. */
+        val phoneBrain: Boolean,
+        /** A draft already asked the model on these words ([SpeculativeAnswer]). */
+        val drafted: Boolean,
+        /** The turn starts marked read-through (ADR 0090's one-turn carry, [ReadThroughCarry]). */
+        val startMarked: Boolean,
+        /** His turn on the shared [ReadThroughLedger]. */
+        val ledgerTurn: Long,
+    )
+
+    sealed interface Decision {
+        /** Done on the phone: [action] is the same call the model would make ([LocalCommandPlan]). */
+        data class Hit(val command: LocalCommand, val action: LocalAction) : Decision
+
+        /** The model answers; [reason] is a log token, never his words. */
+        data class Miss(val reason: String) : Decision
+    }
+
+    /** One tool call a hit made, as it came back. */
+    class Call(val name: String, val args: JSONObject, val response: JSONObject, val ms: Long)
+
+    /** What a hit did: its call (none for a screen) and the words to say, the tool's own. */
+    class Ran(val call: Call?, val words: String)
+
+    /** Whether [heard], on [turn], is done on the phone. Pure: [ledger] is only read. */
+    fun decide(
+        heard: String,
+        turn: Turn,
+        companionName: String,
+        ledger: ReadThroughLedger = ReadThroughLedger.shared,
+    ): Decision {
+        val gate = when {
+            !turn.on -> "off"
+            !turn.first -> "not_first_turn"
+            !turn.phoneBrain -> "engine"
+            turn.drafted -> "drafted"
+            !turn.ownWords -> "carried_words"
+            else -> null
+        }
+        val matched = if (gate == null) command(heard, companionName) else null
+        if (matched == null) return Decision.Miss(gate ?: "not_a_command")
+        val action = LocalCommandPlan.of(matched)
+        val refused = when {
+            oneWord(heard) && (turn.voicedMs ?: 0L) < SttGuard.MIN_VOICED_MS -> "unvoiced"
+            action is LocalAction.Tool && refusedByGuard(action, heard, companionName, turn, ledger) -> "guard"
+            else -> null
+        }
+        return refused?.let { Decision.Miss(it) } ?: Decision.Hit(matched, action)
+    }
+
+    /**
+     * The command [heard] is, on the cascade's stricter reading, or null. Also asked before a draft
+     * starts: a turn that would be a hit is never drafted, so no model round runs for it.
+     */
+    fun command(heard: String, companionName: String): LocalCommand? {
+        val hit = LocalCommandMatcher(companionName).match(Utterance(heard)) as? LocalMatch.Hit ?: return null
+        val words = LocalCommandMatcher.tokens(heard)
+        return hit.command.takeUnless { c ->
+            when (c) {
+                // The cascade's own stop rule closes a conversation, and it leaves "never mind" after
+                // a question to the model (2026-11-23): that rule decides, before this one runs.
+                LocalCommand.Sleep -> true
+                // "Take me home" is a drive, not the home screen.
+                is LocalCommand.OpenScreen -> words.any { it in TRAVEL_WORDS }
+                // "Go back" alone may be the app, not the music.
+                is LocalCommand.Media -> c.action == MediaAction.PREVIOUS && words.none { it in PREVIOUS_SURE }
+                else -> false
+            }
+        }
+    }
+
+    /**
+     * Runs a hit: the tool through [tools] (the turn's own executor, so every guard, audit row and
+     * the write guard apply exactly as to the model's call), or the screen through [open]. Null when
+     * a guard refused the call and nothing ran: the model answers, and says so in its own words.
+     */
+    suspend fun run(
+        hit: Decision.Hit,
+        tools: TextToolExecutor,
+        open: suspend (LocalAction.Open) -> String,
+        now: () -> Long = System::currentTimeMillis,
+    ): Ran? = when (val action = hit.action) {
+        is LocalAction.Tool -> {
+            val args = JSONObject(action.args)
+            val startedAt = now()
+            val response = tools.run(action.name, args, false)
+            val call = Call(action.name, args, response, now() - startedAt)
+            if (unrun(response)) null else Ran(call, LocalCommandRunner.spoken(response))
+        }
+        is LocalAction.Open -> Ran(null, open(action))
+        LocalAction.Dismiss -> null
+    }
+
+    /**
+     * The turn's answer from [ran], told to [listener] as the loop tells it a model turn: the call's
+     * result (the timing readout's tool row, a write counted done), then the words. No model round.
+     */
+    fun answer(ran: Ran, listener: GeminiTextLoop.Listener): GeminiTextLoop.Result {
+        val call = ran.call
+        val writeDone = call != null && CascadeRules.isWrite(call.name, call.args) &&
+            call.response.optBoolean("success", false)
+        if (call != null) {
+            listener.onToolCalls(listOf(call.name))
+            listener.onToolResult(call.name, call.args, call.response, call.ms, writeDone)
+        }
+        listener.onText(ran.words)
+        return GeminiTextLoop.Result(
+            text = ran.words,
+            failure = null,
+            failureWords = null,
+            writesDone = listOfNotNull(call?.name?.takeIf { writeDone }),
+            toolsRan = listOfNotNull(call?.name),
+            readThrough = false,
+            usage = GeminiTextLoop.Usage(),
+        )
+    }
+
+    /** `hit=<command>` or `miss=<reason>`: tokens only, never his words. */
+    fun line(d: Decision): String = when (d) {
+        is Decision.Hit -> "phone_command hit=${d.command::class.simpleName?.lowercase()}"
+        is Decision.Miss -> "phone_command miss=${d.reason}"
+    }
+
+    /**
+     * The model's own call would be refused before it ran: a one-word write ([LoneWordWriteGuard]),
+     * or a write after outside text in this turn or the one before ([ReadThroughWriteGuard], ADR
+     * 0090). Asked without the side effect of [ReadThroughWriteGuard.check]: [ReadThroughLedger.mayWrite]
+     * lifts a carry only when told his words asked, and here it is told they did not.
+     */
+    private fun refusedByGuard(
+        action: LocalAction.Tool,
+        heard: String,
+        companionName: String,
+        turn: Turn,
+        ledger: ReadThroughLedger,
+    ): Boolean {
+        val args = JSONObject(action.args)
+        val loneWord = LoneWordWriteGuard.refusal(action.name, args, heard, companionName, false) != null
+        val marked = turn.startMarked || !ledger.mayWrite(turn.ledgerTurn, false)
+        return loneWord || (marked && !ReadThroughWriteGuard.runsAfterRead(action.name, args))
+    }
+
+    /** A refusal that ran nothing and whose words are written for the model, never to be said. */
+    private fun unrun(response: JSONObject): Boolean =
+        response.optBoolean("read_through", false) || response.optBoolean("needs_yes", false) ||
+            response.optBoolean(SUPERSEDED, false)
+
+    private fun oneWord(heard: String): Boolean = LocalCommandMatcher.tokens(heard).size <= 1
+
+    /** On a write the executor did not run because his next words took the turn over. */
+    const val SUPERSEDED = "superseded"
+
+    private val TRAVEL_WORDS = setOf("go", "take", "bring")
+    private val PREVIOUS_SURE = setOf("previous", "music", "song", "track", "playback", "tune")
+}
