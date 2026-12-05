@@ -20,6 +20,25 @@ import org.json.JSONObject
  * or a laptop. [CascadeSession] only acts on what these return.
  */
 internal object CascadeRules {
+    /** Cloud STT drafts run only when the utterance is NOT streamed: one transcriber per utterance. */
+    fun cloudDrafts(speculate: Boolean, cloud: Boolean, engineHears: Boolean, streamed: Boolean): Boolean =
+        speculate && cloud && !engineHears && !streamed
+
+    const val STREAM_ON = "on"
+    const val STREAM_OFF = "off"
+    const val STREAM_LANGUAGES = "languages"
+
+    /**
+     * Whether the cloud voice transcribes while he speaks, as a log token: [STREAM_OFF] (the setting),
+     * [STREAM_LANGUAGES] (he speaks more than English: the stream is pinned to English, so those
+     * conversations go the whole-clip way) or [STREAM_ON].
+     */
+    fun streamStt(settingOn: Boolean, languageCount: Int): String = when {
+        !settingOn -> STREAM_OFF
+        languageCount != 1 -> STREAM_LANGUAGES
+        else -> STREAM_ON
+    }
+
     /** Which tools the text model is offered: the Live set, consumed generically, minus [LIVE_ONLY_TOOLS]. */
     val LIVE_ONLY_TOOLS = setOf("look")
 

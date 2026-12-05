@@ -27,6 +27,15 @@ class CloudTtsModelWiringTest {
     }
 
     @Test
+    fun `the streaming setting still reaches the cloud voice beside the model`() {
+        assertTrue(session.contains("cloudSpeech(scope, ::noteUsage, streamStt == CascadeRules.STREAM_ON)"))
+        assertTrue("the lambda hands it to the factory", session.contains("streaming = stream,"))
+        val factory = session.substring(session.indexOf("fun defaultCloudSpeech("))
+        val create = factory.substring(factory.indexOf("CloudSpeech.create(")).substringBefore("\n\n")
+        assertTrue("the factory passes it on", create.contains("streaming = streaming"))
+    }
+
+    @Test
     fun `the per-reply line carries the reply's from-memory and filler marks`() {
         val audio = session.substring(session.indexOf("private fun answerAudioIn("))
         val marks = audio.substring(audio.indexOf("TtsFirstAudio("), audio.indexOf("answerInHandAtMs = now"))

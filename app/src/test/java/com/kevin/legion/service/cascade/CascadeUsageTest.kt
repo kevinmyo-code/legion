@@ -39,6 +39,23 @@ class CascadeUsageTest {
     }
 
     @Test
+    fun `a streamed transcription with no breakdown counts its prompt as audio`() {
+        val usage = JSONObject("""{"promptTokenCount":100,"candidatesTokenCount":12}""")
+        val u = CallUsage.of(CallUsage.STT, LiveSttWire.MODEL, usage, audioMs = 4_000, defaultIn = "AUDIO")
+        assertEquals(100, u.promptAudio)
+        assertEquals(0, u.promptText)
+        assertEquals(12, u.out)
+    }
+
+    @Test
+    fun `the output count falls back to responseTokenCount when candidatesTokenCount is absent`() {
+        val usage = JSONObject("""{"promptTokenCount":100,"responseTokenCount":7}""")
+        assertEquals(7, CallUsage.of(CallUsage.STT, LiveSttWire.MODEL, usage, defaultIn = "AUDIO").out)
+        val both = JSONObject("""{"promptTokenCount":100,"candidatesTokenCount":5,"responseTokenCount":7}""")
+        assertEquals(5, CallUsage.of(CallUsage.STT, LiveSttWire.MODEL, both).out)
+    }
+
+    @Test
     fun `a TTS call with no breakdown counts its output as audio`() {
         val usage = JSONObject("""{"promptTokenCount":9,"candidatesTokenCount":250}""")
         val u = CallUsage.of(CallUsage.TTS, "tts-x", usage, audioMs = 10_000, chars = 40, defaultOut = "AUDIO")
