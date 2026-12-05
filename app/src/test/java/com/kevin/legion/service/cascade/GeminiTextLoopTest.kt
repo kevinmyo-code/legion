@@ -3,6 +3,7 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.ai.AgentResult
+import com.kevin.legion.ai.WebReadMark
 import com.kevin.legion.service.TextFailure
 import com.kevin.legion.service.TextToolExecutor
 import kotlinx.coroutines.CompletableDeferred
@@ -278,6 +279,37 @@ class GeminiTextLoopTest {
             responses.getJSONObject(it).getJSONObject("functionResponse").getString("id")
         }
         assertEquals(listOf("id0", "id1", "id2"), ids)
+    }
+
+    @Test
+    fun `reads before the first write run together, and the write waits for all, mark included`() = runBlocking<Unit> {
+        val t = Scripted(ok(callEv("get_weather", "get_weather", "add_item")), ok(textEv("Not added.")))
+        val bothStarted = CompletableDeferred<Unit>()
+        val log = Collections.synchronizedList(mutableListOf<String>())
+        val exec = TextToolExecutor { name, args, readThrough ->
+            val k = args.getInt("k")
+            log.add("start $name $k")
+            if (name == "add_item") log.add("add_item handed the mark: $readThrough")
+            if (name == "get_weather") {
+                if (log.count { it.startsWith("start get_weather") } == 2) bothStarted.complete(Unit)
+                // Each read waits for the other: only possible if they run at the same time.
+                withTimeout(2_000) { bothStarted.await() }
+                // Outside text whose mark is known only once the read has finished (ADR 0090).
+                if (k == 1) {
+                    delay(50)
+                    WebReadMark.noteWebRead()
+                }
+            }
+            log.add("end $name $k")
+            JSONObject().put("success", true)
+        }
+        val r = loop(t).answer(prefix, contents, exec, Collect())
+        assertNull(r.failure)
+        assertTrue(log.toString(), "end get_weather 0" in log && "end get_weather 1" in log)
+        val write = log.indexOf("start add_item 2")
+        assertTrue(log.toString(), write > log.indexOf("end get_weather 0") && write > log.indexOf("end get_weather 1"))
+        // The read's mark reached the write that came after it in the same round: it is refused as before.
+        assertTrue(log.toString(), "add_item handed the mark: true" in log)
     }
 
     @Test

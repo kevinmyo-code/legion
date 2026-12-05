@@ -32,8 +32,8 @@ typealias WriteFacts = (name: String, args: JSONObject, response: JSONObject, ok
  * What it adds:
  * - **Streaming** (`streamGenerateContent?alt=sse`): text reaches [Listener.onText] as it arrives,
  *   so the first sentence can be spoken while the model is still writing.
- * - **Every call of a round** runs, and all results go back in one turn: reads at once, a round
- *   with a write one call at a time in the model's order ([RoundCalls]).
+ * - **Every call of a round** runs, and all results go back in one turn: the reads before its first
+ *   write at once, then one call at a time in the model's order ([RoundCalls]).
  * - **Explicit cache** ([ContextCacheStore]) with an inline fallback: a cache that is not ready yet
  *   or that a request reports broken costs one inline request, never a failed turn.
  * - **Google Search** with function calling (`includeServerSideToolInvocations`); a reply grounded
