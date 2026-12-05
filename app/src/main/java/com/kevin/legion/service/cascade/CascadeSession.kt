@@ -101,6 +101,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -2151,9 +2152,12 @@ internal class CascadeSession(
         if (sent != null && record.fromUser) {
             LiveLatency.log(LiveLatency.TAG, "turn_agenda chars=${agendaNow().length} test=${test != null}")
         }
-        // The one read his plain question asks for, run ahead of the model's first round (ADR 0097).
-        val routing = sent?.takeIf { record.fromUser && !record.holdLine }
-            ?.let { routeRead(record, heard, it, drafted) }
+        // The one read his plain question asks for, run ahead of the model's first round (ADR 0097), on
+        // the clock his turn's stamp is taken from. Any other turn arms no "and tomorrow?" after it.
+        val now = RelativeDay.now()
+        val his = sent?.takeIf { record.fromUser && !record.holdLine }
+        if (sent != null && his == null) router.elsewhere()
+        val routing = his?.let { routeRead(record, heard, it, drafted, now) }
         // An engine turn's text comes a sentence at a time and its `done` trails the last one: no
         // sentence is held for a group ([BreathGroups]) until that wait is measured on the phone.
         var reply = newSpeaker(eotAtMs, grouped = engineStart == null)
@@ -2170,7 +2174,8 @@ internal class CascadeSession(
                 ?: (sent ?: checkNotNull(pfx)).let { p ->
                     val tools = router.watch(executorFor(record, seq, ToolGate.offered(p)))
                     val routed = (routing as? RouterReads.Decision.Run)?.read
-                    textLoop!!.answer(p, turnContentsFor(heard), tools, listenerFor(record, reply), routed = routed)
+                    val contents = turnContentsFor(heard, now)
+                    textLoop!!.answer(p, contents, tools, listenerFor(record, reply), routed = routed)
                 }
             if (brain?.takeCrisis() == true) {
                 reply.interrupt()
@@ -2187,7 +2192,7 @@ internal class CascadeSession(
             if (unsaid != null && handlePromptUnsaid(record, unsaid, reply)) return
             LiveLatency.log(LiveLatency.TAG, CascadeLines.usage(MODEL, result.usage))
             routing?.let { LiveLatency.log(LiveLatency.TAG, RouterReads.line(it, result.router, result.toolsRan)) }
-            if (result.router?.refused == true) router.latch()
+            router.settled(result.router)
             // A tool turn that ended on filler was asked once more ([FillerTurn]): counts only.
             if (result.fillerContinued > 0) LiveLatency.log(LiveLatency.TAG, "reply_filler_continued n=1")
             if (result.fillerAgain) LiveLatency.log(LiveLatency.TAG, "reply_filler_again n=1")
@@ -2307,17 +2312,26 @@ internal class CascadeSession(
     }
 
     /** The router's call for his turn on the phone loop ([RouterReads]); its line is logged with the result. */
-    private fun routeRead(record: TurnRecord, heard: String, sent: CascadePrefix, drafted: SpeculativeAnswer?) =
-        router.decide(
-            heard,
-            promptDay,
-            RouterReads.Gate(
-                on = RouterReadSettings.on(ctx),
-                asked = record.askedBefore,
-                drafted = drafted != null,
-                offered = ToolGate.offered(sent),
+    private fun routeRead(
+        record: TurnRecord,
+        heard: String,
+        sent: CascadePrefix,
+        drafted: SpeculativeAnswer?,
+        now: ZonedDateTime,
+    ) = router.decide(
+        heard,
+        now.toLocalDateTime(),
+        RouterReads.Gate(
+            on = RouterReadSettings.on(ctx),
+            asked = record.askedBefore,
+            drafted = drafted != null,
+            offered = ToolGate.offered(sent),
+            promptDay = promptDay,
+            agendaToday = AgendaBlock.holdsToday(
+                agendaRead, agendaReadAtMs, agendaChangedAt, now.toInstant().toEpochMilli(), now.zone,
             ),
-        )
+        ),
+    )
 
     /**
      * [EngineBrain.route] for [record], which may wait for the attach (at most [EngineBrainRules.ATTACH_MS]):
@@ -2950,8 +2964,8 @@ internal class CascadeSession(
      * His turns (and their drafts) also carry today's agenda; the greeting does not. A re-wake
      * inside the window prepends the last conversation's turns here, and only here ([carried]).
      */
-    private fun turnContentsFor(heard: String) =
-        CascadePrompt.contents(carriedBlock + history, heard, turnPreamble())
+    private fun turnContentsFor(heard: String, now: ZonedDateTime = RelativeDay.now()) =
+        CascadePrompt.contents(carriedBlock + history, heard, turnPreamble(), now)
 
     /**
      * His one word is the answer to the which-car question code spoke on connect ([SpokenWhichCarAsk]):
@@ -3215,12 +3229,18 @@ internal class CascadeSession(
 
         override fun onRound(trace: RoundTrace) = LiveLatency.log(LiveLatency.TAG, trace.line())
 
-        // Code's read ahead of round 1 is a call of this turn: counted, and a date call for the date fix.
-        // No holding line: no round waits on it.
+        // Code's read ahead of round 1, once in the turn, is a call of this turn: counted, and a date call
+        // for the date fix. No holding line: no round waits on it. Taken back out, it is uncounted.
         override fun onRouterRead(read: RouterRead) {
             synchronized(record) { record.toolsRan.add(read.name) }
             val r = LiveSurface.resolve(read.name, read.args)
             if (RelativeDay.isDateCall(r.name, r.args)) record.dateCalls += 1
+        }
+
+        override fun onRouterUnseed(read: RouterRead) {
+            synchronized(record) { record.toolsRan.remove(read.name) }
+            val r = LiveSurface.resolve(read.name, read.args)
+            if (RelativeDay.isDateCall(r.name, r.args)) record.dateCalls -= 1
         }
     }
 

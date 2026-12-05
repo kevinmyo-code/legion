@@ -78,12 +78,16 @@ class GeminiTextLoopRouterReadTest {
 
     private class Heard : GeminiTextLoop.Listener {
         val routerReads = mutableListOf<RouterRead>()
+        val unseeded = mutableListOf<RouterRead>()
         val roundCalls = mutableListOf<List<String>>()
         val starting = mutableListOf<List<String>>()
         val results = mutableListOf<String>()
         val text = StringBuilder()
         override fun onRouterRead(read: RouterRead) {
             routerReads += read
+        }
+        override fun onRouterUnseed(read: RouterRead) {
+            unseeded += read
         }
         override fun onToolCalls(names: List<String>) {
             roundCalls += names
@@ -157,19 +161,40 @@ class GeminiTextLoopRouterReadTest {
     }
 
     @Test
-    fun `a read that failed is not put in the turn - the model decides, as without one`() = runBlocking {
+    fun `a read that failed is not put in the turn nor counted - the model decides, as without one`() = runBlocking {
         for (failed in listOf<(String) -> JSONObject>(
             { JSONObject().put("success", false).put("message", "Could not read the calendar.") },
             { error("invented crash") },
         )) {
             val t = Scripted(ok(text("I couldn't read your calendar.")))
-            val r = loop(t).answer(prefix, asked, Ran(failed), Heard(), routed = read)
+            val heard = Heard()
+            val r = loop(t).answer(prefix, asked, Ran(failed), heard, routed = read)
             val sent = contentsOf(t.bodies[0]).toString()
             assertEquals("round 1 is sent exactly as without a read", asked.toString(), sent)
             val o = r.router!!
             assertFalse(o.ok || o.seeded)
-            assertEquals("still a call of this turn", listOf("day"), r.toolsRan)
+            // Not one of the turn's calls: the session's count, the date fix and round 1's hold are as without it.
+            assertTrue(r.toolsRan.isEmpty())
+            assertTrue(heard.routerReads.isEmpty())
         }
+    }
+
+    @Test
+    fun `after a failed read the model's own call is the turn's one call`() = runBlocking {
+        var first = true
+        val tools = Ran {
+            if (first) {
+                first = false
+                JSONObject().put("success", false).put("message", "Could not read the calendar.")
+            } else {
+                tomorrow
+            }
+        }
+        val t = Scripted(ok(call("day")), ok(text("You have the dentist tomorrow.")))
+        val r = loop(t).answer(prefix, asked, tools, Heard(), routed = read)
+        assertEquals(listOf("day"), r.toolsRan)
+        assertEquals(2, tools.calls.size)
+        assertTrue(RouterReads.line(RouterReads.Decision.Run(read), r.router, r.toolsRan).endsWith("model_called=day"))
     }
 
     @Test
@@ -190,7 +215,8 @@ class GeminiTextLoopRouterReadTest {
             StreamOutcome.HttpError(400, "Function call is missing a thought_signature") to emptyList(),
             ok(text("You have the dentist tomorrow.")),
         )
-        val r = loop(t).answer(prefix, asked, Ran { tomorrow }, Heard(), routed = read)
+        val heard = Heard()
+        val r = loop(t).answer(prefix, asked, Ran { tomorrow }, heard, routed = read)
         assertEquals(2, t.bodies.size)
         assertEquals(3, contentsOf(t.bodies[0]).length())
         assertEquals(asked.toString(), contentsOf(t.bodies[1]).toString())
@@ -198,6 +224,10 @@ class GeminiTextLoopRouterReadTest {
         assertEquals("You have the dentist tomorrow.", r.text)
         val o = r.router!!
         assertTrue(o.refused && !o.seeded)
+        // Counted while it was in the turn, uncounted when it was taken out: the turn is as without it.
+        assertEquals(listOf(read), heard.routerReads)
+        assertEquals(listOf(read), heard.unseeded)
+        assertTrue(r.toolsRan.isEmpty())
     }
 
     @Test

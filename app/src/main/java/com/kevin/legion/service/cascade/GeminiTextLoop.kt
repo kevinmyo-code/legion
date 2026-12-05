@@ -128,11 +128,15 @@ class GeminiTextLoop(
         fun onRound(trace: RoundTrace) {}
 
         /**
-         * Code runs [read] before the model's first round ([RouterReads]): a tool call of this turn,
-         * told before it runs. Its result reaches [onToolResult] as any call's does; no holding line is
-         * said for it (no round waits on it), so [onToolCalls] and [onToolsStarting] are not called.
+         * Code's read before the model's first round ([RouterReads]) came back and is in the turn as
+         * the model's first call: from now a call of this turn. Its result reached [onToolResult] as any
+         * call's does; no holding line is said for it (no round waits on it), so [onToolCalls] and
+         * [onToolsStarting] are not called. A read that failed is never told here.
          */
         fun onRouterRead(read: RouterRead) {}
+
+        /** The request holding [read] was refused and it was taken back out ([onRouterRead] undone). */
+        fun onRouterUnseed(read: RouterRead) {}
 
         /** A write finished: its facts, done or failed (only when the loop was given `writeFact`). */
         fun onWriteFact(fact: ScriptedLines.WriteFact) {}
@@ -359,7 +363,7 @@ class GeminiTextLoop(
                     // Google refused the request that held code's read: asked once more without it, as
                     // the turn would have gone. The read stays a call of this turn; the model may call it.
                     if (state.seeded && round == 1 && outcome.code == HTTP_BAD_REQUEST) {
-                        unseed(contents, state)
+                        unseed(contents, state, listener)
                         round--
                         continue
                     }
@@ -490,7 +494,6 @@ class GeminiTextLoop(
         listener: Listener,
         state: TurnState,
     ) {
-        listener.onRouterRead(read)
         val started = now()
         val ran = runOne(AgentProtocol.FunctionCall(read.name, read.args, null), executor, listener, state)
         val ok = RouterReads.cameBack(ran.result.response)
@@ -499,14 +502,21 @@ class GeminiTextLoop(
             contents.put(RouterReads.modelContent(read))
             val forModel = ran.result.copy(response = VerbatimSpeech.forModel(ran.result.response))
             contents.put(AgentProtocol.functionResponseContent(listOf(forModel)))
+            listener.onRouterRead(read)
+        } else {
+            // Not in the turn, so not one of its calls: round 1 goes as it would have with no read.
+            synchronized(state) { state.toolsRan.remove(read.name) }
         }
         state.router = RouterReads.Outcome(read, now() - started, ok, seeded = ok)
     }
 
-    /** Takes code's read back out of [contents] ([seed]): the request that held it was refused. */
-    private fun unseed(contents: JSONArray, state: TurnState) {
+    /** Takes code's read back out of [contents] ([seed]), uncounted: the request that held it was refused. */
+    private fun unseed(contents: JSONArray, state: TurnState, listener: Listener) {
         while (contents.length() > state.seedAt) contents.remove(contents.length() - 1)
-        state.router = state.router?.copy(seeded = false, refused = true)
+        val router = state.router ?: return
+        synchronized(state) { state.toolsRan.remove(router.read.name) }
+        listener.onRouterUnseed(router.read)
+        state.router = router.copy(seeded = false, refused = true)
     }
 
     /**
