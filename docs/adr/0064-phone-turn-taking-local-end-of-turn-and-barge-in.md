@@ -32,8 +32,9 @@ car Bluetooth, when Silero cannot load, or with the switch off.
   A turn that called anything else (a write, a skip, the volume, a timer, an alarm) is stopped as a
   barge-in stops it, or with barge-in off finishes first; its call is never run again. A cut one's
   record tells the next turn it is already done only when its result says it happened (not a draft,
-  a count asked first, or a question), and "sent, not confirmed" when it was sent with no word back
-  or timed out, so the next turn neither says it happened nor sends it again unasked
+  a count asked first, or a question with nothing done), and "sent, not confirmed" when it was sent
+  with no word back or timed out (a router asked only to read records nothing), so the next turn
+  neither says it happened nor sends it again unasked
   (`service/cascade/ActOnce.kt`).
 - **A tap interrupts too (Kevin, 2026-11-10, [[0081-design-language-typeset]]):** a tap on the
   voice control while Alfred speaks runs this same interrupt (flush, "interrupted"), on every

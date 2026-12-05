@@ -249,6 +249,18 @@ class CascadeWritesTest {
         // A read that timed out is nothing to record; a confirmed skip is done.
         val read = call("action" to "read_calendar", "from" to "today")
         assertEquals(ActOnce.Outcome.NOTHING, ActOnce.outcome("day", read, timedOut))
+        // Review r2 of 71a69328: a router asked only to read sent nothing to repeat, so its timeout is
+        // no "sent" note; the next model simply asks again. Asked to record, it may have written.
+        for (engineRead in listOf(call("question" to "invented"), call("question" to "invented", "intent" to "ask"))) {
+            assertEquals("$engineRead", ActOnce.Outcome.NOTHING, ActOnce.outcome("ask_engine", engineRead, timedOut))
+            assertNull("$engineRead", cutRecord("ask_engine", engineRead, timedOut))
+        }
+        val engineWrite = call("question" to "invented", "intent" to "record")
+        assertEquals(ActOnce.Outcome.SENT, ActOnce.outcome("ask_engine", engineWrite, timedOut))
+        val fleetRead = call("domain" to "ask_fleet", "question" to "invented", "intent" to "ask")
+        assertEquals(ActOnce.Outcome.NOTHING, ActOnce.outcome("ask", fleetRead, timedOut))
+        val fleetWrite = call("domain" to "ask_fleet", "question" to "invented", "intent" to "record")
+        assertEquals(ActOnce.Outcome.SENT, ActOnce.outcome("ask", fleetWrite, timedOut))
         val confirmed = JSONObject().put("success", true).put("dispatched", true)
         assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("control_music", next, confirmed))
         assertEquals(

@@ -1,5 +1,6 @@
 package com.kevin.legion.service.cascade
 
+import com.kevin.legion.service.LiveToolbox
 import com.kevin.legion.service.tools.LiveSurface
 import com.kevin.legion.service.tools.ToolReads
 import org.json.JSONObject
@@ -36,7 +37,8 @@ internal object ActOnce {
      * Read from the result alone, judged on the tool the call stands for. [Outcome.DONE] only when it
      * came back `success: true` and no field of it says nothing changed yet ([changedNothing]): a
      * draft, a count asked before a delete, a question, a mail draft. [Outcome.SENT] when it failed
-     * but was sent ([DISPATCHED]) or timed out ([TIMED_OUT]), so it may have run.
+     * but was sent ([DISPATCHED]) or timed out ([TIMED_OUT]), so it may have run; never for a router
+     * asked only to read ([routerRead]), whose next model simply asks again.
      */
     fun outcome(name: String, args: JSONObject, response: JSONObject): Outcome {
         val (tool, toolArgs) = LiveSurface.resolve(name, args)
@@ -44,6 +46,7 @@ internal object ActOnce {
             ToolReads.isRead(tool, toolArgs) -> Outcome.NOTHING
             response.optBoolean("success", false) ->
                 if (changedNothing(tool, response)) Outcome.NOTHING else Outcome.DONE
+            routerRead(tool, toolArgs) -> Outcome.NOTHING
             response.optBoolean(DISPATCHED, false) || response.optBoolean(TIMED_OUT, false) -> Outcome.SENT
             else -> Outcome.NOTHING
         }
@@ -63,6 +66,10 @@ internal object ActOnce {
         val prose = tool.startsWith(PROSE_PREFIX) || tool == CLERK
         return asks || NOT_YET.any { !response.optBoolean(it, true) } || !response.optBoolean("changed", !prose)
     }
+
+    /** A router (`ask_engine`, `ask_*`) not asked to record: one that timed out leaves nothing to tell. */
+    private fun routerRead(tool: String, args: JSONObject): Boolean =
+        tool.startsWith(PROSE_PREFIX) && !LiveToolbox.isMutatingCall(tool, args)
 
     /**
      * What a cut turn's record adds to the words he heard, so the next model neither repeats a call
