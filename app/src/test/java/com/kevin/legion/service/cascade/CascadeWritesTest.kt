@@ -3,6 +3,7 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.service.LiveToolbox
+import com.kevin.legion.service.tools.day.ChecklistAdds
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -202,6 +203,26 @@ class CascadeWritesTest {
             assertEquals("$name $args, barge-in on", CascadeRules.NewSpeech.INTERRUPT, newSpeech(name, args, true))
             assertEquals("$name $args, barge-in off", CascadeRules.NewSpeech.NONE, newSpeech(name, args, false))
         }
+    }
+
+    // Review r2 of 71a69328 (B1): "add milk, eggs and that to groceries" put two lines in and asked
+    // about the third. The result asks him something, yet the lines went in: its turn is claimed, never
+    // merged, and its record says done, so "I mean bread" before the reply is audible adds nothing again.
+    @Test
+    fun `a list add that put lines in and asks about one more is recorded as done`() {
+        val add = call("action" to "add", "list" to "Groceries", "text" to "invented")
+        val lines = listOf<ChecklistAdds.Outcome>(ChecklistAdds.Added("milk"), ChecklistAdds.Added("eggs"))
+        val some = ChecklistAdds.result("Groceries", lines + ChecklistAdds.NotAdded("that", ChecklistAdds.NAMES_NOTHING, asks = true))
+        assertTrue(some.getBoolean("success"))
+        assertEquals(2, some.getInt("added_count"))
+        assertTrue(some.getBoolean("needs_answer"))
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("manage_checklist", add, some))
+        val invented = result(true, "added_count" to 2, "needs_answer" to true)
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("manage_checklist", add, invented))
+        // His next words while it ran: the turn is cut, never merged, and the cut turn carries the done note.
+        assertEquals(CascadeRules.NewSpeech.INTERRUPT, newSpeech("manage_checklist", add, bargeIn = true))
+        assertEquals(CascadeRules.NewSpeech.NONE, newSpeech("manage_checklist", add, bargeIn = false))
+        assertEquals("(Interrupted. Already done and confirmed: manage_checklist.)", cutRecord("manage_checklist", add, some))
     }
 
     // Review r1 of 1b82c541 (N1): a skip sent with no read-back, or a call that timed out, may have run.

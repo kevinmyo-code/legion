@@ -51,10 +51,12 @@ internal object ActOnce {
 
     /**
      * A successful result that changed nothing yet: a draft (`committed: false`), a question
-     * (`needs_confirmation`, `needsConfirmation`, `needs_answer`), a mail draft (`draft_id`,
+     * (`needs_confirmation`, `needsConfirmation`), a mail draft (`draft_id`,
      * `sent: false`), an idea read back (`saved: false`), or `changed: false`. A sub-agent's prose
      * answer (a router, [PROSE_PREFIX], or the records clerk, [CLERK]) changed something only when it
-     * says `changed: true`; a router's write says so, and the clerk never does.
+     * says `changed: true`; a router's write says so, and the clerk never does. `needs_answer` is not
+     * one: a list add that put some lines in and asks about another is done
+     * ([com.kevin.legion.service.tools.day.ChecklistAdds.result]).
      */
     private fun changedNothing(tool: String, response: JSONObject): Boolean {
         val asks = QUESTIONS.any { response.optBoolean(it, false) } || response.has("draft_id")
@@ -84,7 +86,7 @@ internal object ActOnce {
     /** On a result the loop made itself: the call ran out of time, so it may have run. */
     const val TIMED_OUT = "timed_out"
 
-    private val QUESTIONS = listOf("needs_confirmation", "needsConfirmation", LoneWordWriteGuard.NEEDS_ANSWER)
+    private val QUESTIONS = listOf("needs_confirmation", "needsConfirmation")
     private val NOT_YET = listOf("committed", "sent", "saved")
     private const val PROSE_PREFIX = "ask_"
     private const val CLERK = "aspect_clerk"
