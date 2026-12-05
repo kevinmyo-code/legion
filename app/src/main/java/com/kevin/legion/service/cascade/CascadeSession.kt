@@ -146,17 +146,21 @@ internal class CascadeSession(
     private val opener: CascadeOpener? = null,
     /** Who holds the mic: a tapped conversation, or a ring window a real conversation may take. */
     private val micClaimant: MicArbiter.Claimant = MicArbiter.Claimant.LIVE_TURN,
-    /** The cloud voice, in the companion's own voice (a fake in a test). */
-    private val cloudSpeech: (CoroutineScope, (CallUsage) -> Unit) -> SpeechBackend = { parent, usage ->
-        defaultCloudSpeech(
-            parent,
-            VoiceEngineSettings.cloudVoice(context),
-            usage,
-            // A renamed persona's pickup lines, which no static set can hold (review F6).
-            keepAlso = CallPickup.renamedKeep(CompanionProfile.name(context), ALFRED.defaultName),
-            streaming = streamSttState(context) == CascadeRules.STREAM_ON,
-        )
-    },
+    /**
+     * The cloud voice, in the companion's own voice (a fake in a test); the third argument is whether
+     * it transcribes while he speaks ([streamStt], read once per conversation).
+     */
+    private val cloudSpeech: (CoroutineScope, (CallUsage) -> Unit, Boolean) -> SpeechBackend =
+        { parent, usage, stream ->
+            defaultCloudSpeech(
+                parent,
+                VoiceEngineSettings.cloudVoice(context),
+                usage,
+                // A renamed persona's pickup lines, which no static set can hold (review F6).
+                keepAlso = CallPickup.renamedKeep(CompanionProfile.name(context), ALFRED.defaultName),
+                streaming = stream,
+            )
+        },
     /** Whether the cloud voice can start at all: it runs on the key Kevin pasted in Settings. */
     private val cloudCanStart: () -> Boolean = GeminiKeyProvider::hasKey,
     /** A test conversation from a computer ([TestSession]): test mic, logcat audit, no records kept. */
@@ -1070,7 +1074,7 @@ internal class CascadeSession(
             VoiceEngineSettings.noteStatus(ctx, words)
             if (!quiet) host.notice("Laptop voice: $words")
         }
-        return cloudSpeech(scope, ::noteUsage) to probeMs
+        return cloudSpeech(scope, ::noteUsage, streamStt == CascadeRules.STREAM_ON) to probeMs
     }
 
     /** What asking the laptop gave: its backend, or why not (a [statusWords] token); the probe's time. */
@@ -4327,7 +4331,7 @@ internal class CascadeSession(
         host.notice(DROPPED_NOTICE)
         discardDraft("backend_swap")
         step("laptop_close") { failed.close(reason) }
-        val next = cloudSpeech(scope, ::noteUsage)
+        val next = cloudSpeech(scope, ::noteUsage, streamStt == CascadeRules.STREAM_ON)
         enginesUsed.add(next.kind.token)
         backend = next
         val p = player
@@ -5176,11 +5180,11 @@ internal class CascadeSession(
             )
         }
 
-        /** The production cloud voice: Gemini on the user's own key, metered and logged like the text loop. */
         /** [CascadeRules.streamStt] from his settings: the switch and his languages. */
         fun streamSttState(context: Context): String =
             CascadeRules.streamStt(VoiceEngineSettings.streamStt(context), SpokenLanguages.load(context).size)
 
+        /** The production cloud voice: Gemini on the user's own key, metered and logged like the text loop. */
         fun defaultCloudSpeech(
             parent: CoroutineScope,
             voice: String,

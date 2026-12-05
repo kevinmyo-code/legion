@@ -153,11 +153,12 @@ object VoiceEngineSettings {
 
     /**
      * The cloud voice transcribes his words while he speaks ([StreamingGeminiStt]) instead of after
-     * the end of his turn. Any failure sends the whole clip the usual way. Off by default until a live
-     * check on the phone shows noise does not come back as words. Streams only when English is his one
-     * language ([CascadeRules.streamStt]). Read once per conversation.
+     * the end of his turn. On by default (12-04), so an install that never touched the switch streams.
+     * Any failure sends the whole clip the usual way, and a misbehaving service turns streaming off for
+     * the conversation. Streams only when English is his one language ([CascadeRules.streamStt]).
+     * Replaces the "Answer sooner" drafts on the cloud voice. Read once per conversation.
      */
-    fun streamStt(context: Context): Boolean = prefs(context).getBoolean(KEY_STREAM_STT, false)
+    fun streamStt(context: Context): Boolean = prefs(context).getBoolean(KEY_STREAM_STT, true)
 
     fun setStreamStt(context: Context, on: Boolean) = prefs(context).edit().putBoolean(KEY_STREAM_STT, on).apply()
 

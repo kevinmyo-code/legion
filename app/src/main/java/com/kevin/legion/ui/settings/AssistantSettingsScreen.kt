@@ -278,12 +278,14 @@ fun AssistantSettingsScreen(
                     },
                 )
 
-                // 2026-12-04: the cloud voice transcribes while he speaks (StreamingGeminiStt). Off by default.
+                // 2026-12-04: the cloud voice transcribes while he speaks (StreamingGeminiStt). On by default.
                 Spacer(Modifier.height(8.dp))
                 VoiceTurnRow(
                     title = "Transcribe while I speak",
                     explanation = "your words are sent as you say them, so the answer starts sooner. If " +
-                        "that fails, the whole clip is sent the usual way. English only. Applies from the " +
+                        "that fails, the whole clip is sent the usual way. On the cloud voice it replaces " +
+                        "\"Answer sooner\", which then starts nothing early. Costs about four times as much " +
+                        "per turn to transcribe, still a fraction of a cent. English only. Applies from the " +
                         "next conversation.",
                     enabled = streamStt,
                     onToggle = { on ->
