@@ -1779,7 +1779,8 @@ internal class CascadeSession(
     /** [timing]: the turn whose reply says it; another turn's line is not this turn's first sound. */
     private fun noteTaskFiller(text: String, timing: TurnTimingMarks?) {
         taskLinePlaying = true
-        toolSound = turnGap?.started(TurnGap.TOOL, System.currentTimeMillis(), foreign = timing !== turnGap?.timing) ?: -1
+        val now = System.currentTimeMillis()
+        toolSound = turnGap?.started(TurnGap.TOOL, now, foreign = timing !== turnGap?.timing) ?: -1
         logFirstSound()
         audit.filler("task", text)
         saidThisTurn.add(text)

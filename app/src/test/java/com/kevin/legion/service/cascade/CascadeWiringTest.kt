@@ -792,7 +792,8 @@ class CascadeWiringTest {
         val end = bodyOf(s, "onTurnEnd")
         assertTrue(end.contains("runTurn(u, eotAtMs, timing, queued)"))
         assertTrue(end.contains("timing?.mark(TurnMark.Finish)"))
-        assertTrue(bodyOf(s, "runTurn").contains("TurnRecord(heard, voicedMs = (stt as? SttResult.Text)?.voicedMs, timing = timing)"))
+        val record = "TurnRecord(heard, voicedMs = (stt as? SttResult.Text)?.voicedMs, timing = timing)"
+        assertTrue(bodyOf(s, "runTurn").contains(record))
         val answer = bodyOf(s, "answerTurn")
         assertTrue(answer.contains("newSpeaker(eotAtMs, grouped = engineStart == null, timing = record.timing)"))
         assertTrue(answer.contains("afterReply(record.timing)"))
