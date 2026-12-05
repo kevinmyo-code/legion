@@ -62,7 +62,8 @@ class PhoneCommandsWiringTest {
             assertTrue(same, bodyOf("answerTurn").contains(same.replace("\"\"", "reply.spoken()")))
         }
         // He spoke again after a hit: he is answered, and the conversation does not close on him.
-        assertTrue(bodyOf("onUserTurnStart").contains("commandCloses = false"))
+        val start = session.substring(session.indexOf("fun onUserTurnStart()"), session.indexOf("fun holdFirstHalf("))
+        assertTrue(start.contains("commandCloses = false"))
         assertTrue(bodyOf("answerTurn").contains("if (local != null) commandCloses = true"))
         assertTrue(bodyOf("afterReply").contains("dismissed = dismissAfterReply || commandCloses"))
     }
