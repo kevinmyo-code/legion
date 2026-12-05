@@ -797,7 +797,7 @@ class CascadeWiringTest {
         // A turn with no sound still gets one (kind=none): at the next turn, back to listening, and the close.
         val silent = "turnGap?.silentLine()?.let { LiveLatency.log(LiveLatency.TAG, it) }"
         val schedule = bodyOf(s, "scheduleBackchannel")
-        assertTrue(schedule.indexOf(silent) in 0 until schedule.indexOf("turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs)"))
+        assertTrue(schedule.indexOf(silent) in 0 until schedule.indexOf("turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs, timing)"))
         assertTrue(bodyOf(s, "backToListening").contains(silent))
         assertTrue(bodyOf(s, "releaseNow").contains(silent))
         // Every skip names itself in that line.
