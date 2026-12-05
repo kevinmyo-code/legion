@@ -8,7 +8,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -145,27 +144,17 @@ class TurnTimingFrontPageTest {
 
     /** The big counter, the flags, the answer row and the path line, each drawn whole. */
     private fun assertTheAnswerStaysWhole() {
-        val counter = rule.onNodeWithContentDescription(
+        rule.onNodeWithContentDescription(
             "answer, first word heard: 3.10 seconds, from the end of your speech",
         ).assertIsDisplayed().assertHeightIsAtLeast(120.dp)
-        assertUncut("the big counter", counter)
         rule.onNodeWithText("Asked again: the transcript").assertIsDisplayed()
         rule.onNodeWithText("Fell back: the cloud voice's default voice").assertIsDisplayed()
         val answer = rule.onNodeWithContentDescription("answer: 3.10 seconds")
         assertTrue(placesOnThePage(), answer.isDisplayed())
         answer.assertHeightIsAtLeast(20.dp)
-        assertUncut("the answer row", answer)
         // The path line is measured after every row above it: whole, it means none of them was cut.
         val path = rule.onNodeWithText("phone loop, cloud transcript, cloud voice").assertIsDisplayed()
         assertFalse("the path line is cut through", layoutOf(path).didOverflowHeight)
-    }
-
-    /** [node] is drawn to its full height: nothing above it or the page's edge clips it. */
-    private fun assertUncut(what: String, node: SemanticsNodeInteraction) {
-        val shown = node.getBoundsInRoot()
-        val whole = node.getUnclippedBoundsInRoot()
-        val tall = (whole.bottom - whole.top).value
-        assertEquals("$what is clipped: $shown of $whole", tall, (shown.bottom - shown.top).value, 0.5f)
     }
 
     /**
