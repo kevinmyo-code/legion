@@ -900,7 +900,8 @@ internal class CascadeSession(
             val agenda = async { loadAgenda() }
             val split = base.await()
             val t = System.currentTimeMillis()
-            val live = runCatching { brain.buildLiveContext() }.getOrDefault("")
+            // No clock note: every turn of his carries its own stamp ([CascadePrompt.contents]).
+            val live = runCatching { brain.buildLiveContext(clock = false) }.getOrDefault("")
             LiveLatency.log(LiveLatency.TAG, "open_live_context_ms=${System.currentTimeMillis() - t}")
             preamble = CascadePrompt.preamble(split.volatile, live)
             agendaRead = agenda.await()
