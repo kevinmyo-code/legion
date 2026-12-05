@@ -124,6 +124,9 @@ class GeminiTextLoop(
         /** One round's first text or call part arrived, [ms] after its request was sent. */
         fun onFirstPart(round: Int, ms: Long) {}
 
+        /** One round's shape ([RoundTrace]): at its calls' start, or at its stream's end when it has none. */
+        fun onRound(trace: RoundTrace) {}
+
         /** A write finished: its facts, done or failed (only when the loop was given `writeFact`). */
         fun onWriteFact(fact: ScriptedLines.WriteFact) {}
 
@@ -299,19 +302,27 @@ class GeminiTextLoop(
                 state.mood.takeMood()?.let(listener::onMood)
                 if (t.isNotEmpty()) pass(held?.feed(t) ?: first?.feed(t) ?: t)
             }
+            var firstEventMs = -1L
+            var firstPartMs = -1L
             val outcome = try {
                 transport.stream(prefix.model, body) { ev ->
+                    if (firstEventMs < 0) firstEventMs = now() - sentAt
                     val before = turn.text.length + turn.calls.size
                     turn.onEvent(ev) { delta -> toned(state.mood.feed(delta)) }
                     if (!firstSeen && turn.text.length + turn.calls.size > before) {
                         firstSeen = true
-                        listener.onFirstPart(round, now() - sentAt)
+                        firstPartMs = now() - sentAt
+                        listener.onFirstPart(round, firstPartMs)
                     }
                 }
             } catch (e: CancellationException) {
                 discarded(prefix.model, turn.usage, turn.text.length)
                 throw e
             }
+            val endMs = now() - sentAt
+            fun trace(dispatchMs: Long) =
+                listener.onRound(RoundTrace(round, turn.kinds.toList(), firstEventMs, firstPartMs, endMs, dispatchMs))
+            if (outcome != StreamOutcome.Ok || turn.calls.isEmpty() || force) trace(-1)
             toned(state.mood.endRound())
             when (outcome) {
                 is StreamOutcome.HttpError -> {
@@ -410,6 +421,7 @@ class GeminiTextLoop(
             }
             // A draft waits here for its turn to be confirmed: no tool is announced or run on a guess.
             hold?.invoke()
+            trace(now() - sentAt)
             contents.put(turn.modelContent())
             val offered = undeclared?.let { ToolGate.offered(prefix) }
             val refused = calls.associateWith { call -> offered?.let { undeclared?.invoke(call.name, it) } }

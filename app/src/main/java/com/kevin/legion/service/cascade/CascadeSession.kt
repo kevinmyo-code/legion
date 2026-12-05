@@ -1966,7 +1966,8 @@ internal class CascadeSession(
             ?: u.result(u.backend.sttFinalTimeoutMs)
         LiveLatency.log(LiveLatency.TAG, "stt_final_ms=${System.currentTimeMillis() - eotAtMs}" +
             ((stt as? SttResult.Text)?.decodeMs?.let { " stt_decode_ms=$it" } ?: "") +
-            " stt_backend=${u.backend.kind.token}" + if (fromDraft != null) " stt_spec=true" else "")
+            " stt_backend=${u.backend.kind.token}" +
+            if (fromDraft != null) " stt_spec=true" else " stt_spec_miss=${specMiss(u)}")
         val words = when (stt) {
             is SttResult.Failed -> {
                 discardDraftOf(u, "stt_failed")
@@ -2136,6 +2137,10 @@ internal class CascadeSession(
             null
         } else {
             toolsFor(checkNotNull(pfx), heard, record.fromUser, log = true)
+        }
+        // Whether today's agenda rode in his turn (plan U0; a test conversation reads none at open).
+        if (sent != null && record.fromUser) {
+            LiveLatency.log(LiveLatency.TAG, "turn_agenda chars=${agendaNow().length} test=${test != null}")
         }
         // An engine turn's text comes a sentence at a time and its `done` trails the last one: no
         // sentence is held for a group ([BreathGroups]) until that wait is measured on the phone.
@@ -3166,6 +3171,8 @@ internal class CascadeSession(
         override fun onFirstPart(round: Int, ms: Long) {
             LiveLatency.log(LiveLatency.TAG, "llm_first_ms=$ms round=$round")
         }
+
+        override fun onRound(trace: RoundTrace) = LiveLatency.log(LiveLatency.TAG, trace.line())
     }
 
     /** [plan]'s line now, from memory only (else its audio is fetched for next time). */
@@ -4204,6 +4211,19 @@ internal class CascadeSession(
             val kept = verdictOf(said) as? SttGuard.Verdict.Keep ?: return@launch
             val heard = (carry + " " + kept.text).trim()
             if (draftable(heard) && draftRefusal() == null) startDraftAnswer(d, heard)
+        }
+    }
+
+    /** Why [u]'s transcript is not a draft's (plan U0, gap 6): counts only, for the `stt_final` line. */
+    private fun specMiss(u: TurnUtterance): String {
+        val d = draft
+        return when {
+            !speculate -> "off"
+            u.backend.kind != SpeechBackend.Kind.CLOUD -> "not_cloud"
+            d == null -> if (u.cloudDraftBudgetLeft) "none_started" else "budget_spent"
+            d.utt !== u -> "other_utterance"
+            d.stt == null -> "no_transcript_draft"
+            else -> "speech_after_draft"
         }
     }
 
