@@ -29,9 +29,20 @@ internal class KeptLineAudio(
     private val mem: MutableMap<String, ByteArray> = ConcurrentHashMap(),
     /** The APK's clip under [key], or null ([BundledLines.lookup]); never written to disk. */
     private val bundled: (String) -> ByteArray? = { null },
+    private val now: () -> Long = System::currentTimeMillis,
 ) : MutableMap<String, ByteArray> by mem {
 
-    override fun get(key: String): ByteArray? = mem[key] ?: (fromDisk(key) ?: bundled(key))?.also { mem[key] = it }
+    /** When each key's file was last marked used, so a line read from memory is not evicted as unused. */
+    private val usedAt = ConcurrentHashMap<String, Long>()
+
+    override fun get(key: String): ByteArray? {
+        val hit = mem[key]
+        if (hit != null) {
+            used(key)
+            return hit
+        }
+        return (fromDisk(key) ?: bundled(key))?.also { mem[key] = it }
+    }
 
     override fun put(key: String, value: ByteArray): ByteArray? {
         val before = mem.put(key, value)
@@ -39,11 +50,24 @@ internal class KeptLineAudio(
         return before
     }
 
+    /**
+     * A read from memory counts as use for eviction ([prune] goes oldest-modified first): the file's
+     * time is moved to now, at most once per [USE_MARK_EVERY_MS] per key, since every probe of a line
+     * ([GeminiTts.inHand], the warm-up's due check) reads through here.
+     */
+    private fun used(key: String) {
+        val t = now()
+        val last = usedAt[key]
+        if (last != null && t - last in 0 until USE_MARK_EVERY_MS) return
+        usedAt[key] = t
+        runCatching { fileOf(key)?.takeIf { it.isFile }?.setLastModified(t) }
+    }
+
     private fun fileOf(key: String): File? = dir()?.let { File(it, name(key)) }
 
     private fun fromDisk(key: String): ByteArray? = runCatching {
         val f = fileOf(key)?.takeIf { it.isFile } ?: return null
-        f.setLastModified(System.currentTimeMillis())
+        f.setLastModified(now().also { usedAt[key] = it })
         f.readBytes().takeIf { it.isNotEmpty() }
     }.getOrNull()
 
@@ -55,6 +79,7 @@ internal class KeptLineAudio(
             val f = File(d, name(key))
             val tmp = File(d, f.name + ".tmp")
             tmp.writeBytes(value)
+            usedAt[key] = now()
             if (!tmp.renameTo(f)) {
                 f.delete()
                 tmp.renameTo(f)
@@ -81,15 +106,21 @@ internal class KeptLineAudio(
 
     companion object {
         /**
-         * About 65 lines per voice since 2026-11-17 (8 acks, 5 fillers, ~44 tool lines, the missed
-         * line, the check-in closers): two voices' worth, so a voice switch does not evict the other.
-         * Unchanged by the move to app storage (2026-11-21): the same 10 MB bound, now never cleared
-         * by Android; the APK's clips are not counted (they are never written here).
+         * Every line one voice may keep is [ScriptedLines.KEEP] (about 170 lines on 12-05: acks, fillers,
+         * ~80 tool lines, wait lines, closers, done lines, pickups) plus the second render of the 21
+         * backchannels and wait lines ([Backchannel.TAKES]): about 190 files for one model in one voice.
+         * The cap holds three such sets: his voice on Standard and on Lighter ([CloudTtsModel], kept
+         * apart by model), and the fallback voice, so switching models evicts neither. Only lines
+         * warmed or said ever land here; the APK's clips are not counted (they are never written here).
+         * `KeptLineAudioTest` fails when the keep set outgrows it.
          */
-        const val MAX_FILES = 160
+        const val MAX_FILES = 600
 
-        /** About 200 s of 24 kHz PCM16: every kept line in two voices, at ~1.3 s a line. */
-        const val MAX_BYTES = 10L * 1024 * 1024
+        /** [MAX_FILES] lines at ~1.3 s a line of 24 kHz PCM16 (62.4 KB) is 37.4 MB; 40 MB holds them. */
+        const val MAX_BYTES = 40L * 1024 * 1024
+
+        /** A line used again within this long does not touch its file again ([used]). */
+        const val USE_MARK_EVERY_MS = 60L * 60 * 1000
         private const val SUFFIX = ".pcm"
         private const val DIR_NAME = "scripted-tts"
 

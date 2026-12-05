@@ -3330,6 +3330,9 @@ internal class CascadeSession(
                     sentAtMs = askedAtMs,
                     byteAtMs = now,
                     chars = reply?.firstAskedChars ?: 0,
+                    fromMemory = reply?.firstAudioFromMemory == true,
+                    // Its own filler first, or an acknowledgement or wait line holding or filling the speaker.
+                    filler = reply?.fillerAhead == true || playGate.isLocked || (player?.aheadMs() ?: 0L) > 0L,
                 )
             }
             answerInHandAtMs = now

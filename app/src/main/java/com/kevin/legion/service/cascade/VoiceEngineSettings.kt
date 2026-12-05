@@ -173,14 +173,19 @@ object VoiceEngineSettings {
         prefs(context).edit().putString(KEY_CLOUD_VOICE, voice.trim()).apply()
 
     /**
-     * One short test line in [voice] on his key: true only if Google spoke it in that voice (a bad id
-     * is a 400, and the fallback to Puck is off here). Settings saves a voice only after this.
+     * One short test line in [voice] on his key, on the [model] Settings has picked: true only if Google
+     * spoke it in that voice on that model (a bad id is a 400, and the fallbacks to Puck and to Standard
+     * are off here). Settings saves a voice only after this.
      */
-    suspend fun testVoice(voice: String, transport: GeminiStreamTransport = OkHttpGemini()): Boolean {
+    suspend fun testVoice(
+        voice: String,
+        transport: GeminiStreamTransport = OkHttpGemini(),
+        model: CloudTtsModel = CloudTtsModel.STANDARD,
+    ): Boolean {
         if (!VOICE_ID.matches(voice.trim())) return false
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         return try {
-            val tts = GeminiTts(transport, scope, voice = voice.trim(), allowFallback = false)
+            val tts = GeminiTts(transport, scope, voice = voice.trim(), allowFallback = false, model = model)
             val outcome = withTimeoutOrNull(VOICE_TEST_MS) { tts.speak("Testing this voice.").outcome() }
             outcome is TtsOutcome.Done
         } finally {

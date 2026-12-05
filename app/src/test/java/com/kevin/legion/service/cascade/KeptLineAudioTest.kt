@@ -77,4 +77,24 @@ class KeptLineAudioTest {
         assertEquals(2, new.listFiles()!!.size)
         dir.deleteRecursively()
     }
+
+    @Test fun `a line played from memory is not the next one evicted`() {
+        var clock = 0L
+        val store = KeptLineAudio({ dir }, maxFiles = 3, maxBytes = 100_000, now = { clock })
+        for (i in 0 until 3) store["k$i"] = ByteArray(1_000)
+        for (i in 0 until 3) File(dir, KeptLineAudio.name("k$i")).setLastModified(1_000_000L + i * 10_000L)
+        clock = 2 * KeptLineAudio.USE_MARK_EVERY_MS
+        assertEquals(1_000, store["k0"]!!.size)
+        store["k3"] = ByteArray(1_000)
+        val left = dir.listFiles { f -> f.name.endsWith(".pcm") }!!.map { it.name }.toSet()
+        assertTrue("the line just played stays", KeptLineAudio.name("k0") in left)
+        assertTrue("the least recently played goes", KeptLineAudio.name("k1") !in left)
+        dir.deleteRecursively()
+    }
+
+    @Test fun `the store holds every kept line for both models in his voice and in the fallback voice`() {
+        // One set: every line one model may keep in one voice, plus the second render of the takes.
+        val oneSet = ScriptedLines.KEEP.size + (Backchannel.LINES + WaitFillers.LINES).distinct().size
+        assertTrue("one set is $oneSet files", KeptLineAudio.MAX_FILES >= 3 * oneSet)
+    }
 }

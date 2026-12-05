@@ -546,7 +546,16 @@ internal class GeminiTts(
      * Why the chosen model gave way to Standard for the rest of the conversation, or null: Google
      * refused it ([CloudSpeechWire.token] of the refusal) or a clip was in a language it lacks.
      */
-    @Volatile private var modelFallback: String? = null
+    @Volatile private var modelFallback: String? = refusedModelRecently()
+
+    /** Google refused [model] in [voice] lately ([refusedModel]): this conversation starts on Standard, said once. */
+    private fun refusedModelRecently(): String? {
+        val (key, reason, at) = refusedModel ?: return null
+        val skip = allowFallback && model != CloudTtsModel.STANDARD && key == "${model.wire}|$voice" &&
+            now() - at in 0 until REFUSED_FOR_MS
+        if (skip) log("tts_model_skip model=${model.wire} to=${CloudSpeechWire.TTS_MODEL} reason=$reason")
+        return reason.takeIf { skip }
+    }
 
     private val modelNow: String get() = if (modelFallback != null) CloudSpeechWire.TTS_MODEL else model.wire
 
@@ -582,6 +591,7 @@ internal class GeminiTts(
         when {
             text.isBlank() -> clip.finish(TtsOutcome.Done(0, null))
             cached != null -> {
+                clip.fromMemory = true
                 clip.push(cached)
                 clip.finish(TtsOutcome.Done(cached.size.toLong() / BYTES_PER_MS, 0))
             }
@@ -607,8 +617,9 @@ internal class GeminiTts(
         for (text in lines.distinct()) {
             // The APK's stand-in counts as in hand: its line is not re-rendered styled behind his back.
             val due = text.isNotBlank() && text in keepLines && keptAudio(text, take) == null
-            if (!due || !warming.add(keyOf(text, take))) continue
-            Clip(ids.addAndGet(2), text, warmUp = true, take = take).start()
+            val key = keyOf(text, take)
+            if (!due || !warming.add(key)) continue
+            Clip(ids.addAndGet(2), text, take = take, warmKey = key).start()
             asked++
         }
         if (asked > 0) log("tts_warm lines=$asked")
@@ -623,12 +634,19 @@ internal class GeminiTts(
     private inner class Clip(
         override val id: Int,
         override val text: String,
-        /** A warm-up fetch: its own gate, behind every reply ([warmGate]). */
-        private val warmUp: Boolean = false,
         /** Which render of a kept line this is ([speakTake]); 0 is the line's own. */
         private val take: Int = 0,
+        /** A warm-up fetch's [warming] key, taken when it was judged due; null for a clip someone hears. */
+        private val warmKey: String? = null,
     ) : StreamingSpeechClip {
         override val frames = Channel<ByteArray>(Channel.UNLIMITED)
+        override var fromMemory = false
+
+        /** A warm-up fetch: its own gate, behind every reply ([warmGate]). */
+        private val warmUp: Boolean get() = warmKey != null
+
+        /** A warm-up whose line Standard already holds, once the model fell back: nothing more is sent. */
+        private var warmDone = false
         private val outcome = CompletableDeferred<TtsOutcome>()
         private var job: Job? = null
         private var odd: Byte? = null
@@ -641,6 +659,8 @@ internal class GeminiTts(
             job = scope.launch {
                 (if (warmUp) warmGate else gate).withPermit {
                     if (outcome.isCompleted) return@withPermit
+                    // Judged due before the model fell back: the line may be in hand on Standard now.
+                    if (warmUp && keptAudio(text, take) != null) return@withPermit
                     val asked = now()
                     var o = refusalsHandled(asked)
                     // One retry for a dropped, hung or server-failed request, only before any audio
@@ -669,7 +689,7 @@ internal class GeminiTts(
                 }
             }.also { j ->
                 j.invokeOnCompletion {
-                    if (warmUp) warming.remove(keyOf(text, take))
+                    warmKey?.let { warming.remove(it) }
                     finish(TtsOutcome.Cancelled)
                 }
             }
@@ -693,7 +713,7 @@ internal class GeminiTts(
             var puckTried = false
             var unstyledIn: String? = null
             var o = firstRequest(asked)
-            while (bytes == 0L) {
+            while (bytes == 0L && !warmDone) {
                 o = when {
                     !puckTried && CloudSpeechWire.isVoiceRefused(o) && mayRetryInPuck(sentIn) -> {
                         puckTried = true
@@ -727,8 +747,12 @@ internal class GeminiTts(
         private suspend fun firstRequest(asked: Long): StreamOutcome {
             val o = request(asked, styleNow)
             if (bytes != 0L || !modelRefused(o, sentModel, allowFallback)) return o
-            toStandard(refusalReason(o))
-            return request(asked, styleNow)
+            val reason = refusalReason(o)
+            refusedModel = Triple("$sentModel|$voice", reason, now())
+            toStandard(reason)
+            // A warm-up never re-renders, and so never overwrites, a line Standard already keeps.
+            warmDone = warmUp && keptAudio(text, take) != null
+            return if (warmDone) o else request(asked, styleNow)
         }
 
         /**
@@ -872,6 +896,13 @@ internal class GeminiTts(
 
         /** A voice Google refused, and when: later conversations start in Puck for [REFUSED_FOR_MS]. */
         @Volatile private var refusedVoice: Pair<String, Long>? = null
+
+        /**
+         * The chosen model Google refused (`model|voice`), why, and when: later conversations in that
+         * voice start on Standard for [REFUSED_FOR_MS], so the refusal is paid once, not per conversation.
+         * Never a language fallback, which is the clip's and not the model's.
+         */
+        @Volatile private var refusedModel: Triple<String, String, Long>? = null
         private const val REFUSED_FOR_MS = 6L * 60 * 60 * 1000
 
         private fun refusedRecently(voice: String, now: Long): Boolean =
@@ -909,6 +940,7 @@ internal class GeminiTts(
         /** Test seam. */
         internal fun forgetRefusedVoiceForTest() {
             refusedVoice = null
+            refusedModel = null
             styleRefused = false
         }
 

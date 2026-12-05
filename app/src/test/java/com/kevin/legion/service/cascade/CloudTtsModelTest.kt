@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.toByteString
 import org.json.JSONArray
 import org.json.JSONObject
@@ -110,6 +112,8 @@ class CloudTtsModelTest {
                 Triple(400, "Request contains an invalid argument.", "http_400"),
                 Triple(400, "No matching speaker voice found for name: en-gb-advisor-3", "voice_refused"),
             )) {
+                // Each round is a fresh process: the last round's refusal is not remembered here.
+                GeminiTts.forgetRefusedVoiceForTest()
                 val fake = FakeGemini { c -> if (c.model == lite) StreamOutcome.HttpError(code, body) else null }
                 val usage = Collections.synchronizedList(mutableListOf<CallUsage>())
                 val logs = Collections.synchronizedList(mutableListOf<String>())
@@ -136,12 +140,99 @@ class CloudTtsModelTest {
         }
 
     @Test
-    fun `Settings' voice test never falls back to Standard`() = runBlocking<Unit> {
+    fun `Settings' voice test speaks on the model picked, and never falls back to Standard`() = runBlocking<Unit> {
+        val voice = "en-gb-invented"
+        val fine = FakeGemini()
+        assertTrue(VoiceEngineSettings.testVoice(voice, fine, CloudTtsModel.LIGHTER))
+        assertEquals(listOf(lite), fine.calls.map { it.model })
+        assertTrue(VoiceEngineSettings.testVoice(voice, fine))
+        assertEquals(listOf(lite, standard), fine.calls.map { it.model })
+
+        val refusing = FakeGemini { c -> if (c.model == lite) StreamOutcome.HttpError(404, "not found") else null }
+        assertFalse(VoiceEngineSettings.testVoice(voice, refusing, CloudTtsModel.LIGHTER))
+        assertEquals(listOf(lite), refusing.calls.map { it.model })
+        // A refusal a conversation remembered does not move the test off the model it is testing.
+        GeminiTts(refusing, scope, voice = voice, model = CloudTtsModel.LIGHTER).speak("Invented.").also { collect(it) }
+        assertFalse(VoiceEngineSettings.testVoice(voice, refusing, CloudTtsModel.LIGHTER))
+        assertEquals(listOf(lite, lite, standard, lite), refusing.calls.map { it.model })
+    }
+
+    @Test
+    fun `a refused lighter model is remembered: the next conversations skip it, saying so once each`() =
+        runBlocking<Unit> {
+            val fake = FakeGemini { c -> if (c.model == lite) StreamOutcome.HttpError(404, "not found") else null }
+            val logs = Collections.synchronizedList(mutableListOf<String>())
+            var clock = 1_000_000L
+            fun conversation(voice: String = CloudSpeechWire.VOICE) = GeminiTts(
+                fake, scope, log = { logs.add(it) }, now = { clock }, voice = voice, model = CloudTtsModel.LIGHTER,
+            )
+            collect(conversation().speak("Invented first."))
+            assertEquals(listOf(lite, standard), fake.calls.map { it.model })
+
+            logs.clear()
+            val next = conversation()
+            assertEquals("model_http_404", next.fallback)
+            assertEquals(standard, next.speakingModel)
+            assertArrayEquals(byteArrayOf(STANDARD_BYTE, 0), collect(next.speak("Invented second.")))
+            assertEquals("one refused round trip, not one a conversation", 1, fake.calls.count { it.model == lite })
+            assertEquals(
+                listOf("tts_model_skip model=$lite to=$standard reason=http_404"),
+                logs.filter { it.startsWith("tts_model") },
+            )
+
+            // The hours past, or another voice, and the lighter model is asked again.
+            clock += 7L * 60 * 60 * 1000
+            collect(conversation().speak("Invented third."))
+            assertEquals(2, fake.calls.count { it.model == lite })
+            collect(conversation(voice = "Puck").speak("Invented fourth."))
+            assertEquals(3, fake.calls.count { it.model == lite })
+        }
+
+    @Test
+    fun `a clip in a language it lacks is never remembered as a refusal`() = runBlocking<Unit> {
+        val fake = FakeGemini()
+        collect(GeminiTts(fake, scope, model = CloudTtsModel.LIGHTER).speak("မင်္ဂလာပါ။"))
+        val next = GeminiTts(fake, scope, model = CloudTtsModel.LIGHTER)
+        assertEquals("none", next.fallback)
+        collect(next.speak("Invented English."))
+        assertEquals(listOf(standard, lite), fake.calls.map { it.model })
+    }
+
+    @Test
+    fun `after a refusal, warm-up never re-renders or overwrites Standard's kept lines`() = runBlocking<Unit> {
+        val a = "Invented kept one."
+        val b = "Invented kept two."
+        val fresh = "Invented kept three."
+        fun key(text: String) = BundledLines.cloudKey(
+            standard, CloudSpeechWire.VOICE, CloudSpeechWire.OUTPUT_RATE, text, 0, CloudSpeechWire.STYLE,
+        )
+        val kept = ConcurrentHashMap<String, ByteArray>().apply {
+            put(key(a), byteArrayOf(9, 9))
+            put(key(b), byteArrayOf(8, 8))
+        }
         val fake = FakeGemini { c -> if (c.model == lite) StreamOutcome.HttpError(404, "not found") else null }
-        val clip = GeminiTts(fake, scope, model = CloudTtsModel.LIGHTER, allowFallback = false).speak("Invented.")
-        collect(clip)
-        assertEquals(TtsOutcome.Failed("http_404"), clip.outcome())
-        assertEquals(listOf(lite), fake.calls.map { it.model })
+        val tts = GeminiTts(fake, scope, keepLines = setOf(a, b, fresh), kept = kept, model = CloudTtsModel.LIGHTER)
+        assertEquals("all three are due on the lighter model", 3, tts.warm(listOf(a, b, fresh)))
+        withTimeout(5_000) { while (kept[key(fresh)] == null) delay(10) }
+        delay(100)
+        assertEquals(1, fake.calls.count { it.model == lite })
+        assertEquals(listOf(fresh), fake.calls.filter { it.model == standard }.map { it.text })
+        assertArrayEquals(byteArrayOf(9, 9), kept[key(a)])
+        assertArrayEquals(byteArrayOf(8, 8), kept[key(b)])
+        assertEquals(0, tts.warm(listOf(a, b, fresh)))
+    }
+
+    @Test
+    fun `a kept line says it came from memory, a fresh render does not`() = runBlocking<Unit> {
+        val line = "Invented kept."
+        val kept = ConcurrentHashMap<String, ByteArray>()
+        val tts = GeminiTts(FakeGemini(), scope, keepLines = setOf(line), kept = kept)
+        val first = tts.speak(line)
+        collect(first)
+        assertFalse(first.fromMemory)
+        val again = tts.speak(line)
+        collect(again)
+        assertTrue(again.fromMemory)
     }
 
     @Test
@@ -212,17 +303,18 @@ class CloudTtsModelTest {
     fun `the per-reply line gives each mark from his end of turn, and none for what never came`() {
         val marks = TtsFirstAudio(
             eotAtMs = 1_000, model = lite, fallback = "model_http_400+voice", textAtMs = 3_400,
-            sentAtMs = 3_460, byteAtMs = 4_100, chars = 31,
+            sentAtMs = 3_460, byteAtMs = 4_100, chars = 31, fromMemory = false, filler = true,
         )
         assertEquals(
             "tts_first_audio model=gemini-3.8-flash-lite-tts fallback=model_http_400+voice text_ms=2400 sent_ms=2460 " +
-                "byte_ms=3100 played_ms=3150 voice_ms=640 chars=31",
+                "byte_ms=3100 played_ms=3150 voice_ms=640 chars=31 from_memory=0 filler=1",
             marks.line(playedAtMs = 4_150),
         )
-        val bare = TtsFirstAudio(1_000, standard, "none", null, null, 1_500, 0).line(null)
+        val bare = TtsFirstAudio(1_000, standard, "none", null, null, 1_500, 0, fromMemory = true, filler = false)
+            .line(null)
         assertEquals(
             "tts_first_audio model=gemini-3.8-flash-tts fallback=none text_ms=none sent_ms=none byte_ms=500 " +
-                "played_ms=none voice_ms=none chars=0",
+                "played_ms=none voice_ms=none chars=0 from_memory=1 filler=0",
             bare,
         )
     }

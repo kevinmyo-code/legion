@@ -135,13 +135,15 @@ fun VoiceEngineRow() {
                         val wanted = voiceField.trim()
                         voiceNote = "Trying $wanted..."
                         scope.launch {
-                            if (VoiceEngineSettings.testVoice(wanted)) {
+                            // Tried on the model that will speak it ([CloudTtsModel]).
+                            if (VoiceEngineSettings.testVoice(wanted, model = cloudModel)) {
                                 VoiceEngineSettings.setCloudVoice(context, wanted)
                                 voice = wanted
                                 voiceField = ""
                                 voiceNote = "Now using $wanted from the next conversation."
                             } else {
-                                voiceNote = "$wanted did not work, so the voice stays $voice."
+                                voiceNote = "$wanted did not work with the ${cloudModel.id} model, " +
+                                    "so the voice stays $voice."
                             }
                         }
                     },
@@ -288,9 +290,11 @@ internal fun speedLabel(speed: Float): String =
 internal const val CLOUD_MODEL_NOTE =
     "Lighter is Google's cheaper speech model, about a third less per minute of speech. It may start " +
         "speaking sooner and sounds slightly less natural. It has no Burmese or Thai: a reply in either is " +
-        "spoken by Standard for the rest of that conversation. Short acknowledgements are made again in it, " +
-        "so the first conversations may skip a few. If Google refuses it, the conversation carries on in " +
-        "Standard. Applies from the next conversation."
+        "spoken by Standard for the rest of that conversation. None of the short lines that come with the " +
+        "app are in Lighter, so they are made again in the background. Until they are, the first " +
+        "conversations skip the acknowledgements, and if the voice fails you hear a tone instead of words " +
+        "saying so. If Google refuses Lighter, the voice uses Standard for up to six hours. Applies from " +
+        "the next conversation."
 
 /** What Settings calls each cloud voice model. */
 internal fun cloudModelLabel(model: CloudTtsModel): String = when (model) {

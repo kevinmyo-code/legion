@@ -183,6 +183,14 @@ internal class ReplySpeaker(
     @Volatile var firstAskedChars: Int = 0
         private set
 
+    /** The answer's first audio came from a clip played from memory ([SpeechClip.fromMemory]). */
+    @Volatile var firstAudioFromMemory = false
+        private set
+
+    /** A scripted filler left the queue before the answer's first audio: that audio reached the drain late. */
+    @Volatile var fillerAhead = false
+        private set
+
     private fun asked(chars: Int) {
         if (firstAskedAtMs == null) {
             firstAskedChars = chars
@@ -489,6 +497,7 @@ internal class ReplySpeaker(
             onFirstAudio(clip.text, true)
         } else if (!isFiller && !anyAudio) {
             anyAudio = true
+            firstAudioFromMemory = clip.fromMemory
             onFirstAudio(clip.text, false)
         }
     }
@@ -510,6 +519,7 @@ internal class ReplySpeaker(
                 continue
             }
             current = clip
+            if (!anyAudio && clip in fillers) fillerAhead = true
             val first = withTimeoutOrNull(firstFrameTimeoutMs) { clip.frames.receiveCatching() }
             if (first == null) {
                 clip.cancel()
@@ -576,6 +586,7 @@ internal class ReplySpeaker(
             synchronized(heard) { heard.add { clip.text } }
             if (!anyAudio) {
                 anyAudio = true
+                firstAudioFromMemory = clip.fromMemory
                 onFirstAudio(clip.text, false)
             }
             if (!play(first)) return

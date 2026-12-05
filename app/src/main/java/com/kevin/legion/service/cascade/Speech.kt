@@ -138,6 +138,9 @@ interface SpeechClip {
     val text: String
     val frames: ReceiveChannel<ByteArray>
 
+    /** Its audio was already in hand (a kept line): no request made, so its timing says nothing of the voice. */
+    val fromMemory: Boolean get() = false
+
     /** Stops it now (barge-in). Frames still in flight are dropped, not played. */
     fun cancel()
 
