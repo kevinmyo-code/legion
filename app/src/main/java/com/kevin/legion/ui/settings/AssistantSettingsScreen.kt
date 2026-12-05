@@ -103,6 +103,7 @@ fun AssistantSettingsScreen(
     var earlyEndOfTurn by remember { mutableStateOf(VoiceTurnSettings.earlyEndOfTurn(context)) }
     var bargeIn by remember { mutableStateOf(VoiceTurnSettings.bargeIn(context)) }
     var speculate by remember { mutableStateOf(VoiceEngineSettings.speculate(context)) }
+    var streamStt by remember { mutableStateOf(VoiceEngineSettings.streamStt(context)) }
     var timeOfDayLines by remember { mutableStateOf(VoiceEngineSettings.timeOfDayLines(context)) }
     var bluetoothMic by remember { mutableStateOf(VoiceTurnSettings.bluetoothMic(context)) }
     var localCommands by remember { mutableStateOf(VoiceTurnSettings.localCommands(context)) }
@@ -274,6 +275,20 @@ fun AssistantSettingsScreen(
                     onToggle = { on ->
                         VoiceEngineSettings.setSpeculate(context, on)
                         speculate = on
+                    },
+                )
+
+                // 2026-12-04: the cloud voice transcribes while he speaks (StreamingGeminiStt). Off by default.
+                Spacer(Modifier.height(8.dp))
+                VoiceTurnRow(
+                    title = "Transcribe while I speak",
+                    explanation = "your words are sent as you say them, so the answer starts sooner. If " +
+                        "that fails, the whole clip is sent the usual way. English only. Applies from the " +
+                        "next conversation.",
+                    enabled = streamStt,
+                    onToggle = { on ->
+                        VoiceEngineSettings.setStreamStt(context, on)
+                        streamStt = on
                     },
                 )
 

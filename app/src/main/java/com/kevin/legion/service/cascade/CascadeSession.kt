@@ -154,6 +154,7 @@ internal class CascadeSession(
             usage,
             // A renamed persona's pickup lines, which no static set can hold (review F6).
             keepAlso = CallPickup.renamedKeep(CompanionProfile.name(context), ALFRED.defaultName),
+            streaming = streamSttState(context) == CascadeRules.STREAM_ON,
         )
     },
     /** Whether the cloud voice can start at all: it runs on the key Kevin pasted in Settings. */
@@ -532,6 +533,9 @@ internal class CascadeSession(
 
     /** His languages (Settings) and the one this conversation is in; every conversation starts English. */
     private val languages: List<SpokenLanguages.Language> = SpokenLanguages.load(ctx)
+
+    /** Whether the cloud voice transcribes while he speaks this conversation ([CascadeRules.streamStt]). */
+    private val streamStt: String = streamSttState(ctx)
     @Volatile private var conversationLanguage: SpokenLanguages.Language = SpokenLanguages.ENGLISH
 
     /** When the last reply finished playing (0: none yet), for [MissedLine.hold]. */
@@ -1312,8 +1316,13 @@ internal class CascadeSession(
                 // A held one neither starts nor drafts: a cough is not worth a speculative answer.
                 if (!held) {
                     onUserTurnStart()
-                    // No drafts for a turn the engine hears (plan 1119 row 25); the phone's own turns keep them.
-                    if (speculate && b.kind == SpeechBackend.Kind.CLOUD && u.engine == null) watchCloudSilence(u)
+                    // No drafts for a turn the engine hears (plan 1119 row 25), nor for one transcribed
+                    // while he speaks: one transcriber per utterance.
+                    val cloud = b.kind == SpeechBackend.Kind.CLOUD
+                    if (CascadeRules.cloudDrafts(speculate, cloud, u.engine != null, u.streamed)) watchCloudSilence(u)
+                    if (cloud && u.engine == null && streamStt == CascadeRules.STREAM_LANGUAGES) {
+                        LiveLatency.log(LiveLatency.TAG, "stt_stream_skip id=${u.id} reason=languages")
+                    }
                 }
                 // A wall-clock cap under the service's 30 s: in steady noise the silence cap never
                 // fires, and a turn must still end.
@@ -4086,7 +4095,8 @@ internal class CascadeSession(
         val c = (b as? LaptopSpeech)?.connection
         LiveLatency.log(
             LiveLatency.TAG,
-            "spec_config on=$speculate backend=${b.kind.token} maybe_end=${c?.sendsMaybeEnd ?: false}",
+            "spec_config on=$speculate backend=${b.kind.token} maybe_end=${c?.sendsMaybeEnd ?: false} " +
+                "stream_stt=$streamStt",
         )
         if (c == null) return
         // The running transcript is kept for the acknowledgement's word gate ([Backchannel.wordsSkip])
@@ -5164,11 +5174,16 @@ internal class CascadeSession(
         }
 
         /** The production cloud voice: Gemini on the user's own key, metered and logged like the text loop. */
+        /** [CascadeRules.streamStt] from his settings: the switch and his languages. */
+        fun streamSttState(context: Context): String =
+            CascadeRules.streamStt(VoiceEngineSettings.streamStt(context), SpokenLanguages.load(context).size)
+
         fun defaultCloudSpeech(
             parent: CoroutineScope,
             voice: String,
             usage: (CallUsage) -> Unit,
             keepAlso: Set<String> = emptySet(),
+            streaming: Boolean = false,
         ): SpeechBackend =
             CloudSpeech.create(
                 parent = parent,
@@ -5182,6 +5197,8 @@ internal class CascadeSession(
                 // The scripted lines the voice may keep: the static set, plus whatever only this
                 // install's own names make ([CallPickup.renamedKeep]).
                 keepLines = ScriptedLines.KEEP + keepAlso,
+                streaming = streaming,
+                key = GeminiKeyProvider::key,
             )
 
         /** One cache store for the process: the cache outlives any one conversation. */

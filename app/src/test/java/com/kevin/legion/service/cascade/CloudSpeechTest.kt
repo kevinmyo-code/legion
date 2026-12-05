@@ -829,8 +829,49 @@ class CloudSpeechTest {
 
     @Test
     fun `with streaming off the mic feeds the batch transcriber itself`() {
-        val cloud = CloudSpeech.create(scope, FakeGemini { _, _, _ -> StreamOutcome.Ok })
+        val cloud = CloudSpeech.create(scope, okGemini(), streaming = false)
         assertTrue(cloud.stt === cloud.batch)
+        assertEquals(17_000L, cloud.sttFinalTimeoutMs)
+    }
+
+    @Test
+    fun `with streaming on the mic feeds the streaming transcriber, with room for its final wait`() {
+        val wire = FakeLiveWire(System::currentTimeMillis)
+        val cloud = CloudSpeech.create(scope, okGemini(), streaming = true, connector = wire)
+        assertTrue(cloud.stt is StreamingGeminiStt)
+        assertTrue(cloud.stt !== cloud.batch)
+        assertEquals(19_500L, cloud.sttFinalTimeoutMs)
+    }
+
+    @Test
+    fun `closing the cloud voice closes an open transcription socket`() = runBlocking<Unit> {
+        val wire = FakeLiveWire(System::currentTimeMillis) {
+            if (FakeLiveWire.isSetup(it)) server(FakeLiveWire.SETUP_COMPLETE)
+        }
+        val cloud = CloudSpeech.create(scope, okGemini(), streaming = true, connector = wire, key = { "invented-key" })
+        val u = cloud.stt.begin()
+        u.audio(pcm(100), 0, 100 * 32)
+        withTimeout(2_000) { while (wire.connects == 0 || wire.closed) delay(10) }
+        cloud.close("test")
+        withTimeout(2_000) { while (!wire.closed) delay(10) }
+        assertTrue(withTimeout(1_000) { u.result(10_000) } is SttResult.Failed)
+    }
+
+    private fun okGemini() = FakeGemini { _, _, _ -> StreamOutcome.Ok }
+
+    @Test
+    fun `an utterance counts as streamed only when it goes over a socket`() {
+        val wire = FakeLiveWire(System::currentTimeMillis)
+        val gemini = okGemini()
+        val streaming = CloudSpeech.create(scope, gemini, streaming = true, connector = wire, key = { "invented-key" })
+        val live = TurnUtterance(streaming.stt.begin(), streaming, keepAudio = true)
+        assertTrue(live.streamed)
+        // No key: the utterance holds its audio for the batch path, and cloud drafts may run.
+        val noKey = CloudSpeech.create(scope, gemini, streaming = true, connector = wire, key = { "" })
+        assertFalse(TurnUtterance(noKey.stt.begin(), noKey, keepAudio = true).streamed)
+        val batch = CloudSpeech.create(scope, gemini, streaming = false)
+        assertFalse(TurnUtterance(batch.stt.begin(), batch, keepAudio = true).streamed)
+        live.cancel()
     }
 
     @Test
