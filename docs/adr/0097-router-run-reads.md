@@ -11,7 +11,7 @@ tags: [adr]
 
 ## Standing
 
-**AMENDED 2026-12-05 (Kevin):** on the phone, a money question's router read may be the money helper, the daily brief may be a router read and marks the turn read-through, and a router read whose result carries `speak_verbatim` is spoken as after the model's own call. Cars and body are not phone router reads yet. See the 2026-12-05 amendment below.
+**AMENDED 2026-12-05 (Kevin):** on the phone, a money question's router read may be the money helper, the daily brief may be a router read and marks the turn read-through, and a router read whose result carries `speak_verbatim` is spoken as after the model's own call. Cars, body and free-text searches are not phone router reads. See the 2026-12-05 amendment below.
 
 **AMENDED 2026-12-04 (Kevin):** router-run reads extend from the engine to the phone's own loop, which stays the brain on the phone ([[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]). Same limits. See the 2026-12-04 amendment below.
 
@@ -88,7 +88,7 @@ Kevin, on plan Q1 (router-run reads, code-said answers and the day follow-up on 
 - **The allow shape.** A read runs only when the whole sentence is one known question, plus at most one day the code resolves itself. Any other word left over means no read, and the model answers as before.
 - **Never third-party text.** No mail, web or news read runs this way ([[0090-no-write-after-third-party-text]]), except the daily brief, which marks the turn read-through (2026-12-05 amendment).
 - **The 2026-12-03 amendment's day follow-up and answers code says** extend to the phone too, under the same honesty rules. So do the two plan picks the engine table lacks: the grocery list read and the time said by code.
-- **The full set comes after the first version lands.** Kevin: *"i waht the full set added once first version lands"*. Then the phone's reads extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. Cars and body wait until each has a read-only path (2026-12-05 amendment). The limits stay: never mail, web or news, the brief excepted; never a write; not a vague ask; never the ID vault ([[0076-the-id-vault]]).
+- **The full set comes after the first version lands.** Kevin: *"i waht the full set added once first version lands"*. Then the phone's reads extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. Of these, cars and body wait until each has a read-only path, and shopping and memory mean the grocery list and the list of all memories, never a search by item or subject (2026-12-05 amendment). The limits stay: never mail, web or news, the brief excepted; never a write; not a vague ask; never the ID vault ([[0076-the-id-vault]]).
 - **The agenda block** ([[0093-voice-agenda-block-is-a-bounded-push-exception]]) does not retire with the phone loop, which stays. By plan pick Q1(c) it stays until router reads on the phone cover today's asks, then retires.
 
 **Two tables.** The rule lives twice: in Kotlin on the phone and in Python on the engine. The shared fixture `shared/router-reads/phrasings.txt` is read by tests on both sides; what it does not pin, and the engine's open wrong reads, are in [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]'s Consequences.
@@ -106,4 +106,7 @@ Asked three numbered points on the phone's full set of router reads, Kevin: *"ye
 **The orchestrator's reading of the standing limits, not a new ruling:**
 
 - **Cars and body are not phone router reads** until each has a read-only path. This narrows the 2026-12-04 full set.
-- **A free-text search** (last bought, memory recall) runs as a router read only when its subject is one clean word, because only then is code's search the same as the model's own. A search that finds nothing is never seeded.
+- **A free-text search is not a phone router read**: last bought by item, memory recall by subject. Code cannot know what the model would have searched for.
+- **A read whose argument is checked against stored data is allowed**, such as a list by its exact name.
+- **A read that fails or finds nothing is never seeded.** The model answers as before.
+- **The full set as it lands:** the calendar and the day, named lists, groceries, to-dos, reminders, the brief, the list of all memories, budget names, and money through the helper.
