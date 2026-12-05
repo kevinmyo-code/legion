@@ -260,23 +260,27 @@ class CloudTtsModelTest {
                 StreamOutcome.HttpError(400, "No matching speaker voice found for name: ${c.voice}")
                     .takeIf { c.voice == "en-xx-invented" }
             }
+            val voiceKept = ConcurrentHashMap<String, ByteArray>()
             val warmer = GeminiTts(
                 refusedVoice, scope, log = { voiceLogs.add(it) }, keepLines = setOf(line),
-                kept = ConcurrentHashMap(), voice = "en-xx-invented",
+                kept = voiceKept, voice = "en-xx-invented",
             )
             assertEquals(1, warmer.warm(listOf(line)))
             withTimeout(5_000) { while (voiceLogs.none { it.startsWith("tts_voice_fallback") }) delay(10) }
             val voiceLine = voiceLogs.single { it.startsWith("tts_voice_fallback") }
             assertTrue(voiceLine, voiceLine.endsWith(" warm=1"))
             assertEquals(null, TurnMark.ofSpeechLine(voiceLine))
+            withTimeout(5_000) { while (voiceKept.isEmpty()) delay(10) }
+            delay(100)
 
             GeminiTts.forgetRefusedVoiceForTest()
             val logs = Collections.synchronizedList(mutableListOf<String>())
             val refusedLite = FakeGemini { c ->
                 if (c.model == lite) StreamOutcome.HttpError(404, "not found") else null
             }
+            val liteKept = ConcurrentHashMap<String, ByteArray>()
             val warmLite = GeminiTts(
-                refusedLite, scope, log = { logs.add(it) }, keepLines = setOf(line), kept = ConcurrentHashMap(),
+                refusedLite, scope, log = { logs.add(it) }, keepLines = setOf(line), kept = liteKept,
                 model = CloudTtsModel.LIGHTER,
             )
             assertEquals(1, warmLite.warm(listOf(line)))
@@ -285,7 +289,10 @@ class CloudTtsModelTest {
             assertEquals("tts_model_fallback from=$lite to=$standard reason=http_404 warm=1", warmLine)
             assertEquals(null, TurnMark.ofSpeechLine(warmLine))
 
-            // A fresh process, so the lighter model is asked again and refused in a turn.
+            // The warm-up done (Standard spoke it, and so parked the lighter model), then a fresh process,
+            // so the lighter model is asked again and refused in a turn.
+            withTimeout(5_000) { while (liteKept.isEmpty()) delay(10) }
+            delay(100)
             GeminiTts.forgetRefusedVoiceForTest()
             logs.clear()
             val spoken = GeminiTts(refusedLite, scope, log = { logs.add(it) }, model = CloudTtsModel.LIGHTER)
