@@ -1,0 +1,211 @@
+package com.kevin.legion.service.cascade
+
+import com.kevin.legion.ai.AgentResult
+import com.kevin.legion.service.TextToolExecutor
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.Collections
+
+/**
+ * [GeminiTextLoop.answer] with a read code ran ahead of round 1 ([RouterReads]): what the model is
+ * sent, how many rounds the turn takes, and what a failed or refused read costs. Invented content only.
+ * Robolectric only for `org.json`.
+ */
+@RunWith(RobolectricTestRunner::class)
+class GeminiTextLoopRouterReadTest {
+
+    private val decls = JSONArray()
+        .put(JSONObject().put("name", "day").put("description", "invented"))
+        .put(JSONObject().put("name", "get_weather").put("description", "invented"))
+    private val prefix = CascadePrefix("model-x", "Invented instruction.", decls)
+    private val asked = JSONArray().put(
+        JSONObject().put("role", "user")
+            .put("parts", JSONArray().put(JSONObject().put("text", "What's on my calendar tomorrow?"))),
+    )
+    private val read = RouterRead(
+        "day", "day", JSONObject().put("action", "read_calendar").put("from", "2026-12-04").put("to", "2026-12-04"),
+    )
+
+    private fun ev(part: JSONObject) = JSONObject().put(
+        "candidates",
+        JSONArray().put(
+            JSONObject().put("content", JSONObject().put("role", "model").put("parts", JSONArray().put(part))),
+        ),
+    )
+    private fun text(t: String) = ev(JSONObject().put("text", t))
+    private fun call(n: String) = ev(
+        JSONObject()
+            .put("functionCall", JSONObject().put("name", n).put("args", JSONObject()))
+            .put("thoughtSignature", "sig"),
+    )
+
+    private class Scripted(vararg steps: Pair<StreamOutcome, List<JSONObject>>) : GeminiStreamTransport {
+        val bodies = Collections.synchronizedList(mutableListOf<JSONObject>())
+        private val queue = ArrayDeque(steps.toList())
+        override suspend fun stream(model: String, body: JSONObject, onEvent: (JSONObject) -> Unit): StreamOutcome {
+            bodies.add(JSONObject(body.toString()))
+            val (outcome, events) = queue.removeFirst()
+            events.forEach(onEvent)
+            return outcome
+        }
+    }
+
+    private fun ok(vararg e: JSONObject) = StreamOutcome.Ok to e.toList()
+
+    private fun loop(t: GeminiStreamTransport) = GeminiTextLoop(
+        transport = t,
+        cache = null,
+        classify = { AgentResult.Failed },
+        isMutating = { _, _ -> false },
+        isReadThrough = CascadeRules::isReadThrough,
+    )
+
+    private class Ran(private val answer: (String) -> JSONObject) : TextToolExecutor {
+        val calls = mutableListOf<Pair<String, JSONObject>>()
+        override suspend fun run(name: String, args: JSONObject, readThrough: Boolean): JSONObject {
+            calls += name to args
+            return answer(name)
+        }
+    }
+
+    private class Heard : GeminiTextLoop.Listener {
+        val routerReads = mutableListOf<RouterRead>()
+        val roundCalls = mutableListOf<List<String>>()
+        val starting = mutableListOf<List<String>>()
+        val results = mutableListOf<String>()
+        val text = StringBuilder()
+        override fun onRouterRead(read: RouterRead) {
+            routerReads += read
+        }
+        override fun onToolCalls(names: List<String>) {
+            roundCalls += names
+        }
+        override fun onToolsStarting(calls: List<Pair<String, JSONObject>>) {
+            starting += calls.map { it.first }
+        }
+        override fun onToolResult(name: String, args: JSONObject, response: JSONObject, ms: Long, writeDone: Boolean) {
+            results += name
+        }
+        override fun onText(delta: String) {
+            text.append(delta)
+        }
+    }
+
+    private val tomorrow = JSONObject().put("success", true)
+        .put("events", JSONArray().put(JSONObject().put("title", "Invented dentist")))
+
+    private fun contentsOf(body: JSONObject): JSONArray = body.getJSONArray("contents")
+
+    @Test
+    fun `a read that came back is the model's own first call, and the turn answers in one round`() = runBlocking {
+        val t = Scripted(ok(text("You have the dentist tomorrow.")))
+        val tools = Ran { tomorrow }
+        val heard = Heard()
+        val r = loop(t).answer(prefix, asked, tools, heard, routed = read)
+
+        assertEquals("one model round", 1, t.bodies.size)
+        assertEquals("You have the dentist tomorrow.", r.text)
+        assertNull(r.failure)
+        val sent = contentsOf(t.bodies[0])
+        assertEquals(3, sent.length())
+        // His turn goes out as it came (the agenda block, when there is one, rides in it unchanged).
+        assertEquals(asked.getJSONObject(0).toString(), sent.getJSONObject(0).toString())
+        val model = sent.getJSONObject(1)
+        assertEquals("model", model.getString("role"))
+        val part = model.getJSONArray("parts").getJSONObject(0)
+        assertEquals("day", part.getJSONObject("functionCall").getString("name"))
+        assertEquals("read_calendar", part.getJSONObject("functionCall").getJSONObject("args").getString("action"))
+        assertEquals(RouterReads.SIGNATURE, part.getString("thoughtSignature"))
+        assertFalse("the injected call carries no id", part.getJSONObject("functionCall").has("id"))
+        val answer = sent.getJSONObject(2)
+        assertEquals("user", answer.getString("role"))
+        val fr = answer.getJSONArray("parts").getJSONObject(0).getJSONObject("functionResponse")
+        assertEquals("day", fr.getString("name"))
+        assertEquals(tomorrow.toString(), fr.getJSONObject("response").toString())
+
+        // A call of this turn: run once through the turn's executor, counted, its result reported.
+        assertEquals(listOf("day"), tools.calls.map { it.first })
+        assertEquals(listOf("day"), r.toolsRan)
+        assertEquals(listOf("day"), heard.results)
+        assertEquals(listOf(read), heard.routerReads)
+        // No round waits on it, so no holding line is asked for.
+        assertTrue(heard.roundCalls.isEmpty() && heard.starting.isEmpty())
+        val o = r.router!!
+        assertTrue(o.ok && o.seeded && !o.refused)
+    }
+
+    @Test
+    fun `a wrong guess costs only the read - the model still calls what it needs`() = runBlocking {
+        val t = Scripted(ok(call("get_weather")), ok(text("Rain, and the dentist.")))
+        val tools = Ran { if (it == "day") tomorrow else JSONObject().put("success", true).put("forecast", "rain") }
+        val r = loop(t).answer(prefix, asked, tools, Heard(), routed = read)
+
+        assertEquals(2, t.bodies.size)
+        assertEquals(listOf("day", "get_weather"), tools.calls.map { it.first })
+        assertEquals(listOf("day", "get_weather"), r.toolsRan)
+        assertTrue(
+            RouterReads.line(RouterReads.Decision.Run(read), r.router, r.toolsRan).endsWith("model_called=get_weather"),
+        )
+    }
+
+    @Test
+    fun `a read that failed is not put in the turn - the model decides, as without one`() = runBlocking {
+        for (failed in listOf<(String) -> JSONObject>(
+            { JSONObject().put("success", false).put("message", "Could not read the calendar.") },
+            { error("invented crash") },
+        )) {
+            val t = Scripted(ok(text("I couldn't read your calendar.")))
+            val r = loop(t).answer(prefix, asked, Ran(failed), Heard(), routed = read)
+            val sent = contentsOf(t.bodies[0]).toString()
+            assertEquals("round 1 is sent exactly as without a read", asked.toString(), sent)
+            val o = r.router!!
+            assertFalse(o.ok || o.seeded)
+            assertEquals("still a call of this turn", listOf("day"), r.toolsRan)
+        }
+    }
+
+    @Test
+    fun `an empty read is handed over as it came, so the model says empty, not unreadable`() = runBlocking {
+        val empty = JSONObject().put("success", true).put("events", JSONArray())
+            .put("message", "Nothing on the calendar for that day.")
+        val t = Scripted(ok(text("Nothing tomorrow.")))
+        val r = loop(t).answer(prefix, asked, Ran { empty }, Heard(), routed = read)
+        val fr = contentsOf(t.bodies[0]).getJSONObject(2).getJSONArray("parts").getJSONObject(0)
+            .getJSONObject("functionResponse")
+        assertEquals(empty.toString(), fr.getJSONObject("response").toString())
+        assertTrue(r.router!!.seeded)
+    }
+
+    @Test
+    fun `a request Google refuses with the read in it is asked again without it`() = runBlocking {
+        val t = Scripted(
+            StreamOutcome.HttpError(400, "Function call is missing a thought_signature") to emptyList(),
+            ok(text("You have the dentist tomorrow.")),
+        )
+        val r = loop(t).answer(prefix, asked, Ran { tomorrow }, Heard(), routed = read)
+        assertEquals(2, t.bodies.size)
+        assertEquals(3, contentsOf(t.bodies[0]).length())
+        assertEquals(asked.toString(), contentsOf(t.bodies[1]).toString())
+        assertNull(r.failure)
+        assertEquals("You have the dentist tomorrow.", r.text)
+        val o = r.router!!
+        assertTrue(o.refused && !o.seeded)
+    }
+
+    @Test
+    fun `without a read the turn is sent as it always was`() = runBlocking {
+        val t = Scripted(ok(text("Hello.")))
+        val r = loop(t).answer(prefix, asked, Ran { tomorrow }, Heard())
+        assertEquals(asked.toString(), contentsOf(t.bodies[0]).toString())
+        assertNull(r.router)
+        assertTrue(r.toolsRan.isEmpty())
+    }
+}
