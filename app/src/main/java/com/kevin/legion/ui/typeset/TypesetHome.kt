@@ -46,6 +46,7 @@ import com.kevin.legion.R
 import com.kevin.legion.assistant.cards.ConversationCard
 import com.kevin.legion.finance.NetCashText
 import com.kevin.legion.ui.assistant.CardStage
+import com.kevin.legion.ui.assistant.TurnTimingUi
 import com.kevin.legion.ui.theme.soft.MsIcon
 import com.kevin.legion.ui.theme.soft.SoftColors
 import com.kevin.legion.ui.theme.soft.TypesetType
@@ -85,7 +86,14 @@ fun TypesetHomeContent(
     cardSerial: Long? = null,
     /** The Call button beside "Type"; null draws none (no earpiece, or the tests' pages). */
     call: CallButtonUi? = null,
+    /** The turn-timing readout ([TurnTimingPage]); while set it takes the page, the cards wait. */
+    timing: TurnTimingUi? = null,
 ) {
+    if (timing != null) {
+        // The small orb: the readout needs the height, and the orb is still the tap to talk.
+        AnswerFrame(phase, status, night, call, actions, modifier, compact = true) { TurnTimingPage(timing, caption) }
+        return
+    }
     if (cards.isNotEmpty()) {
         Answering(cards, cardSerial, phase, status, caption, night, call, actions, modifier)
         return
@@ -320,8 +328,45 @@ private fun Answering(
     actions: TypesetHomeActions,
     modifier: Modifier,
 ) {
+    AnswerFrame(phase, status, night, call, actions, modifier) {
+        CardStage(
+            cards,
+            onClose = actions.onCloseCard,
+            onOpen = actions.onOpenCard,
+            onCloseAll = actions.onDismissCard,
+            modifier = Modifier.weight(1f).padding(top = 8.dp),
+            arrival = cardSerial,
+        )
+        Text(
+            caption.orEmpty(),
+            style = TypesetType.small,
+            color = SoftColors.text,
+            minLines = CAPTION_LINES,
+            maxLines = CAPTION_LINES,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
+    }
+}
+
+/**
+ * The page while a conversation holds it ([Answering], [TurnTimingPage]): the masthead, the small
+ * orb with the state in words, [content] in the height left, and "Type" at the foot.
+ */
+@Composable
+@Suppress("LongParameterList")
+private fun AnswerFrame(
+    phase: OrbPhase,
+    status: String,
+    night: Boolean,
+    call: CallButtonUi?,
+    actions: TypesetHomeActions,
+    modifier: Modifier,
+    compact: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = Gutter)) {
-        val orb = answerOrb(maxHeight)
+        val orb = if (compact) ORB_SHORT else answerOrb(maxHeight)
         Column(Modifier.fillMaxSize()) {
             Masthead(answering = true, night, actions)
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -344,23 +389,7 @@ private fun Answering(
                     call?.let { CallButton(it, actions.onCall, Modifier.padding(start = 12.dp)) }
                 }
             }
-            CardStage(
-                cards,
-                onClose = actions.onCloseCard,
-                onOpen = actions.onOpenCard,
-                onCloseAll = actions.onDismissCard,
-                modifier = Modifier.weight(1f).padding(top = 8.dp),
-                arrival = cardSerial,
-            )
-            Text(
-                caption.orEmpty(),
-                style = TypesetType.small,
-                color = SoftColors.text,
-                minLines = CAPTION_LINES,
-                maxLines = CAPTION_LINES,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            )
+            content()
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TypeButton(actions) }
         }
     }

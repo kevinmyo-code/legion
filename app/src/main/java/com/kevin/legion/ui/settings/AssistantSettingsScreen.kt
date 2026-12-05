@@ -458,12 +458,14 @@ fun AssistantSettingsScreen(
                     },
                 )
 
-                // The phone's own per-turn timing on the conversation screen (TurnTiming). Off by default.
+                // The phone's own per-turn timing on the front page (TurnTimingPage). Off by default.
                 Spacer(Modifier.height(8.dp))
                 VoiceTurnRow(
                     title = "Show turn timing",
-                    explanation = "after each thing you say, show how long it took until the first sound and " +
-                        "until the answer, as measured on this phone. Applies from the next conversation.",
+                    explanation = "during a conversation the front page shows a large counter from when you " +
+                        "stop speaking until the answer starts, then the first sound and where the time went, " +
+                        "as measured on this phone. Takes effect from your next turn, in a conversation " +
+                        "already open too.",
                     enabled = showTurnTiming,
                     onToggle = { on ->
                         TurnTimingSettings.setShow(context, on)
