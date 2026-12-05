@@ -19,6 +19,7 @@ import com.kevin.legion.ai.GeminiKeyProvider
 import com.kevin.legion.ai.GeminiUsageMeter
 import com.kevin.legion.ai.KeyHealth
 import com.kevin.legion.ai.VerbatimSpeech
+import com.kevin.legion.ai.withoutClockNote
 import com.kevin.legion.data.local.LastTalked
 import com.kevin.legion.data.local.VoiceNoteKind
 import com.kevin.legion.voice.VoiceNoteController
@@ -900,7 +901,8 @@ internal class CascadeSession(
             val agenda = async { loadAgenda() }
             val split = base.await()
             val t = System.currentTimeMillis()
-            val live = runCatching { brain.buildLiveContext() }.getOrDefault("")
+            // No clock note: every turn of his carries its own stamp ([CascadePrompt.contents]).
+            val live = runCatching { withoutClockNote(brain.buildLiveContext()) }.getOrDefault("")
             LiveLatency.log(LiveLatency.TAG, "open_live_context_ms=${System.currentTimeMillis() - t}")
             preamble = CascadePrompt.preamble(split.volatile, live)
             agendaRead = agenda.await()
