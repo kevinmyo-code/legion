@@ -839,6 +839,12 @@ class CloudSpeechTest {
     }
 
     @Test
+    fun `with streaming off the mic feeds the batch transcriber itself`() {
+        val cloud = CloudSpeech.create(scope, FakeGemini { _, _, _ -> StreamOutcome.Ok })
+        assertTrue(cloud.stt === cloud.batch)
+    }
+
+    @Test
     fun `a laptop utterance keeps its audio for the cloud, capped, and a cloud one keeps none`() {
         val sent = mutableListOf<Int>()
         val inner = object : SttUtterance {

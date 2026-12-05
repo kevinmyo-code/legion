@@ -32,7 +32,13 @@ import java.util.concurrent.atomic.AtomicInteger
  * key), the same transport the text loop uses, so a test fakes all three with one fake.
  */
 internal class CloudSpeech(
-    override val stt: GeminiStt,
+    /** What the mic feeds live: [batch], or the streaming transcriber ([StreamingGeminiStt]). */
+    override val stt: SpeechToText,
+    /**
+     * The whole-clip transcriber. Callers that push kept audio at once (a draft, a recovery, a retry)
+     * use this one, never [stt]: a stream is only ever fed live by the mic.
+     */
+    val batch: GeminiStt,
     override val tts: GeminiTts,
     private val ownScope: CoroutineScope,
 ) : SpeechBackend {
@@ -67,8 +73,10 @@ internal class CloudSpeech(
             val own = CoroutineScope(
                 parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO,
             )
+            val batch = GeminiStt(transport, own, meter, log, usage = usage, hint = hint, instruction = instruction)
             return CloudSpeech(
-                stt = GeminiStt(transport, own, meter, log, usage = usage, hint = hint, instruction = instruction),
+                stt = batch,
+                batch = batch,
                 tts = GeminiTts(transport, own, meter, log, keepLines = keepLines, voice = voice, usage = usage),
                 ownScope = own,
             )
