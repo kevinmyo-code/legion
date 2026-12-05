@@ -30,9 +30,11 @@ first build; each doubtful class was taken out rather than patched:
 - **Eligibility (reading).** His first turn of a conversation he opened by a tap or the wake word,
   and only when nothing was said to him before it: no greeting or scripted hello played, no line
   queued for the model, no opener (`PhoneCommandConversation`). A tap opens on a chime with no
-  words, so a tapped conversation qualifies; a woken one qualifies only when no words played before
-  his first turn (he talked over the greeting, or the cloud voice's hello was a cue). "Skip it."
-  after a greeting's question is an answer, not a skip. Not on a call, not in a re-woken
+  words, so a tapped conversation qualifies; a woken one qualifies only when no greeting played
+  before his first turn (he talked over it). **One exception: the cloud voice's listening cue.**
+  It is a bundled line of a word or two ("Listening.", "Yes?") that asks nothing in particular, so
+  it does not close the door, and a conversation woken onto it qualifies. "Skip it." after a
+  greeting's question is an answer, not a skip. Not on a call, not in a re-woken
   conversation, not when the engine answers, not when an early draft already asked the model, not
   for words carried from an earlier clip. Later turns stay with the model.
 - **Bluetooth (reading).** Over car Bluetooth too: on the cascade the phone decides every turn on
@@ -45,7 +47,9 @@ first build; each doubtful class was taken out rather than patched:
   closes in code and leaves "never mind" after a question to the model.
 - **Misses on top of the shared matcher (reading).** The shared matcher is untouched, so Live reads
   as before; on the cascade these also miss (`service/cascade/PhoneCommandDoubts.kt`): a night word
-  ("tonight", "at night") with an hour that would read as noon to 5 pm; a transcript ending in a
+  ("tonight", "at night") with an hour that would read as noon to 5 pm, and "evening" with 12 (read
+  as noon); a pause, resume, skip or volume change while an alarm or timer is ringing (it may be
+  meant for the ring, which neither tool touches); a transcript ending in a
   question mark unless it starts with can, could, would or will; any untick wording ("remove the
   tick from groceries"); "again" ("play that again"); two or three words said twice in a row ("ten
   minutes ten minutes"); a bare "go back".
@@ -56,7 +60,9 @@ first build; each doubtful class was taken out rather than patched:
 - **Speech.** The tool's own words ([[0031-speech-honesty-clause]]), in the cascade's voice with its
   fallbacks; a write that went through is told as the model loop tells one (its facts, then its
   words as the write's line), so a reply cut off owes the write and says it at the next thing said.
-  The conversation then ends, as on Live. An early draft never starts for words the matcher would
+  The conversation then ends, as on Live, once those words have played: if he speaks again first,
+  he is answered and the window stays open, and if the voice is lost before they play, the panel
+  has them and the window opens again. An early draft never starts for words the matcher would
   take. The turn timing readout's path says the phone did it with no model.
 - Live's wiring is unchanged.
 
