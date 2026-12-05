@@ -8339,17 +8339,30 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Text replaced, kept here:** ADR 0097's 2026-12-04 amendment said *"Never third-party text. No mail, web or news read runs this way"* and listed cars and body in the full set with no condition; its 2026-12-03 limits said *"never a tool code already speaks verbatim"* with no scope. ADR 0105 restated the full set. CLAUDE.md section 7 said *"Reads only, never third-party text"*.
 - ADR 0097 and ADR 0105 amended 2026-12-05; CLAUDE.md section 7 follows.
 
-## 2026-12-05 - Simple commands on the phone's cascade (Kevin)
+## 2026-12-05 - Simple commands on the phone's cascade
 
 - **Before:** ADR 0088's simple commands (timers, alarms, playback, volume, a named screen, clearing
   ticked lines) were wired only into the Live path, which ADR 0092 retired on the phone. The "Simple
   commands on the phone" switch did nothing on the cascade, the voice the phone uses.
-- **Kevin's words:** *"yes wire it. anything that makes it faster"*, toward the 2x target of
-  2026-12-04 (ADR 0105).
+- **Ruling (Kevin):** *"yes wire it. anything that makes it faster"*, toward the 2x target of
+  2026-12-04 (ADR 0105). That is the whole ruling: wire it into the current voice path.
 - **Built:** the cascade offers his final transcript to the same matcher after the crisis pre-check
   and before any router read or model round; a hit runs the same tool through the turn's own
-  executor and says the tool's own words, then the conversation ends. Builder's picks, recorded in
-  ADR 0088's 2026-12-05 amendment: the transcript replaces Vosk (the speech guard plus a voiced clip
-  for one word stand in for the 0.8 confidence floor); first turn of a tapped or woken conversation
-  only; over car Bluetooth too; dismissals left to the cascade's stop rule. The switch stays off by
+  executor and says the tool's own words, then the conversation ends. The switch stays off by
   default until it has run on the phone.
+- **Recorded by the orchestrator, not ruled** (its reading, in ADR 0088's 2026-12-05 amendment),
+  after a blind review of the first build found three wrong-action paths ("open the garage" opened
+  the Fleet screen; "alarm for 12 tonight" set 12:00; "Skip it." after a greeting's question skipped
+  a track):
+  - what replaced the recogniser's 0.8 confidence: the speech guard every transcript passes, plus a
+    voiced clip for a one-word command;
+  - eligibility: his first turn of a conversation he opened, and only when nothing was said to him
+    before it (no greeting or scripted hello played, no line queued, no opener), so a tap qualifies
+    and a woken conversation only when no words played first;
+  - over car Bluetooth too, unlike Live, because on the cascade the phone decides every turn;
+  - no screen is opened from the cascade (the garage door's sentence, another tool's sentence, an
+    "Opening X." nobody observed, a path that skipped the executor and its audit row);
+  - on top of the shared matcher, which Live keeps as it was: a night word with an hour that would
+    read as afternoon, a question unless it starts with can, could, would or will, any untick
+    wording, "again", and words said twice in a row all go to the model;
+  - a write done on the phone is told as the loop tells one, so a cut-off reply owes it.
