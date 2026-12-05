@@ -172,18 +172,23 @@ class TurnTimingTest {
     }
 
     @Test
-    fun `a failed turn - no answer, so no answer and no total, only what failed`() {
+    fun `a failed turn - no transcript and no answer, so no times for them and no total, only what failed`() {
         start()
-        transcript(2_200, engine = true)
-        marks.mark(TurnMark.Routed(engine = true, draftKept = false))
+        // The session's order when the engine loses a turn: no words came, so no transcript mark.
+        firstSound(TurnGap.BACKCHANNEL, handedMs = 90, heardMs = 120)
+        marks.mark(TurnMark.Failed("transcript"))
         marks.mark(TurnMark.Failed("engine_lost"))
         assertFalse("a failure alone is not the end of the turn's work", turn().isFinal)
         marks.mark(TurnMark.Finish)
         with(turn()) {
             assertEquals(Outcome.FAILED, outcome)
-            assertEquals(listOf("engine_lost"), failed)
+            assertEquals(listOf("transcript", "engine_lost"), failed)
+            assertNull(transcriptAfterDecisionMs)
+            assertNull(speechBackend)
+            assertNull(path)
             assertNull(answerAfterDecisionMs)
             assertNull(totalMs)
+            assertEquals(FirstSound(FirstSound.Kind.ACK, 120), firstSound)
         }
     }
 
