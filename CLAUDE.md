@@ -184,20 +184,14 @@ specifically so the earlier loss cannot repeat. Commit map and ticket changes li
 Kotlin + Compose, one `app` module plus the shared `voice/` module once it is extracted (ADR 0104;
 not yet in the build), Room as the phone's replica, a cascade voice (speech-to-text,
 a Gemini text model with tools, text-to-speech; Gemini Live retired on the phone, ADR 0092),
-and the household's Django engine over Postgres as the system of record (§7, ADR 0044). **Alfred's
-brain moves to the engine (Kevin, 2026-11-17, ADR 0095):** the prompt, the router, the specialist
-agents (ADR 0096) and the model-plus-tools loop run on the engine; the phone is a thin limb (ADR
-0098) that keeps wake word, speech-to-text, text-to-speech, barge-in, the crisis pre-check, the
-confirm UI, phone-only tools through the relay and the ID vault, with **no fallback brain**. Until
-the switch ships (`.scratch/engine-brain/`), the phone's cascade loop still answers. **Speech moves
-to the engine too (Kevin, 2026-11-19, ADR 0104):** speech-to-text and text-to-speech run on the
-engine for the phone, the head unit and the web, on one client contract
-(`docs/contracts/voice-client-v1.md`). From then the phone keeps the mic, end of speech, barge-in,
-playback, the wake word, the confirm UI, phone-only tools and the ID vault; **the crisis pre-check
-moves to the engine**, right after the transcript and before the model. With no network the phone
-has no words to check: no crisis detection is possible offline (a known gap, ADR 0104), and it plays
-the generic "can't reach the engine" clip. Until the phone's engine voice client ships, the phone still runs its
-own speech-to-text, text-to-speech and crisis pre-check, as listed above. **Read
+and the household's Django engine over Postgres as the system of record (§7, ADR 0044). **On the
+phone, Alfred's brain and speech stay on the phone (Kevin, 2026-12-04, ADR 0105):** the phone's
+cascade runs speech-to-text, the model-plus-tools loop, text-to-speech and the crisis pre-check; the
+engine is the system of record and the data API. This reverses, for the phone only, the thin limb
+with no fallback brain (ADR 0095, 0098) and speech on the engine (ADR 0104). The engine brain (ADR
+0095, 0096) still exists. **Not ruled:** whether the web assistant and the head unit keep their
+brain and speech on the engine, and whether the engine brain's code is deleted or kept dark. Ask
+Kevin before changing either. **Read
 `build.gradle.kts` and `gradle/libs.versions.toml` for what is actually in the build** - a list
 here would be wrong within a month, and has been.
 
@@ -391,9 +385,10 @@ here.
   agenda (events, work due today, overdue work: the phone's own read `day read_calendar` makes) in
   his turns, withdrawn on the first write. No other domain may cite it.
   **Router-run reads count as pulled (Kevin, 2026-11-17, ADR 0097):** on
-  the engine, code may run the one read a question plainly asks for before the model's first
-  round, recorded as a tool call of that turn. Reads only; once they answer turns, the agenda block
-  retires. **Router-run reads may also be answered by code with no model round, when the words are
+  the engine and on the phone's own loop (Kevin, 2026-12-04, ADR 0097 amended), code may run the
+  one read a question plainly asks for before the model's first round, recorded as a tool call of
+  that turn. Reads only, never third-party text; the agenda block retires once router reads on the
+  phone cover today's asks. **Router-run reads may also be answered by code with no model round, when the words are
   the whole question (Kevin, 2026-12-04, ADR 0097 amended).**
 - **Lean Room migrations.** Copy generated SQL verbatim, additive only, no destructive fallback.
 - **The household hosts its own server; nothing Kevin-hosted for strangers.** AMENDED 2026-09-08
@@ -542,8 +537,8 @@ here.
     deadline, or its next action, and may never characterise how long it went unattended.
   - **Memory stays anchored to external falsifiable facts** about the car, the statements, the
     receipts. A persona may be fond of the driver; it may not invent unfalsifiable history with them.
-  - **Genuine distress still routes to `ai/CrisisDetector.kt`** (on the engine once ADR 0104's
-    step ships for a client): surface real resources and STOP
+  - **Genuine distress still routes to `ai/CrisisDetector.kt`** (on the phone it stays on the
+    phone, ADR 0105; on a client whose speech runs on the engine it runs on the engine, ADR 0104): surface real resources and STOP
     performing the character. Never counsel, never simulate a professional. This one is not a matter
     of taste - it is the case where staying in character can actually hurt someone.
     **Known gap: the crisis resource is US-only (988).**
@@ -565,9 +560,8 @@ here.
 - [ ] A write path? It is a Django endpoint first and a Kotlin caller second (ADR 0044). The phone
       never writes Postgres directly. An integrity rule that must hold even if Django has a bug is
       SQL shipped by a Django migration; a business rule lives in Django once, never also in Kotlin.
-- [ ] Server down? The phone still reads from Room, queues the write, and says so in words. After
-      the engine-brain switch ships, voice says it cannot reach the engine and answers nothing else
-      (ADR 0095); until then the phone's own loop still answers from Room.
+- [ ] Server down? The phone still reads from Room, queues the write, and says so in words. Voice
+      still answers on the phone's own loop, from Room (Kevin, 2026-12-04, ADR 0105).
 - [ ] New table, view or report? Scoped by household at the one choke point, listed in
       `household.tenancy.TENANT_TABLES`, and covered by the tenancy leak test (ADR 0045). A table
       that can hold private rows reads through `visible()` and is covered by `test_visibility.py`
