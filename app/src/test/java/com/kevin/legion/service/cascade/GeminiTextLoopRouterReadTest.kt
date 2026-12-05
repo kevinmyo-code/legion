@@ -1,6 +1,8 @@
 package com.kevin.legion.service.cascade
 
 import com.kevin.legion.ai.AgentResult
+import com.kevin.legion.service.ReadThroughLedger
+import com.kevin.legion.service.ReadThroughWriteGuard
 import com.kevin.legion.service.TextToolExecutor
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -41,9 +43,9 @@ class GeminiTextLoopRouterReadTest {
         ),
     )
     private fun text(t: String) = ev(JSONObject().put("text", t))
-    private fun call(n: String) = ev(
+    private fun call(n: String, args: JSONObject = JSONObject()) = ev(
         JSONObject()
-            .put("functionCall", JSONObject().put("name", n).put("args", JSONObject()))
+            .put("functionCall", JSONObject().put("name", n).put("args", args))
             .put("thoughtSignature", "sig"),
     )
 
@@ -82,7 +84,11 @@ class GeminiTextLoopRouterReadTest {
         val roundCalls = mutableListOf<List<String>>()
         val starting = mutableListOf<List<String>>()
         val results = mutableListOf<String>()
+        val readThrough = mutableListOf<String>()
         val text = StringBuilder()
+        override fun onReadThrough(source: String) {
+            readThrough += source
+        }
         override fun onRouterRead(read: RouterRead) {
             routerReads += read
         }
@@ -237,5 +243,101 @@ class GeminiTextLoopRouterReadTest {
         assertEquals(asked.toString(), contentsOf(t.bodies[0]).toString())
         assertNull(r.router)
         assertTrue(r.toolsRan.isEmpty())
+    }
+
+    // ---- the brief: outside text, so the read marks the turn exactly as the model's own call would ----
+
+    private val brief = RouterRead("brief", "day", JSONObject().put("action", "get_sitrep"))
+    private val addMilk = JSONObject().put("action", "add").put("list", "Groceries").put("text", "invented milk")
+
+    /** The phone's executor in small: the one write guard every door runs, on [ledger], then the tool. */
+    private class Guarded(private val ledger: ReadThroughLedger, private val heard: String) : TextToolExecutor {
+        val turn = ledger.current()
+        val ran = mutableListOf<String>()
+        val refused = mutableListOf<String>()
+        override suspend fun run(name: String, args: JSONObject, readThrough: Boolean): JSONObject {
+            ReadThroughWriteGuard.check(name, args, readThrough, heard, turn, ledger)?.let {
+                refused += name
+                return it
+            }
+            ran += name
+            return JSONObject().put("success", true).put("text", "Invented brief, with invented news.")
+        }
+    }
+
+    private fun guardedLoop(t: GeminiStreamTransport) = GeminiTextLoop(
+        transport = t,
+        cache = null,
+        classify = { AgentResult.Failed },
+        isMutating = CascadeRules::isWrite,
+        isReadThrough = CascadeRules::isReadThrough,
+    )
+
+    /** One turn: [routed] seeded (or none), then the model's [rounds]; what ran, what was refused, the mark. */
+    private fun briefTurn(routed: RouterRead?, vararg rounds: Pair<StreamOutcome, List<JSONObject>>) = runBlocking {
+        val ledger = ReadThroughLedger()
+        // His words ask for no change: a write in this turn is the model's own, prompted by what it read.
+        val tools = Guarded(ledger, "Give me my brief.")
+        val heard = Heard()
+        val r = guardedLoop(Scripted(*rounds)).answer(prefix, asked, tools, heard, routed = routed)
+        ledger.answered(tools.turn)
+        // His next turn: a write he names himself is still refused (the one-turn carry, ADR 0090).
+        val carried = ReadThroughWriteGuard.check(
+            "manage_checklist", addMilk, false, "Add milk to groceries.", ledger.current(), ledger,
+        )
+        listOf(tools.ran, tools.refused, r.readThrough, heard.readThrough, carried?.optBoolean("read_through"))
+    }
+
+    @Test
+    fun `the brief code read marks the turn - a write after it is refused, this turn and the next (ADR 0090)`() {
+        val seeded = briefTurn(
+            brief,
+            ok(call("manage_checklist", addMilk)),
+            ok(text("Here is the brief.")),
+        )
+        assertEquals(listOf("day"), seeded[0])
+        assertEquals(listOf("manage_checklist"), seeded[1])
+        assertEquals(true, seeded[2])
+        assertEquals(listOf("day"), seeded[3])
+        assertEquals(true, seeded[4])
+        // The same turn with the model calling the brief itself: the same marks, the same refusals.
+        val modelCalled = briefTurn(
+            null,
+            ok(call("day", JSONObject().put("action", "get_sitrep"))),
+            ok(call("manage_checklist", addMilk)),
+            ok(text("Here is the brief.")),
+        )
+        assertEquals(modelCalled, seeded)
+    }
+
+    @Test
+    fun `a calendar code read marks nothing - the write runs`() {
+        val calendar = briefTurn(read, ok(call("manage_checklist", addMilk)), ok(text("Added.")))
+        assertEquals(listOf("day", "manage_checklist"), calendar[0])
+        assertEquals(emptyList<String>(), calendar[1])
+        assertEquals(false, calendar[2])
+        assertEquals(null, calendar[4])
+    }
+
+    // ---- money: the phone says the figure the read made, never the model ----
+
+    @Test
+    fun `a balance code read is said in its own words, and the model's figure after it is not`() = runBlocking {
+        val balance = RouterRead(
+            "balance", "look_up",
+            JSONObject().put("domain", "ask_money").put("question", "What's my balance?").put("intent", "ask"),
+        )
+        val said = "Checking has \$1,195.55 available."
+        val result = JSONObject().put("success", true).put("speak_verbatim", said).put("verbatim_from", "get_balance")
+        val t = Scripted(ok(text("You have \$1,295.55 available. The card payment posts Friday.")))
+        val heard = Heard()
+        val r = loop(t).answer(prefix, asked, Ran { result }, heard, routed = balance)
+        assertEquals("one model round", 1, t.bodies.size)
+        assertTrue(r.verbatimSpoken)
+        assertEquals(1, r.moneyDropped)
+        assertTrue(r.text, r.text.startsWith(said))
+        assertFalse(r.text, r.text.contains("1,295.55"))
+        assertTrue(r.text, r.text.contains("The card payment posts Friday."))
+        assertTrue(heard.text.startsWith(said))
     }
 }

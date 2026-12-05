@@ -494,6 +494,8 @@ class GeminiTextLoop(
             val forModel = ran.result.copy(response = VerbatimSpeech.forModel(ran.result.response))
             contents.put(AgentProtocol.functionResponseContent(listOf(forModel)))
             listener.onRouterRead(read)
+            // A balance or budget the read's own words carry is said by the phone, as after the model's call.
+            speakVerbatim(listOf(ran.result), state, listener)
         } else {
             // Not in the turn, so not one of its calls: round 1 goes as it would have with no read.
             synchronized(state) { state.toolsRan.remove(read.name) }
