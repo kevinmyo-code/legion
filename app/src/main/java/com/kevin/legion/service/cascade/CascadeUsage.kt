@@ -47,7 +47,9 @@ internal data class CallUsage(
         /**
          * From a `usageMetadata` object (null: none came back). Per-modality counts come from
          * `promptTokensDetails` / `candidatesTokensDetails`; a call with no breakdown counts its
-         * prompt as text and its output as [defaultOut] (`TEXT`, or `AUDIO` for TTS).
+         * prompt as [defaultIn] (`TEXT`, or `AUDIO` for the streaming transcriber, whose prompt is his
+         * audio) and its output as [defaultOut] (`TEXT`, or `AUDIO` for TTS). The output count is
+         * `candidatesTokenCount`, else `responseTokenCount` (a Live API message may use the second).
          */
         @Suppress("LongParameterList")
         fun of(
@@ -58,13 +60,19 @@ internal data class CallUsage(
             chars: Int = 0,
             discarded: Boolean = false,
             defaultOut: String = "TEXT",
+            defaultIn: String = "TEXT",
         ): CallUsage {
             if (usage == null) {
                 return CallUsage(kind, model, present = false, audioMs = audioMs, chars = chars, discarded = discarded)
             }
             val prompt = usage.optInt("promptTokenCount")
-            val out = usage.optInt("candidatesTokenCount")
+            val out = if (usage.has("candidatesTokenCount")) {
+                usage.optInt("candidatesTokenCount")
+            } else {
+                usage.optInt("responseTokenCount")
+            }
             val promptAudio = modality(usage, "promptTokensDetails", "AUDIO")
+                .takeIf { usage.has("promptTokensDetails") } ?: if (defaultIn == "AUDIO") prompt else 0
             val promptText = modality(usage, "promptTokensDetails", "TEXT")
                 .takeIf { usage.has("promptTokensDetails") } ?: (prompt - promptAudio)
             val outAudio = modality(usage, "candidatesTokensDetails", "AUDIO")

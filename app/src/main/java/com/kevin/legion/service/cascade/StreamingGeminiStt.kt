@@ -306,7 +306,7 @@ internal class StreamingGeminiStt(
             finalAt = at
             closeSocket()
             val counts = folded()
-            usage(CallUsage.of(CallUsage.STT, LiveSttWire.MODEL, counts, sentBytes / BYTES_PER_MS))
+            usage(CallUsage.of(CallUsage.STT, LiveSttWire.MODEL, counts, sentBytes / BYTES_PER_MS, defaultIn = AUDIO))
             reported = true
             // Metered only on a final: metering marks the key healthy, which a refusal must not.
             meter(LiveSttWire.MODEL, counts)
@@ -378,8 +378,14 @@ internal class StreamingGeminiStt(
             if (reported || sentBytes == 0L) return
             reported = true
             usage(
-                CallUsage.of(CallUsage.STT, LiveSttWire.MODEL, folded(), sentBytes / BYTES_PER_MS, discarded = true)
-                    .copy(failed = failed),
+                CallUsage.of(
+                    CallUsage.STT,
+                    LiveSttWire.MODEL,
+                    folded(),
+                    sentBytes / BYTES_PER_MS,
+                    discarded = true,
+                    defaultIn = AUDIO,
+                ).copy(failed = failed),
             )
         }
 
@@ -437,6 +443,9 @@ internal class StreamingGeminiStt(
 
     companion object {
         private const val KEY_HEADER = "x-goog-api-key"
+
+        /** The transcriber's prompt is his audio: a usage with no breakdown counts it as such. */
+        private const val AUDIO = "AUDIO"
         private const val BYTES_PER_MS = 32
         private const val PERCENT = 100
         private const val NORMAL_CLOSE = 1000
