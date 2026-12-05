@@ -166,9 +166,11 @@ class VoiceSpeedWiringTest {
         val starting = s.substring(s.indexOf("override fun onToolsStarting("))
         val wait = starting.indexOf("awaitBackchannelSpacing()")
         assertTrue(wait >= 0)
-        assertTrue(wait < starting.indexOf("sayToolFiller(plan, reply, record)"))
+        assertTrue(wait < starting.indexOf("sayToolFiller(p, reply, record)"))
         val head = starting.substring(0, starting.indexOf("override fun onToolResult("))
         assertTrue(head.contains("FillerTiming.taskStep("))
+        // The line is built from the calls running when it plays (12-04 review, B1), not the round's first.
+        assertTrue(head.contains("record.running.now(nowMs)"))
         val spacing = bodyOf(s, "awaitBackchannelSpacing")
         assertTrue(spacing.contains("fillerJobs.awaitBackchannel()"))
         assertTrue(spacing.contains("Backchannel.spacingWaitMs("))

@@ -585,8 +585,8 @@ internal class CascadeSession(
         @Volatile var readThrough = false
         @Volatile var fillerPlayed = false
 
-        /** Engine-run tools started and not yet ended (`working` to `tool`): its late line's "still running". */
-        val engineToolsOpen = AtomicInteger(0)
+        /** Calls running now, the phone's and the engine's: what the task line may name ([CallsInFlight]). */
+        val running = CallsInFlight()
 
         /** Words the phone spoke that the model must never read back ([VerbatimSpeech.PRIVATE]). */
         @Volatile var privateSpoken: String? = null
@@ -2991,6 +2991,10 @@ internal class CascadeSession(
         // redaction on the tool it stands for, so a folded mail or brief result is redacted.
         audit.toolCall(id, name, false, args.toString())
         toolsInFlight.incrementAndGet()
+        // Named by the task line only while it runs (12-04 review, B1); a held call never runs.
+        val running = if (held != null) null else record.running.start(
+            ToolFillers.Call(name, args, CascadeRules.isWrite(name, args)), System.currentTimeMillis(),
+        )
         followUpEventAsync(FollowUpWindow.Event.ToolCall)
         if (!speaking) host.phase(Phase.THINKING, "Working...")
         val started = System.currentTimeMillis()
@@ -3014,6 +3018,7 @@ internal class CascadeSession(
             }
         } finally {
             toolsInFlight.decrementAndGet()
+            running?.let(record.running::end)
         }
         audit.toolResult(
             LiveAudit.ToolResult(
@@ -3101,9 +3106,9 @@ internal class CascadeSession(
 
         /** An engine-run tool starts: its line by the engine's own class for it ([ToolFillers.Call.kind]). */
         override fun onEngineToolStarting(name: String, kind: String) {
-            record.engineToolsOpen.incrementAndGet()
-            val write = kind == ToolFillers.KIND_WRITE
-            toolFiller(listOf(ToolFillers.Call(name, JSONObject(), write = write, kind = kind)))
+            val call = ToolFillers.Call(name, JSONObject(), write = kind == ToolFillers.KIND_WRITE, kind = kind)
+            record.running.start(call, System.currentTimeMillis())
+            toolFiller(listOf(call))
         }
 
         private fun toolFiller(calls: List<ToolFillers.Call>) {
@@ -3123,16 +3128,19 @@ internal class CascadeSession(
                 var waited = false
                 while (true) {
                     val step = playGate.withLock {
+                        val nowMs = System.currentTimeMillis()
+                        // The line names a call running now, never the round's first (B1): one read of the set.
+                        val inFlight = record.running.now(nowMs)
+                        val say = inFlight.plan ?: plan.takeIf { it.slow && !waited }
                         val now = FillerTiming.TaskNow(
-                            nowMs = System.currentTimeMillis(), startAtMs = startAt, slow = plan.slow, waited = waited,
-                            sameTurn = turn === record,
-                            toolsRunning = toolsInFlight.get() > 0 || record.engineToolsOpen.get() > 0,
+                            nowMs = nowMs, startAtMs = startAt, slow = plan.slow, waited = waited,
+                            sameTurn = turn === record, toolsRunning = inFlight.running,
                             answerStarted = reply.anyText, played = record.fillerPlayed,
                             lastFillerEndAtMs = lastFillerEndAtMs, holdingSaid = fillerSlots.holding,
-                            linePlaying = taskLinePlaying,
+                            linePlaying = taskLinePlaying, nameable = say != null,
                         )
                         FillerTiming.taskStep(now).also {
-                            if (it == FillerTiming.Step.SAY) sayToolFiller(plan, reply, record)
+                            if (it == FillerTiming.Step.SAY) say?.let { p -> sayToolFiller(p, reply, record) }
                         }
                     }
                     if (step != FillerTiming.Step.WAIT) break
@@ -3157,7 +3165,7 @@ internal class CascadeSession(
         // audit read them). No arguments cross the wire, so `args` is empty; the result body is the
         // engine's own outcome token, redacted by name like any read-through tool's.
         override fun onEngineTool(name: String, ok: Boolean, outcome: String) {
-            record.engineToolsOpen.updateAndGet { (it - 1).coerceAtLeast(0) }
+            record.running.endEngine(name)
             val id = "e${toolSeq.incrementAndGet()}"
             audit.toolCall(id, name, false, "{}")
             val body = JSONObject().put("success", ok).put("outcome", outcome.take(MAX_OUTCOME_CHARS))

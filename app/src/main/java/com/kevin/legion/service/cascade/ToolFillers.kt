@@ -222,8 +222,9 @@ internal object ToolFillers {
     const val SILENT_KEY = "silent"
 
     /**
-     * The line for this round: an engine-slow read first (the one the wait is for), else the first
-     * other call, said late. A write is never slow (the guard may refuse it at once).
+     * The line for these calls: an engine-slow read first (the one the wait is for), else the first
+     * other call, said late. A write is never slow (the guard may refuse it at once). The session asks
+     * it of the calls running when the line plays ([CallsInFlight]), never of a round's first call.
      */
     fun plan(calls: List<Call>): Plan? {
         val keyed = calls.mapNotNull { c -> keyOf(c.name, c.args)?.let { it to c } }

@@ -81,13 +81,17 @@ internal object FillerTiming {
         val lastFillerEndAtMs: Long,
         val holdingSaid: Int,
         val linePlaying: Boolean,
+        /** A running call may be named now ([CallsInFlight.now]): false while every running one is too new. */
+        val nameable: Boolean = true,
     )
 
     /**
      * The task line's rule, the one the session's loop asks at each poll and [turn] asks here. A call
      * that is not slow is not judged before [ToolFillers.FAST_DELAY_MS] (its call may not have reached
      * the executor yet); after that it plays only while a call still runs ([ToolFillers.stillDue]), and
-     * only once its spacing from the last filler has passed ([holdingAtMs]) and no line is playing.
+     * only once its spacing from the last filler has passed ([holdingAtMs]) and no line is playing. While
+     * calls run but none may be named yet ([TaskNow.nameable]), it waits: never a line for a call that
+     * may still be refused.
      */
     fun taskStep(n: TaskNow): Step {
         val due = ToolFillers.stillDue(n.slow && !n.waited, n.sameTurn, n.toolsRunning, n.answerStarted, n.played)
@@ -95,6 +99,7 @@ internal object FillerTiming {
         return when {
             !n.slow && n.nowMs < n.startAtMs + ToolFillers.FAST_DELAY_MS -> Step.WAIT
             !due -> Step.DROP
+            !n.nameable -> Step.WAIT
             spaced -> Step.SAY
             else -> Step.WAIT
         }
