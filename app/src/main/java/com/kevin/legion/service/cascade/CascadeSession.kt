@@ -597,8 +597,8 @@ internal class CascadeSession(
         @Volatile var readThrough = false
         @Volatile var fillerPlayed = false
 
-        /** Engine-run tools started and not yet ended (`working` to `tool`): its late line's "still running". */
-        val engineToolsOpen = AtomicInteger(0)
+        /** Calls running now, the phone's and the engine's: what the task line may name ([CallsInFlight]). */
+        val running = CallsInFlight()
 
         /** Words the phone spoke that the model must never read back ([VerbatimSpeech.PRIVATE]). */
         @Volatile var privateSpoken: String? = null
@@ -3046,6 +3046,11 @@ internal class CascadeSession(
         // redaction on the tool it stands for, so a folded mail or brief result is redacted.
         audit.toolCall(id, name, false, args.toString())
         toolsInFlight.incrementAndGet()
+        // Named by the task line only while it runs (12-04 review, B1). A held or refused call returns
+        // at once, inside the time a call must run before it is named, so it never is ([CallsInFlight]).
+        val running = record.running.start(
+            ToolFillers.Call(name, args, CascadeRules.isWrite(name, args)), System.currentTimeMillis(),
+        )
         followUpEventAsync(FollowUpWindow.Event.ToolCall)
         if (!speaking) host.phase(Phase.THINKING, "Working...")
         val started = System.currentTimeMillis()
@@ -3069,6 +3074,7 @@ internal class CascadeSession(
             }
         } finally {
             toolsInFlight.decrementAndGet()
+            record.running.end(running)
         }
         audit.toolResult(
             LiveAudit.ToolResult(
@@ -3156,9 +3162,9 @@ internal class CascadeSession(
 
         /** An engine-run tool starts: its line by the engine's own class for it ([ToolFillers.Call.kind]). */
         override fun onEngineToolStarting(name: String, kind: String) {
-            record.engineToolsOpen.incrementAndGet()
-            val write = kind == ToolFillers.KIND_WRITE
-            toolFiller(listOf(ToolFillers.Call(name, JSONObject(), write = write, kind = kind)))
+            val call = ToolFillers.Call(name, JSONObject(), write = kind == ToolFillers.KIND_WRITE, kind = kind)
+            record.running.start(call, System.currentTimeMillis())
+            toolFiller(listOf(call))
         }
 
         private fun toolFiller(calls: List<ToolFillers.Call>) {
@@ -3171,29 +3177,33 @@ internal class CascadeSession(
             val plan = ToolFillers.plan(calls) ?: return
             // fillerPlayed is set when a line actually plays ([sayToolFiller]): a fast tool in round 1
             // that never got its line leaves the slow one in round 2 free to say its own.
+            val startAt = System.currentTimeMillis()
             scope.launch(loop) {
-                if (!plan.slow) delay(ToolFillers.FAST_DELAY_MS)
                 awaitBackchannelSpacing()
-                // A holding line like a wait line ([FillerTiming.holdingAtMs]): never on a wait line's heels.
-                // Once it has had to wait, it plays only while its tool still runs, slow or not.
+                // The one task-line rule ([FillerTiming.taskStep]), asked at each poll; the tests ask it too.
                 var waited = false
                 while (true) {
-                    val done = playGate.withLock {
-                        val due = ToolFillers.stillDue(
-                            slow = plan.slow && !waited,
-                            sameTurn = turn === record,
-                            toolsRunning = toolsInFlight.get() > 0 || record.engineToolsOpen.get() > 0,
-                            answerStarted = reply.anyText,
-                            played = record.fillerPlayed,
+                    val step = playGate.withLock {
+                        val nowMs = System.currentTimeMillis()
+                        // The line names a call running now, never the round's first (B1): one read of the set.
+                        val inFlight = record.running.now(nowMs)
+                        val say = inFlight.plan ?: plan.takeIf { it.slow && !waited }
+                        val now = FillerTiming.TaskNow(
+                            nowMs = nowMs, startAtMs = startAt, slow = plan.slow, waited = waited,
+                            sameTurn = turn === record, toolsRunning = inFlight.running,
+                            answerStarted = reply.anyText, played = record.fillerPlayed,
+                            lastFillerEndAtMs = lastFillerEndAtMs, holdingSaid = fillerSlots.holding,
+                            linePlaying = taskLinePlaying, nameable = say != null,
                         )
-                        val at = FillerTiming.holdingAtMs(lastFillerEndAtMs, fillerSlots.holding, task = true)
-                        val spaced = !taskLinePlaying && System.currentTimeMillis() >= at
-                        if (due && spaced) sayToolFiller(plan, reply, record)
-                        !due || spaced
+                        FillerTiming.taskStep(now).also {
+                            if (it == FillerTiming.Step.SAY) say?.let { p -> sayToolFiller(p, reply, record) }
+                        }
                     }
-                    if (done) break
+                    if (step != FillerTiming.Step.WAIT) break
                     waited = true
-                    delay(WAIT_POLL_MS)
+                    // Asked again the moment its call may first be judged, then at the usual poll.
+                    val untilJudged = startAt + ToolFillers.FAST_DELAY_MS - System.currentTimeMillis()
+                    delay(if (!plan.slow && untilJudged > 0) minOf(untilJudged, WAIT_POLL_MS) else WAIT_POLL_MS)
                 }
             }
         }
@@ -3211,7 +3221,7 @@ internal class CascadeSession(
         // audit read them). No arguments cross the wire, so `args` is empty; the result body is the
         // engine's own outcome token, redacted by name like any read-through tool's.
         override fun onEngineTool(name: String, ok: Boolean, outcome: String) {
-            record.engineToolsOpen.updateAndGet { (it - 1).coerceAtLeast(0) }
+            record.running.endEngine(name)
             val id = "e${toolSeq.incrementAndGet()}"
             audit.toolCall(id, name, false, "{}")
             val body = JSONObject().put("success", ok).put("outcome", outcome.take(MAX_OUTCOME_CHARS))
@@ -3280,9 +3290,11 @@ internal class CascadeSession(
         lastToolFiller = line
         val duplex = if (turnTaker?.bargeIn == true) "full" else "half"
         val timing = if (plan.slow) "start" else "late"
+        // Never heard (dropped, or its first audio never came): the slot, the gate and the turn's line are free again.
         val unheard = {
             fillerSlots.giveBack(slot)
             taskLinePlaying = false
+            record.fillerPlayed = false
         }
         if (!reply.filler(line, unheard)) {
             fillerSlots.giveBack(slot)

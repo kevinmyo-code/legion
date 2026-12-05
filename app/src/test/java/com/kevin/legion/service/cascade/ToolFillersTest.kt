@@ -98,7 +98,7 @@ class ToolFillersTest {
         fun plan(name: String, kind: String) =
             ToolFillers.plan(listOf(ToolFillers.Call(name, JSONObject(), kind == ToolFillers.KIND_WRITE, kind)))!!
         assertTrue(plan("web_search", ToolFillers.KIND_SLOW).slow)
-        // Local reads and writes: late, and only while still running (the phone's 700 ms rule).
+        // Local reads and writes: late, and only while still running (the phone's FAST_DELAY_MS rule).
         assertFalse(plan("list_events", "local").slow)
         assertFalse(plan("add_event", ToolFillers.KIND_WRITE).slow)
         assertEquals(ToolFillers.GENERIC, plan("add_event", ToolFillers.KIND_WRITE).lines)
@@ -143,7 +143,8 @@ class ToolFillersTest {
         assertFalse(ToolFillers.plan(listOf(call("car", "action" to "set_odometer", write = true)))!!.slow)
         assertFalse(ToolFillers.plan(listOf(call("day", "action" to "complete_task", write = true)))!!.slow)
         assertFalse(ToolFillers.plan(listOf(call("records")))!!.slow)
-        assertEquals(700L, ToolFillers.FAST_DELAY_MS)
+        // 12-04 review, finding 1: a 300 to 900 ms call never named itself at 700.
+        assertEquals(300L, ToolFillers.FAST_DELAY_MS)
     }
 
     @Test
