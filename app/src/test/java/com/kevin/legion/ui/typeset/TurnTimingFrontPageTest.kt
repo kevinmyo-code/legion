@@ -135,6 +135,33 @@ class TurnTimingFrontPageTest {
         assertTrue("rows give way at 700 dp, and the page says so", assertLeftOutIsSaid())
     }
 
+    /** Three flags is the most the counter block grows by; the window is short enough that rows give way. */
+    @Test
+    @Config(qualifiers = "w384dp-h660dp")
+    fun `on a 660 dp window with three flags the left-out line stays clear of the answer row`() {
+        showWithCall(fellBack = listOf("voice_default", "voice_model"))
+        assertNothingDrawsOverTheAnswerRow()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h620dp")
+    fun `on a 620 dp window with three flags the left-out line stays clear of the answer row`() {
+        showWithCall(fellBack = listOf("voice_default", "voice_model"))
+        assertNothingDrawsOverTheAnswerRow()
+    }
+
+    /**
+     * By position, not size: a split row, or the line saying rows were left out, ends at or above where
+     * the answer row begins. A line with no room to be placed is not drawn at all.
+     */
+    private fun assertNothingDrawsOverTheAnswerRow() {
+        val answerTop = rule.onNodeWithContentDescription("answer: 3.10 seconds").getUnclippedBoundsInRoot().top
+        val above = SPLIT_ROWS.mapNotNull { label ->
+            runCatching { rule.onNode(rowNamed(label)).getUnclippedBoundsInRoot() }.getOrNull()
+        } + listOfNotNull(runCatching { rule.onNodeWithText(LEFT_OUT).getUnclippedBoundsInRoot() }.getOrNull())
+        above.forEach { assertTrue("$it reaches the answer row at $answerTop", it.bottom <= answerTop) }
+    }
+
     private fun showWithCall(fellBack: List<String>) {
         val flagged = write.copy(fellBack = fellBack)
         val earlier = listOf(TurnTimingSamples.finishedChat.copy(id = 5), TurnTimingSamples.finishedChat.copy(id = 6))
