@@ -6,7 +6,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
@@ -83,7 +82,7 @@ internal class StreamingGeminiStt(
         /** This utterance goes over a socket: false once the breaker is open, or with no key. */
         val streaming: Boolean = streamKey != null
         private val audioCh = Channel<ByteArray>(Channel.UNLIMITED)
-        private val inbox = Channel<Heard>(Channel.UNLIMITED)
+        private val inbox = Channel<LiveSttHeard>(Channel.UNLIMITED)
         private val result = CompletableDeferred<SttResult>()
         private val ended = AtomicBoolean(false)
         @Volatile private var endAt = 0L
@@ -143,14 +142,14 @@ internal class StreamingGeminiStt(
         private val id: Int,
         private val streamKey: String?,
         private val audioCh: Channel<ByteArray>,
-        private val inbox: Channel<Heard>,
+        private val inbox: Channel<LiveSttHeard>,
         private val endAt: () -> Long,
         private val stopped: () -> String?,
     ) {
         private val held = ByteArrayOutputStream()
         private var socket: WireSocket? = null
 
-        private var socketNo = 0 // the current socket ([Heard.socket]): a replaced one's messages are dropped
+        private var socketNo = 0 // the current socket ([LiveSttHeard.socket]): a replaced one's messages are dropped
         private var setupDone = false
 
         /** The setup goes without `customVocabulary`: the service refused it ([retryPlain]). */
@@ -207,7 +206,7 @@ internal class StreamingGeminiStt(
             openAt = now()
             socketNo++
             val s = try {
-                connector.connect(LiveSttWire.url(k), emptyList(), Listener(inbox, socketNo))
+                connector.connect(LiveSttWire.url(k), emptyList(), LiveSttListener(inbox, socketNo))
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 dead = if (e is IOException) "open_network" else "open_error"
                 return
@@ -223,7 +222,8 @@ internal class StreamingGeminiStt(
          */
         private fun retryPlain(token: String): Boolean {
             val k = streamKey
-            if (k == null || setupDone || plain || token !in PLAIN_RETRY) return false
+            val refusedWithVocabulary = !setupDone && !plain && token in PLAIN_RETRY
+            if (k == null || !refusedWithVocabulary) return false
             plain = true
             plainRetried = true
             closeSocket()
@@ -261,9 +261,9 @@ internal class StreamingGeminiStt(
 
         /** The next server message within [ms], or null; a timeout never takes a message and drops it. */
         @OptIn(ExperimentalCoroutinesApi::class)
-        private suspend fun receiveWithin(ms: Long): Heard? {
+        private suspend fun receiveWithin(ms: Long): LiveSttHeard? {
             if (ms <= 0) return inbox.tryReceive().getOrNull()
-            return select<Heard?> {
+            return select<LiveSttHeard?> {
                 inbox.onReceive { it }
                 onTimeout(ms) { null }
             }
@@ -298,24 +298,30 @@ internal class StreamingGeminiStt(
             }
         }
 
-        /** Takes in one server message; true when it is a completion. A replaced socket's is dropped. */
-        private fun read(heard: Heard, beforeEnd: Boolean): Boolean {
-            if (heard.socket != socketNo) return false
-            when (val m = heard.msg) {
-                LiveSttWire.Msg.SetupComplete -> if (!setupDone) {
-                    setupDone = true
-                    setupAt = now()
-                    if (plainRetried) {
-                        breaker.preferPlain(now())
-                        log("stt_stream_plain id=$id for_s=${SttStreamBreaker.OFF_MS / MS_PER_S}")
-                    }
-                    // Manual activity mode: the speech opens before any audio; then what was held.
-                    if (socket?.sendText(LiveSttWire.activityStart().toString()) != true) {
-                        refused(if (beforeEnd) "feed_network" else "finish_network")
-                    } else {
-                        send(held.toByteArray(), beforeEnd)
-                    }
-                }
+        /** A message from a socket already replaced ([retryPlain]) is dropped. */
+        private fun read(heard: LiveSttHeard, beforeEnd: Boolean): Boolean =
+            heard.socket == socketNo && read(heard.msg, beforeEnd)
+
+        private fun setUp(beforeEnd: Boolean) {
+            if (setupDone) return
+            setupDone = true
+            setupAt = now()
+            if (plainRetried) {
+                breaker.preferPlain(now())
+                log("stt_stream_plain id=$id for_s=${SttStreamBreaker.OFF_MS / MS_PER_S}")
+            }
+            // Manual activity mode: the speech opens before any audio; then what was held.
+            if (socket?.sendText(LiveSttWire.activityStart().toString()) != true) {
+                refused(if (beforeEnd) "feed_network" else "finish_network")
+            } else {
+                send(held.toByteArray(), beforeEnd)
+            }
+        }
+
+        /** Takes in one server message; true when it is a completion. */
+        private fun read(m: LiveSttWire.Msg, beforeEnd: Boolean): Boolean {
+            when (m) {
+                LiveSttWire.Msg.SetupComplete -> setUp(beforeEnd)
                 // Any answer that refuses the setup refuses every later one: [SETUP_REFUSED] trips at once.
                 is LiveSttWire.Msg.Error -> fail(if (setupDone || m.token in FATAL) m.token else SETUP_REFUSED)
                 is LiveSttWire.Msg.Closed -> fail(closedToken(m.code))
@@ -527,6 +533,13 @@ internal class StreamingGeminiStt(
             )
         }
 
+        /** Which setup the service took: with the vocabulary, without it, or none. */
+        private fun setupKind(): String = when {
+            !setupDone -> "na"
+            plain -> "plain"
+            else -> "vocabulary"
+        }
+
         private fun writeLine() {
             if (written) return
             written = true
@@ -535,32 +548,14 @@ internal class StreamingGeminiStt(
             val heldBytes = held.size()
             val span = firstSentAt?.let { f -> lastSentAt?.let { (it - f).toString() } } ?: "na"
             val pct = if (heldBytes > 0) (sentBeforeEnd * PERCENT / heldBytes).toString() else "na"
-            val setup = if (!setupDone) "na" else if (plain) "plain" else "vocabulary"
             log(
                 "stt_stream id=$id open_ms=${at(openAt)} setup_ms=${at(setupAt)} first_sent_ms=${at(firstSentAt)} " +
                     "last_sent_ms=${at(lastSentAt)} end_sent_ms=${at(endSentAt)} final_ms=${at(finalAt)} " +
                     "span_ms=$span audio_ms=${heldBytes / BYTES_PER_MS} sent_before_end_pct=$pct " +
                     "finals=${finals.size} interim=${if (interimSeen) 1 else 0} " +
                     "usage=${LiveSttWire.usageTotal(usages).third} fallback=${if (fellBack) 1 else 0} " +
-                    "reason=${reason ?: "-"} batch_ms=${batchMs ?: "na"} setup=$setup noise=${breaker.noise()}",
+                    "reason=${reason ?: "-"} batch_ms=${batchMs ?: "na"} setup=${setupKind()} noise=${breaker.noise()}",
             )
-        }
-    }
-
-    /** One server message and the socket it came on ([Actor.socketNo]). */
-    private class Heard(val socket: Int, val msg: LiveSttWire.Msg)
-
-    /** The socket's callbacks only post: every message, and a close with its code. */
-    private class Listener(private val inbox: SendChannel<Heard>, private val socket: Int) : WireListener {
-        override fun onText(text: String) {
-            LiveSttWire.parse(text)?.let { inbox.trySend(Heard(socket, it)) }
-        }
-
-        // The Live API may send its JSON in binary frames.
-        override fun onBinary(bytes: ByteArray) = onText(String(bytes, Charsets.UTF_8))
-
-        override fun onClosed(code: Int, reason: String) {
-            inbox.trySend(Heard(socket, LiveSttWire.Msg.Closed(code)))
         }
     }
 

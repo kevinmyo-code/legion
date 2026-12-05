@@ -25,7 +25,7 @@ internal class SttStreamBreaker {
         val until: Long get() = at + forMs
     }
 
-    private var off: Off? = null
+    private var current: Off? = null
     private var trips = 0
     private var inARow = 0
     private val recent = ArrayDeque<Long>()
@@ -34,7 +34,7 @@ internal class SttStreamBreaker {
 
     /** Why streaming is off at [now], or null while it may stream. A clock that ran backwards ends it. */
     @Synchronized
-    fun off(now: Long): Off? = off?.takeIf { now - it.at in 0 until it.forMs }
+    fun off(now: Long): Off? = current?.takeIf { now - it.at in 0 until it.forMs }
 
     /** The last streamed outcome was a fault, and no prompt final came since: wait only the short wait. */
     @Synchronized
@@ -59,7 +59,7 @@ internal class SttStreamBreaker {
     fun settle(token: String?, now: Long): Off? {
         while (recent.isNotEmpty() && now - recent.first() !in 0 until OFF_MS) recent.removeFirst()
         if (token == null) {
-            off = null
+            current = null
             trips = 0
             inARow = 0
             return null
@@ -84,7 +84,7 @@ internal class SttStreamBreaker {
         if (off(now) != null) return null
         val next = Off(token, now, OFF_MS shl minOf(trips, MAX_DOUBLINGS))
         trips++
-        off = next
+        current = next
         return next
     }
 
