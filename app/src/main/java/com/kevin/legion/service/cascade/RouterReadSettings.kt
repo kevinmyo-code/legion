@@ -3,8 +3,8 @@ package com.kevin.legion.service.cascade
 import android.content.Context
 
 /**
- * The switch for router-run reads on the phone loop ([RouterReads]): on by default, read at each turn,
- * so it is turned off with no new build, from the adb door (`TestTurnProvider`, shell or root only):
+ * The switch for router-run reads on the phone loop ([RouterReads]): on by default, read at each turn.
+ * Settings > Assistant has its row; the adb door (`TestTurnProvider`, shell or root only) sets the same one:
  *
  * `adb shell content call --uri content://com.kevin.legion.testturn --method router_reads --arg on|off|status`
  */
