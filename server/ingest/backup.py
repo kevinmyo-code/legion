@@ -50,7 +50,7 @@ from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 
-from ingest import egress, vault
+from ingest import egress, offsite, vault
 from ingest.drive import FOLDER_MIME, DriveClient, DriveRefused, app_property_clause
 from ingest.jobs import record_not_configured, run_job
 from ingest.models import IngestRun, Outcome, SessionSource, Source
@@ -354,6 +354,7 @@ def run_backup(
     dumper: Callable[[Path], None] = pg_dump,
     version_check: Callable[[], str] | None = None,
     left_out: Callable[[], list[str]] = live_schemas_left_out,
+    offsite_copy: Callable[[Path, str], str] = offsite.push,
 ) -> None:
     """One backup, for `run.household` (the operator household). Raises to
     fail; raises `NeedsLogin` when Google refuses the Drive login."""
@@ -385,6 +386,8 @@ def run_backup(
             egress.record_backup(schemas())
         except DriveRefused as exc:
             raise vault.refuse_session(credential, str(exc)) from exc
+        # ADR 0106: after Drive has it, so the second copy can never cost the first.
+        offsite_line = offsite_copy(path, day)
 
     omitted = left_out()
     run.rows_written = 1
@@ -397,6 +400,7 @@ def run_backup(
             f"Retention trashed {len(trashed)} day folder(s): {', '.join(trashed)}."
             if trashed
             else "",
+            offsite_line,
             MEDIA_NOT_BACKED_UP,
         )
         if part

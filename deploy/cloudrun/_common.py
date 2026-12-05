@@ -160,6 +160,11 @@ OPTIONAL_PLAIN_ENV_VARS = (
     # only the diagnostic, `on` takes spoken turns. A cloud ship carries its value from
     # `deploy/ship_checks.py` SWITCHED_ON.
     "LEGION_AGENTS_STREAM_STT",
+    # ADR 0106: the monthly backup's off-cloud copy to S3 (`server/ingest/offsite.py`). Off unless
+    # all four are set; none is a secret (a bucket, a region, a role ARN and an age PUBLIC key).
+    # Only `backup_nightly` reads them; the service carries them unread.
+    "LEGION_BACKUP_S3_BUCKET", "LEGION_BACKUP_S3_REGION", "LEGION_BACKUP_S3_ROLE_ARN",
+    "LEGION_BACKUP_AGE_RECIPIENT",
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because
