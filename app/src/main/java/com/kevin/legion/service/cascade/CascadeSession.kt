@@ -595,10 +595,11 @@ internal class CascadeSession(
         val voicedMs: Long? = null,
         /** This turn's own readout marks ([TurnTimingMarks]); null for a turn not timed. */
         val timing: TurnTimingMarks? = null,
-        /** [heard] is this clip's own transcript: no words carried from before, none recovered ([PhoneCommands]). */
-        val ownWords: Boolean = false,
     ) {
         val reply = StringBuffer()
+
+        /** [heard] is this clip's own transcript: no words carried from before, none recovered ([PhoneCommands]). */
+        @Volatile var ownWords = false
 
         /** The person's turn number on the shared [ReadThroughLedger], taken as the turn starts (#558). */
         val ledgerTurn = ReadThroughLedger.shared.current()
@@ -2122,12 +2123,8 @@ internal class CascadeSession(
             discardDraftOf(u, "not_answered")
             return
         }
-        val record = TurnRecord(
-            heard,
-            voicedMs = (stt as? SttResult.Text)?.voicedMs,
-            timing = timing,
-            ownWords = stt is SttResult.Text && heard == words.trim(),
-        )
+        val record = TurnRecord(heard, voicedMs = (stt as? SttResult.Text)?.voicedMs, timing = timing)
+        record.ownWords = stt is SttResult.Text && heard == words.trim()
         // Words carried from a dropped turn are not in this audio: the engine gets them as a transcript.
         record.engineUtt = u.engine?.takeIf { heard == words.trim() }
         record.engineHeard = u.engine != null

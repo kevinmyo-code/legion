@@ -72,23 +72,27 @@ internal object PhoneCommands {
         companionName: String,
         ledger: ReadThroughLedger = ReadThroughLedger.shared,
     ): Decision {
-        val gate = when {
-            !turn.on -> "off"
-            !turn.first -> "not_first_turn"
-            !turn.phoneBrain -> "engine"
-            turn.drafted -> "drafted"
-            !turn.ownWords -> "carried_words"
-            else -> null
-        }
+        val gate = gate(turn)
         val matched = if (gate == null) command(heard, companionName) else null
         if (matched == null) return Decision.Miss(gate ?: "not_a_command")
         val action = LocalCommandPlan.of(matched)
+        val unvoiced = oneWord(heard) && (turn.voicedMs ?: 0L) < SttGuard.MIN_VOICED_MS
         val refused = when {
-            oneWord(heard) && (turn.voicedMs ?: 0L) < SttGuard.MIN_VOICED_MS -> "unvoiced"
+            unvoiced -> "unvoiced"
             action is LocalAction.Tool && refusedByGuard(action, heard, companionName, turn, ledger) -> "guard"
             else -> null
         }
         return refused?.let { Decision.Miss(it) } ?: Decision.Hit(matched, action)
+    }
+
+    /** Why [turn] is not one the phone may take, before any word is read; null when it may. */
+    private fun gate(turn: Turn): String? = when {
+        !turn.on -> "off"
+        !turn.first -> "not_first_turn"
+        !turn.phoneBrain -> "engine"
+        turn.drafted -> "drafted"
+        !turn.ownWords -> "carried_words"
+        else -> null
     }
 
     /**
