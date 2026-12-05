@@ -1526,20 +1526,7 @@ internal class CascadeSession(
         pending?.spokenOver = true
         holdFirstHalf(pending)
         val tools = pending?.let { synchronized(it) { it.toolsRan.size } } ?: 0
-        // Decided and marked under the lock an action claims its turn with ([claimWrite]): a draft on
-        // another dispatcher never starts an action in a turn whose words were just merged, nor is a
-        // turn merged whose action just started.
-        val action = synchronized(turnLock) {
-            CascadeRules.newSpeech(
-                turnRunning = turnJob?.isActive == true,
-                replyAudible = speaking,
-                pendingFromUser = pending != null,
-                toolsCalled = tools > 0,
-                writeCalled = pending?.writeCalled == true,
-                bargeIn = turnTaker?.bargeIn == true,
-            ).also { if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true }
-        }
-        when (action) {
+        when (val action = newSpeechFor(pending, tools)) {
             CascadeRules.NewSpeech.MERGE -> {
                 val p = pending ?: return
                 carry = (carry + " " + p.heard).trim()
@@ -1551,6 +1538,22 @@ internal class CascadeSession(
             CascadeRules.NewSpeech.INTERRUPT -> interrupt("speech_during_tools")
             CascadeRules.NewSpeech.NONE -> Unit
         }
+    }
+
+    /**
+     * [CascadeRules.newSpeech] for his new words, decided and a merge marked under the lock an action
+     * claims its turn with ([claimWrite]): a draft on another dispatcher never starts an action in a
+     * turn whose words were just merged, nor is a turn merged whose action just started.
+     */
+    private fun newSpeechFor(pending: TurnRecord?, tools: Int): CascadeRules.NewSpeech = synchronized(turnLock) {
+        CascadeRules.newSpeech(
+            turnRunning = turnJob?.isActive == true,
+            replyAudible = speaking,
+            pendingFromUser = pending != null,
+            toolsCalled = tools > 0,
+            writeCalled = pending?.writeCalled == true,
+            bargeIn = turnTaker?.bargeIn == true,
+        ).also { if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true }
     }
 
     /**

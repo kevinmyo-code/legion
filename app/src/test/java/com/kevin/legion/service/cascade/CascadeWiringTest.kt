@@ -509,13 +509,13 @@ class CascadeWiringTest {
         val claim = bodyOf(s, "claimWrite")
         val lock = claim.indexOf("synchronized(turnLock)")
         assertTrue(claim.indexOf("record.merged") in lock until claim.indexOf("record.writeCalled = true"))
-        val start = s.substring(s.indexOf("private fun onUserTurnStart()"), s.indexOf("private fun holdFirstHalf("))
-        val decided = start.indexOf("val action = synchronized(turnLock) {")
-        assertTrue("the merge is decided under the lock", decided >= 0)
-        val marked = start.indexOf("if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true")
-        assertTrue("and marked under it", marked > start.indexOf("writeCalled = pending?.writeCalled == true", decided))
-        assertTrue(marked < start.indexOf("when (action) {"))
-        assertEquals("merged is set nowhere else in the branch", 1, Regex("merged = true").findAll(start).count())
+        val start = s.substring(s.indexOf("private fun onUserTurnStart()"), s.indexOf("private fun newSpeechFor("))
+        assertTrue(start.contains("when (val action = newSpeechFor(pending, tools)) {"))
+        assertFalse("merged is set nowhere else in the branch", start.contains("merged = true"))
+        val decide = s.substring(s.indexOf("private fun newSpeechFor("), s.indexOf("private fun holdFirstHalf("))
+        assertTrue("the merge is decided under the lock", decide.contains("= synchronized(turnLock) {"))
+        val marked = decide.indexOf("if (it == CascadeRules.NewSpeech.MERGE) pending?.merged = true")
+        assertTrue("and marked under it", marked > decide.indexOf("writeCalled = pending?.writeCalled == true"))
     }
 
     @Test
