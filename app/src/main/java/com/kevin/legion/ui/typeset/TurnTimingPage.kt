@@ -101,22 +101,9 @@ internal fun ColumnScope.TurnTimingPage(
 @Composable
 private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
     val counter = r.counter
-    val label = stringResource(
-        when (counter) {
-            is Counter.Running ->
-                if (r.fromSpeech) R.string.turn_timing_since_speech else R.string.turn_timing_since_decision
-            is Counter.Answer -> R.string.turn_timing_answer_label
-            is Counter.NoAnswer -> R.string.turn_timing_no_answer_label
-        },
-    )
-    val what = stringResource(
-        when (counter) {
-            is Counter.Running -> STAGES.getValue(counter.stage)
-            is Counter.Answer ->
-                if (r.fromSpeech) R.string.turn_timing_from_speech else R.string.turn_timing_from_decision
-            is Counter.NoAnswer -> NO_ANSWER.getValue(counter.why)
-        },
-    )
+    val (labelRes, whatRes) = counterWords(r)
+    val label = stringResource(labelRes)
+    val what = stringResource(whatRes)
     val figure = (counter as? Counter.Answer)?.ms
     val spokenFigure = spoken(figure)
     // Live, the counter says its label and stage once and never its ticking number; stopped, all of it.
@@ -148,6 +135,19 @@ private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
         Text(what, style = ITALIC_BODY, color = SoftColors.text2)
     }
     r.flags.forEach { Text(flagWords(it), style = TypesetType.small, color = SoftColors.caution) }
+}
+
+/** The counter's label and the line under it, as string resources. */
+private fun counterWords(r: TurnReadout): Pair<Int, Int> {
+    val fromSpeech = r.origin == TurnReadout.Origin.SPEECH_END
+    return when (val counter = r.counter) {
+        is Counter.Running ->
+            (if (fromSpeech) R.string.turn_timing_since_speech else R.string.turn_timing_since_decision) to
+                STAGES.getValue(counter.stage)
+        is Counter.Answer -> R.string.turn_timing_answer_label to
+            (if (fromSpeech) R.string.turn_timing_from_speech else R.string.turn_timing_from_decision)
+        is Counter.NoAnswer -> R.string.turn_timing_no_answer_label to NO_ANSWER.getValue(counter.why)
+    }
 }
 
 /** The running figure: the wall clock read on each frame, minus the turn's zero. Never an increment of its own. */
@@ -337,8 +337,6 @@ private fun spoken(ms: Long?): String =
 
 /** Seconds to two places, or a dash for a value the phone did not measure. Never zero for unknown. */
 internal fun seconds(ms: Long?): String = ms?.let { String.format(Locale.US, "%.2f", it / MS_PER_S) } ?: DASH
-
-private val TurnReadout.fromSpeech: Boolean get() = origin == TurnReadout.Origin.SPEECH_END
 
 /** An en dash: the readout's mark for "not measured" (an em dash is never used in copy). */
 internal const val DASH = "–"
