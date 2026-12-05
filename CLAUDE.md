@@ -537,8 +537,8 @@ here.
     deadline, or its next action, and may never characterise how long it went unattended.
   - **Memory stays anchored to external falsifiable facts** about the car, the statements, the
     receipts. A persona may be fond of the driver; it may not invent unfalsifiable history with them.
-  - **Genuine distress still routes to `ai/CrisisDetector.kt`** (on the engine once ADR 0104's
-    step ships for a client): surface real resources and STOP
+  - **Genuine distress still routes to `ai/CrisisDetector.kt`** (on the phone it stays on the
+    phone, ADR 0105; on a client whose speech runs on the engine it runs on the engine, ADR 0104): surface real resources and STOP
     performing the character. Never counsel, never simulate a professional. This one is not a matter
     of taste - it is the case where staying in character can actually hurt someone.
     **Known gap: the crisis resource is US-only (988).**
