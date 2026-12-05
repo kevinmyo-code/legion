@@ -251,7 +251,7 @@ class TurnTimingPageTest {
         measured.forEachIndexed { i, ms ->
             val span = part(i + 1).getUnclippedBoundsInRoot()
             assertEquals("part ${i + 1} starts where the one before ends", left.value, span.left.value, 0.5f)
-            val expected = (bar.right - bar.left).value * ms / measured.sum()
+            val expected = (bar.right - bar.left).value.toDouble() * ms / measured.sum()
             val drawn = (span.right - span.left).value.toDouble()
             assertEquals("part ${i + 1} is its share of the answer", expected, drawn, 1.0)
             left = span.right
