@@ -88,6 +88,43 @@ class ChecklistSeveralLinesTest {
     }
 
     @Test
+    fun `an entry that is not text is refused as that line and never stored`() {
+        // 12-04 review, N8: a number or an object in `items` was stored as its JSON text.
+        val items = JSONArray().put("rope").put(42).put(JSONObject().put("name", "lamp oil"))
+        val r = dispatch(JSONObject().put("action", "add").put("list", "Errands").put("items", items))
+        assertTrue(r.toString(), r.getBoolean("success"))
+        assertEquals(listOf("rope"), lines())
+        assertEquals("rope", r.getString("item"))
+        val missed = r.getJSONArray("not_added")
+        assertEquals(2, missed.length())
+        for (i in 0 until missed.length()) {
+            assertEquals("is not text", missed.getJSONObject(i).getString("why"))
+            assertTrue(missed.getJSONObject(i).getBoolean("unclear"))
+        }
+        // Not understood: the model's question about it is kept for him.
+        assertTrue(r.optBoolean("needs_answer"))
+    }
+
+    @Test
+    fun `only entries that are not text - nothing goes in and nothing is claimed`() {
+        val r = dispatch(
+            JSONObject().put("action", "add").put("list", "Errands").put("items", JSONArray().put(7).put(JSONObject())),
+        )
+        assertFalse(r.getBoolean("success"))
+        assertTrue(r.getString("message"), r.getString("message").startsWith("Nothing was added to \"Errands\""))
+        assertEquals(emptyList<String>(), lines())
+    }
+
+    @Test
+    fun `an add with no lines names items in its refusal`() {
+        // 12-04 review, N7: the refusal named only `text`, though `items` is how several lines go in.
+        val r = dispatch(JSONObject().put("action", "add").put("list", "Errands").put("items", JSONArray()))
+        assertFalse(r.getBoolean("success"))
+        assertTrue(r.getString("message"), r.getString("message").contains("\"items\""))
+        assertEquals(emptyList<String>(), lines())
+    }
+
+    @Test
     fun `a long list is counted in the line, never cut`() {
         val r = add("tent pegs", "lamp oil", "rope", "spare batteries", "sleeping bag liner", "insect spray")
         assertEquals("6 items", r.getString("item"))

@@ -14,10 +14,12 @@ import org.json.JSONObject
  * count, "that" or the list the call itself names, never an item, so it can never name one the call
  * does not contain. A closed set ([ALL]), kept in memory like every tool line ([ScriptedLines.KEEP]).
  *
- * When it plays is the task line's rule ([FillerTiming.taskStep]), not this file's: only while a call
- * still runs [ToolFillers.FAST_DELAY_MS] after it started, so a Room insert that is done in a few ms
- * gets none (code's done line is next) and a write that waits on the network gets this. Null for a
- * call it cannot describe: the tool's own lines ([ToolFillers.LINES]) stand. Pure.
+ * When it plays is the task line's rule ([FillerTiming.taskStep]), not this file's: only for a call
+ * still running [ToolFillers.FAST_DELAY_MS] after it started, and built from that call, the one in
+ * flight when the line plays ([CallsInFlight]), so a Room insert that is done in a few ms gets none
+ * (code's done line is next), a write the rules refused is never named, and a write that waits on the
+ * network gets this. Null for a call it cannot describe: the tool's own lines ([ToolFillers.LINES])
+ * stand. Pure.
  */
 internal object WorkingLine {
     /** The line for this call, or null when there is none of its own. */
@@ -25,7 +27,7 @@ internal object WorkingLine {
         val call = LiveSurface.resolve(name, args)
         val list = listPhrase(call.args.optString("list"))
         return when ("${call.name}/${call.args.optString("action")}") {
-            "manage_checklist/add" -> "Adding ${count(ChecklistAdds.lines(call.args).size)} to $list."
+            "manage_checklist/add" -> adding(call.args, list)
             "manage_checklist/remove" -> "Taking that off $list."
             "manage_checklist/tick" -> TICKING
             "email/draft" -> DRAFTING
@@ -44,6 +46,15 @@ internal object WorkingLine {
     private const val MANY = "those"
 
     private fun count(n: Int): String = COUNTS.getOrNull(n - 1) ?: MANY
+
+    /**
+     * The add's line, counting only the lines that can go in (12-04 review, N1): "add milk and it" says
+     * "Adding that", never "Adding two". None that can go in: no line of its own.
+     */
+    private fun adding(args: JSONObject, list: String): String? {
+        val canGoIn = ChecklistAdds.lines(args).count { !ChecklistAdds.namesNothing(it) }
+        return if (canGoIn == 0) null else "Adding ${count(canGoIn)} to $list."
+    }
 
     /** The two built-in lists by name; any other as "the list", so no line is ever made of his words. */
     private fun listPhrase(list: String): String = when {

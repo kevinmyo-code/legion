@@ -478,8 +478,8 @@ object ScriptedLines {
         val confirmed: Boolean = true,
         /** A router's write (`ask_*`): its own words may carry more than the change ([ClosingRound]). */
         val router: Boolean = false,
-        /** The lines of a several-line add that did not go in (the result's `not_added`), said by name. */
-        val missed: List<String> = emptyList(),
+        /** The lines of a several-line add that did not go in (its `not_added`), as said ([ChecklistAdds.Missed]). */
+        val missed: ChecklistAdds.Missed = ChecklistAdds.Missed.NONE,
     ) {
         /** What code says for it when it went through: a phrase, the generic line, or nothing. */
         val said: Boolean get() = ok && changed && !silent
@@ -564,7 +564,7 @@ object ScriptedLines {
         if (kept.isNotEmpty()) parts += doneText(kept + listOfNotNull("and $more more".takeIf { more > 0 }))
         if (generic) parts += GENERIC_DONE
         // A several-line add that went in only in part: what did not go in is said too, never left to the model.
-        said.filter { it.missed.isNotEmpty() }.forEach { parts += ChecklistAdds.missedLine(it.missed) }
+        said.mapNotNull { it.missed.line() }.forEach { parts += it }
         unconfirmedLine(unsure)?.let { parts += it }
         return parts.joinToString(" ").replace("?", "").ifEmpty { null }
     }

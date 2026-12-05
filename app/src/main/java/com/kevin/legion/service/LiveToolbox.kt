@@ -3369,14 +3369,6 @@ object LiveToolbox {
 
     private fun isGroceriesName(name: String) = name.trim().equals("Groceries", ignoreCase = true)
 
-    /** Whole items that point at something without naming it: never a checklist line on their own. */
-    private val BARE_REFERENCES = setOf(
-        "it", "that", "this", "them", "those", "these", "something", "that one", "this one", "it all", "all of it",
-    )
-
-    private fun isBareReference(text: String): Boolean =
-        text.lowercase().replace(Regex("[^\\p{L}' ]"), " ").trim().replace(Regex("\\s+"), " ") in BARE_REFERENCES
-
     /** `today`/`yesterday` (the only two the tool declares) -> a local epoch day, matching
      * [ChecklistController.tick]/[ChecklistController.untick]'s own `day` parameter. Anything
      * else (blank, or a value the model was not offered) defaults to today rather than failing the
@@ -3500,7 +3492,9 @@ object LiveToolbox {
                 // model can only find by failing.
                 // 12-04: several lines are one call (`items`), so "add A, B and C" is one model round.
                 val lines = ChecklistAdds.lines(args)
-                if (lines.isEmpty()) {
+                // An `items` entry that is not text is refused as that line, never stored as its JSON.
+                val notText = ChecklistAdds.notText(args)
+                if (lines.isEmpty() && notText.isEmpty()) {
                     // Says the parameter, not just the question - CLAUDE.md section 7 wants a
                     // failure that states what did NOT happen AND what would fix it. The "you
                     // sent" clause appears only when the key really was present (empty, since a
@@ -3509,7 +3503,8 @@ object LiveToolbox {
                     val sentEmptyItem = if (args.has("item")) " (you sent \"item\", and it was empty)" else ""
                     return result(
                         false,
-                        "add needs the line in \"text\"$sentEmptyItem; nothing was added to " +
+                        "add needs its lines in \"items\" (or one in \"text\")$sentEmptyItem; " +
+                            "nothing was added to " +
                             "\"${checklist.name}\".",
                     )
                 }
@@ -3523,9 +3518,7 @@ object LiveToolbox {
                 // One line after another, in his order, each at the next position on the list.
                 val first = ChecklistController.itemsFor(context, checklist.id).size
                 val outcomes = lines.mapIndexed { i, line ->
-                    // Phone audit 2026-11-19: a line literally named "it" was added. A closed word list,
-                    // matched on the whole item only, never a reading of what he meant.
-                    if (isBareReference(line)) {
+                    if (ChecklistAdds.namesNothing(line)) {
                         ChecklistAdds.NotAdded(line, ChecklistAdds.NAMES_NOTHING, asks = true)
                     } else {
                         try {
@@ -3547,7 +3540,7 @@ object LiveToolbox {
                     }
                 }
                 // `item` and `list`: what the phone's done line names (2026-11-19), never the message.
-                return ChecklistAdds.result(checklist.name, outcomes)
+                return ChecklistAdds.result(checklist.name, outcomes + notText)
             }
 
             "read" -> {

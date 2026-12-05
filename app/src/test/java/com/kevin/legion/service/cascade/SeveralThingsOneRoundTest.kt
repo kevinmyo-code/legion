@@ -57,7 +57,11 @@ class SeveralThingsOneRoundTest {
     /** The list: refuses any line in [refuse], adds the rest. */
     private fun list(refuse: Set<String>) = TextToolExecutor { _, args, _ ->
         val outcomes = ChecklistAdds.lines(args).map {
-            if (it in refuse) ChecklistAdds.NotAdded(it, ChecklistAdds.NOT_SAVED) else ChecklistAdds.Added(it)
+            when {
+                ChecklistAdds.namesNothing(it) -> ChecklistAdds.NotAdded(it, ChecklistAdds.NAMES_NOTHING, asks = true)
+                it in refuse -> ChecklistAdds.NotAdded(it, ChecklistAdds.NOT_SAVED)
+                else -> ChecklistAdds.Added(it)
+            }
         }
         ChecklistAdds.result("Groceries", outcomes)
     }
@@ -94,6 +98,18 @@ class SeveralThingsOneRoundTest {
         assertNull(r.failure)
         assertEquals("Done: added chicken wings and eggs to Groceries. Peanut butter didn't go in.", r.text)
         assertFalse(r.text, r.text.contains("Added everything"))
+    }
+
+    @Test
+    fun `a line that names nothing - code says what went in, that one was not clear, and the question is kept`() {
+        // 12-04 review, N2: "It didn't go in." named nothing he said, and round 2's question was dropped.
+        val t = Scripted(listOf(addCall("chicken wings", "it", "eggs")), listOf(text("What was the other thing?")))
+        val r = turn(t)
+        assertNull(r.failure)
+        val done = "Done: added chicken wings and eggs to Groceries. One thing wasn't clear, so it didn't go in."
+        assertTrue(r.text, r.text.startsWith(done))
+        assertTrue(r.text, r.text.contains("What was the other thing?"))
+        assertFalse(r.text, r.text.contains("It didn't go in"))
     }
 
     @Test

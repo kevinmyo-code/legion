@@ -104,7 +104,7 @@ class LiveToolboxManageChecklistTest {
 
         assertFalse(result.getBoolean("success"))
         assertEquals(
-            "add needs the line in \"text\"; nothing was added to \"Errands\".",
+            "add needs its lines in \"items\" (or one in \"text\"); nothing was added to \"Errands\".",
             result.getString("message"),
         )
         val checklist = ChecklistController.allChecklists(context).first()
@@ -119,7 +119,7 @@ class LiveToolboxManageChecklistTest {
 
         assertFalse(result.getBoolean("success"))
         assertEquals(
-            "add needs the line in \"text\" (you sent \"item\", and it was empty); " +
+            "add needs its lines in \"items\" (or one in \"text\") (you sent \"item\", and it was empty); " +
                 "nothing was added to \"Errands\".",
             result.getString("message"),
         )

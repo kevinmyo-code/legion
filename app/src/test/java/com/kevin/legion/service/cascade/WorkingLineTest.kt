@@ -33,6 +33,14 @@ class WorkingLineTest {
     }
 
     @Test
+    fun `an add counts only the lines that can go in`() {
+        // 12-04 review, N1: "it" names nothing and never goes in, so it is not counted.
+        assertEquals("Adding that to your grocery list.", add("Groceries", "milk", "it"))
+        assertEquals("Adding two to your grocery list.", add("Groceries", "milk", "that one", "eggs"))
+        assertNull("nothing that can go in: no line of its own", add("Groceries", "it", "that"))
+    }
+
+    @Test
     fun `a change that waits on the network says what is being done`() {
         val send = JSONObject().put("action", "send").put("draft_id", "d1")
         assertEquals("Sending the email.", WorkingLine.of("email", send))
