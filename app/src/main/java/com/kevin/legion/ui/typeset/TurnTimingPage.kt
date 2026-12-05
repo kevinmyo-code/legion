@@ -65,9 +65,10 @@ internal fun ColumnScope.TurnTimingPage(
     caption: String?,
     clock: () -> Long = System::currentTimeMillis,
 ) {
+    // The caption at the size the cards page gives it (14): the A25 has no height to spare here.
     Text(
         caption.orEmpty(),
-        style = TypesetType.body,
+        style = TypesetType.small,
         color = SoftColors.text,
         minLines = CAPTION_LINES,
         maxLines = CAPTION_LINES,
@@ -76,7 +77,7 @@ internal fun ColumnScope.TurnTimingPage(
     )
     // Column measures its children in order, so when a long turn does not fit, the older turns at the
     // foot give way first and the counter never does.
-    Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
+    Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
         HorizontalDivider(thickness = 1.dp, color = SoftColors.text)
         val latest = timing.latest
         if (latest == null) {
@@ -112,10 +113,10 @@ private fun CounterBlock(r: TurnReadout, clock: () -> Long) {
         else -> stringResource(R.string.turn_timing_a11y_counter, label, spokenFigure, what)
     }
     Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clearAndSetSemantics { contentDescription = description },
+        Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics { contentDescription = description },
     ) {
         Text(label.uppercase(Locale.US), style = LABEL, color = SoftColors.text2)
-        Row(Modifier.padding(top = 4.dp)) {
+        Row {
             val color = if (counter is Counter.Running) SoftColors.text2 else SoftColors.text
             val style = COUNTER.copy(color = color)
             if (counter is Counter.Running) {
@@ -178,9 +179,9 @@ private fun FirstSoundBlock(line: FirstSoundLine) {
         is FirstSoundLine.Heard -> stringResource(R.string.turn_timing_a11y_counter, label, spoken(line.ms), what)
         else -> stringResource(R.string.turn_timing_a11y_pair, label, what)
     }
-    HorizontalDivider(Modifier.padding(top = 14.dp), thickness = 1.dp, color = SoftColors.barRule)
+    HorizontalDivider(Modifier.padding(top = 10.dp), thickness = 1.dp, color = SoftColors.barRule)
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics { contentDescription = description },
+        Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -193,7 +194,7 @@ private fun FirstSoundBlock(line: FirstSoundLine) {
 
 @Composable
 private fun SplitTable(s: TurnReadout.Split) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SplitRow(stringResource(R.string.turn_timing_row_deciding), s.deciding)
         SplitRow(stringResource(R.string.turn_timing_row_transcript), s.transcript)
         SplitRow(stringResource(R.string.turn_timing_row_thinking), s.thinking)
@@ -215,7 +216,7 @@ private fun SplitRow(label: String, ms: Long?, sum: Boolean = false) {
     val weight = if (sum) FontWeight.SemiBold else FontWeight.Normal
     val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clearAndSetSemantics { contentDescription = description },
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clearAndSetSemantics { contentDescription = description },
     ) {
         Text(
             label,
@@ -240,7 +241,7 @@ private fun DetailRow(d: Detail) {
     }
     val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))
     Row(
-        Modifier.fillMaxWidth().padding(start = 14.dp, bottom = 2.dp)
+        Modifier.fillMaxWidth().padding(start = 14.dp)
             .clearAndSetSemantics { contentDescription = description },
     ) {
         Text(
