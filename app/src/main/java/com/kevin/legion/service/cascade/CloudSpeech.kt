@@ -661,6 +661,9 @@ internal class GeminiTts(
         /** A warm-up fetch: its own gate, behind every reply ([warmGate]). */
         private val warmUp: Boolean get() = warmKey != null
 
+        /** A warm-up's retry line says so: no turn's reply waited on it ([TurnMark.ofSpeechLine]). */
+        private val warmMark: String get() = if (warmUp) " warm=1" else ""
+
         private val outcome = CompletableDeferred<TtsOutcome>()
         private var job: Job? = null
         private var odd: Byte? = null
@@ -680,8 +683,7 @@ internal class GeminiTts(
                     // One retry for a dropped, hung or server-failed request, only before any audio
                     // played (a retry after that would say the start of the sentence twice).
                     if (CloudSpeechWire.worthRetry(o) && bytes == 0L) {
-                        // A warm-up's says so: no turn's reply waited on it ([TurnMark.ofSpeechLine]).
-                        log("tts_cloud_retry after=${CloudSpeechWire.token(o)}" + if (warmUp) " warm=1" else "")
+                        log("tts_cloud_retry after=${CloudSpeechWire.token(o)}$warmMark")
                         o = request(asked, sentStyle)
                     }
                     finish(
