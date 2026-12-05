@@ -135,13 +135,13 @@ Then ship as usual. The image must include this branch's Dockerfile, which adds 
 
 ## 11. First copy
 
-Run the backup job once instead of waiting for the 1st:
+The simplest way is to wait for the 1st, when the monthly job runs on its own. To see it now, run the job once by hand:
 
 ```
 gcloud run jobs execute legion-worker --region us-south1 --args=manage.py,backup_nightly --wait
 ```
 
-This also writes that day's Drive copy, which is harmless: same-day runs replace each other. In the job's log, the backup line now ends with `Off-cloud copy: s3://.../legion/<date>/legion-<date>.dump.age, N bytes, age-encrypted.` If it says `NOT sent`, the rest of the line says why: an STS refusal means steps 6 and 7 disagree about the uniqueId.
+**A run by hand is a whole backup, with costs.** It pulls a full dump out of Supabase, about 120 MB on the wire, against the monthly egress cap the backup went monthly to save. It also adds a day folder on Drive, and Drive's retention then trashes the oldest of its twelve. Do it once, not as a habit. In the job's log, the backup line now ends with `Off-cloud copy: s3://.../legion/<date>/legion-<date>.dump.age, N bytes, age-encrypted.` If it says `NOT sent`, the rest of the line says why: an STS refusal means steps 6 and 7 disagree about the uniqueId.
 
 Then check it from the AWS side without waiting a day:
 

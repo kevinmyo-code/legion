@@ -34,7 +34,7 @@ Three facts the brief did not have, each checked 2026-12-05:
 | **(b)** The engine pushes: the Cloud Run job's service account presents a Google-signed ID token to AWS STS (`AssumeRoleWithWebIdentity`) and PUTs the encrypted dump | **Chosen.** It reuses the file the job already made: no second `pg_dump`, so no new Supabase egress (the reason the backup went monthly). AWS grants Google the least it can: PUT under one prefix of one bucket, for fifteen minutes. AWS holds no grant into Google at all. |
 | **(c)** A scheduled GitHub Actions job with OIDC to both clouds copies it, and no Lambda | **Rejected.** It has the same Drive problem as (a). Running its own `pg_dump` instead would put database read credentials in GitHub and double the egress. Scheduled workflows also stop after 60 days without a push. |
 
-So the Lambda is not on the data path. It does what a Lambda is good at: **once a day, EventBridge Scheduler runs it**, it finds the newest copy, checks its age (alarm past 34 days), size (alarm under 5 MB) and that it begins with the `age` header, rejecting a plaintext `PGDMP`, and reports `BackupOk`. A CloudWatch alarm emails when `BackupOk` drops below 1 or when a day has no datapoint at all.
+So the Lambda is not on the data path. It does what a Lambda is good at: **once a day, EventBridge Scheduler runs it**, it finds the newest copy, checks its age (alarm past 34 days), size (alarm under 5 MB) and that it begins with the `age` header, rejecting a plaintext `PGDMP`, and reports `BackupOk`. A CloudWatch alarm emails when `BackupOk` drops below 1, and also when the checker stops reporting, counting missing data as a failure. With a one-day period, expect that alarm within about two days.
 
 **Trust.** AWS knows `accounts.google.com` as a built-in web identity provider. The writer role's trust requires `accounts.google.com:aud` (which AWS maps to the token's `azp`) and `accounts.google.com:sub` to equal the service account's numeric uniqueId, and `accounts.google.com:oaud` to equal the audience `legion-backup-s3` (IAM condition keys reference, read 2026-12-05). **The web service runs as the same service account as the job** (`gcloud run ... describe`, 2026-12-05), so it could assume the role too. That is why the role may only PUT: no read, no list, no delete.
 
@@ -49,7 +49,7 @@ So the Lambda is not on the data path. It does what a Lambda is good at: **once 
 - **plan:** read-only, for same-repository pull requests and dispatched runs.
 - **apply:** only for dispatched runs on `dev`. It cannot change itself, the plan role, the OIDC provider or the permissions boundary. Every role it creates or edits must carry the boundary, which caps it at what the slice uses.
 
-Both are explicitly denied reading or deleting a backup. The first apply runs from the household's laptop, because the deploy roles do not exist until it does.
+Both are explicitly denied reading or deleting a backup. The first apply runs from the household's laptop, because the deploy roles do not exist until it does. The engine sends `Content-MD5`, the integrity header S3 requires on a PUT into an Object Lock bucket, plus the signed SHA-256 of the body.
 
 ## Cost per month, with the arithmetic
 
@@ -68,7 +68,7 @@ The prices are AWS's published list prices for `us-east-2`, which match `us-east
 | Google egress from Cloud Run to S3 | 0.052 GiB, inside Cloud Run's free North America egress (unchecked today); $0.006 at $0.12/GiB if not | 0 to 0.006 |
 | **Total** | | **about $0.004, under $0.01** |
 
-**Free-tier caveats.** If something else in the account used up the CloudWatch allowance, the metrics and alarm would add $0.70 ($0.30 x 2 + $0.10). A monthly restore drill of a copy older than 30 days adds Glacier IR retrieval, 0.052 GB x $0.03 = $0.0016. Downloads stay inside the always-free 100 GB of data out. New accounts get credits (research note, `stack-research-1205`). The budget is $5 a month and emails at $1 actual or $5 forecast.
+**Free-tier caveats.** If something else in the account used up the CloudWatch allowance, the metrics and alarm would add $0.70 ($0.30 x 2 + $0.10). A monthly restore drill of a copy older than 30 days adds Glacier IR retrieval, 0.052 GB x $0.03 = $0.0016. Downloads stay inside the always-free 100 GB of data out. New accounts get credits (research note, `stack-research-1205`). The budget is $5 a month and emails at $1 actual or $5 forecast. It counts **gross** cost (credits and refunds excluded), so it still speaks while credits pay the bill.
 
 ## Not moved
 
@@ -76,7 +76,8 @@ The system of record (Supabase Postgres) and the engine (Cloud Run) stay where t
 
 ## Known limits
 
-- **Untested against real AWS.** No account exists. CI proves the Terraform is formatted and valid, and the tests prove the signer, the encryption round trip with the stock `age` CLI, the checker's verdicts and the drill's error rules. The first real PUT, the trust policy and the deploy roles' permissions are first proven at `docs/aws-setup.md` steps 7 to 11.
+- **Untested against real AWS.** No account exists. CI proves the Terraform is formatted and valid, and the tests prove the signer, the encryption round trip with the stock `age` CLI, the checker's verdicts, and the restore drill end to end on a synthetic dump (real `pg_dump`, `pg_restore` and `age`). The engine image's new `age` package is not built by any CI workflow; Debian trixie ships it for amd64 and arm64. The first real PUT, the trust policy and the deploy roles' permissions are first proven at `docs/aws-setup.md` steps 7 to 11.
+- **The S3 copy is still on AWS, and so is the database** (Supabase, `us-east-1`). It sits in a different account and region, but an AWS-wide failure, or a problem with the household's own AWS account, would reach both. The Drive copy is the only copy off AWS, so it is not retired by this.
 - **The copy is only as fresh as the monthly dump**, so up to a month of data loss, the same as Drive.
 - **The copy runs only if the Drive backup succeeded.** It runs after the Drive upload inside the same job, so a dead Drive login means no S3 copy that month. The alarm says so within days. Decoupling them is a follow-up if it ever matters.
 - **Losing the age private key loses every S3 copy.** Keep two offline copies of it, with no exceptions.

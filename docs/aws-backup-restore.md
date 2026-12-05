@@ -2,6 +2,8 @@
 
 This is the restore for the S3 copy that [ADR 0106](adr/0106-off-cloud-backup-copy-on-aws.md) adds. The Drive copy has its own drill, `manage.py restore_backup <date>`, in `server/ingest/management/commands/restore_backup.py`. Setup is [aws-setup.md](aws-setup.md).
 
+CI runs this same script end to end on every change to `deploy/aws/`, against a synthetic dump with real `pg_dump`, `pg_restore` and `age` (`deploy/aws/tests/test_restore_drill_end_to_end.py`).
+
 **What you need:** the AWS CLI signed in (`aws sso login`, profile from setup step 3), the household key file from setup step 4, `age`, and PostgreSQL 17's binaries. Set `LEGION_PG_BIN_DIR` if they are not on PATH. The bucket's name comes from `terraform -chdir=deploy/aws output engine_env`.
 
 **Nothing here touches the live database.** Everything restores into a cluster made for the purpose and deleted after.
@@ -12,7 +14,7 @@ This is the restore for the S3 copy that [ADR 0106](adr/0106-off-cloud-backup-co
 python deploy/aws/restore_drill.py --bucket <bucket> --identity <path to legion-backup.agekey>
 ```
 
-It prints each step and ends with `DRILL PASSED` or `DRILL FAILED: <why>`, and exits non-zero when it fails. Add `--key legion/<date>/legion-<date>.dump.age` to drill an older copy, and `--keep` to keep the decrypted dump and the cluster for a look. `--keep` leaves a **decrypted** copy on disk, so delete it after.
+It prints each step and ends with `DRILL PASSED` or `DRILL FAILED: <why>`, and exits non-zero when it fails. Add `--key legion/<date>/legion-<date>.dump.age` to drill an older copy, use `--file <copy.dump.age>` instead of `--bucket` for a copy already downloaded, and add `--keep` to keep the decrypted dump and the cluster for a look. `--keep` leaves a **decrypted** copy on disk, so delete it after.
 
 Run it after setup, after any change to `deploy/aws/` or `server/ingest/offsite.py`, and once a month after the 1st.
 
@@ -60,7 +62,7 @@ Exactly one error is expected, `schema "public" already exists`, because every n
 
 ```
 pg_restore -l legion.dump | grep -v '^;' | grep -c ' FK CONSTRAINT '
-psql -h localhost -p 55432 -U postgres -d drill -At -c "select count(*) from pg_constraint c join pg_namespace n on n.oid = c.connamespace where c.contype = 'f' and n.nspname in ('django','public','private')"
+psql -h localhost -p 55432 -U postgres -d drill -At -c "select count(*) from pg_constraint c join pg_namespace n on n.oid = c.connamespace where c.contype = 'f' and c.conparentid = 0 and n.nspname in ('django','public','private')"
 ```
 
 Then the rows, one line per table:
