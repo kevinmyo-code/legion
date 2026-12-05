@@ -98,6 +98,57 @@ class CascadeWritesTest {
         assertEquals(ScriptedLines.GENERIC_DONE, ScriptedLines.doneLine(listOf(scan, logged)))
     }
 
+    /**
+     * [CascadeRules.newSpeech] as the session asks it when he starts again: his turn running, nothing
+     * of its reply audible, one call made, and the turn claimed by the rule the executor claims with.
+     */
+    private fun newSpeech(name: String, args: JSONObject, bargeIn: Boolean) = CascadeRules.newSpeech(
+        turnRunning = true, replyAudible = false, pendingFromUser = true,
+        toolsCalled = true, writeCalled = CascadeRules.acts(name, args), bargeIn = bargeIn,
+    )
+
+    // Review 12-05 (r3, finding 8): "Next." then "and turn it up" before the reply was audible skipped
+    // twice. The model's own skip is no write, so its turn was merged with his next words and the merged
+    // turn called it again (the first still ran: a call is never cut). A timer or an alarm the same.
+    @Test
+    fun `a turn whose model called an action that is no write is never merged with his next words`() {
+        val actions = listOf(
+            "control_music" to call("action" to "next"),
+            "control_music" to call("action" to "pause"),
+            "control_music" to call("action" to "volume_up"),
+            "clock" to call("action" to "timer_start", "minutes" to "10"),
+            "clock" to call("action" to "alarm_set", "time" to "07:00"),
+        )
+        for ((name, args) in actions) {
+            assertFalse("$name $args is no write", CascadeRules.isWrite(name, args))
+            assertEquals("$name $args, barge-in on", CascadeRules.NewSpeech.INTERRUPT, newSpeech(name, args, true))
+            assertEquals("$name $args, barge-in off", CascadeRules.NewSpeech.NONE, newSpeech(name, args, false))
+        }
+    }
+
+    @Test
+    fun `a turn that only read still merges with his next words`() {
+        val reads = listOf(
+            "day" to call("action" to "read_calendar", "from" to "today"),
+            "manage_checklist" to call("action" to "read", "list" to "invented"),
+            "clock" to call("action" to "timer_left"),
+            "look_up" to call("domain" to "ask_money", "question" to "invented"),
+            "ask" to call("domain" to "ask_fleet", "question" to "invented", "intent" to "ask"),
+        )
+        for ((name, args) in reads) {
+            for (bargeIn in listOf(true, false)) {
+                assertEquals("$name $args", CascadeRules.NewSpeech.MERGE, newSpeech(name, args, bargeIn))
+            }
+        }
+    }
+
+    @Test
+    fun `a turn that called a write is stopped or finishes as before`() {
+        val add = call("action" to "add", "list" to "invented", "text" to "invented")
+        assertEquals(CascadeRules.NewSpeech.INTERRUPT, newSpeech("manage_checklist", add, bargeIn = true))
+        assertEquals(CascadeRules.NewSpeech.NONE, newSpeech("manage_checklist", add, bargeIn = false))
+    }
+
     private companion object {
         /** Writes said as "That change went through.": no phrase fits them yet (reviewed 2026-11-19). */
         val GENERIC_WRITES = listOf<String>()

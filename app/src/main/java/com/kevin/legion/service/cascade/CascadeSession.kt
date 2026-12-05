@@ -3171,7 +3171,7 @@ internal class CascadeSession(
         }
         // Before anything can run: his next words must never carry a write into a second run. Decided
         // with the resume's takeover under one lock (review of 206a8898); the write itself runs outside it.
-        if (CascadeRules.isWrite(name, args) && !claimWrite(record, name)) {
+        if (CascadeRules.acts(name, args) && !claimWrite(record, name)) {
             return@TextToolExecutor JSONObject().put("success", false).put(PhoneCommands.SUPERSEDED, true)
                 .put("message", "Superseded by his next words: not run. Say nothing about it.")
         }

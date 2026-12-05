@@ -455,6 +455,8 @@ class CascadeWiringTest {
         assertTrue(bodyOf(s, "newTextLoop").contains("isMutating = CascadeRules::isWrite"))
         val exec = bodyOf(s, "executorFor")
         assertTrue(exec.indexOf("claimWrite(record, name)") in 0 until exec.indexOf("runDated("))
+        // The claim is by the rule CascadeWritesTest feeds newSpeech with.
+        assertTrue(exec.contains("if (CascadeRules.acts(name, args) && !claimWrite(record, name))"))
         assertTrue(bodyOf(s, "runDated").contains("host.runTool("))
         assertTrue(bodyOf(s, "claimWrite").contains("record.writeCalled = true"))
     }
