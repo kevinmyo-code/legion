@@ -31,8 +31,8 @@ WHOLE_CLIP = PREFIX + (
     "fallback=0 reason=- batch_ms=na"
 )
 FALLBACK = PREFIX + (
-    "stt_stream id=5 open_ms=-1500 setup_ms=-1200 first_sent_ms=-1200 last_sent_ms=-700 "
-    "end_sent_ms=1 final_ms=3400 span_ms=500 audio_ms=1500 sent_before_end_pct=100 finals=0 "
+    "stt_stream id=5 open_ms=-1500 setup_ms=-1200 first_sent_ms=-1200 last_sent_ms=-100 "
+    "end_sent_ms=1 final_ms=3400 span_ms=1100 audio_ms=1500 sent_before_end_pct=100 finals=0 "
     "interim=0 usage=none fallback=1 reason=final_timeout batch_ms=900"
 )
 
@@ -93,3 +93,44 @@ def test_frames_sent_only_after_the_end_fail_whatever_the_percent_says():
     assert any(line.startswith("NOT STREAMED: id=1") for line in report)
     burst = STREAMED.replace("span_ms=1300", "span_ms=0")
     assert sc.check([burst])[1] == 1
+
+
+def test_frames_sent_over_less_than_half_the_audio_are_a_burst_not_a_stream():
+    # 2 ms of sending for 3200 ms of audio: every frame went out at about one instant.
+    burst = STREAMED.replace("span_ms=1300", "span_ms=2").replace("audio_ms=2400", "audio_ms=3200")
+    report, code = sc.check([burst])
+    assert code == 1
+    assert any(line.startswith("NOT STREAMED: id=1") for line in report)
+    # Half the audio's length exactly is enough.
+    assert sc.check([STREAMED.replace("span_ms=1300", "span_ms=1200")])[1] == 0
+
+
+def test_a_breaker_trip_fails_the_capture_even_beside_a_streamed_turn():
+    off = PREFIX + "stt_stream_off reason=final_timeout off_s=3600"
+    report, code = sc.check([STREAMED, FALLBACK, off])
+    assert code == 1
+    assert "STREAMING OFF: final_timeout" in report
+    skip = PREFIX + "stt_stream_skip id=1 reason=server_error_auth retry_in_s=3412"
+    report, code = sc.check([STREAMED, skip])
+    assert code == 1
+    assert "STREAMING OFF: skip server_error_auth" in report
+
+
+def test_every_turn_falling_back_proves_nothing():
+    report, code = sc.check([FALLBACK, FALLBACK.replace("id=5", "id=7")])
+    assert code == 1
+    assert "NOT PROVEN: no utterance streamed to a final (fallback=0, finals >= 1)" in report
+    # A turn too short to send is fallback=0 with no final: it proves nothing either.
+    short = STREAMED.replace("finals=1", "finals=0").replace("reason=-", "reason=too_short")
+    assert sc.check([short.replace("audio_ms=2400", "audio_ms=150")])[1] == 1
+
+
+def test_a_refused_setup_fails_whatever_the_turn_length():
+    refused = PREFIX + (
+        "stt_stream id=9 open_ms=-600 setup_ms=na first_sent_ms=na last_sent_ms=na end_sent_ms=na "
+        "final_ms=0 span_ms=na audio_ms=600 sent_before_end_pct=0 finals=0 interim=0 usage=none "
+        "fallback=1 reason=setup_refused batch_ms=700 setup=na noise=0"
+    )
+    report, code = sc.check([STREAMED, refused])
+    assert code == 1
+    assert any(line.startswith("NOT STREAMED: id=9") for line in report)
