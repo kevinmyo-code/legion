@@ -10,6 +10,17 @@ import kotlinx.coroutines.delay
  */
 internal object HeadPast {
     /**
+     * The track a watch may start on for a writer that read the write generation [gen]; null once a
+     * flush has cut that writer's reply, so the watch is never armed and no later clip's audio can stamp
+     * a figure on the cut turn. The track is read first: a flush in between bumps the write
+     * generation before the track's, so a stale writer is never read as live.
+     */
+    fun trackFor(p: ReplyPlayer, gen: Int): Int? {
+        val track = p.trackGeneration()
+        return track.takeIf { p.generation() == gen }
+    }
+
+    /**
      * The time the head passed [frames], polled every [pollMs] while [watching] holds, up to [watchMs];
      * null when it did not. A null head is a track not playing yet (still starting): watched on. A head
      * read as [watching] ended is not trusted: it may be a later track's.

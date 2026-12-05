@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -241,6 +242,8 @@ private fun SplitTable(s: TurnReadout.Split) {
  * [rows] in order, each whole or not at all. When they do not all fit, the rows marked in [detail]
  * go first, from the last up, then the others from the last up: no row is ever cut through. A row
  * left out is said in one line under the rest, so the rows shown are never read as the whole sum.
+ * That line is placed only where it fits in the slot, and the slot clips to its bounds, so it never
+ * draws over the answer row under it.
  */
 @Composable
 private fun GiveWayRows(detail: List<Boolean>, modifier: Modifier, rows: @Composable () -> Unit) {
@@ -253,7 +256,7 @@ private fun GiveWayRows(detail: List<Boolean>, modifier: Modifier, rows: @Compos
             overflow = TextOverflow.Ellipsis,
         )
     }
-    Layout(listOf(rows, leftOut), modifier) { (measurables, notes), constraints ->
+    Layout(listOf(rows, leftOut), modifier.clipToBounds()) { (measurables, notes), constraints ->
         val each = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
         val placed = measurables.map { it.measure(each) }
         val note = notes.single().measure(each)
@@ -268,7 +271,8 @@ private fun GiveWayRows(detail: List<Boolean>, modifier: Modifier, rows: @Compos
             height -= placed[i].height
         }
         if (dropped.isNotEmpty()) height += note.height
-        layout(constraints.constrainWidth(placed.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(height)) {
+        val slot = constraints.constrainHeight(height)
+        layout(constraints.constrainWidth(placed.maxOfOrNull { it.width } ?: 0), slot) {
             var y = 0
             placed.forEachIndexed { i, row ->
                 if (i !in dropped) {
@@ -276,7 +280,7 @@ private fun GiveWayRows(detail: List<Boolean>, modifier: Modifier, rows: @Compos
                     y += row.height
                 }
             }
-            if (dropped.isNotEmpty()) note.placeRelative(0, y)
+            if (dropped.isNotEmpty() && y + note.height <= slot) note.placeRelative(0, y)
         }
     }
 }

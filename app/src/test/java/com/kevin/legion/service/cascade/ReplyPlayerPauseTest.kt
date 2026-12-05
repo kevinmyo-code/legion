@@ -89,6 +89,30 @@ class ReplyPlayerPauseTest {
         }
 
     @Test
+    fun `a flush while the answer waits behind a clip arms no watch, so a later clip stamps nothing`() =
+        runBlocking {
+            // Turn-timing review r2, N1: the answer's first play waits on the gate behind a filler; a tap
+            // flushes meanwhile. The stale writer must not arm a watch that the next reply's ack satisfies.
+            val p = started()
+            val gen = p.generation()
+            assertEquals("a live writer is given the track", p.trackGeneration(), HeadPast.trackFor(p, gen))
+            p.flush()
+            assertNull("the cut writer's watch is never armed", HeadPast.trackFor(p, gen))
+            // The next reply's clip plays past the cut turn's mark: nothing is watching for it.
+            assertTrue(p.write(pcm(200), p.generation()))
+            val next = HeadPast.trackFor(p, p.generation())
+            assertEquals("a later reply's writer is live again", p.trackGeneration(), next)
+        }
+
+    @Test
+    fun `a rebuild alone leaves the writer live, so its watch still arms`() {
+        val p = started()
+        val gen = p.generation()
+        p.rebuild()
+        assertEquals(p.trackGeneration(), HeadPast.trackFor(p, gen))
+    }
+
+    @Test
     fun `a write while paused waits for the resume, then finishes`() {
         val p = started()
         assertTrue(p.pause(p.generation()))
