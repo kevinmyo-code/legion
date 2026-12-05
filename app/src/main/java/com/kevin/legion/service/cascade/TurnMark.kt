@@ -141,7 +141,10 @@ internal sealed interface TurnMark {
         override fun applyTo(t: TurnTiming) = t.copy(failed = t.failed + what)
     }
 
-    /** A fallback: `voice_default` (the cloud voice's default voice), `voice_to_cloud` (a reply said again). */
+    /**
+     * A fallback: `voice_default` (the cloud voice's default voice), `voice_model` (its standard model),
+     * `voice_to_cloud` (a reply said again).
+     */
     data class FellBack(val what: String) : TurnMark {
         override fun applyTo(t: TurnTiming) = t.copy(fellBack = t.fellBack + what)
     }
