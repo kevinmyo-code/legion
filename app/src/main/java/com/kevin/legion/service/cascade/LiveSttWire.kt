@@ -191,3 +191,4 @@ internal object LiveSttWire {
         if (running) return Triple(counts.last().first, counts.last().second, "last")
         return Triple(counts.sumOf { it.first }, counts.sumOf { it.second }, "sum")
     }
+}
