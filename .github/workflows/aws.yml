@@ -4,8 +4,8 @@
 #   check  - always, no credentials: terraform fmt and validate, the checker Lambda's tests, and the
 #            engine's off-cloud step tests with the stock age CLI installed (so the round trip
 #            through the real tool cannot skip here).
-#   plan   - a same-repo pull request or a dispatched run, ONLY when the repository variables
-#            below exist. Read-only role, -lock=false.
+#   plan   - a same-repo pull request, or a run dispatched on dev (the plan role trusts only
+#            those two), ONLY when the repository variables below exist. Read-only, -lock=false.
 #   apply  - a dispatched run with action=apply on dev, ONLY when the variables exist.
 #
 # Inert until set up: with no AWS_ACCOUNT_ID variable (a fork, a stranger's clone, this repository
@@ -80,19 +80,26 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install age and the test tools
+      # PostgreSQL: the runner image ships one (service off); install it only if a future image
+      # does not. The drill's end-to-end test needs initdb, pg_ctl, pg_dump, pg_restore and psql.
+      - name: Install age, PostgreSQL binaries and the test tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends age
+          ls -d /usr/lib/postgresql/*/bin >/dev/null 2>&1             || sudo apt-get install -y -qq --no-install-recommends postgresql postgresql-contrib
+          pg_bin=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
+          echo "LEGION_PG_BIN_DIR=$pg_bin" >> "$GITHUB_ENV"
           age --version
+          "$pg_bin/postgres" --version
           python -m pip install --quiet pytest==8.4.2 requests==2.34.2
 
       # The engine's test file needs no database and no Django: -p no:django and --noconftest keep
       # pytest-django's settings import out of it. LEGION_REQUIRE_AGE turns the age round trip's
-      # skip into a failure.
+      # skip into a failure, and LEGION_REQUIRE_PG does the same for the drill's end-to-end test.
       - name: Tests
         env:
           LEGION_REQUIRE_AGE: "1"
+          LEGION_REQUIRE_PG: "1"
         run: |
           python -m pytest deploy/aws/lambda/tests deploy/aws/tests --junitxml=aws-lambda-junit.xml || true
           (cd server && python -m pytest -p no:django --noconftest tests/test_offsite.py --junitxml=../aws-offsite-junit.xml) || true
@@ -135,7 +142,7 @@ jobs:
     needs: [check, gate]
     if: >-
       needs.gate.outputs.configured == 'true' && (
-        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev') ||
         (github.event_name == 'pull_request' &&
          github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
