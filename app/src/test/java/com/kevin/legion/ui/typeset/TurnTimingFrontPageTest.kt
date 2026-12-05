@@ -129,10 +129,38 @@ class TurnTimingFrontPageTest {
 
     @Test
     @Config(qualifiers = "w384dp-h700dp")
-    fun `on a 700 dp window the counter and the answer row stay whole, and the page says rows were left out`() {
+    fun `on a 700 dp window the counter and the answer row stay whole, and rows give way clear of the answer`() {
         showWithCall(fellBack = listOf("voice_default"))
         assertTheAnswerStaysWhole()
-        assertTrue("rows give way at 700 dp, and the page says so", assertLeftOutIsSaid())
+        assertTrue("rows give way at 700 dp", assertLeftOutIsSaid())
+        assertNothingDrawsOverTheAnswerRow()
+    }
+
+    /** Three flags is the most the counter block grows by; the window is short enough that rows give way. */
+    @Test
+    @Config(qualifiers = "w384dp-h660dp")
+    fun `on a 660 dp window with three flags the left-out line stays clear of the answer row`() {
+        showWithCall(fellBack = listOf("voice_default", "voice_model"))
+        assertNothingDrawsOverTheAnswerRow()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h620dp")
+    fun `on a 620 dp window with three flags the left-out line stays clear of the answer row`() {
+        showWithCall(fellBack = listOf("voice_default", "voice_model"))
+        assertNothingDrawsOverTheAnswerRow()
+    }
+
+    /**
+     * By position, not size: a split row, or the line saying rows were left out, ends at or above where
+     * the answer row begins. A line with no room to be placed is not drawn at all.
+     */
+    private fun assertNothingDrawsOverTheAnswerRow() {
+        val answerTop = rule.onNodeWithContentDescription("answer: 3.10 seconds").getUnclippedBoundsInRoot().top
+        val above = SPLIT_ROWS.mapNotNull { label ->
+            runCatching { rule.onNode(rowNamed(label)).getUnclippedBoundsInRoot() }.getOrNull()
+        } + listOfNotNull(runCatching { rule.onNodeWithText(LEFT_OUT).getUnclippedBoundsInRoot() }.getOrNull())
+        above.forEach { assertTrue("$it reaches the answer row at $answerTop", it.bottom <= answerTop) }
     }
 
     private fun showWithCall(fellBack: List<String>) {
@@ -159,13 +187,15 @@ class TurnTimingFrontPageTest {
 
     /**
      * Every split row is drawn, or the line saying some were left out is: the rows shown are never
-     * read as the whole sum. True when rows were left out.
+     * read as the whole sum. A slot with no room even for that line draws no row and no line. True
+     * when rows were left out.
      */
     private fun assertLeftOutIsSaid(): Boolean {
         val shown = SPLIT_ROWS.filter { label -> drawn { rule.onNode(rowNamed(label)) } }
         val said = drawn { rule.onNodeWithText(LEFT_OUT) }
-        assertEquals("rows drawn: $shown", shown.size < SPLIT_ROWS.size, said)
-        return said
+        val left = shown.size < SPLIT_ROWS.size
+        if (shown.isNotEmpty()) assertEquals("rows drawn: $shown", left, said)
+        return left
     }
 
     private fun drawn(node: () -> SemanticsNodeInteraction): Boolean =
