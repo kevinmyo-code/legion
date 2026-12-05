@@ -35,6 +35,7 @@
     <string name="turn_timing_sub_round">model round %1$d, first token</string>
     <string name="turn_timing_sub_round_drafted">model round %1$d, early draft</string>
     <string name="turn_timing_sub_engine_rounds">model rounds, on the engine</string>
+    <string name="turn_timing_rows_left_out">Rows left out for room: not the whole sum.</string>
 
     <string name="turn_timing_path_line">%1$s, %2$s transcript, %3$s voice</string>
     <string name="turn_timing_path_phone">phone loop</string>

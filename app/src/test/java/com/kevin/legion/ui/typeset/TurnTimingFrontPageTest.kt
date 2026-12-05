@@ -2,9 +2,13 @@ package com.kevin.legion.ui.typeset
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -110,21 +114,76 @@ class TurnTimingFrontPageTest {
     @Test
     @Config(qualifiers = "w384dp-h752dp")
     fun `in the A25's real window, with the Call button and two flags, the answer row and path stay whole`() {
-        val flagged = write.copy(fellBack = listOf("voice_default"))
+        showWithCall(fellBack = listOf("voice_default"))
+        assertTheAnswerStaysWhole()
+        assertLeftOutIsSaid()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h752dp")
+    fun `with three flags the counter and the answer row stay whole`() {
+        showWithCall(fellBack = listOf("voice_default", "voice_model"))
+        rule.onNodeWithText("Fell back: the cloud voice's standard model").assertIsDisplayed()
+        assertTheAnswerStaysWhole()
+        assertLeftOutIsSaid()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h700dp")
+    fun `on a 700 dp window the counter and the answer row stay whole, and the page says rows were left out`() {
+        showWithCall(fellBack = listOf("voice_default"))
+        assertTheAnswerStaysWhole()
+        assertTrue("rows give way at 700 dp, and the page says so", assertLeftOutIsSaid())
+    }
+
+    private fun showWithCall(fellBack: List<String>) {
+        val flagged = write.copy(fellBack = fellBack)
         val earlier = listOf(TurnTimingSamples.finishedChat.copy(id = 5), TurnTimingSamples.finishedChat.copy(id = 6))
         show(TurnReadouts.of(earlier + flagged), call = CallButtonUi("Call", enabled = true, detail = "Call, earpiece"))
         rule.onNodeWithContentDescription("Call, earpiece").assertIsDisplayed()
-        rule.onNodeWithContentDescription(
+    }
+
+    /** The big counter, the flags, the answer row and the path line, each drawn whole. */
+    private fun assertTheAnswerStaysWhole() {
+        val counter = rule.onNodeWithContentDescription(
             "answer, first word heard: 3.10 seconds, from the end of your speech",
         ).assertIsDisplayed().assertHeightIsAtLeast(120.dp)
+        assertUncut("the big counter", counter)
         rule.onNodeWithText("Asked again: the transcript").assertIsDisplayed()
         rule.onNodeWithText("Fell back: the cloud voice's default voice").assertIsDisplayed()
         val answer = rule.onNodeWithContentDescription("answer: 3.10 seconds")
         assertTrue(placesOnThePage(), answer.isDisplayed())
         answer.assertHeightIsAtLeast(20.dp)
+        assertUncut("the answer row", answer)
         // The path line is measured after every row above it: whole, it means none of them was cut.
         val path = rule.onNodeWithText("phone loop, cloud transcript, cloud voice").assertIsDisplayed()
         assertFalse("the path line is cut through", layoutOf(path).didOverflowHeight)
+    }
+
+    /** [node] is drawn to its full height: nothing above it or the page's edge clips it. */
+    private fun assertUncut(what: String, node: SemanticsNodeInteraction) {
+        val shown = node.getBoundsInRoot()
+        val whole = node.getUnclippedBoundsInRoot()
+        val tall = (whole.bottom - whole.top).value
+        assertEquals("$what is clipped: $shown of $whole", tall, (shown.bottom - shown.top).value, 0.5f)
+    }
+
+    /**
+     * Every split row is drawn, or the line saying some were left out is: the rows shown are never
+     * read as the whole sum. True when rows were left out.
+     */
+    private fun assertLeftOutIsSaid(): Boolean {
+        val shown = SPLIT_ROWS.filter { label -> drawn { rule.onNode(rowNamed(label)) } }
+        val said = drawn { rule.onNodeWithText(LEFT_OUT) }
+        assertEquals("rows drawn: $shown", shown.size < SPLIT_ROWS.size, said)
+        return said
+    }
+
+    private fun drawn(node: () -> SemanticsNodeInteraction): Boolean =
+        runCatching { node().isDisplayed() }.getOrDefault(false)
+
+    private fun rowNamed(label: String) = SemanticsMatcher("a split row named $label") { n ->
+        n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("$label: ") }
     }
 
     /** Where each block landed, said when the answer row is not drawn, so a miss names its cause. */
@@ -150,6 +209,13 @@ class TurnTimingFrontPageTest {
 
     private companion object {
         const val FRAME_MS = 800L
+        const val LEFT_OUT = "Rows left out for room: not the whole sum."
+
+        /** The worst turn's split rows above the answer row, in order. */
+        val SPLIT_ROWS = listOf(
+            "deciding you had finished", "transcript", "thinking", "model round 1, first token", "add_checklist_item",
+            "model round 2, first token", "voice", "sentence wait and playback",
+        )
         val GLANCE = TypesetGlance(
             dateline = "Monday, 9 November",
             time = "14:20",
