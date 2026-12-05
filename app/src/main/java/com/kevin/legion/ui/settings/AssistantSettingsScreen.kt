@@ -3,6 +3,7 @@ package com.kevin.legion.ui.settings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import com.kevin.legion.service.WakeEngineKind
 import com.kevin.legion.service.WakeWordEngine
 import com.kevin.legion.service.WakeWordPreferences
 import com.kevin.legion.service.cascade.RouterReadSettings
+import com.kevin.legion.service.cascade.SttStreamBreaker
 import com.kevin.legion.service.cascade.TurnTimingSettings
 import com.kevin.legion.service.cascade.VoiceEngineSettings
 import com.kevin.legion.service.conversationlog.ConversationLog
@@ -57,6 +59,7 @@ import com.kevin.legion.util.Temp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 
 /**
  * "Assistant" - the first of the five subscreens `settings/` split into (command-center ticket 02,
@@ -106,6 +109,11 @@ fun AssistantSettingsScreen(
     var bargeIn by remember { mutableStateOf(VoiceTurnSettings.bargeIn(context)) }
     var speculate by remember { mutableStateOf(VoiceEngineSettings.speculate(context)) }
     var streamStt by remember { mutableStateOf(VoiceEngineSettings.streamStt(context)) }
+    // Why streaming is paused after faults and until when, or null ([SttStreamBreaker.pausedWords]).
+    fun streamPausedNow() = SttStreamBreaker.PROCESS.pausedWords(
+        SystemClock.elapsedRealtime(), System.currentTimeMillis(), ZoneId.systemDefault(),
+    )
+    var streamPaused by remember { mutableStateOf(streamPausedNow()) }
     var timeOfDayLines by remember { mutableStateOf(VoiceEngineSettings.timeOfDayLines(context)) }
     var routerReads by remember { mutableStateOf(RouterReadSettings.on(context)) }
     var bluetoothMic by remember { mutableStateOf(VoiceTurnSettings.bluetoothMic(context)) }
@@ -295,7 +303,11 @@ fun AssistantSettingsScreen(
                     onToggle = { on ->
                         VoiceEngineSettings.setStreamStt(context, on)
                         streamStt = on
+                        // Off then on again: a pause after faults is cleared, and streaming is tried at once.
+                        if (on) SttStreamBreaker.PROCESS.reset()
+                        streamPaused = streamPausedNow()
                     },
+                    note = streamPaused?.takeIf { streamStt },
                 )
 
                 // #521 (Kevin, 12-04): time-of-day holding lines, on by default.

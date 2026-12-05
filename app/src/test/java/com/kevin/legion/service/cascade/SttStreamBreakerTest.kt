@@ -163,10 +163,54 @@ class SttStreamBreakerTest {
     }
 
     @Test
+    fun `a busy service is a fault, not a refusal - one 429 or 503 leaves streaming on, a second in a row does not`() {
+        val b = SttStreamBreaker()
+        assertNull(b.settle("server_error_quota", 0))
+        assertNull("still streaming after one busy answer", b.off(1))
+        assertTrue("the next wait is the short one", b.shortWait())
+        val off = b.settle("server_error_unavailable", 2)
+        assertEquals("server_error_unavailable", off?.reason)
+        val key = SttStreamBreaker().settle("server_error_auth", 0)
+        assertEquals("a key refusal still trips at once", "server_error_auth", key?.reason)
+    }
+
+    @Test
+    fun `switching streaming off and on clears a pause, its run and its doubling`() {
+        val b = SttStreamBreaker()
+        b.settle("final_timeout", 0)
+        b.settle("final_timeout", 1)
+        assertTrue(b.off(2) != null)
+        b.reset()
+        assertNull(b.off(3))
+        assertFalse(b.shortWait())
+        b.settle("server_error_auth", 4)
+        assertEquals("the trip after a reset is not doubled", SttStreamBreaker.OFF_MS, b.off(5)!!.forMs)
+    }
+
+    @Test
+    fun `a pause is said in words with the time on the phone's clock it is tried again`() {
+        val b = SttStreamBreaker()
+        val zone = java.time.ZoneOffset.UTC
+        // Monotonic 5 s in; the phone's clock reads 14:00:00 UTC.
+        val wall = java.time.Instant.parse("2026-12-05T14:00:00Z").toEpochMilli()
+        assertNull(b.pausedWords(5_000, wall, zone))
+        b.settle("final_timeout", 5_000)
+        b.settle("final_timeout", 5_000)
+        assertEquals("Paused after slow answers, trying again at 15:00", b.pausedWords(5_000, wall, zone))
+        // Half an hour later on both clocks: the same hour back on.
+        val half = SttStreamBreaker.OFF_MS / 2
+        assertEquals("Paused after slow answers, trying again at 15:00", b.pausedWords(5_000 + half, wall + half, zone))
+        val key = SttStreamBreaker()
+        key.settle("server_error_auth", 0)
+        assertEquals("Paused after a refused key, trying again at 15:00", key.pausedWords(0, wall, zone))
+        assertNull("over once the hour is up", b.pausedWords(5_000 + SttStreamBreaker.OFF_MS, wall, zone))
+    }
+
+    @Test
     fun `a clock that runs backwards ends the off time rather than stretching it`() {
         val b = SttStreamBreaker()
-        b.settle("server_error_quota", 10_000)
-        assertEquals("server_error_quota", b.off(10_001)?.reason)
+        b.settle("server_error_auth", 10_000)
+        assertEquals("server_error_auth", b.off(10_001)?.reason)
         assertNull(b.off(9_999))
     }
 
