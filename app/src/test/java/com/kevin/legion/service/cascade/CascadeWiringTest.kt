@@ -329,7 +329,8 @@ class CascadeWiringTest {
     @Test
     fun `his turns carry the agenda, the greeting does not, and a write withdraws it`() {
         val s = session()
-        assertTrue(bodyOf(s, "answerTurn").contains("turnContentsFor(heard)"))
+        // His turn's contents are stamped on the same clock its router read was decided on.
+        assertTrue(bodyOf(s, "answerTurn").contains("turnContentsFor(heard, now)"))
         assertTrue(bodyOf(s, "startDraftAnswer").contains("turnContentsFor(heard)"))
         assertFalse(bodyOf(s, "speakGreeting").contains("turnContentsFor("))
         assertTrue(bodyOf(s, "loadAgenda").contains("if (test != null || opener != null) return \"\""))

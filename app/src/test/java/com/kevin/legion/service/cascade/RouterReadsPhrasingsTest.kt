@@ -46,11 +46,15 @@ class RouterReadsPhrasingsTest {
     private fun read(row: Row): String {
         val previous = row.flags["prev"]?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
         val at = row.flags["at"]?.let(LocalTime::parse) ?: LocalTime.NOON
-        val r = RouterReads.pick(row.said, today, previous, at) ?: return "none"
-        if (r.name != "day") return r.rule
-        val from = r.args.getString("from")
-        val to = r.args.getString("to")
-        return if (from == to) "${r.rule} $from" else "${r.rule} $from..$to"
+        val r = RouterReads.pick(row.said, today, previous, at)
+        val from = r?.args?.optString("from")
+        val to = r?.args?.optString("to")
+        return when {
+            r == null -> "none"
+            r.name != "day" -> r.rule
+            from == to -> "${r.rule} $from"
+            else -> "${r.rule} $from..$to"
+        }
     }
 
     @Test

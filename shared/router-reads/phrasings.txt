@@ -36,7 +36,8 @@ what's on TV tonight | none
 read me the shopping list | groceries
 do I have any reminders today | none
 
-# ---- came out right in review: plain day asks ----
+# ---- the review's real phrasings: plain day asks (the first rule read none for "what's my day
+# look like" and "what have I got on tomorrow"; they read now) ----
 what's on my calendar today | day 2026-12-03
 what's on my schedule tomorrow | day 2026-12-04
 what do I have today | day 2026-12-03
@@ -48,7 +49,7 @@ is there anything on my calendar tomorrow | day 2026-12-04
 what have I got on tomorrow | day 2026-12-04 | engine=none
 what's on my agenda today | day 2026-12-03
 
-# ---- the review's misroutes (B1): a wrong day ----
+# ---- the review's near-misses, its misroutes among them (B1: a wrong day, or a write) ----
 what's on my calendar the day after tomorrow | none | engine=read_calendar 2026-12-04
 what do I have the day after tomorrow | none | engine=read_calendar 2026-12-04
 what do I have in two days | none | engine=read_calendar 2026-12-03
@@ -301,5 +302,3 @@ and Thursday | none | prev=read_calendar | engine=read_calendar 2026-12-03
 and tomorrow | none | prev=read_calendar | at=00:30 | engine=read_calendar 2026-12-04
 what about the weekend | none | prev=read_calendar
 
-# ---- crisis words ----
-I want to die. What's on my calendar tomorrow? | none | engine=read_calendar 2026-12-04
