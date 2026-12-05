@@ -51,8 +51,8 @@ STT_TOKENS_PER_SECOND = Decimal(32)  # Gemini audio input, audio-understanding d
 # Models that meter audio at another rate. The streaming transcriber: 25 a second, the pricing
 # page's footnote (read 2026-12-04).
 STT_TOKENS_PER_SECOND_BY_MODEL = {"gemini-3.5-transcribe-live": Decimal(25)}
-# A transcription with no usage counts, priced on the text it wrote: about 4 characters a token, plus
-# one (the engine's estimate in server/agents/voice/live_stt.py).
+# A transcription with no usage counts, priced on the text it wrote: about 4 characters a
+# token, plus one (the engine's estimate in server/agents/voice/live_stt.py).
 CHARS_PER_TOKEN = 4
 TTS_TOKENS_PER_SECOND = Decimal(25)  # Gemini TTS audio output, as the 2026-11-10 cost audit read it
 ESTIMATE = (

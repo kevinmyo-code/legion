@@ -129,6 +129,17 @@ class LiveSttWireTest {
     }
 
     @Test
+    fun `a close code is a token, and no answer at all is none`() {
+        assertEquals(null, LiveSttWire.closeToken(-1))
+        assertEquals(null, LiveSttWire.closeToken(1006))
+        assertEquals("server_error_auth", LiveSttWire.closeToken(403))
+        assertEquals("server_error_unavailable", LiveSttWire.closeToken(503))
+        assertEquals("server_error_bad_request", LiveSttWire.closeToken(1007))
+        assertEquals("server_error_auth", LiveSttWire.closeToken(1008))
+        assertEquals(LiveSttWire.SOCKET_CLOSED, LiveSttWire.closeToken(1011))
+    }
+
+    @Test
     fun `the key rides on the URL, encoded`() {
         assertEquals("${LiveSttWire.URL}?key=invented%2Bkey%2F1", LiveSttWire.url("invented+key/1"))
     }

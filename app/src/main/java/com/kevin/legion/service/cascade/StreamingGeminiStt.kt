@@ -284,7 +284,7 @@ internal class StreamingGeminiStt(
                 }
                 // Any answer that refuses the setup refuses every later one: [SETUP_REFUSED] trips at once.
                 is LiveSttWire.Msg.Error -> fail(if (setupDone || m.token in FATAL) m.token else SETUP_REFUSED)
-                is LiveSttWire.Msg.Closed -> fail(closedToken(m.code, setupDone))
+                is LiveSttWire.Msg.Closed -> fail(closedToken(m.code))
                 LiveSttWire.Msg.Blocked -> fail(BLOCKED)
                 is LiveSttWire.Msg.Content -> {
                     m.usage?.let { usages.add(it) }
@@ -431,6 +431,16 @@ internal class StreamingGeminiStt(
             closeSocket()
         }
 
+        /**
+         * A socket that closed, as a token. Before `setupComplete`, any answer from the server (an HTTP
+         * status on the upgrade, a close frame) is [SETUP_REFUSED] unless it names auth, quota or a bad
+         * request; a close with no answer (no network) is [SOCKET_CLOSED] and only counts.
+         */
+        private fun closedToken(code: Int): String {
+            val token = LiveSttWire.closeToken(code) ?: return SOCKET_CLOSED
+            return if (setupDone || token in FATAL) token else SETUP_REFUSED
+        }
+
         private fun closeSocket() {
             val s = socket ?: return
             socket = null
@@ -539,24 +549,10 @@ internal class StreamingGeminiStt(
         private const val NORMAL_CLOSE = 1000
         private const val FAULTS_IN_A_ROW = 2
         private const val FAULTS_IN_A_CONVERSATION = 3
-        private const val HTTP_MIN = 400
-        private const val HTTP_MAX = 599
-
-        /** [OkHttpWire]'s code for a failure with no answer from the server (no network, a reset). */
-        private const val NO_ANSWER = -1
-        private const val ABNORMAL_CLOSE = 1006
-
-        /**
-         * WebSocket close codes (RFC 6455) a server sends for a bad message and for a policy refusal.
-         * The Live API documents no close codes; reading these as a bad request and an auth refusal is
-         * reasoned, and errs towards turning streaming off.
-         */
-        private const val INVALID_PAYLOAD_CLOSE = 1007
-        private const val POLICY_CLOSE = 1008
         private val SPACES = Regex("\\s+")
 
         const val BLOCKED = "blocked"
-        const val SOCKET_CLOSED = "socket_closed"
+        const val SOCKET_CLOSED = LiveSttWire.SOCKET_CLOSED
         const val SETUP_REFUSED = "setup_refused"
         const val SETUP_TIMEOUT = "setup_timeout"
         const val QUIET = "quiet"
@@ -581,21 +577,5 @@ internal class StreamingGeminiStt(
 
         /** Fallbacks after the service did answer (or the phone chose not to wait): not a failed call. */
         private val ANSWERED = setOf(QUIET, NO_WORDS_HEARD, EMPTY_FINAL, SECOND_OPINION)
-
-        /**
-         * A socket that closed, as a token. Before `setupComplete`, any answer from the server (an HTTP
-         * status on the upgrade, a close frame) is [SETUP_REFUSED] unless it names auth, quota or a bad
-         * request; a close with no answer (no network) is [SOCKET_CLOSED] and only counts.
-         */
-        fun closedToken(code: Int, setupDone: Boolean): String {
-            val token = when (code) {
-                NO_ANSWER, ABNORMAL_CLOSE -> return SOCKET_CLOSED
-                in HTTP_MIN..HTTP_MAX -> "server_error_${LiveSttWire.category(code.toString())}"
-                INVALID_PAYLOAD_CLOSE -> "server_error_bad_request"
-                POLICY_CLOSE -> "server_error_auth"
-                else -> SOCKET_CLOSED
-            }
-            return if (setupDone || token in FATAL) token else SETUP_REFUSED
-        }
     }
 }

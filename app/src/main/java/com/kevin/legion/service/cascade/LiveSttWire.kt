@@ -139,6 +139,29 @@ internal object LiveSttWire {
         )
     }
 
+    const val SOCKET_CLOSED = "socket_closed"
+
+    /**
+     * A closed socket's code as a token, or null when the server never answered (OkHttp's -1 for no
+     * network or a reset, 1006 for a close with no frame). An HTTP status on a refused upgrade is its
+     * category. The Live API documents no close codes: 1007 (a bad message) as a bad request and 1008
+     * (a policy refusal) as auth is reasoned from RFC 6455, and errs towards turning streaming off.
+     */
+    fun closeToken(code: Int): String? = when (code) {
+        NO_ANSWER, ABNORMAL_CLOSE -> null
+        in HTTP_MIN..HTTP_MAX -> "server_error_${category(code.toString())}"
+        INVALID_PAYLOAD_CLOSE -> "server_error_bad_request"
+        POLICY_CLOSE -> "server_error_auth"
+        else -> SOCKET_CLOSED
+    }
+
+    private const val NO_ANSWER = -1
+    private const val ABNORMAL_CLOSE = 1006
+    private const val INVALID_PAYLOAD_CLOSE = 1007
+    private const val POLICY_CLOSE = 1008
+    private const val HTTP_MIN = 400
+    private const val HTTP_MAX = 599
+
     /** An upstream error code as one of five categories, so a log line never carries the code itself. */
     fun category(code: String): String {
         val c = code.trim().uppercase()
