@@ -167,10 +167,10 @@ class CascadeWritesTest {
         assertEquals("(Interrupted. Already done and confirmed: control_music.)", cutRecord("control_music", next, ok))
         // A router's write says so; a goal set again says nothing changed.
         val record = call("domain" to "ask_body", "question" to "invented", "intent" to "record")
-        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("ask", record, JSONObject().put("success", true).put("changed", true)))
+        assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("ask", record, result(true, "changed" to true)))
         val goal = call("aspect" to "body", "statement" to "invented")
         assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("set_goal", goal, ok))
-        assertEquals(ActOnce.Outcome.NOTHING, ActOnce.outcome("set_goal", goal, JSONObject().put("success", true).put("changed", false)))
+        assertEquals(ActOnce.Outcome.NOTHING, ActOnce.outcome("set_goal", goal, result(true, "changed" to false)))
     }
 
     // Review r1 of 1b82c541 (B1): "delete all the dead plants" then "...on the balcony" was recorded as
@@ -178,23 +178,23 @@ class CascadeWritesTest {
     // still claimed, so his next words are never merged with it.
     @Test
     fun `a call whose result changed nothing yet is claimed but never recorded as done`() {
-        val count = JSONObject().put("success", true).put("committed", false).put("matchedCount", 4)
-            .put("message", "4 record(s) match. Nothing has been deleted yet.")
-        val draft = JSONObject().put("success", true).put("committed", false).put("draftToken", "t1")
+        val count = result(true, "committed" to false, "matchedCount" to 4, "message" to "Nothing deleted yet.")
+        val draft = result(true, "committed" to false, "draftToken" to "t1")
+        val plants = call("action" to "delete_record", "aspectName" to "Plants", "recordTypeName" to "Plant")
         val rows = listOf(
-            Triple("records", call("action" to "delete_record", "aspectName" to "Plants", "recordTypeName" to "Plant"), count),
+            Triple("records", plants, count),
             Triple("records", call("action" to "create_aspect", "description" to "invented"), draft),
-            Triple("records", call("action" to "update_aspect", "aspectName" to "Plants", "description" to "invented"), draft),
-            Triple("records", call("action" to "aspect_clerk", "instruction" to "invented"), JSONObject().put("success", true).put("message", "Done: 2 rows.")),
-            Triple("ask_engine", call("question" to "invented"), JSONObject().put("success", true).put("message", "invented")),
-            Triple("browser", call("action" to "click"), JSONObject().put("success", false).put("needs_confirmation", true).put("confirm", "t2")),
-            Triple("place_call", call("contact" to "invented"), JSONObject().put("success", false).put("message", "Before I dial, say this back.")),
-            Triple("place", call("action" to "tag_place", "label" to "invented"), JSONObject().put("success", false).put("needsConfirmation", true)),
-            Triple("clear_codes", call(), JSONObject().put("success", true).put("needsConfirmation", true)),
-            Triple("email", call("action" to "draft", "to" to "invented"), JSONObject().put("success", true).put("draft_id", "d1").put("sent", false)),
-            Triple("email", call("action" to "open"), JSONObject().put("success", true).put("sent", false)),
-            Triple("claude_session", call("action" to "idea"), JSONObject().put("success", true).put("saved", false)),
-            Triple("manage_checklist", call("action" to "add", "list" to "invented"), JSONObject().put("success", false).put("needs_answer", true)),
+            Triple("records", call("action" to "update_aspect", "aspectName" to "Plants"), draft),
+            Triple("records", call("action" to "aspect_clerk"), result(true, "message" to "Done: 2 rows.")),
+            Triple("ask_engine", call("question" to "invented"), result(true, "message" to "invented")),
+            Triple("browser", call("action" to "click"), result(false, "needs_confirmation" to true)),
+            Triple("place_call", call("contact" to "invented"), result(false, "message" to "Say this back first.")),
+            Triple("place", call("action" to "tag_place"), result(false, "needsConfirmation" to true)),
+            Triple("clear_codes", call(), result(true, "needsConfirmation" to true)),
+            Triple("email", call("action" to "draft"), result(true, "draft_id" to "d1", "sent" to false)),
+            Triple("email", call("action" to "open"), result(true, "sent" to false)),
+            Triple("claude_session", call("action" to "idea"), result(true, "saved" to false)),
+            Triple("manage_checklist", call("action" to "add"), result(false, "needs_answer" to true)),
         )
         for ((name, args, response) in rows) {
             assertEquals("$name $args", ActOnce.Outcome.NOTHING, ActOnce.outcome(name, args, response))
@@ -231,11 +231,15 @@ class CascadeWritesTest {
         val confirmed = JSONObject().put("success", true).put("dispatched", true)
         assertEquals(ActOnce.Outcome.DONE, ActOnce.outcome("control_music", next, confirmed))
         assertEquals(
-            "(Interrupted. Already done and confirmed: clock. Sent, not confirmed: control_music. ${ActOnce.SENT_RULE})",
+            "(Interrupted. Already done and confirmed: clock. Sent, not confirmed: control_music. " +
+                "${ActOnce.SENT_RULE})",
             ActOnce.cutNote(listOf("clock", "clock"), listOf("control_music")),
         )
         assertNull(ActOnce.cutNote(emptyList(), emptyList()))
     }
+
+    private fun result(success: Boolean, vararg kv: Pair<String, Any>) =
+        JSONObject().put("success", success).apply { kv.forEach { (k, v) -> put(k, v) } }
 
     /** The cut turn's note as the session's record makes it: the call's outcome, then [ActOnce.cutNote]. */
     private fun cutRecord(name: String, args: JSONObject, response: JSONObject): String? {
