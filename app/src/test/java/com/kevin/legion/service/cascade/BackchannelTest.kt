@@ -220,11 +220,11 @@ class BackchannelTest {
         assertEquals(0L, Backchannel.DELAY_MS)
         // A usual acknowledgement is 300 to 700 ms: the first wait line 1.5 s after its end lands at 1.8 to 2.2 s.
         for (ackMs in listOf(300L, 500L, 700L)) {
-            val first = WaitFillers.nextAtMs(lastFillerEndAtMs = ackMs, waitSaid = 0, fillersSaid = 1)!!
+            val first = WaitFillers.nextAtMs(lastFillerEndAtMs = ackMs, holdingSaid = 0, fillersSaid = 1)!!
             assertTrue("$ackMs -> $first", first >= 1_800L && first - ackMs >= Backchannel.SPACING_MS)
         }
         // With no acknowledgement (nothing in memory), the first sound is a wait line at 1.5 s, not 1.8 s.
-        assertEquals(1_500L, WaitFillers.nextAtMs(lastFillerEndAtMs = 0, waitSaid = 0, fillersSaid = 0))
+        assertEquals(1_500L, WaitFillers.nextAtMs(lastFillerEndAtMs = 0, holdingSaid = 0, fillersSaid = 0))
         // Kevin, 2026-12-04 (#521): 4 fillers a turn, all kinds, down from 6.
         assertEquals(4, FillerTiming.MAX_PER_TURN)
     }

@@ -66,4 +66,19 @@ class FillerSlotsTest {
         assertNull("the stale slot made no room", slots.take())
         assertEquals(FillerTiming.MAX_PER_TURN, slots.count)
     }
+
+    @Test
+    fun `wait and task lines count as holding lines, the acknowledgement does not`() {
+        val slots = FillerSlots()
+        slots.take(holding = false)
+        assertEquals(0, slots.holding)
+        val task = checkNotNull(slots.take())
+        slots.take()
+        assertEquals(2, slots.holding)
+        // A task line dropped unheard: the next holding line is spaced as if it never was.
+        slots.giveBack(task)
+        assertEquals(1, slots.holding)
+        slots.newTurn()
+        assertEquals(0, slots.holding)
+    }
 }
