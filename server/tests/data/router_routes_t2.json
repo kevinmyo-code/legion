@@ -201,9 +201,7 @@
  "voice21/todo_read/0": [
   "what's on my to-do list",
   "day",
-  [
-   "read_calendar"
-  ]
+  []
  ],
  "voice21/cars/0": [
   "which cars do I have on file",

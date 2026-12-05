@@ -11,6 +11,8 @@ tags: [adr]
 
 ## Standing
 
+**FIXED 2026-12-05 (a bug fix under Kevin's ruling to fix the engine's misroutes, not a new ruling):** the engine's table read the answer to another question (another day, a past tense, a money or car question in day words, someone else's calendar, a to-do list read as the calendar). It now reads only when an ask is wholly one known question plus at most one day code resolves. Nothing reads that did not read before; the limits are unchanged. See the 2026-12-05 fix below.
+
 **AMENDED 2026-12-05 (Kevin):** on the phone, a money question's router read may be the money helper, the daily brief may be a router read and marks the turn read-through, and a router read whose result carries `speak_verbatim` is spoken as after the model's own call. Cars, body and free-text searches are not phone router reads. See the 2026-12-05 amendment below.
 
 **AMENDED 2026-12-04 (Kevin):** router-run reads extend from the engine to the phone's own loop, which stays the brain on the phone ([[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]). Same limits. See the 2026-12-04 amendment below.
@@ -110,3 +112,15 @@ Asked three numbered points on the phone's full set of router reads, Kevin: *"ye
 - **A read whose argument is checked against stored data is allowed**, such as a list by its name, as stored.
 - **A read that fails is never seeded; an empty one is handed over as it came.** After a failed read the model answers as before.
 - **The full set as it lands:** the calendar and the day, named lists, groceries, to-dos, reminders, the brief, the list of all memories, budget names, and money through the helper.
+
+## Fix 2026-12-05: the engine's table reads only the question asked (bug fix)
+
+Kevin ruled the engine's misroutes fixed, the way six review rounds hardened the phone's table. ADR 0105 had recorded them as an open defect. This is a bug fix under that ruling, not a new ruling: every change narrows, so no sentence reads that did not read before, and the limits above are unchanged.
+
+- **The allow shape, as on the phone.** A read runs only when an ask is wholly one known question, followed by nothing or by one day code resolves: today or a part of it, tonight, tomorrow or a part of it, this week, or a weekday that is not today's. Any other word left over means no read, and the model answers as before (`server/agents/legion/router_reads.py`).
+- **His clock.** Before five on his device, "tonight" and "tomorrow" read nothing: they may mean the day already begun.
+- **Two asks.** "What do I have today and can I afford lunch" still reads both. Two asks joined by "and" read only when each is wholly a question of a different spec, or one is a question of its own left to the model ("what's due today and how are my grades" is still read, not said). A day said in the other ask must be the day read.
+- **No read ahead of a write** now also covers swap, skip, start, finish, clear, push, share, send, tell, text and email.
+- **The day follow-up** reads only after a turn whose one read was the calendar, as on the phone.
+- **No free-text search** (last bought by item, recall by subject) was ever an engine router read; none is added.
+- The sentences: `server/tests/data/router_reads_misroutes.txt`, wide reads on and off. The shared fixture's `engine=` rows for these misroutes are gone; the engine now reads nothing where the phone reads nothing.

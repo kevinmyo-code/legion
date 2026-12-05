@@ -65,39 +65,39 @@ what have I got on tomorrow | day 2026-12-04 | engine=none
 what's on my agenda today | day 2026-12-03
 
 # ---- the review's near-misses, its misroutes among them (B1: a wrong day, or a write) ----
-what's on my calendar the day after tomorrow | none | engine=read_calendar 2026-12-04
-what do I have the day after tomorrow | none | engine=read_calendar 2026-12-04
-what do I have in two days | none | engine=read_calendar 2026-12-03
-what's on my calendar in three days | none | engine=read_calendar 2026-12-03
+what's on my calendar the day after tomorrow | none
+what do I have the day after tomorrow | none
+what do I have in two days | none
+what's on my calendar in three days | none
 what was on my calendar yesterday | none
-what did I have on my calendar Monday | none | engine=read_calendar 2026-12-07
-what was on my calendar Monday | none | engine=read_calendar 2026-12-07
-what did I have on my schedule today | none | engine=read_calendar 2026-12-03
-what's on my calendar December fifteenth | none | engine=read_calendar 2026-12-03
-what's on my calendar on Christmas | none | engine=read_calendar 2026-12-03
-what do I have on my birthday | none | engine=read_calendar 2026-12-03
-what's on my calendar tonight after the gym | none | engine=read_calendar 2026-12-03
-clear my calendar tomorrow | none | engine=read_calendar 2026-12-04
-free up my calendar tomorrow | none | engine=read_calendar 2026-12-04
-push everything on my calendar tomorrow | none | engine=read_calendar 2026-12-04
-what's on Mia's calendar tomorrow | none | engine=read_calendar 2026-12-04
-what's on my calendar for Mia tomorrow | none | engine=read_calendar 2026-12-04
+what did I have on my calendar Monday | none
+what was on my calendar Monday | none
+what did I have on my schedule today | none
+what's on my calendar December fifteenth | none
+what's on my calendar on Christmas | none
+what do I have on my birthday | none
+what's on my calendar tonight after the gym | none
+clear my calendar tomorrow | none
+free up my calendar tomorrow | none
+push everything on my calendar tomorrow | none
+what's on Mia's calendar tomorrow | none
+what's on my calendar for Mia tomorrow | none
 does Mia have anything on her calendar Friday | none
-what do I have Friday night with Mia | none | engine=read_calendar 2026-12-04
+what do I have Friday night with Mia | none
 what do I have the Friday after next | none
 what do I have a week from today | none
 what do I have the first week of January | none
-what's on my work calendar tomorrow | none | engine=read_calendar 2026-12-04
+what's on my work calendar tomorrow | none
 what's on my calendar tomorrow and text Mia about it | none
-what's on my calendar tomorrow, also I need milk | none | engine=read_calendar 2026-12-04
-what do I have coming up | none | engine=read_calendar 2026-12-03
-what do I have in the morning | none | engine=read_calendar 2026-12-03
-what do I have Friday the eleventh | none | engine=read_calendar 2026-12-04
+what's on my calendar tomorrow, also I need milk | none
+what do I have coming up | none
+what do I have in the morning | none
+what do I have Friday the eleventh | none
 what's on my calendar over the holidays | none
-what do I have tomorrow night after work | none | engine=read_calendar 2026-12-04
-what's on my calendar for New Year's Eve | none | engine=read_calendar 2026-12-03
-what do I have on Thanksgiving | none | engine=read_calendar 2026-12-03
-what's on my calendar for the rest of today | none | engine=read_calendar 2026-12-03
+what do I have tomorrow night after work | none
+what's on my calendar for New Year's Eve | none
+what do I have on Thanksgiving | none
+what's on my calendar for the rest of today | none
 what do I have this afternoon | day 2026-12-03
 
 # ---- due, as reviewed ----
@@ -105,37 +105,37 @@ what's due | due 2026-12-03
 what's due tomorrow | due 2026-12-04
 what's due Friday | due 2026-12-04
 is anything overdue | due 2026-12-03
-what homework is due | none | engine=read_calendar 2026-12-03
-any assignments due | none | engine=read_calendar 2026-12-03
+what homework is due | none
+any assignments due | none
 what's due and mark it done | none
-what's due and check it off | none | engine=read_calendar 2026-12-03
-what's due in physics | none | engine=read_calendar 2026-12-03
-what's due in two days | none | engine=read_calendar 2026-12-03
-what's due over the break | none | engine=read_calendar 2026-12-03
-what's due after Thanksgiving | none | engine=read_calendar 2026-12-03
+what's due and check it off | none
+what's due in physics | none
+what's due in two days | none
+what's due over the break | none
+what's due after Thanksgiving | none
 what's due by Friday | none
-what's due on the fifteenth | none | engine=read_calendar 2026-12-03
+what's due on the fifteenth | none
 what was due yesterday | none
-what's due for Mia | none | engine=read_calendar 2026-12-03
+what's due for Mia | none
 
 # ---- a window, as reviewed ----
-what meetings do I have Thursday | none | engine=read_calendar 2026-12-03
+what meetings do I have Thursday | none
 what's on my calendar this week | window 2026-12-03..2026-12-09
 what's on my calendar this weekend | none
 any events this week | window 2026-12-03..2026-12-09
 what do I have Monday | window 2026-12-07
 what did I have Monday | none
-what was I doing Monday on my calendar | none | engine=read_calendar 2026-12-07
+what was I doing Monday on my calendar | none
 
 # ---- lists, as reviewed (B2) ----
 what's on my to-do list | todo
 read me my to-do list | todo
 what's on my reminders | reminders
 what reminders do I have | reminders
-what's on my todo list today | none | engine=read_calendar 2026-12-03
+what's on my todo list today | none
 clear my to-do list | none
-what's on my work to-do list | none | engine=read_calendar 2026-12-03
-what's on my to-do list, cross off laundry | none | engine=read_calendar 2026-12-03
+what's on my work to-do list | none
+what's on my to-do list, cross off laundry | none
 what's on my to do list and add milk | none
 what are my reminders for tomorrow | none
 
@@ -152,38 +152,38 @@ what's not on my grocery list | none
 what is on the grocery list? | groceries
 
 # ---- another domain's words (B3), as reviewed ----
-what's due on my credit card | none | engine=read_calendar 2026-12-03
-what do I have for dinner | none | engine=read_calendar 2026-12-03
+what's due on my credit card | none
+what do I have for dinner | none
 what do I have in the pantry | none
-what do I have due on the car | none | engine=read_calendar 2026-12-03
-what's due on the Civic | none | engine=read_calendar 2026-12-03
-what do I have in my checking account | balance | engine=read_calendar 2026-12-03
-what's overdue on my bills | none | engine=read_calendar 2026-12-03
-what do I have left in my budget | budget | engine=read_calendar 2026-12-03
+what do I have due on the car | none
+what's due on the Civic | none
+what do I have in my checking account | balance
+what's overdue on my bills | none
+what do I have left in my budget | budget
 what's on my plate today | none
-what do I have to buy at the store | none | engine=read_calendar 2026-12-03
-what do I have to do today | none | engine=read_calendar 2026-12-03
+what do I have to buy at the store | none
+what do I have to do today | none
 
 # ---- more near-misses: the calendar ----
 what's on my calendar | day 2026-12-03
 What's on my calendar for today? | day 2026-12-03
 what do I have on Friday | window 2026-12-04
 what do I have this week | window 2026-12-03..2026-12-09
-what do I have Thursday | none | engine=read_calendar 2026-12-03
-what's on my calendar Thursday | none | engine=read_calendar 2026-12-03
-what do I have | none | engine=read_calendar 2026-12-03
+what do I have Thursday | none
+what's on my calendar Thursday | none
+what do I have | none
 what do I have tonight | day 2026-12-03
-what do I have tonight | none | at=01:30 | engine=read_calendar 2026-12-03
-what do I have tomorrow | none | at=02:00 | engine=read_calendar 2026-12-04
+what do I have tonight | none | at=01:30
+what do I have tomorrow | none | at=02:00
 what do I have tomorrow | day 2026-12-04 | at=05:00
-what's on my calendar today please | none | engine=read_calendar 2026-12-03
-hey what's on my calendar today | none | engine=read_calendar 2026-12-03
-so what do I have tomorrow | none | engine=read_calendar 2026-12-04
-okay, what's on my calendar today | none | engine=read_calendar 2026-12-03
+what's on my calendar today please | none
+hey what's on my calendar today | none
+so what do I have tomorrow | none
+okay, what's on my calendar today | none
 what's on my calendar today and tomorrow | none
 what do I have friday or saturday | none
 what do I have on the 3rd | none
-what's on my calendar this Friday | none | engine=read_calendar 2026-12-04
+what's on my calendar this Friday | none
 what do I have next week | none
 what do I have tomorrow at 3 | none
 what time is my meeting tomorrow | none
@@ -191,9 +191,9 @@ when is my dentist appointment | none
 add a dentist appointment to my calendar tomorrow | none
 cancel my meeting tomorrow | none
 move my meeting to Friday | none
-what's on the calendar today | none | engine=read_calendar 2026-12-03
+what's on the calendar today | none
 what's on today | none
-what's on my calendar in December | none | engine=read_calendar 2026-12-03
+what's on my calendar in December | none
 what's on my calendar tomorrow evening | day 2026-12-04
 what does my day look like tomorrow | day 2026-12-04 | engine=none
 what does my day look like | day 2026-12-03 | engine=none
@@ -206,30 +206,30 @@ read me my calendar for tomorrow | day 2026-12-04
 what's my agenda | day 2026-12-03
 what's my schedule this week | window 2026-12-03..2026-12-09 | engine=none
 what's on my mind | none
-What's on the agenda for the meeting tomorrow | none | engine=read_calendar 2026-12-04
+What's on the agenda for the meeting tomorrow | none
 what's on my calendar, also remind me to call mom | none
 
 # ---- other people ----
 what does Mia have tomorrow | none
 what do the kids have today | none
-what's on our calendar today | none | engine=read_calendar 2026-12-03
+what's on our calendar today | none
 what do we have tomorrow | none
-does Mia have any meetings Friday | none | engine=read_calendar 2026-12-04
+does Mia have any meetings Friday | none
 
 # ---- the past ----
-what was on my calendar today | none | engine=read_calendar 2026-12-03
+what was on my calendar today | none
 what did I have yesterday | none
 what did I miss today | none
 what happened on my calendar last week | none
-what was due today | none | engine=read_calendar 2026-12-03
+what was due today | none
 
 # ---- the future, said some other way ----
-what do I have in two weeks | none | engine=read_calendar 2026-12-03
-what's on my calendar on the twentieth | none | engine=read_calendar 2026-12-03
-what do I have on New Year's Day | none | engine=read_calendar 2026-12-03
+what do I have in two weeks | none
+what's on my calendar on the twentieth | none
+what do I have on New Year's Day | none
 what's due next week | none
-what's due in December | none | engine=read_calendar 2026-12-03
-what's due Monday morning | none | engine=read_calendar 2026-12-07
+what's due in December | none
+what's due Monday morning | none
 
 # ---- more due ----
 what's due today | due 2026-12-03
@@ -240,16 +240,16 @@ what do I have due | due 2026-12-03
 anything due tomorrow | due 2026-12-04
 is anything due today | due 2026-12-03
 what's overdue | due 2026-12-03
-what's overdue today | none | engine=read_calendar 2026-12-03
+what's overdue today | none
 what homework is due tomorrow | due 2026-12-04
 any assignments due Friday | due 2026-12-04
 what homework is overdue | due 2026-12-03
-what's due for physics tomorrow | none | engine=read_calendar 2026-12-04
-what's due on Thursday | none | engine=read_calendar 2026-12-03
+what's due for physics tomorrow | none
+what's due on Thursday | none
 what's due today and tomorrow | none
 what's due tonight | due 2026-12-03
 when is my essay due | none
-what's due on my mortgage | none | engine=read_calendar 2026-12-03
+what's due on my mortgage | none
 mark what's due as done | none
 
 # ---- more lists ----
@@ -260,8 +260,8 @@ what are my reminders | reminders
 read me my reminders | reminders
 do I have any reminders | reminders
 what's on my grocery list today | none
-what's on my to-do list for tomorrow | none | engine=read_calendar 2026-12-04
-what's on Mia's to-do list | none | engine=read_calendar 2026-12-03
+what's on my to-do list for tomorrow | none
+what's on Mia's to-do list | none
 add milk to my to-do list | none
 what's the first thing on my to-do list | none
 what reminders did I set yesterday | none
@@ -273,9 +273,9 @@ what's on Mia's grocery list | none
 what's on the grocery list for tomorrow | none
 
 # ---- money ----
-what do I have in savings | balance | engine=read_calendar 2026-12-03
-what's due on my card tomorrow | none | engine=read_calendar 2026-12-04
-what do I have to pay this week | none | engine=read_calendar 2026-12-03..2026-12-09
+what do I have in savings | balance
+what's due on my card tomorrow | none
+what do I have to pay this week | none
 what bills do I have due this week | none
 what's my balance today | none
 how much did I spend today | none
@@ -283,8 +283,8 @@ what's on my credit card statement | none
 what's on my Amex | none
 
 # ---- cars ----
-what's due on the car this week | none | engine=read_calendar 2026-12-03..2026-12-09
-what do I have scheduled for the Civic | none | engine=read_calendar 2026-12-03
+what's due on the car this week | none
+what do I have scheduled for the Civic | none
 what's on my service schedule | none
 when is my next oil change | none
 what's the schedule for the Ranger tomorrow | none
@@ -292,14 +292,14 @@ what's the schedule for the Ranger tomorrow | none
 # ---- pantry ----
 what do I have in the fridge | none
 what do I have in the pantry today | none
-what do I have for lunch tomorrow | none | engine=read_calendar 2026-12-04
+what do I have for lunch tomorrow | none
 what's for dinner tonight | none
 
 # ---- body ----
 what's my workout today | none
-what do I have at the gym tomorrow | none | engine=read_calendar 2026-12-04
+what do I have at the gym tomorrow | none
 what's on my training schedule this week | none
-what's my schedule at the gym Friday | none | engine=read_calendar 2026-12-04
+what's my schedule at the gym Friday | none
 
 # ---- the follow-up ("and tomorrow?") ----
 and tomorrow? | follow_up 2026-12-04 | prev=read_calendar
@@ -309,12 +309,12 @@ and for tomorrow | follow_up 2026-12-04 | prev=read_calendar
 And tomorrow? | none
 And tomorrow? | none | prev=manage_checklist
 And tomorrow? | none | prev=read_calendar,get_current_time
-And tomorrow? | none | prev=read_calendar,read_calendar | engine=read_calendar 2026-12-04
+And tomorrow? | none | prev=read_calendar,read_calendar
 And the day after? | none | prev=read_calendar
 and next week | none | prev=read_calendar
 and Mia? | none | prev=read_calendar
-and Thursday | none | prev=read_calendar | engine=read_calendar 2026-12-03
-and tomorrow | none | prev=read_calendar | at=00:30 | engine=read_calendar 2026-12-04
+and Thursday | none | prev=read_calendar
+and tomorrow | none | prev=read_calendar | at=00:30
 what about the weekend | none | prev=read_calendar
 
 

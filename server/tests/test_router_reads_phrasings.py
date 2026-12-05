@@ -85,6 +85,7 @@ def _engine_read(said: str, flags: dict, today: str) -> str:
         today,
         False,
         prev,
+        flags.get("at", "12:00"),
     )
     for read in decision.reads:
         if read["name"] == "read_calendar":

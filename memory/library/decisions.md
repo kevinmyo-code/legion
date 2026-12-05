@@ -8366,3 +8366,12 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
     read as afternoon, a question unless it starts with can, could, would or will, any untick
     wording, "again", and words said twice in a row all go to the model;
   - a write done on the phone is told as the loop tells one, so a cut-off reply owes it.
+
+## 2026-12-05 - The engine's router reads: misroutes fixed
+
+- **Before:** the engine's router-read table (`server/agents/legion/router_reads.py`, ADR 0097) matched a phrase anywhere in the sentence and ignored the rest. It read the answer to another question for about 125 of 1,004 test sentences: "day after tomorrow" read tomorrow, "what did I have Monday" read next Monday, "Friday the eleventh" read this Friday, "what do I have in savings" and "what's due on my credit card" read the calendar, "what's on Mia's calendar" read his, "what's on my to-do list" read the calendar, "can I afford to be late" read the money figure, "when did I last get an oil change" read the next service. ADR 0105 recorded these as an open defect.
+- **Ruling (Kevin):** fix the engine's misroutes, narrowing only: when in doubt read nothing and let the model answer.
+- **Built (a bug fix under that ruling, not a new ruling):** the phone's allow shape on the engine. A read runs only when an ask is wholly one known question plus at most one day code resolves; his clock's small hours, a weekday that is today's, and a follow-up after more than one read read nothing; two asks joined by "and" read only when each is wholly a question of a different spec or a question left to the model. No sentence reads that did not read before (checked against the base commit over every test sentence, wide reads on and off). The limits of ADR 0097 (reads only, no read-through tool, nothing that leaves the engine, nothing spoken verbatim, never a recruiter) are unchanged. There was no free-text search read on the engine to remove.
+- **Cost:** a few right reads go too ("what's due today for chemistry", "is my physics lab due tomorrow"); the model answers them in two rounds, as it did before router reads.
+- ADR 0097 gains a dated fix section; ADR 0105's open defect is marked fixed.
+
