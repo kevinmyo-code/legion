@@ -642,6 +642,9 @@ internal class CascadeSession(
          */
         @Volatile var writeCalled = false
 
+        /** He started speaking again while this turn was in hand (barge-in off lets it finish): he is answered next. */
+        @Volatile var spokenOver = false
+
         /**
          * A resume through a clip took this turn over ([resumeThroughClip]): set under [turnLock], the same
          * lock a write takes to start, so a write and a takeover never both happen (review of 206a8898).
@@ -1505,6 +1508,7 @@ internal class CascadeSession(
         // with no tool or only reads is dropped and his words carry into this one, so a pause never
         // splits one request in two; a turn that called a write is stopped as a barge-in stops it.
         val pending = turn?.takeIf { it.fromUser }
+        pending?.spokenOver = true
         holdFirstHalf(pending)
         val tools = pending?.let { synchronized(it) { it.toolsRan.size } } ?: 0
         val action = CascadeRules.newSpeech(
@@ -2390,7 +2394,7 @@ internal class CascadeSession(
         // His answer to the check-in has been replied to: that is the whole exchange ([afterReply]).
         if (record.fromUser && checkInStep == CheckInStep.ANSWERED) checkInStep = CheckInStep.REPLIED
         // A command done on the phone ends the conversation once its words have played, as on Live (ADR 0088).
-        if (local != null) commandCloses = true
+        if (local != null && !record.spokenOver) commandCloses = true
         afterReply(record.timing)
     }
 
