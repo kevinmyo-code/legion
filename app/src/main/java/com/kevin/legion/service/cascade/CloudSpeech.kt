@@ -757,17 +757,25 @@ internal class GeminiTts(
          * The clip's first request. If Google refuses the model Settings chose (the model, or his voice
          * on it) before any audio, the same clip goes again on Standard, same voice and style, and the
          * rest of the conversation stays there ([toStandard]); the remedies after this are Standard's.
+         * Later conversations skip the model ([refusedModel]) only once Standard spoke that same request:
+         * a bad request both models refuse is not the chosen model's fault.
          */
         private suspend fun firstRequest(asked: Long): StreamOutcome {
             val o = request(asked, styleNow)
-            if (bytes != 0L || !modelRefused(o, sentModel, allowFallback)) return o
+            val refused = sentModel
+            if (bytes != 0L || !modelRefused(o, refused, allowFallback)) return o
             val reason = refusalReason(o)
-            refusedModel = Triple("$sentModel|$voice", reason, now())
             toStandard(reason)
             // A warm-up never re-renders, and so never overwrites, a line Standard already keeps: it ends
             // here with no audio and no remedy tried (Ok with no bytes is no refusal to answer).
             val held = warmUp && keptAudio(text, take) != null
-            return if (held) StreamOutcome.Ok else request(asked, styleNow)
+            return if (held) {
+                StreamOutcome.Ok
+            } else {
+                request(asked, styleNow).also {
+                    if (it == StreamOutcome.Ok && bytes > 0L) refusedModel = Triple("$refused|$voice", reason, now())
+                }
+            }
         }
 
         /**
@@ -915,7 +923,8 @@ internal class GeminiTts(
         /**
          * The chosen model Google refused (`model|voice`), why, and when: later conversations in that
          * voice start on Standard for [REFUSED_FOR_MS], so the refusal is paid once, not per conversation.
-         * Never a language fallback, which is the clip's and not the model's.
+         * Set only once Standard spoke the refused request. Never a language fallback, which is the
+         * clip's and not the model's.
          */
         @Volatile private var refusedModel: Triple<String, String, Long>? = null
         private const val REFUSED_FOR_MS = 6L * 60 * 60 * 1000

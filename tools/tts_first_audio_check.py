@@ -11,9 +11,10 @@ and prints, per model: n, then median and p90 of `voice_ms` (the reply's first c
 voice to the answer's first audio in hand: the number the models are compared on) and of
 `played_ms` (end of turn to the answer heard).
 
-Rows left out, and counted as left out:
-- fallback: `fallback` is not `none`. The model that spoke is Standard (or Puck) and the time may
-  include the refused request first.
+Rows left out, and counted as left out per model (the model that spoke):
+- model_fallback: `fallback=model_<why>`. The model chosen gave way to Standard, which spoke, and
+  the time may include the refused request first.
+- voice_fallback: `fallback=voice`. The model spoke in Puck, not his voice.
 - from_memory: the clip was played from kept audio, no request made; its time says nothing of a
   model.
 - filler: a filler or acknowledgement was playing or queued ahead of the answer, so its audio
@@ -22,12 +23,18 @@ Rows left out, and counted as left out:
 - old_line: no `from_memory`/`filler` field (a build before they were logged): cannot be judged.
 - not_cloud: `model=other`, a voice that is not one of the cloud models (the laptop voice).
 
+A model with lines in the capture but no usable row is named, with why: no comparison.
 The verdict needs at least 30 usable rows for each of exactly two models. The bar comes from the
 capture itself: a bootstrap 95% interval on the difference of the two medians (resampled with a
 fixed seed, so a rerun prints the same thing). An interval that touches zero is no clear difference.
 
-    adb logcat -d -s LIVE_LATENCY > capture.log
+    adb logcat -d -v threadtime -s LIVE_LATENCY > capture.log
+    adb logcat -c
     python tools/tts_first_audio_check.py capture.log [more.log ...]
+
+`adb logcat -d` leaves the log as it was, so clear it after each dump: the next dump would hold
+this one's rows again. The checker drops exact duplicate lines (within a file and across files,
+each stamped to the millisecond with its process and thread) and prints how many it dropped.
 
 Stdlib only. Exit 0 with a report, 1 when the capture holds no usable row.
 """
@@ -63,11 +70,21 @@ class Row:
 @dataclass
 class Capture:
     rows: list[Row]
-    left: dict[str, int]
+    # Rows left out, by the model that spoke, then by why.
+    left: dict[str, dict[str, int]]
     # Replies whose chosen model gave way to Standard (`fallback=model_<why>`), by why.
     model_fallbacks: dict[str, int]
-    # Replies the lighter model spoke, but in the fallback voice only (`fallback=voice`).
-    voice_fallbacks: int = 0
+
+
+# What each reason for leaving a row out says about a model with no usable row.
+LEFT_WORDS = {
+    "model_fallback": "fell back to Standard",
+    "voice_fallback": "fell back to the Puck voice",
+    "from_memory": "played from memory",
+    "filler": "had a filler ahead",
+    "no_model_text": "had no model text",
+    "old_line": "came from a build that did not log from_memory and filler",
+}
 
 
 def _int(v: str | None) -> int | None:
@@ -77,8 +94,9 @@ def _int(v: str | None) -> int | None:
 def _why_left(f: dict[str, str], voice: int | None) -> str:
     if f.get("model") == NOT_CLOUD:
         return "not_cloud"
-    if f.get("fallback", "none") != "none":
-        return "fallback"
+    fallback = f.get("fallback", "none")
+    if fallback != "none":
+        return "model_fallback" if "model_" in fallback else "voice_fallback"
     if "from_memory" not in f or "filler" not in f:
         return "old_line"
     if f["from_memory"] != "0":
@@ -90,8 +108,21 @@ def _why_left(f: dict[str, str], voice: int | None) -> str:
     return ""
 
 
+def distinct(lines: list[str]) -> tuple[list[str], int]:
+    """The `tts_first_audio` lines, each once, and how many exact repeats were dropped."""
+    kept: dict[str, None] = {}
+    repeats = 0
+    for line in lines:
+        line = line.rstrip()
+        if TAG not in line:
+            continue
+        repeats += line in kept
+        kept[line] = None
+    return list(kept), repeats
+
+
 def parse(lines: list[str]) -> Capture:
-    """The usable rows, how many were left out by reason, and the model fallbacks by reason."""
+    """The usable rows, the rows left out per model by reason, and the model fallbacks by reason."""
     cap = Capture([], {}, {})
     for line in lines:
         at = line.find(TAG)
@@ -102,14 +133,14 @@ def parse(lines: list[str]) -> Capture:
             if part.startswith("model_"):
                 why = part.removeprefix("model_")
                 cap.model_fallbacks[why] = cap.model_fallbacks.get(why, 0) + 1
-        if f.get("fallback") == "voice" and f.get("model", STANDARD) != STANDARD:
-            cap.voice_fallbacks += 1
+        model = f.get("model", "?")
         voice = _int(f.get("voice_ms"))
         why = _why_left(f, voice)
         if why:
-            cap.left[why] = cap.left.get(why, 0) + 1
+            mine = cap.left.setdefault(model, {})
+            mine[why] = mine.get(why, 0) + 1
             continue
-        cap.rows.append(Row(f.get("model", "?"), voice, _int(f.get("played_ms"))))
+        cap.rows.append(Row(model, voice, _int(f.get("played_ms"))))
     return cap
 
 
@@ -137,22 +168,35 @@ def median_gap_interval(a: list[int], b: list[int]) -> tuple[float, float]:
     return gaps[int(tail * RESAMPLES)], gaps[min(RESAMPLES - 1, int((1 - tail) * RESAMPLES))]
 
 
+def unusable(models: list[str], cap: Capture) -> list[str]:
+    """Each model that spoke in the capture but gave no usable row, and why."""
+    out = []
+    for m, left in sorted(cap.left.items()):
+        # A Standard row standing in for the chosen model is not Standard in the capture.
+        own = {k: v for k, v in left.items() if k not in ("model_fallback", "not_cloud")}
+        if m in models or not own:
+            continue
+        why = ", ".join(f"{v} {LEFT_WORDS[k]}" for k, v in sorted(own.items()))
+        if m != STANDARD and cap.model_fallbacks:
+            why += f"; {sum(cap.model_fallbacks.values())} more chosen for it fell back to Standard"
+        out.append(f"{m} was in the capture but gave no usable row ({why}). No comparison.")
+    return out
+
+
 def verdict(models: list[str], voice: dict[str, list[int]], cap: Capture) -> list[str]:
     """The comparison's closing lines: a winner only when the capture can carry one."""
+    silent = unusable(models, cap)
+    if silent:
+        return silent
     lighter_spoke = any(m != STANDARD for m in models)
-    if not lighter_spoke and (cap.voice_fallbacks or cap.model_fallbacks):
+    if not lighter_spoke and cap.model_fallbacks:
         why = ", ".join(f"{k}={v}" for k, v in sorted(cap.model_fallbacks.items()))
-        if not cap.voice_fallbacks:
-            return [
-                "the lighter model did not speak: every reply chosen for it fell back to Standard "
-                f"({why}). No comparison."
-            ]
-        n_moved = sum(cap.model_fallbacks.values())
-        moved = f"; {n_moved} fell back to Standard ({why})" if why else ""
         return [
-            f"the lighter model gave no usable row: {cap.voice_fallbacks} replies it spoke were in "
-            f"the fallback voice, left out{moved}. No comparison."
+            "the lighter model did not speak: every reply chosen for it fell back to Standard "
+            f"({why}). No comparison."
         ]
+    if not models:
+        return []
     if len(models) == 1:
         return [f"only {models[0]} in the capture: no comparison"]
     if len(models) > 2:
@@ -185,9 +229,9 @@ def report(cap: Capture) -> list[str]:
         played = [r.played_ms for r in mine if r.played_ms is not None]
         flag = f"  (fewer than {MIN_ROWS}: too few to call)" if len(mine) < MIN_ROWS else ""
         out.append(f"{m}: voice_ms {summary(voice[m])}; played_ms {summary(played)}{flag}")
-    if cap.left:
-        out.append("left out: " + ", ".join(f"{k}={v}" for k, v in sorted(cap.left.items())))
-    if models or cap.model_fallbacks or cap.voice_fallbacks:
+    for m, left in sorted(cap.left.items()):
+        out.append(f"left out, {m}: " + ", ".join(f"{k}={v}" for k, v in sorted(left.items())))
+    if models or cap.left:
         out += verdict(models, voice, cap)
     return out
 
@@ -199,6 +243,10 @@ def main(argv: list[str] | None = None) -> int:
     lines: list[str] = []
     for p in args.captures:
         lines += p.read_text(encoding="utf-8", errors="replace").splitlines()
+    lines, repeats = distinct(lines)
+    if repeats:
+        print(f"dropped {repeats} duplicate lines: the same row read twice "
+              "(clear the log after each dump)")
     cap = parse(lines)
     for line in report(cap):
         print(line)

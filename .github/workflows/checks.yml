@@ -56,7 +56,7 @@ jobs:
       # fake connection (stdlib only).
       # Verdict from the XML, never the console.
       - name: Tests for the checks, the tier script, the ship plan and the voice eval cases
-        run: python -m pytest tools/checks tools/tests/test_blast_radius.py tools/tests/test_ship.py tools/tests/test_voice_eval.py tools/tests/test_voice_eval_cases.py tools/tests/test_first_sound_gate.py tools/tests/test_agents_hop_probe_stream.py tools/tests/test_tts_first_audio_check.py --junitxml=checks-junit.xml || echo "pytest exited $? (verdict comes from the XML below)"
+        run: python -m pytest tools/checks tools/tests/test_blast_radius.py tools/tests/test_ship.py tools/tests/test_voice_eval.py tools/tests/test_voice_eval_cases.py tools/tests/test_first_sound_gate.py tools/tests/test_agents_hop_probe_stream.py tools/tests/test_tts_first_audio_check.py tools/tests/test_voice_cost.py --junitxml=checks-junit.xml || echo "pytest exited $? (verdict comes from the XML below)"
 
       - name: Totals from the JUnit XML
         if: ${{ !cancelled() }}

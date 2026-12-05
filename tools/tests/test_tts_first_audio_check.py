@@ -18,11 +18,12 @@ LITE = "gemini-3.8-flash-lite-tts"
 STD = "gemini-3.8-flash-tts"
 
 
-def line(model, voice, played=None, fallback="none", text="2400", memory="0", filler="0"):
+def line(model, voice, played=None, fallback="none", text="2400", memory="0", filler="0", ms=123):
     p = "none" if played is None else str(played)
     v = "none" if voice is None else str(voice)
     flags = "" if memory is None else f" from_memory={memory} filler={filler}"
-    return (f"12-04 18:31:55.123  1234  5678 I LIVE_LATENCY: tts_first_audio model={model} "
+    stamp = f"12-04 18:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}.{ms % 1000:03d}"
+    return (f"{stamp}  1234  5678 I LIVE_LATENCY: tts_first_audio model={model} "
             f"fallback={fallback} text_ms={text} sent_ms=2460 byte_ms=3100 played_ms={p} "
             f"voice_ms={v} chars=31{flags}")
 
@@ -94,12 +95,18 @@ def test_fallbacks_lines_from_memory_and_fillers_are_left_out_and_counted():
     cap = c.parse(lines)
     assert [(r.model, r.voice_ms, r.played_ms) for r in cap.rows] == [(LITE, 450, None)]
     assert cap.left == {
-        "fallback": 2, "filler": 1, "from_memory": 1, "no_model_text": 2, "old_line": 1,
+        LITE: {
+            "filler": 1, "from_memory": 1, "no_model_text": 2, "old_line": 1, "voice_fallback": 1,
+        },
+        STD: {"model_fallback": 1},
     }
     out = c.report(cap)
     assert out[0].endswith("played_ms n=0  (fewer than 30: too few to call)")
-    assert out[1] == "left out: fallback=2, filler=1, from_memory=1, no_model_text=2, old_line=1"
-    assert out[2] == f"only {LITE} in the capture: no comparison"
+    assert out[1] == (f"left out, {LITE}: filler=1, from_memory=1, no_model_text=2, old_line=1, "
+                      "voice_fallback=1")
+    assert out[2] == f"left out, {STD}: model_fallback=1"
+    # Standard only stood in for the lighter model here: it was not in the capture of its own.
+    assert out[3] == f"only {LITE} in the capture: no comparison"
 
 
 def test_a_capture_of_one_model_says_so():
@@ -118,7 +125,7 @@ def test_the_laptop_voice_is_left_out_and_never_stands_in_for_the_lighter_model(
     lines = drawn(STD, 40, 650, 100, 13) + drawn("other", 40, 300, 50, 14)
     lines += [line(STD, 700, fallback="model_http_404")] * 5
     out = run(lines)
-    assert out[-2] == "left out: fallback=5, not_cloud=40"
+    assert out[-3:-1] == [f"left out, {STD}: model_fallback=5", "left out, other: not_cloud=40"]
     assert out[-1] == ("the lighter model did not speak: every reply chosen for it fell back to "
                        "Standard (http_404=5). No comparison.")
 
@@ -128,15 +135,17 @@ def test_when_every_lighter_reply_fell_back_it_says_the_lighter_model_did_not_sp
     lines += [line(STD, 700, fallback="model_http_404")] * 12
     lines += [line(STD, 700, fallback="model_language")]
     out = run(lines)
-    assert out[-2] == "left out: fallback=13"
+    assert out[-2] == f"left out, {STD}: model_fallback=13"
     assert out[-1] == ("the lighter model did not speak: every reply chosen for it fell back to "
                        "Standard (http_404=12, language=1). No comparison.")
 
 
 def test_a_lighter_model_heard_only_in_the_fallback_voice_is_no_comparison():
     lines = drawn(STD, 40, 650, 100, 10) + [line(LITE, 500, fallback="voice")] * 31
-    assert run(lines)[-1] == ("the lighter model gave no usable row: 31 replies it spoke were in "
-                              "the fallback voice, left out. No comparison.")
+    lines += [line(STD, 700, fallback="model_http_404")] * 2
+    assert run(lines)[-1] == (f"{LITE} was in the capture but gave no usable row (31 fell back to "
+                              "the Puck voice; 2 more chosen for it fell back to Standard). "
+                              "No comparison.")
 
 
 def test_a_capture_with_no_usable_row_fails(tmp_path, capsys):
@@ -148,3 +157,42 @@ def test_a_capture_with_no_usable_row_fails(tmp_path, capsys):
     assert "no usable tts_first_audio row" in printed
     f.write_text(line(STD, 700) + "\n", encoding="utf-8")
     assert c.main([str(f)]) == 0
+
+
+def test_a_model_in_the_capture_with_no_usable_row_is_named_with_why_never_only_the_other():
+    lines = drawn(STD, 40, 650, 100, 11)
+    lines += [line(LITE, 2, memory="1")] * 3 + [line(LITE, 900, filler="1")] * 2
+    out = run(lines)
+    assert out[1] == f"left out, {LITE}: filler=2, from_memory=3"
+    assert out[-1] == (f"{LITE} was in the capture but gave no usable row (2 had a filler ahead, "
+                       "3 played from memory). No comparison.")
+    assert "only" not in "".join(out)
+    # The other way round: Standard heard only from memory, the lighter model fine.
+    out = run(drawn(LITE, 40, 450, 100, 12) + [line(STD, 2, memory="1")] * 4)
+    assert out[-1] == (f"{STD} was in the capture but gave no usable row (4 played from memory). "
+                       "No comparison.")
+
+
+def test_one_capture_read_twice_counts_each_row_once_and_says_how_many_it_dropped(tmp_path, capsys):
+    # 20 rows each: short of a verdict. Counted twice they would pass 30 and name a winner.
+    rows = [line(STD, 900 + i, ms=1000 * i) for i in range(20)]
+    rows += [line(LITE, 300 + i, ms=1000 * i + 500) for i in range(20)]
+    noise = "--------- beginning of main"
+    f = tmp_path / "capture.log"
+    f.write_text("\n".join([noise] + rows) + "\n", encoding="utf-8")
+    assert c.main([str(f)]) == 0
+    once = capsys.readouterr().out.splitlines()
+    assert once[-1] == f"too few rows to call: need 30 usable per model, have {LITE}=20, {STD}=20"
+
+    assert c.main([str(f), str(f)]) == 0
+    twice = capsys.readouterr().out.splitlines()
+    assert twice[0] == ("dropped 40 duplicate lines: the same row read twice "
+                        "(clear the log after each dump)")
+    assert twice[1:] == once
+
+    # Repeats inside one file (an uncleared log dumped twice into it) are dropped too.
+    g = tmp_path / "doubled.log"
+    g.write_text("\n".join(rows + rows[:30]) + "\n", encoding="utf-8")
+    assert c.main([str(g)]) == 0
+    assert capsys.readouterr().out.splitlines() == ["dropped 30 duplicate lines: the same row read "
+                                                    "twice (clear the log after each dump)"] + once

@@ -189,6 +189,33 @@ class CloudTtsModelTest {
         }
 
     @Test
+    fun `a request both models refuse never parks the lighter model, one only it refuses does`() =
+        runBlocking<Unit> {
+            val badRequest = StreamOutcome.HttpError(400, "Request contains an invalid argument.")
+            val both = FakeGemini { badRequest }
+            val logs = Collections.synchronizedList(mutableListOf<String>())
+            val refusedByBoth = GeminiTts(both, scope, log = { logs.add(it) }, model = CloudTtsModel.LIGHTER)
+            val clip = refusedByBoth.speak("Invented bad request.")
+            collect(clip)
+            assertTrue(clip.outcome() is TtsOutcome.Failed)
+            val asked = both.calls.map { it.model }.take(2)
+            assertEquals("Standard was asked the same clip", listOf(lite, standard), asked)
+            assertEquals(
+                listOf("tts_model_fallback from=$lite to=$standard reason=http_400"),
+                logs.filter { it.startsWith("tts_model") },
+            )
+            val afterBoth = GeminiTts(both, scope, model = CloudTtsModel.LIGHTER)
+            assertEquals("none", afterBoth.fallback)
+            assertEquals(lite, afterBoth.speakingModel)
+
+            val liteOnly = FakeGemini { c -> if (c.model == lite) badRequest else null }
+            collect(GeminiTts(liteOnly, scope, model = CloudTtsModel.LIGHTER).speak("Invented fine request."))
+            val afterLite = GeminiTts(liteOnly, scope, model = CloudTtsModel.LIGHTER)
+            assertEquals("model_http_400", afterLite.fallback)
+            assertEquals(standard, afterLite.speakingModel)
+        }
+
+    @Test
     fun `a clip in a language it lacks is never remembered as a refusal`() = runBlocking<Unit> {
         val fake = FakeGemini()
         collect(GeminiTts(fake, scope, model = CloudTtsModel.LIGHTER).speak("မင်္ဂလာပါ။"))
