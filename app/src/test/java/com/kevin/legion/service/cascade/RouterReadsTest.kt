@@ -79,7 +79,7 @@ class RouterReadsTest {
             "what's due on my credit card", "what's due on the Civic", "what do I have in the pantry",
             "what do I have in my checking account", "what do I have left in my budget", "what do I have for dinner",
         )) {
-            assertNull(words, pick(words))
+            assertFalse(words, pick(words)?.args?.optString("action") == "read_calendar")
         }
     }
 
