@@ -616,7 +616,7 @@ internal class CascadeSession(
         @Volatile var dateCalls = 0
         val toolsRan = mutableListOf<String>()
 
-        /** Writes that went through, and a phone command's action that did: a cut turn records them as done. */
+        /** Writes that went through, and actions that are no write that did: a cut turn records them as done. */
         val writesDone = mutableListOf<String>()
 
         /** Each write's facts as its result came in, and those whose code line played whole ([OwedWrites]). */
@@ -637,8 +637,9 @@ internal class CascadeSession(
         @Volatile var startMarked = false
 
         /**
-         * A write tool, or a phone command's action, was called this turn (set as it starts, before it
-         * can run): his next words never carry it into a second run ([CascadeRules.newSpeech]).
+         * A call that acts ([CascadeRules.acts]: a write, a skip, a timer), or a phone command's action,
+         * was called this turn (set as it starts, before it can run): his next words never carry it into
+         * a second run ([CascadeRules.newSpeech]).
          */
         @Volatile var writeCalled = false
 
@@ -1506,7 +1507,8 @@ internal class CascadeSession(
         if (!speaking) host.phase(Phase.LISTENING, "Listening...")
         // He started again before the last answer began playing ([CascadeRules.newSpeech]): a turn
         // with no tool or only reads is dropped and his words carry into this one, so a pause never
-        // splits one request in two; a turn that called a write is stopped as a barge-in stops it.
+        // splits one request in two; a turn that called a write or any other action (a skip, a timer)
+        // is stopped as a barge-in stops it, so it never runs twice.
         val pending = turn?.takeIf { it.fromUser }
         pending?.spokenOver = true
         holdFirstHalf(pending)
@@ -3169,7 +3171,7 @@ internal class CascadeSession(
             LiveLatency.log(LiveLatency.TAG, "tool_refused why=not_offered tool=$name n=${offered?.size}")
             return@TextToolExecutor it
         }
-        // Before anything can run: his next words must never carry a write into a second run. Decided
+        // Before anything can run: his next words must never carry an action into a second run. Decided
         // with the resume's takeover under one lock (review of 206a8898); the write itself runs outside it.
         if (CascadeRules.acts(name, args) && !claimWrite(record, name)) {
             return@TextToolExecutor JSONObject().put("success", false).put(PhoneCommands.SUPERSEDED, true)
@@ -3354,7 +3356,9 @@ internal class CascadeSession(
             VerbatimSpeech.privateWords(response)?.let { record.privateSpoken = it }
             val write = CascadeRules.isWrite(name, args)
             if (write) noteChange(response)
-            if (writeDone) synchronized(record) { record.writesDone.add(name) }
+            if (CascadeRules.doneForRecord(name, args, response, writeDone)) {
+                synchronized(record) { record.writesDone.add(name) }
+            }
             if (LoneWordWriteGuard.asks(name, args, response)) record.asked = true
             LiveLatency.log(LiveLatency.TAG, "tool_ms=$ms tool=$name sent=true async=false")
             record.timing?.mark(TurnMark.Tool(name, ms))

@@ -60,9 +60,11 @@ first build; each doubtful class was taken out rather than patched:
 - **Speech.** The tool's own words ([[0031-speech-honesty-clause]]), in the cascade's voice with its
   fallbacks; a write that went through is told as the model loop tells one (its facts, then its
   words as the write's line), so a reply cut off owes the write and says it at the next thing said.
-  The conversation then ends, as on Live, once those words have played: if he speaks again first,
-  he is answered and the window stays open, and if the voice is lost before they play, the panel
-  has them and the window opens again. An early draft never starts for words the matcher would
+  The conversation then ends, as on Live, once those words have played: if he speaks again before
+  its words begin playing, or with barge-in on, he is answered and the window stays open; with
+  barge-in off (car Bluetooth, a call), speech over the words is not heard and the conversation
+  closes, since the phone cannot tell his voice from its own. If the voice is lost before they
+  play, the panel has them and the window opens again. An early draft never starts for words the matcher would
   take. The turn timing readout's path says the phone did it with no model.
 - Live's wiring is unchanged.
 

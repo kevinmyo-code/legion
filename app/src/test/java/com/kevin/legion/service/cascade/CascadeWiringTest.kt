@@ -349,6 +349,8 @@ class CascadeWiringTest {
         assertFalse(prompt.substring(prompt.indexOf("prefixReady ="), prompt.indexOf("preambleReady =")).contains("agenda"))
         val result = bodyOf(s, "onToolResult")
         assertTrue(result.contains("val write = CascadeRules.isWrite(name, args)"))
+        // A cut turn's record says what was done: a write the loop counted, or an action that is no write.
+        assertTrue(result.contains("if (CascadeRules.doneForRecord(name, args, response, writeDone)) {"))
         assertTrue("a write withdraws it", result.indexOf("noteChange(response)") > result.indexOf("if (write) {"))
     }
 

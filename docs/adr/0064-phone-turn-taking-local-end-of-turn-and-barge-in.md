@@ -27,6 +27,11 @@ car Bluetooth, when Silero cannot load, or with the switch off.
   self-interrupts it turns off for that conversation, and the user is told so.
 - **Off on car Bluetooth in v1.** Those sessions keep half-duplex and server VAD.
 - **A write tool cancelled by an interruption is reported, never undone.**
+- **An action runs once (bug fix, 2026-12-05; not an owner ruling).** On the cascade, words he
+  starts before a reply is audible join the pending turn only when it called no tool or only reads.
+  A turn that called anything else (a write, a skip, the volume, a timer, an alarm) is stopped as a
+  barge-in stops it, or with barge-in off finishes first; its call is never run again, and a cut
+  one's record tells the next turn it is already done (`CascadeRules.acts`).
 - **A tap interrupts too (Kevin, 2026-11-10, [[0081-design-language-typeset]]):** a tap on the
   voice control while Alfred speaks runs this same interrupt (flush, "interrupted"), on every
   route including car Bluetooth, and hands the mic back.

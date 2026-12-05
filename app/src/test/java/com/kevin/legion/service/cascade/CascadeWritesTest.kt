@@ -149,6 +149,23 @@ class CascadeWritesTest {
         assertEquals(CascadeRules.NewSpeech.NONE, newSpeech("manage_checklist", add, bargeIn = false))
     }
 
+    // The same finding: a turn cut while its skip ran must tell the next turn's model the skip is done
+    // ("Already done and confirmed"), as a cut write's turn does, or that model skips again.
+    @Test
+    fun `a cut turn records an action that came back done, as it records a write`() {
+        val ok = JSONObject().put("success", true)
+        val failed = JSONObject().put("success", false).put("message", "Nothing is playing.")
+        val next = call("action" to "next")
+        assertTrue(CascadeRules.doneForRecord("control_music", next, ok, writeDone = false))
+        assertTrue(CascadeRules.doneForRecord("clock", call("action" to "timer_start"), ok, writeDone = false))
+        assertFalse("not done, not recorded", CascadeRules.doneForRecord("control_music", next, failed, false))
+        val read = call("action" to "read_calendar", "from" to "today")
+        assertFalse("a read is never an action done", CascadeRules.doneForRecord("day", read, ok, writeDone = false))
+        val add = call("action" to "add", "list" to "invented", "text" to "invented")
+        assertTrue(CascadeRules.doneForRecord("manage_checklist", add, ok, writeDone = true))
+        assertFalse("as the loop counted it", CascadeRules.doneForRecord("manage_checklist", add, ok, false))
+    }
+
     private companion object {
         /** Writes said as "That change went through.": no phrase fits them yet (reviewed 2026-11-19). */
         val GENERIC_WRITES = listOf<String>()
