@@ -26,7 +26,7 @@ class TurnTimingTest {
     private fun at(ms: Long) = DECISION + ms
 
     private fun start(speechEndAtMs: Long = DECISION - 340) {
-        marks = feed.start(DECISION, speechEndAtMs, voiceBackend = "cloud")
+        marks = checkNotNull(feed.start(DECISION, speechEndAtMs, voiceBackend = "cloud"))
         gap = TurnGap(DECISION, speechEndAtMs, marks)
     }
 
@@ -230,7 +230,7 @@ class TurnTimingTest {
     fun `a new turn ends an open one, and the feed keeps only the recent turns`() {
         start()
         val first = marks
-        val next = feed.start(DECISION + 20_000, DECISION + 19_700, "cloud")
+        val next = checkNotNull(feed.start(DECISION + 20_000, DECISION + 19_700, "cloud"))
         assertEquals(Outcome.UNANSWERED, feed.turns.value.first().outcome)
         assertFalse(feed.turns.value.last().isFinal)
         first.mark(TurnMark.Tool("stale", 1))
@@ -252,6 +252,35 @@ class TurnTimingTest {
         off.heard(at(110))
         assertTrue(off.firstSoundLine()!!.startsWith("first_sound_ms=110 "))
         assertTrue(feed.turns.value.isEmpty())
+    }
+
+    @Test
+    fun `switched on in an open conversation, the next turn is timed whole`() {
+        val off = TurnTimingFeed(recording = false)
+        assertNull(off.start(DECISION, DECISION - 340, "cloud"))
+        assertTrue(off.turns.value.isEmpty())
+        off.setRecording(true)
+        val next = checkNotNull(off.start(DECISION + 20_000, DECISION + 19_660, "cloud"))
+        next.mark(TurnMark.AnswerPlaying(DECISION + 21_500))
+        val t = off.turns.value.single()
+        assertEquals(340L, t.speechToDecisionMs)
+        assertEquals(1_840L, t.totalMs)
+    }
+
+    @Test
+    fun `switched off mid-turn, that turn is gone for good, even if switched on again before it ends`() {
+        start()
+        transcript(450)
+        feed.setRecording(false)
+        assertTrue(feed.turns.value.isEmpty())
+        marks.mark(TurnMark.AnswerPlaying(at(1_400)))
+        assertTrue(feed.turns.value.isEmpty())
+        feed.setRecording(true)
+        marks.mark(TurnMark.ReplyEnded(at(4_000)))
+        assertTrue(feed.turns.value.isEmpty())
+        val next = checkNotNull(feed.start(DECISION + 20_000, DECISION + 19_700, "cloud"))
+        next.mark(TurnMark.Finish)
+        assertEquals(listOf(300L), feed.turns.value.map { it.speechToDecisionMs })
     }
 
     private companion object {
