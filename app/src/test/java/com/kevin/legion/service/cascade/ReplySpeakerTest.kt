@@ -617,7 +617,7 @@ class ReplySpeakerTest {
     }
 
     @Test
-    fun `a filler whose voice never starts is dropped unheard at the deadline, and the answer still plays`() = runBlocking<Unit> {
+    fun `a filler whose voice never starts is dropped unheard, and the answer still plays`() = runBlocking<Unit> {
         // Review finding 4: the timeout failed the whole reply and never told the filler's owner, so the
         // task line's flags stayed set and no wait line played for the rest of the turn.
         val voice = FakeVoice(silentFor = setOf("One moment."))

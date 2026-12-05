@@ -36,16 +36,19 @@ class SeveralThingsOneRoundTest {
         }
     }
 
-    private fun parts(vararg p: JSONObject) = JSONObject().put(
-        "candidates",
-        JSONArray().put(JSONObject().put("content", JSONObject().put("role", "model").put("parts", JSONArray(p.toList())))),
-    )
+    private fun parts(vararg p: JSONObject): JSONObject {
+        val content = JSONObject().put("role", "model").put("parts", JSONArray(p.toList()))
+        return JSONObject().put("candidates", JSONArray().put(JSONObject().put("content", content)))
+    }
 
     private fun addCall(vararg items: String) = parts(
         JSONObject().put(
             "functionCall",
             JSONObject().put("name", "manage_checklist")
-                .put("args", JSONObject().put("action", "add").put("list", "Groceries").put("items", JSONArray(items.toList()))),
+                .put(
+                    "args",
+                    JSONObject().put("action", "add").put("list", "Groceries").put("items", JSONArray(items.toList())),
+                ),
         ),
     )
 
@@ -66,7 +69,9 @@ class SeveralThingsOneRoundTest {
             writeFact = ScriptedLines::factOf,
         ).answer(
             CascadePrefix("model-x", "Invented instruction.", JSONArray()),
-            JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "invented")))),
+            JSONArray().put(
+                JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "invented"))),
+            ),
             list(refuse),
             object : GeminiTextLoop.Listener {},
         )
@@ -93,7 +98,11 @@ class SeveralThingsOneRoundTest {
 
     @Test
     fun `no line in - no code line, and nothing claims they went in`() {
-        val t = Scripted(listOf(addCall("chicken wings", "eggs")), listOf(text("Added them. ")), listOf(text("Neither went in.")))
+        val t = Scripted(
+            listOf(addCall("chicken wings", "eggs")),
+            listOf(text("Added them. ")),
+            listOf(text("Neither went in.")),
+        )
         val r = turn(t, refuse = setOf("chicken wings", "eggs"))
         assertFalse(r.text, r.text.contains("Done:"))
         assertFalse(r.text, r.text.contains("Added them"))

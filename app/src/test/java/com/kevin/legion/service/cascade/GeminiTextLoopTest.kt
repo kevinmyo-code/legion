@@ -251,8 +251,8 @@ class GeminiTextLoopTest {
     }
 
     @Test
-    fun `a round with a write runs every call one at a time in the model's order, all results in one turn`() = runBlocking<Unit> {
-        val t = Scripted(ok(callEv("add_item", "get_weather", "add_item")), ok(textEv("Both are in, and it is mild.")))
+    fun `a round with a write runs each call in turn, in the model's order, results in one turn`() = runBlocking<Unit> {
+        val t = Scripted(ok(callEv("add_item", "get_weather", "add_item")), ok(textEv("It is mild.")))
         val log = Collections.synchronizedList(mutableListOf<String>())
         val exec = TextToolExecutor { name, args, _ ->
             log.add("start $name ${args.getInt("k")}")
@@ -264,18 +264,24 @@ class GeminiTextLoopTest {
         val r = loop(t).answer(prefix, contents, exec, l)
         assertNull(r.failure)
         assertEquals(
-            listOf("start add_item 0", "end add_item 0", "start get_weather 1", "end get_weather 1", "start add_item 2", "end add_item 2"),
+            listOf(
+                "start add_item 0", "end add_item 0", "start get_weather 1", "end get_weather 1",
+                "start add_item 2", "end add_item 2",
+            ),
             log.toList(),
         )
         assertEquals(listOf("add_item", "add_item"), r.writesDone)
         // Two rounds in all: one of calls, one of words.
         assertEquals(2, t.bodies.size)
         val responses = t.bodies[1].getJSONArray("contents").getJSONObject(2).getJSONArray("parts")
-        assertEquals(listOf("id0", "id1", "id2"), (0 until responses.length()).map { responses.getJSONObject(it).getJSONObject("functionResponse").getString("id") })
+        val ids = (0 until responses.length()).map {
+            responses.getJSONObject(it).getJSONObject("functionResponse").getString("id")
+        }
+        assertEquals(listOf("id0", "id1", "id2"), ids)
     }
 
     @Test
-    fun `cancelled between the writes of a round, the started one finishes and the rest never run`() = runBlocking<Unit> {
+    fun `cancelled between a round's writes, the started one finishes, the rest never run`() = runBlocking<Unit> {
         val t = Scripted(ok(callEv("add_item", "add_item")), ok(textEv("Never asked.")))
         val firstStarted = CompletableDeferred<Unit>()
         val ran = Collections.synchronizedList(mutableListOf<Int>())

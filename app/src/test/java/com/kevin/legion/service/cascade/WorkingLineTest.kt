@@ -1,5 +1,3 @@
-@file:Suppress("MaxLineLength") // invented calls read best on one line
-
 package com.kevin.legion.service.cascade
 
 import org.json.JSONArray
@@ -29,14 +27,17 @@ class WorkingLineTest {
         assertEquals("Adding that to your grocery list.", add("groceries", "eggs"))
         assertEquals("Adding two to your to-do list.", add("Todo", "call the bank", "return the parcel"))
         assertEquals("Adding those to the list.", add("Camping", "a", "b", "c", "d", "e", "f"))
-        val taking = WorkingLine.of("manage_checklist", JSONObject().put("action", "remove").put("list", "Groceries").put("item", "eggs"))
+        val remove = JSONObject().put("action", "remove").put("list", "Groceries").put("item", "eggs")
+        val taking = WorkingLine.of("manage_checklist", remove)
         assertEquals("Taking that off your grocery list.", taking)
     }
 
     @Test
     fun `a change that waits on the network says what is being done`() {
-        assertEquals("Sending the email.", WorkingLine.of("email", JSONObject().put("action", "send").put("draft_id", "d1")))
-        assertEquals("Drafting the email.", WorkingLine.of("email", JSONObject().put("action", "draft").put("to", "someone")))
+        val send = JSONObject().put("action", "send").put("draft_id", "d1")
+        assertEquals("Sending the email.", WorkingLine.of("email", send))
+        val draft = JSONObject().put("action", "draft").put("to", "someone")
+        assertEquals("Drafting the email.", WorkingLine.of("email", draft))
         val change = JSONObject().put("question", "move the dentist to Friday").put("intent", "record")
         assertEquals("Sending that change to the engine.", WorkingLine.of("ask_engine", change))
         assertNull(WorkingLine.of("ask_engine", JSONObject().put("question", "what's due").put("intent", "ask")))
@@ -46,13 +47,15 @@ class WorkingLineTest {
     fun `a read has no line of its own, so its tool's lines stand`() {
         assertNull(WorkingLine.of("manage_checklist", JSONObject().put("action", "read").put("list", "Groceries")))
         assertNull(WorkingLine.of("day", JSONObject().put("action", "read_calendar")))
-        val plan = ToolFillers.plan(listOf(ToolFillers.Call("day", JSONObject().put("action", "read_calendar"), false)))!!
+        val read = ToolFillers.Call("day", JSONObject().put("action", "read_calendar"), false)
+        val plan = ToolFillers.plan(listOf(read))!!
         assertEquals(ToolFillers.LINES["day:read_calendar"], plan.lines)
     }
 
     @Test
     fun `the round's line is the working line when its call has one`() {
-        val args = JSONObject().put("action", "add").put("list", "Groceries").put("items", JSONArray(listOf("milk", "eggs")))
+        val args = JSONObject().put("action", "add").put("list", "Groceries")
+            .put("items", JSONArray(listOf("milk", "eggs")))
         val plan = ToolFillers.plan(listOf(ToolFillers.Call("manage_checklist", args, write = true)))!!
         assertEquals(listOf("Adding two to your grocery list."), plan.lines)
         assertFalse("a write is never said at its start", plan.slow)

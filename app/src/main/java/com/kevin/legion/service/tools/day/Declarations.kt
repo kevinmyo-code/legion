@@ -125,7 +125,8 @@ internal object Declarations {
                 "A plain to-do with no date, place or repeat is a line on list=Todo here; a " +
                 "reminder with one of those is manage_item. The grocery/shopping list is a checklist named " +
                 "\"Groceries\": 'add milk and eggs to the grocery list' is ONE call, action=add, " +
-                "list=Groceries, items=[milk, eggs] (it is built in and always exists - never create it); 'the list' with " +
+                "list=Groceries, items=[milk, eggs] (it is built in and always exists - never create it); " +
+                "'the list' with " +
                 "food or a household item means Groceries. " +
                 "No schedule ('none') means done once ever, the first tick; 'daily' resets each " +
                 "day, 'weekly' only applies on its named days - a list created today has nothing " +
@@ -151,7 +152,10 @@ internal object Declarations {
                     enum = listOf("at_least", "at_most")),
                 "item" to schema("string", "'tick'/'untick'/'remove': which existing line to " +
                     "match, in the user's words. On 'add', an alias for 'text'."),
-                "value" to schema("number", "'tick' on a MEASURED line only: the number reported. Required for a measured line."),
+                "value" to schema(
+                    "number",
+                    "'tick' on a MEASURED line only: the number reported. Required for a measured line.",
+                ),
                 "day" to schema("string", "'tick'/'untick' only. Omit for today.",
                     enum = listOf("today", "yesterday")),
             ),
