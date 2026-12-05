@@ -102,10 +102,26 @@ class ToolFillersTest {
         assertFalse(plan("list_events", "local").slow)
         assertFalse(plan("add_event", ToolFillers.KIND_WRITE).slow)
         assertEquals(ToolFillers.GENERIC, plan("add_event", ToolFillers.KIND_WRITE).lines)
-        // The engine's word wins over the phone's own list: a phone-slow name the engine calls local is late.
         assertFalse(plan("day", "local").slow)
-        // A phone call (no kind) keeps the phone's list.
-        assertTrue(ToolFillers.plan(listOf(call("day", "action" to "read_calendar")))!!.slow)
+    }
+
+    @Test
+    fun `a phone tool is never said at its start, so an instant one is never said at all`() {
+        // 12-04: "what time is it" (day get_current_time, 3 to 6 ms) was told "Checking your day." because
+        // `day` was slow by name. A phone tool's line waits FAST_DELAY_MS and plays only if it still runs.
+        for (c in listOf(
+            call("day", "action" to "get_current_time"),
+            call("day", "action" to "read_calendar"),
+            call("look_up", "domain" to "ask_mail"),
+            call("ask", "domain" to "ask_fleet"),
+        )) {
+            val p = ToolFillers.plan(listOf(c))!!
+            assertFalse(c.name, p.slow)
+            fun due(running: Boolean) =
+                ToolFillers.stillDue(p.slow, sameTurn = true, toolsRunning = running, answerStarted = false, false)
+            assertFalse(c.name, due(running = false))
+            assertTrue(c.name, due(running = true))
+        }
     }
 
     @Test
@@ -119,9 +135,10 @@ class ToolFillersTest {
     }
 
     @Test
-    fun `a slow read is said at once and wins over a local call in the same round, a write never is`() {
-        val p = ToolFillers.plan(listOf(call("phone", "action" to "volume"), call("ask", "domain" to "ask_fleet")))!!
-        assertEquals("ask:ask_fleet", p.key)
+    fun `an engine-slow read is said at once and wins over a local call in the same round, a write never is`() {
+        val slow = ToolFillers.Call("web_search", JSONObject(), write = false, kind = ToolFillers.KIND_SLOW)
+        val p = ToolFillers.plan(listOf(call("phone", "action" to "volume"), slow))!!
+        assertEquals("web_search", p.key)
         assertTrue(p.slow)
         assertFalse(ToolFillers.plan(listOf(call("car", "action" to "set_odometer", write = true)))!!.slow)
         assertFalse(ToolFillers.plan(listOf(call("day", "action" to "complete_task", write = true)))!!.slow)
@@ -176,7 +193,7 @@ class ToolFillersTest {
         val body = s.substring(s.indexOf("private fun sayToolFiller("), s.indexOf("private fun newSpeaker("))
         assertTrue(body.contains("ToolFillers.choose("))
         assertTrue(body.contains("choice.fetch?.let { tts?.warm("))
-        assertTrue(body.contains("reply.filler(line)"))
+        assertTrue(body.contains("reply.filler(line, unheard)"))
         // #521 T1: the bench's task line, with the turn's first tool and the said line's key.
         assertTrue(body.contains("\"filler kind=task at_ms="))
         assertTrue(body.contains("facts?.toolFields() ?: TurnFacts.NO_TOOL"))

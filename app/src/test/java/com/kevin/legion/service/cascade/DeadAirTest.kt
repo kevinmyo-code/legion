@@ -21,7 +21,7 @@ class DeadAirTest {
     fun `first text early and audio late, a wait line fills the gap and ends before the audio`() {
         // Backchannel ended at 1,000; the model's first sentence went to the voice at 2,600 (expected
         // audio 3,400). The old rule: text in, no wait line, silence from 1,000 to the audio.
-        val due = WaitFillers.nextAtMs(lastFillerEndAtMs = 1_000, waitSaid = 0, fillersSaid = 1)!!
+        val due = WaitFillers.nextAtMs(lastFillerEndAtMs = 1_000, holdingSaid = 0, fillersSaid = 1)!!
         assertEquals(1_000 + WaitFillers.FIRST_GAP_MS, due)
         // Due at 2,800: a 600 ms line ends at 3,400, by the expected audio (300 ms of slack allowed).
         assertNull(DeadAir.waitLine(at(2_800, asked = 2_600), clipMs = 600))
@@ -56,12 +56,12 @@ class DeadAirTest {
     fun `a tool round silent for 3 s gets a filler`() {
         // The model asked for a tool and wrote nothing speakable (a dropped "Checking."): no clip asked.
         assertTrue(
-            WaitFillers.dueNow(3_000, lastFillerEndAtMs = 1_000, waitSaid = 0, fillersSaid = 1, fillerPlaying = false),
+            WaitFillers.dueNow(3_000, lastFillerEndAtMs = 1_000, holdingSaid = 0, fillersSaid = 1, false),
         )
         assertNull(DeadAir.waitLine(at(3_000), clipMs = 1_200))
         // The task line still playing moves it back (the WaitFillers rule, unchanged).
         assertFalse(
-            WaitFillers.dueNow(3_000, lastFillerEndAtMs = 1_000, waitSaid = 0, fillersSaid = 2, fillerPlaying = true),
+            WaitFillers.dueNow(3_000, lastFillerEndAtMs = 1_000, holdingSaid = 0, fillersSaid = 2, true),
         )
     }
 
