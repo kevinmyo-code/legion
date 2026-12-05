@@ -201,7 +201,8 @@ class CascadeWritesTest {
             Triple("records", call("action" to "create_aspect", "description" to "invented"), draft),
             Triple("records", call("action" to "update_aspect", "aspectName" to "Plants"), draft),
             Triple("records", call("action" to "aspect_clerk"), result(true, "message" to "Done: 2 rows.")),
-            Triple("ask_engine", call("question" to "invented"), result(true, "message" to "invented")),
+            // A router asked to record whose answer says nothing changed (one asked only to read claims nothing).
+            Triple("ask_engine", call("question" to "invented", "intent" to "record"), result(true, "message" to "x")),
             Triple("browser", call("action" to "click"), result(false, "needs_confirmation" to true)),
             Triple("place_call", call("contact" to "invented"), result(false, "message" to "Say this back first.")),
             Triple("place", call("action" to "tag_place"), result(false, "needsConfirmation" to true)),
