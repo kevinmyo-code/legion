@@ -807,6 +807,12 @@ class CascadeWiringTest {
         assertFalse(s.contains("fun watchAnswerPlayed("))
         assertEquals(1, Regex("""HeadPast\.await\(""").findAll(s).count())
         assertTrue(heard.contains("watching = { p.trackGeneration() == track }"))
+        // A writer a flush already cut logs its marks line with no figure and arms nothing (N1).
+        assertTrue(s.contains("watchAnswerHeard(timing?.takeIf { first }, marks, p, gen)"))
+        val cut = heard.indexOf("if (track == null)")
+        assertTrue(heard.indexOf("HeadPast.trackFor(p, gen)") in 0 until cut)
+        assertTrue(cut in 0 until heard.indexOf("scope.launch"))
+        assertTrue(heard.substring(cut, heard.indexOf("scope.launch")).contains("it.line(null)"))
         assertTrue(heard.contains("it.line(heard)"))
     }
 
