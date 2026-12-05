@@ -5,7 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextStyle
@@ -150,7 +155,8 @@ class TurnTimingPageTest {
     fun `switched on with no turn since, it says when timing starts and shows no numbers`() {
         show(TurnTimingUi(latest = null, earlier = emptyList()))
         rule.onNodeWithText("Timing starts with your next turn.").assertExists()
-        rule.onNodeWithText("FIRST SOUND").assertDoesNotExist()
+        rule.onNodeWithContentDescription("first sound", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag(BAR_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -158,6 +164,118 @@ class TurnTimingPageTest {
         show(TurnTimingSamples.finishedUi)
         rule.onNodeWithText("first sound 0.45 s · answer 1.80 s").assertExists()
         rule.onNodeWithText("answer 1.80 s · cut").assertExists()
+    }
+
+    private val decided = TurnTiming(
+        id = 4, decisionAtMs = TurnTimingSamples.LIVE_NOW - 900, speechToDecisionMs = 300, voiceBackend = "cloud",
+    )
+
+    @Test
+    fun `live, after the decision only, the decision's part shows and nothing after it`() {
+        show(TurnReadouts.of(listOf(decided)))
+        said("deciding you had finished: 0.30 seconds")
+        val waiting = listOf("transcript", "thinking", "voice", "sentence wait and playback", "answer")
+        waiting.forEach { said("$it: not yet") }
+        part(1).assertExists()
+        for (n in 2..5) part(n).assertDoesNotExist()
+        rule.onNodeWithTag("$BAR_TAG-running", useUnmergedTree = true).assertExists()
+        rule.onNodeWithContentDescription("first sound: nothing yet").assertExists()
+    }
+
+    @Test
+    fun `live, after the transcript, the transcript fills in and thinking waits`() {
+        show(TurnReadouts.of(listOf(decided.copy(transcriptAfterDecisionMs = 400, speechBackend = "cloud"))))
+        said("since you stopped speaking: thinking")
+        said("deciding you had finished: 0.30 seconds")
+        said("transcript: 0.40 seconds")
+        said("thinking: not yet")
+        part(2).assertExists()
+        part(3).assertDoesNotExist()
+    }
+
+    @Test
+    fun `live, after round 1's first token, that row shows and thinking is still open`() {
+        val turn = decided.copy(
+            transcriptAfterDecisionMs = 400, speechBackend = "cloud", path = TurnTiming.AnswerPath.PHONE_LOOP,
+            thinking = listOf(TurnTiming.ModelRound(1, 420)),
+        )
+        show(TurnReadouts.of(listOf(turn)))
+        said("model round 1, first token: 0.42 seconds")
+        said("thinking: not yet")
+        said("answer: not yet")
+        part(3).assertDoesNotExist()
+        // The bar grows with the clock, never ahead of the counter's held figure.
+        val before = width("$BAR_TAG-running")
+        now += 600
+        rule.mainClock.advanceTimeBy(FRAME_MS)
+        assertTrue("the running span grew: $before", width("$BAR_TAG-running") > before)
+    }
+
+    @Test
+    fun `the legend's parts add up to its answer, and each span's width is its part's time`() {
+        show(TurnTimingSamples.finishedUi)
+        val parts = listOf("deciding you had finished", "transcript", "thinking", "voice", "sentence wait and playback")
+            .map { label -> secondsSaid(label) }
+        assertEquals(secondsSaid("answer"), parts.sum(), 0.0001)
+        val bar = rule.onNodeWithTag(BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        var left = bar.left
+        parts.forEachIndexed { i, p ->
+            val span = part(i + 1).getUnclippedBoundsInRoot()
+            assertEquals("part ${i + 1} starts where the one before ends", left.value, span.left.value, 0.5f)
+            val expected = (bar.right - bar.left).value * p / parts.sum()
+            val drawn = (span.right - span.left).value.toDouble()
+            assertEquals("part ${i + 1} is its share of the answer", expected, drawn, 1.0)
+            left = span.right
+        }
+        assertEquals(bar.right.value, left.value, 0.5f)
+    }
+
+    @Test
+    fun `an unmeasured voice is a dash in the legend and one hatched span in the bar, never a width of its own`() {
+        show(TurnReadouts.of(listOf(TurnTimingSamples.finishedChat.copy(voiceFirstAudioMs = null))))
+        said("voice: not measured")
+        said("sentence wait and playback: not measured")
+        said("answer: 1.80 seconds")
+        part(4).assertDoesNotExist()
+        part(5).assertDoesNotExist()
+        // Voice and the rest together are the answer less the three measured parts: 0.46 s of 1.80 s.
+        val bar = rule.onNodeWithTag(BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val unknown = rule.onNodeWithTag("$BAR_TAG-unknown", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals((bar.right - bar.left).value * 460 / 1_800, (unknown.right - unknown.left).value, 1f)
+    }
+
+    @Test
+    fun `a turn cut while it thought shows what was measured and says cut`() {
+        val cut = decided.copy(
+            transcriptAfterDecisionMs = 400, speechBackend = "cloud", cut = "barge_in",
+            outcome = TurnTiming.Outcome.CUT,
+        )
+        show(TurnReadouts.of(listOf(cut)))
+        said("no answer: not measured, cut before the answer started")
+        rule.onNodeWithText("Cut: you spoke over it").assertExists()
+        said("deciding you had finished: 0.30 seconds")
+        said("transcript: 0.40 seconds")
+        listOf("thinking", "voice", "sentence wait and playback", "answer").forEach { said("$it: not measured") }
+        rule.onNodeWithTag("$BAR_TAG-unknown", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("$BAR_TAG-running", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun said(description: String) = rule.onNodeWithContentDescription(description).assertExists()
+
+    private fun part(n: Int) = rule.onNodeWithTag("$BAR_TAG-part-$n", useUnmergedTree = true)
+
+    private fun width(tag: String): Float =
+        rule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot().let { (it.right - it.left).value }
+
+    /** The seconds a legend entry says, from its words for the screen reader. */
+    private fun secondsSaid(label: String): Double {
+        val node = rule.onNode(
+            SemanticsMatcher("$label's entry") { n ->
+                n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("$label: ") }
+            },
+        ).fetchSemanticsNode()
+        val words = node.config[SemanticsProperties.ContentDescription].single()
+        return words.removePrefix("$label: ").removeSuffix(" seconds").toDouble()
     }
 
     private companion object {
