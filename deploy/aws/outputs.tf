@@ -13,10 +13,6 @@ output "github_plan_role_arn" {
   value = aws_iam_role.github_plan.arn
 }
 
-output "github_apply_role_arn" {
-  value = aws_iam_role.github_apply.arn
-}
-
 output "alarm_name" {
   value = aws_cloudwatch_metric_alarm.backup_missing.alarm_name
 }

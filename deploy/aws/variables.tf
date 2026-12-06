@@ -16,7 +16,7 @@ variable "state_bucket" {
 }
 
 variable "google_service_account_unique_id" {
-  description = "Numeric uniqueId of the Google service account the Cloud Run job runs as (gcloud iam service-accounts describe ... --format='value(uniqueId)'). The only identity that may write a backup."
+  description = "Numeric uniqueId of the DEDICATED Google service account the worker job runs as (docs/aws-setup.md, 'Give the worker job its own Google identity'), never the default compute account, which the web service also runs as. Read with: gcloud iam service-accounts describe legion-worker@<project>.iam.gserviceaccount.com --format='value(uniqueId)'. The only identity that may write a backup."
   type        = string
 
   validation {
@@ -26,14 +26,18 @@ variable "google_service_account_unique_id" {
 }
 
 variable "github_repository" {
-  description = "owner/name of the repository whose workflows may plan and apply. The workflow passes its own."
+  description = "owner/name of the repository whose aws.yml may plan. The workflow passes its own."
   type        = string
 }
 
-variable "github_apply_branch" {
-  description = "The only branch whose workflow runs may assume the apply role."
+variable "github_repository_id" {
+  description = "The repository's immutable numeric id (gh api repos/<owner>/<repo> --jq .id). The plan role trusts this id, so a renamed or re-created repository of the same name gets nothing. The workflow passes its own."
   type        = string
-  default     = "dev"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_id))
+    error_message = "A repository id is digits only (not owner/name)."
+  }
 }
 
 variable "alert_email" {
@@ -73,7 +77,12 @@ variable "glacier_ir_after_days" {
 }
 
 variable "expire_after_days" {
-  description = "Delete a copy after this many days. 366 keeps about twelve monthly copies, the same as the Drive copy."
+  description = "A copy is current this many days, then kept as a noncurrent version as many again: 183 keeps each copy about a year, twelve monthly copies, the same as the Drive copy. One number for both, so a noncurrent version never lives shorter than a current one."
   type        = number
-  default     = 366
+  default     = 183
+
+  validation {
+    condition     = var.expire_after_days > var.glacier_ir_after_days && var.expire_after_days >= var.object_lock_days
+    error_message = "A copy must outlive its Glacier IR transition and its Object Lock window."
+  }
 }

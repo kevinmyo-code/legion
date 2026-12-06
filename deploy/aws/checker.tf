@@ -23,8 +23,10 @@ data "aws_iam_policy_document" "lambda_trust" {
   }
 }
 
-# Read the newest object's first bytes and the listing under the prefix; write its own log. The
-# metric goes out as an Embedded Metric Format log line, so no cloudwatch:PutMetricData.
+# List under the prefix, read the newest object's first 64 bytes, write its own log. GetObject
+# stays because the header check needs those bytes (a ranged GET; HeadObject cannot say whether a
+# file is age-encrypted). It can only ever read ciphertext: the age key is not in AWS. The metric
+# goes out as an Embedded Metric Format log line, so no cloudwatch:PutMetricData.
 data "aws_iam_policy_document" "checker" {
   statement {
     actions   = ["s3:ListBucket"]

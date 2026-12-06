@@ -79,17 +79,17 @@ def _run(objects, capsys):
 def test_a_fresh_encrypted_copy_is_ok(capsys):
     result, record, s3 = _run(
         {
-            "legion/2026-11-01/legion-2026-11-01.dump.age": (
+            "legion/2026-11-01/legion-2026-11-01-0123456789ab.dump.age": (
                 56_000_000,
                 NOW - dt.timedelta(days=49),
                 SEALED,
             ),
-            "legion/2026-12-01/legion-2026-12-01.dump.age": (
+            "legion/2026-12-01/legion-2026-12-01-0123456789ab.dump.age": (
                 56_750_826,
                 NOW - dt.timedelta(days=19),
                 SEALED,
             ),
-            "legion/2026-10-01/legion-2026-10-01.dump.age": (
+            "legion/2026-10-01/legion-2026-10-01-0123456789ab.dump.age": (
                 55_000_000,
                 NOW - dt.timedelta(days=80),
                 SEALED,
@@ -99,7 +99,7 @@ def test_a_fresh_encrypted_copy_is_ok(capsys):
     )
     assert result == {
         "ok": True,
-        "newest_key": "legion/2026-12-01/legion-2026-12-01.dump.age",
+        "newest_key": "legion/2026-12-01/legion-2026-12-01-0123456789ab.dump.age",
         "problems": [],
     }
     assert record["BackupOk"] == 1 and record["NewestBackupAgeHours"] == 456.0

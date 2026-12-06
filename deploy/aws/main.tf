@@ -25,8 +25,7 @@ locals {
   google_audience = "legion-backup-s3"
 
   # Roles the slice runs on (writer, checker, scheduler) live under one path and carry the
-  # boundary below; the deploy roles live under another, which the apply role may read but
-  # never change (iam_deploy.tf).
+  # boundary in iam_deploy.tf; the plan role and the boundary live under another.
   runtime_path = "/${var.name_prefix}/"
   deploy_path  = "/legion-deploy/"
 

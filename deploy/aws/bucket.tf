@@ -44,7 +44,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
 
 # GOVERNANCE mode: no role in this slice holds s3:BypassGovernanceRetention, so nothing here can
 # delete or shorten a version inside the window. The account's admin still can, which is the
-# point of GOVERNANCE over COMPLIANCE while the slice is new (ADR 0106, open question 1).
+# point of GOVERNANCE over COMPLIANCE while the slice is new (ADR 0106, open questions).
 resource "aws_s3_bucket_object_lock_configuration" "backups" {
   bucket = aws_s3_bucket.backups.id
   rule {
@@ -71,12 +71,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "backups" {
       storage_class = "GLACIER_IR"
     }
 
-    # A current copy becomes noncurrent at this age, then is deleted a day later.
+    # A copy is current for expire_after_days, then kept as a noncurrent version for as long
+    # again, so about a year in all. Noncurrent never lives shorter than current: a version made
+    # noncurrent early (only an admin could, since writes may not replace) still lives that long.
     expiration {
       days = var.expire_after_days
     }
     noncurrent_version_expiration {
-      noncurrent_days = 1
+      noncurrent_days = var.expire_after_days
     }
   }
 
@@ -116,6 +118,45 @@ data "aws_iam_policy_document" "bucket" {
     }
   }
 
+  # A write may never replace an object: every PutObject must carry If-None-Match, so S3 refuses
+  # one to a key that exists (S3 User Guide, "Enforce conditional writes", read 2026-12-05).
+  # CreateMultipartUpload and UploadPart cannot carry the header, so this also refuses multipart
+  # uploads; the engine sends one PUT (up to 5 GB), and copies (CopyObject) are refused too.
+  statement {
+    sid       = "DenyWritesThatCouldReplace"
+    effect    = "Deny"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.backups.arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "Null"
+      variable = "s3:if-none-match"
+      values   = ["true"]
+    }
+  }
+
+  # STANDARD only on write. The lifecycle rule moves copies to Glacier IR itself; a writer
+  # choosing a class could pick one the checker cannot read or one with a long minimum charge.
+  # IfExists: a PUT with no storage-class header is STANDARD.
+  statement {
+    sid       = "DenyStorageClassesOtherThanStandard"
+    effect    = "Deny"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.backups.arn}/*"]
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    condition {
+      test     = "StringNotEqualsIfExists"
+      variable = "s3:x-amz-storage-class"
+      values   = ["STANDARD"]
+    }
+  }
+
   statement {
     sid           = "DenyWritesOutsideThePrefix"
     effect        = "Deny"
@@ -132,4 +173,12 @@ resource "aws_s3_bucket_policy" "backups" {
   bucket     = aws_s3_bucket.backups.id
   policy     = data.aws_iam_policy_document.bucket.json
   depends_on = [aws_s3_bucket_public_access_block.backups]
+}
+
+# Every bucket in the account, present and future, refuses public access, not only this one.
+resource "aws_s3_account_public_access_block" "account" {
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
 }

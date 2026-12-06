@@ -32,9 +32,11 @@ data "aws_iam_policy_document" "writer_trust" {
   }
 }
 
-# PUT only, under one prefix. No read, no list, no delete: a stolen session can add a version and
-# can never remove or read one. The web service shares the job's service account today, so this
-# is also everything the web service could do here.
+# PUT only, under one prefix. No read, no list, no delete. With the bucket policy (bucket.tf: every
+# PUT must carry If-None-Match, STANDARD only), a stolen session can add new objects and can never
+# read, remove, shorten or replace one. Nothing in IAM caps an object's size. The trusted identity
+# is the worker job's own service account, which the web service does not run as
+# (docs/aws-setup.md); the job's other tasks do share it.
 data "aws_iam_policy_document" "writer" {
   statement {
     actions   = ["s3:PutObject"]

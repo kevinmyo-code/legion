@@ -26,6 +26,9 @@ local.properties
 app/release.jks
 *.jks
 *.keystore
+# ADR 0106: the household's age private key for the off-cloud backup. It is made outside the
+# repository (docs/aws-setup.md); this stops a copy made here by mistake from being committed.
+*.agekey
 
 # Firebase config - not set up yet for this project (fresh Firebase project
 # needed, see README). Never commit a real google-services.json.
