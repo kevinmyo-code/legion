@@ -133,12 +133,40 @@ class TurnTimingSumTest {
     }
 
     @Test
-    fun `with any part unmeasured or not marked yet, or no answer yet, each part is its own rounding`() {
+    fun `timed from the decision - the four measured parts add up to the answer and the deciding part stays a dash`() {
+        // 364, 844, 284 and 124 ms: each rounded alone they show 1.60 against 1.62.
+        val shown = shownParts(listOf(null, 364L, 844L, 284L, 124L), answerMs = 1_616)
+        assertEquals(listOf(null, 370L, 850L, 280L, 120L), shown)
+    }
+
+    @Test
+    fun `with one part unmeasured in any place, the parts shown add up to the answer shown and it stays unmeasured`() {
+        val random = Random(SEED)
+        repeat(SETS) {
+            val measured = List(4) { if (random.nextInt(5) == 0) 0L else random.nextLong(0, 3_000) }
+            val answer = measured.sum()
+            for (gap in 0..4) {
+                val parts = measured.take(gap) + null + measured.drop(gap)
+                val shown = shownParts(parts, answer)
+                assertEquals("$parts: the unmeasured part", null, shown[gap])
+                val figures = shown.filterIndexed { i, _ -> i != gap }.map { it!! }
+                assertEquals("$parts", (answer + 5) / 10 * 10, figures.sum())
+                measured.forEachIndexed { i, ms ->
+                    assertEquals("$parts: a part is to the hundredth", 0L, figures[i] % 10)
+                    assertTrue("$parts: a part shows ${figures[i]} for $ms", abs(figures[i] - ms) < 10)
+                }
+                assertEquals("the same parts show the same figures", shown, shownParts(parts.toList(), answer))
+            }
+        }
+    }
+
+    @Test
+    fun `with measured parts that do not add up to the answer, or no answer yet, each part is its own rounding`() {
         val plain = listOf(300L, 360L, 840L, 280L, 120L)
-        // An unmeasured voice: no rest either, and nothing to add up to.
+        // An unmeasured voice: no rest either, and the three left are short of the answer.
         assertEquals(plain.take(3) + listOf(null, null), shownParts(listOf(304L, 364L, 844L, null, null), 1_920))
-        // Timed from the decision: the deciding part is not measured, so nothing is nudged.
-        assertEquals(listOf(null) + plain.drop(1), shownParts(listOf(null, 364L, 844L, 284L, 124L), 1_616))
+        // Timed from the decision, with the four measured parts short of the answer.
+        assertEquals(listOf(null) + plain.drop(1), shownParts(listOf(null, 364L, 844L, 284L, 124L), 1_630))
         // Live: parts still to come, and no answer.
         assertEquals(plain.take(2) + listOf(null, null, null), shownParts(listOf(304L, 364L, null, null, null), null))
         assertEquals(plain, shownParts(listOf(304L, 364L, 844L, 284L, 124L), answerMs = null))

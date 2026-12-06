@@ -117,21 +117,20 @@ private fun tile(spans: List<BarSpan>, timed: List<Long?>, widthPx: Int, stubPx:
 
 /**
  * Each part as the legend shows it, in ms to the hundredth of a second ([parts] in ms, null where not
- * measured or not marked yet). When every part and [answerMs] are measured and the parts add up to it, the
- * figures shown add up to the answer shown: each part is cut down to its hundredth, and the hundredths
- * still owed go one each to the parts with the most cut off, the earlier part first on a tie. No part
- * shown is then a hundredth or more from its measured time, and a zero stays zero. Otherwise there is
- * no sum to keep, and each part is its own rounding.
+ * measured or not marked yet). When [answerMs] is measured and the measured parts alone add up to it,
+ * the figures shown add up to the answer shown and a part not measured stays null: each part is cut down
+ * to its hundredth, and the hundredths still owed go one each to the parts with the most cut off, the
+ * earlier part first on a tie. No part shown is then a hundredth or more from its measured time, and a
+ * zero stays zero. Otherwise there is no sum to keep, and each part is its own rounding.
  */
 internal fun shownParts(parts: List<Long?>, answerMs: Long?): List<Long?> {
-    val measured = parts.filterNotNull()
-    if (answerMs == null || measured.size < parts.size || measured.sum() != answerMs) {
+    if (answerMs == null || parts.sumOf { it ?: 0L } != answerMs) {
         return parts.map { it?.let(::toHundredth) }
     }
-    val cut = measured.map { it % MS_PER_HUNDREDTH }
-    val owed = (toHundredth(answerMs) - measured.sum() + cut.sum()) / MS_PER_HUNDREDTH
-    val raised = measured.indices.sortedByDescending { cut[it] }.take(owed.toInt()).toSet()
-    return measured.mapIndexed { i, ms -> ms - cut[i] + if (i in raised) MS_PER_HUNDREDTH else 0L }
+    val cut = parts.map { (it ?: 0L) % MS_PER_HUNDREDTH }
+    val owed = (toHundredth(answerMs) - answerMs + cut.sum()) / MS_PER_HUNDREDTH
+    val raised = parts.indices.filter { parts[it] != null }.sortedByDescending { cut[it] }.take(owed.toInt()).toSet()
+    return parts.mapIndexed { i, ms -> ms?.let { it - cut[i] + if (i in raised) MS_PER_HUNDREDTH else 0L } }
 }
 
 /** [ms] to the nearest hundredth of a second, a half up: as the page's two-place figures round it. */

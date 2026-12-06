@@ -236,6 +236,24 @@ class TurnTimingPageTest {
     }
 
     @Test
+    fun `timed from the decision, the four measured parts add up to the answer and deciding is still a dash`() {
+        val turn = TurnTimingSamples.finishedChat.copy(
+            speechToDecisionMs = null, transcriptAfterDecisionMs = 364, firstTextAfterDecisionMs = 1_208,
+            voiceFirstAudioMs = 284, answerInHandAfterDecisionMs = 1_492, answerWrittenAfterDecisionMs = 1_494,
+            answerHeardAfterDecisionMs = 1_616,
+        )
+        show(TurnReadouts.of(listOf(turn)))
+        said("deciding you had finished: not measured")
+        val measured = listOf(364, 844, 284, 124)
+        val shown = LEGEND.drop(1).map { secondsSaid(it) }
+        assertEquals(1.62, secondsSaid("answer"), 0.0001)
+        assertEquals(secondsSaid("answer"), shown.sum(), 0.0001)
+        shown.forEachIndexed { i, s ->
+            assertTrue("part ${i + 2} shows $s for ${measured[i]} ms", abs(s * 1_000 - measured[i]) < 10)
+        }
+    }
+
+    @Test
     fun `each span's width is its part's measured time, not the figure the legend shows`() {
         // A turn so short a hundredth is wide: 14, 36, 64, 44 and 36 ms, shown 0.01 0.04 0.06 0.04 0.04.
         val turn = TurnTimingSamples.finishedChat.copy(
