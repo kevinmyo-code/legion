@@ -42,6 +42,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -354,10 +355,11 @@ def run_backup(
     dumper: Callable[[Path], None] = pg_dump,
     version_check: Callable[[], str] | None = None,
     left_out: Callable[[], list[str]] = live_schemas_left_out,
-    offsite_copy: Callable[[Path, str], str] = offsite.push,
+    offsite_copy: Callable[[Path, str, float], str] = offsite.push,
 ) -> None:
     """One backup, for `run.household` (the operator household). Raises to
     fail; raises `NeedsLogin` when Google refuses the Drive login."""
+    started = time.monotonic()
     credential, secret = vault.session_for(run.household, SessionSource.DRIVE)
     server = (version_check or (lambda: check_versions(pg_binary("pg_dump"))))()
     day = (today or timezone.now().date()).isoformat()
@@ -387,7 +389,7 @@ def run_backup(
         except DriveRefused as exc:
             raise vault.refuse_session(credential, str(exc)) from exc
         # ADR 0106: after Drive has it, so the second copy can never cost the first.
-        offsite_line = offsite_copy(path, day)
+        offsite_line = _offsite_line(offsite_copy, path, day, started)
 
     omitted = left_out()
     run.rows_written = 1
@@ -406,6 +408,16 @@ def run_backup(
         if part
     )
     return None
+
+
+def _offsite_line(
+    offsite_copy: Callable[[Path, str, float], str], path: Path, day: str, started: float
+) -> str:
+    """The S3 step's sentence. `offsite.push` never raises; this holds if a bug makes it."""
+    try:
+        return offsite_copy(path, day, started)
+    except Exception as exc:  # noqa: BLE001 - the Drive copy is up; its record must be saved
+        return f"Off-cloud copy: NOT sent, the step failed unexpectedly ({type(exc).__name__})."
 
 
 def _mirror(primary: IngestRun, household) -> IngestRun:

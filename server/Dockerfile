@@ -85,12 +85,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Debian stops shipping 17 the build fails here, loudly. The job re-checks at
 # runtime and records `failed` with both versions on any mismatch, so a server
 # upgrade is caught even when this line is not updated.
-# `age` encrypts the backup's off-cloud copy to the household's public key before it leaves
-# (ADR 0106, `ingest/offsite.py`); unused unless that copy is switched on.
 ARG PG_MAJOR=17
 # hadolint ignore=DL3008
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl "postgresql-client-${PG_MAJOR}" age \
+    && apt-get install -y --no-install-recommends curl "postgresql-client-${PG_MAJOR}" \
     && rm -rf /var/lib/apt/lists/*
 
 # supercronic runs the worker's crontab (ticket 06 fills it in) without

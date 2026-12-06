@@ -10,15 +10,30 @@ may only PUT under one prefix of one bucket (`deploy/aws/iam_writer.tf`). The to
 must equal `local.google_audience` in `deploy/aws/main.tf`.
 
 **Encrypted before it leaves.** The dump is encrypted with `age` to the household's public key
-(`LEGION_BACKUP_AGE_RECIPIENT`). The private key never reaches Google or AWS, so neither can read
-the copy. The Drive copy is NOT encrypted this way; ADR 0106 says so.
+(`LEGION_BACKUP_AGE_RECIPIENT`), and nothing is sent unless the result begins with age's header.
+The private key never reaches the engine, Google Drive or AWS, so neither cloud can read the copy.
+The Drive copy is NOT encrypted this way; ADR 0106 says so. The engine image does not carry `age`
+until the owner rules on adding it (docs/aws-setup.md); until then the step says so and sends
+nothing.
+
+**A copy is never replaced.** Each copy gets a key no earlier copy had, and the PUT carries
+`If-None-Match: *`, which the bucket policy requires: S3 refuses a write to a key that exists.
 
 **No AWS SDK.** `requirements.txt` changes only by ruling, so the one STS call (unsigned) and the
-one S3 PUT (Signature Version 4, checked against AWS's published test vectors in
-`tests/test_offsite.py`) are written here on `requests`.
+one S3 PUT (Signature Version 4, checked against AWS's published vectors in `tests/test_offsite.py`)
+are written here on `requests`.
 
-A failure never fails the Drive backup: `push` returns the sentence the watermark carries, and
-the AWS side alarms when no new copy arrives (`deploy/aws/monitoring.tf`).
+**It can never cost the Drive backup its record.** The step runs after the Drive upload, never
+raises (`push` returns the sentence the watermark carries), and stops by a deadline that leaves the
+task time to save its run row: at most `STEP_SECONDS` after it starts, and `TASK_MARGIN_SECONDS`
+before the Cloud Run task's own limit counted from the start of the backup. A run killed at the
+task limit would be retried with a second `pg_dump`; this deadline is what keeps the S3 step from
+causing that. The AWS side alarms when no new copy arrives (`deploy/aws/monitoring.tf`).
+
+**Memory.** The job's /tmp is in memory. While `age` runs, the plaintext dump and its encrypted
+copy are both there, so the peak is about twice the dump plus the process; the plaintext is
+deleted as soon as it is sealed. docs/aws-setup.md makes raising the job's memory a step before
+the copy is switched on.
 """
 
 from __future__ import annotations
@@ -28,7 +43,9 @@ import datetime as dt
 import hashlib
 import hmac
 import os
+import secrets
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -46,7 +63,24 @@ SETTINGS = (BUCKET_ENV, REGION_ENV, ROLE_ENV, RECIPIENT_ENV)
 GOOGLE_AUDIENCE = "legion-backup-s3"
 KEY_PREFIX = "legion"
 SESSION_SECONDS = 900
-TIMEOUT_SECONDS = 300
+STORAGE_CLASS = "STANDARD"
+# Every age file begins with this line (age-encryption.org/v1 format).
+AGE_HEADER = b"age-encryption.org/v1\n"
+
+# The deadline. TASK_SECONDS must equal TASK_TIMEOUT in deploy/cloudrun/deploy_job.py (a test reads
+# it). Nothing new starts, and no further byte of the upload is read, after the work deadline; past
+# it, at most one connect and two stalled socket operations remain, which TAIL_SECONDS covers.
+TASK_SECONDS = 600
+TASK_MARGIN_SECONDS = 120
+STEP_SECONDS = 180
+CONNECT_SECONDS = 10
+READ_SECONDS = 20
+TAIL_SECONDS = CONNECT_SECONDS + 2 * READ_SECONDS
+TIMEOUTS = (CONNECT_SECONDS, READ_SECONDS)
+# S3 answers these when it may succeed on a second try: an internal error, SlowDown, a busy service,
+# or a conditional write racing another.
+TRANSIENT = frozenset({409, 500, 502, 503, 504})
+
 _CHUNK = 1024 * 1024
 _STS_NS = {"sts": "https://sts.amazonaws.com/doc/2011-06-15/"}
 
@@ -70,6 +104,10 @@ class OffsiteError(Exception):
     """The copy was not made. The message says why and carries no credential."""
 
 
+class Unconfirmed(OffsiteError):
+    """S3's answers leave open whether the copy landed. Said as that, never as sent or not sent."""
+
+
 def config_from(env: Mapping[str, str]) -> Config | None | list[str]:
     """Config when all four are set, None when none is, else the names that are missing."""
     values = {name: env.get(name, "").strip() for name in SETTINGS}
@@ -86,8 +124,42 @@ def config_from(env: Mapping[str, str]) -> Config | None | list[str]:
     )
 
 
-def object_key(day: str) -> str:
-    return f"{KEY_PREFIX}/{day}/legion-{day}.dump.age"
+def new_suffix() -> str:
+    return secrets.token_hex(6)
+
+
+def object_key(day: str, suffix: str) -> str:
+    """A key no earlier copy had: a rerun on the same day adds a copy beside the first."""
+    return f"{KEY_PREFIX}/{day}/legion-{day}-{suffix}.dump.age"
+
+
+# =============================================================================
+# The deadline
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class Budget:
+    clock: Callable[[], float]
+    deadline: float
+
+    @classmethod
+    def for_task(cls, started: float, clock: Callable[[], float]) -> Budget:
+        """`started` is the backup's start on the same clock. The step ends by whichever comes
+        first: STEP_SECONDS from now, or TASK_MARGIN_SECONDS before the task's limit."""
+        hard_end = min(clock() + STEP_SECONDS, started + TASK_SECONDS - TASK_MARGIN_SECONDS)
+        return cls(clock, hard_end - TAIL_SECONDS)
+
+    def left(self) -> float:
+        return self.deadline - self.clock()
+
+    def check(self, stage: str) -> None:
+        if self.left() <= 0:
+            raise OffsiteError(
+                f"out of time before {stage}. The step stops {STEP_SECONDS} s after it starts "
+                f"and {TASK_MARGIN_SECONDS} s before the task's {TASK_SECONDS} s limit, so the "
+                f"Drive backup's record is always saved."
+            )
 
 
 # =============================================================================
@@ -95,7 +167,7 @@ def object_key(day: str) -> str:
 # =============================================================================
 
 
-def encrypt(plain: Path, recipient: str, *, run=subprocess.run) -> Path:
+def encrypt(plain: Path, recipient: str, *, timeout: float, run=subprocess.run) -> Path:
     """`age -r <recipient>`: the stock tool, so the restore is the stock `age -d`."""
     out = plain.with_name(plain.name + ".age")
     try:
@@ -104,14 +176,31 @@ def encrypt(plain: Path, recipient: str, *, run=subprocess.run) -> Path:
             capture_output=True,
             text=True,
             check=False,
+            timeout=max(timeout, 0.001),
         )
     except FileNotFoundError as exc:
-        raise OffsiteError("age is not installed (server/Dockerfile installs it).") from exc
+        raise OffsiteError(
+            "age is not installed in the engine image. Adding it needs the owner's ruling "
+            "(docs/aws-setup.md, 'Add age to the engine image')."
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise OffsiteError(f"age did not finish within {timeout:.0f} s.") from exc
     if completed.returncode != 0 or not out.exists() or out.stat().st_size == 0:
         raise OffsiteError(
             f"age exited {completed.returncode}: {(completed.stderr or '').strip()[-300:]}"
         )
     return out
+
+
+def require_sealed(path: Path) -> None:
+    """Refuse to send anything that does not begin with age's header."""
+    with path.open("rb") as handle:
+        head = handle.read(len(AGE_HEADER))
+    if head != AGE_HEADER:
+        raise OffsiteError(
+            "the file to send does not begin with the age header, so it may be plaintext. "
+            "Refused before any request to AWS."
+        )
 
 
 # =============================================================================
@@ -148,7 +237,7 @@ def assume_role(config: Config, token: str, *, http=requests) -> Credentials:
             "WebIdentityToken": token,
             "DurationSeconds": str(SESSION_SECONDS),
         },
-        timeout=30,
+        timeout=TIMEOUTS,
     )
     if response.status_code != 200:
         raise OffsiteError(
@@ -244,49 +333,96 @@ def digests(path: Path) -> tuple[str, str]:
     return sha.hexdigest(), base64.b64encode(md5.digest()).decode()
 
 
+class TimedBody:
+    """The upload's body: a file read in pieces, refusing each piece once the deadline passes.
+    It has a length, so `requests` sends Content-Length and never chunked encoding, which a
+    single S3 PUT refuses."""
+
+    def __init__(self, handle, size: int, budget: Budget):
+        self._handle, self._size, self._budget = handle, size, budget
+
+    def __len__(self) -> int:
+        return self._size
+
+    def read(self, size: int = -1) -> bytes:
+        self._budget.check("the rest of the upload")
+        return self._handle.read(size)
+
+
 def put_object(
     config: Config,
     credentials: Credentials,
     key: str,
     path: Path,
     *,
+    budget: Budget,
     http=requests,
     now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
-) -> int:
-    """One signed PUT, the body streamed from disk. Returns the bytes sent."""
+) -> tuple[int, int]:
+    """One signed PUT that may never replace an object, the body streamed from disk, retried
+    once on a transient answer when the time left fits another attempt as long as the first.
+    Returns (bytes sent, attempts)."""
     host = f"{config.bucket}.s3.{config.region}.amazonaws.com"
     url_path = "/" + quote(key, safe="/~")
     sha_hex, md5_b64 = digests(path)
-    amz_date = now().strftime("%Y%m%dT%H%M%SZ")
-    headers = {
-        "content-md5": md5_b64,
-        "x-amz-content-sha256": sha_hex,
-        "x-amz-date": amz_date,
-        "x-amz-security-token": credentials.session_token,
-    }
-    headers["Authorization"] = authorization(
-        method="PUT",
-        host=host,
-        path=url_path,
-        headers=headers,
-        payload_sha256=sha_hex,
-        access_key=credentials.access_key,
-        secret_key=credentials.secret_key,
-        region=config.region,
-        service="s3",
-        amz_date=amz_date,
-    )
     size = path.stat().st_size
-    headers["Content-Length"] = str(size)
-    with path.open("rb") as body:
-        response = http.put(
-            f"https://{host}{url_path}", data=body, headers=headers, timeout=TIMEOUT_SECONDS
+    first: int | None = None
+    for attempt in (1, 2):
+        began = budget.clock()
+        budget.check("the upload")
+        amz_date = now().strftime("%Y%m%dT%H%M%SZ")
+        headers = {
+            "content-md5": md5_b64,
+            "if-none-match": "*",
+            "x-amz-content-sha256": sha_hex,
+            "x-amz-date": amz_date,
+            "x-amz-security-token": credentials.session_token,
+            "x-amz-storage-class": STORAGE_CLASS,
+        }
+        headers["Authorization"] = authorization(
+            method="PUT",
+            host=host,
+            path=url_path,
+            headers=headers,
+            payload_sha256=sha_hex,
+            access_key=credentials.access_key,
+            secret_key=credentials.secret_key,
+            region=config.region,
+            service="s3",
+            amz_date=amz_date,
         )
-    if response.status_code != 200:
-        raise OffsiteError(
-            f"S3 refused the PUT (HTTP {response.status_code}): {_aws_error(response.text)}"
-        )
-    return size
+        headers["Content-Length"] = str(size)
+        with path.open("rb") as handle:
+            response = http.put(
+                f"https://{host}{url_path}",
+                data=TimedBody(handle, size, budget),
+                headers=headers,
+                timeout=TIMEOUTS,
+            )
+        status = response.status_code
+        if status == 200:
+            return size, attempt
+        if status == 412 and first is not None:
+            raise Unconfirmed(
+                f"S3 answered HTTP {first} to the first attempt, then on the one retry said an "
+                f"object already exists at this key, so the first attempt may have landed. The "
+                f"daily check reads the bucket."
+            )
+        if status == 412:
+            raise OffsiteError(
+                "S3 refused the PUT: an object already exists at this key, and a copy is never "
+                "replaced (If-None-Match). Nothing in the bucket changed."
+            )
+        detail = f"HTTP {status}: {_aws_error(response.text)}"
+        if status not in TRANSIENT or first is not None:
+            raise OffsiteError(f"S3 refused the PUT ({detail}).")
+        if budget.left() < budget.clock() - began:
+            raise OffsiteError(
+                f"S3 refused the PUT ({detail}). Not retried: too little time left for a "
+                f"second attempt."
+            )
+        first = status
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 # =============================================================================
@@ -297,26 +433,39 @@ def put_object(
 def push(
     path: Path,
     day: str,
+    started: float,
     *,
     env: Mapping[str, str] = os.environ,
-    encryptor: Callable[[Path, str], Path] = encrypt,
+    encryptor: Callable[..., Path] = encrypt,
     token: Callable[[], str] = google_id_token,
     http=requests,
+    clock: Callable[[], float] = time.monotonic,
+    suffix: Callable[[], str] = new_suffix,
 ) -> str:
     """Encrypt the dump at `path` and put it in S3. Returns the watermark sentence ("" when off).
-    Never raises: the Drive backup has already succeeded, and nothing here may undo that."""
+
+    `started` is when the backup began, on `clock`. Never raises: the Drive backup has already
+    succeeded, and nothing here may undo that. Deletes the plaintext once it is sealed, so the
+    upload holds one copy in the job's in-memory /tmp."""
     config = config_from(env)
     if config is None:
         return ""
     if isinstance(config, list):
         return f"Off-cloud copy: NOT sent, {', '.join(config)} not set (ADR 0106)."
-    key = object_key(day)
+    key = object_key(day, suffix())
+    where = f"s3://{config.bucket}/{key}"
+    budget = Budget.for_task(started, clock)
     try:
-        sealed = encryptor(path, config.recipient)
+        budget.check("encrypting")
+        sealed = encryptor(path, config.recipient, timeout=budget.left())
+        require_sealed(sealed)
+        path.unlink(missing_ok=True)
+        budget.check("asking AWS for a session")
         credentials = assume_role(config, token(), http=http)
-        size = put_object(config, credentials, key, sealed, http=http)
+        size, attempts = put_object(config, credentials, key, sealed, budget=budget, http=http)
+    except Unconfirmed as exc:
+        return f"Off-cloud copy: NOT CONFIRMED at {where}. {exc}"
     except Exception as exc:  # noqa: BLE001 - said in the watermark; never fails the Drive run
-        return (
-            f"Off-cloud copy: NOT sent to s3://{config.bucket}/{key}. {type(exc).__name__}: {exc}"
-        )
-    return f"Off-cloud copy: s3://{config.bucket}/{key}, {size} bytes, age-encrypted."
+        return f"Off-cloud copy: NOT sent to {where}. {type(exc).__name__}: {exc}"
+    retried = " after one retry" if attempts > 1 else ""
+    return f"Off-cloud copy: {where}, {size} bytes, age-encrypted{retried}."

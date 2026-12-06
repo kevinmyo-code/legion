@@ -8,11 +8,13 @@ and a real restore drill against live (the ticket's two verification items).
 from __future__ import annotations
 
 import datetime
+import functools
 import io
 import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -24,7 +26,7 @@ from django.core.management.base import CommandError
 
 from household import tenancy
 from household.models import Household
-from ingest import backup, drive, vault
+from ingest import backup, drive, offsite, vault
 from ingest.drive import FOLDER_MIME, DriveClient, DriveError, DriveRefused, Response
 from ingest.freshness import freshness_for
 from ingest.models import IngestRun, Outcome, Source, SourceCredential
@@ -206,6 +208,98 @@ def test_a_failure_mirrors_as_a_plain_failure(drive_login, household_a, househol
     assert runs[1].outcome == Outcome.FAILED
     assert runs[1].error == backup.MIRRORED_FAILED
     assert fake.files == {}
+
+
+# =============================================================================
+# The off-cloud copy (ADR 0106): after Drive, and never at Drive's expense
+# =============================================================================
+
+OFFSITE_ENV = {
+    offsite.BUCKET_ENV: "household-backups",
+    offsite.REGION_ENV: "us-east-2",
+    offsite.ROLE_ENV: "arn:aws:iam::000000000000:role/legion-backup/legion-backup-writer",
+    offsite.RECIPIENT_ENV: "age1examplerecipient",
+}
+
+
+@pytest.mark.django_db
+def test_the_off_cloud_line_rides_in_the_watermark_after_the_drive_line(drive_login, household_a):
+    fake = FakeDrive()
+    seen = []
+
+    def copy(path, day, started):
+        seen.append((path.read_bytes(), day, started, list(fake.live(legion_backup="dump"))))
+        return "Off-cloud copy: s3://household-backups/legion/k.dump.age, 9 bytes, age-encrypted."
+
+    (run,) = backup.run_nightly(_job(fake, offsite_copy=copy), write=lambda line: None)
+
+    ((dump_bytes, day, started, uploaded),) = seen
+    assert dump_bytes == b"PGDMP fake custom-format dump" and day == "2026-09-27"
+    assert isinstance(started, float)
+    assert len(uploaded) == 1, "the S3 step starts only once Drive has the dump"
+    assert run.outcome == Outcome.OK
+    drive_at = run.watermark.index("on Drive, file")
+    s3_at = run.watermark.index("Off-cloud copy: s3://household-backups/")
+    media_at = run.watermark.index("NOT in this backup")
+    assert drive_at < s3_at < media_at
+
+
+@pytest.mark.django_db
+def test_a_failed_off_cloud_copy_keeps_the_drive_result_and_says_what_was_not_sent(
+    drive_login, household_a
+):
+    def no_identity() -> str:
+        raise offsite.OffsiteError("no Google service-account identity here")
+
+    copy = functools.partial(
+        offsite.push, env=OFFSITE_ENV, token=no_identity, encryptor=_seal_for_test
+    )
+    fake = FakeDrive()
+    (run,) = backup.run_nightly(_job(fake, offsite_copy=copy), write=lambda line: None)
+
+    assert run.outcome == Outcome.OK and run.error is None and run.finished_at is not None
+    assert run.rows_written == 1
+    (dump,) = fake.live(legion_backup="dump")
+    assert dump["id"] in run.watermark
+    assert "Off-cloud copy: NOT sent to s3://household-backups/legion/2026-09-27/" in run.watermark
+    assert "identity" in run.watermark
+    assert _fresh(household_a)["last_outcome"] == Outcome.OK
+
+
+@pytest.mark.django_db
+def test_an_off_cloud_copy_out_of_time_keeps_the_drive_result_and_says_so(drive_login, household_a):
+    # The clock reads as if the Drive part had used the whole task: the step must not start.
+    copy = functools.partial(
+        offsite.push,
+        env=OFFSITE_ENV,
+        encryptor=_seal_for_test,
+        clock=lambda: time.monotonic() + offsite.TASK_SECONDS,
+    )
+    fake = FakeDrive()
+    (run,) = backup.run_nightly(_job(fake, offsite_copy=copy), write=lambda line: None)
+
+    assert run.outcome == Outcome.OK and run.finished_at is not None
+    assert "Off-cloud copy: NOT sent" in run.watermark
+    assert "out of time before encrypting" in run.watermark
+    assert len(fake.live(legion_backup="dump")) == 1
+
+
+@pytest.mark.django_db
+def test_an_off_cloud_step_that_raises_still_leaves_the_drive_result(drive_login, household_a):
+    def broken(path, day, started):
+        raise RuntimeError("a bug in the S3 step")
+
+    fake = FakeDrive()
+    (run,) = backup.run_nightly(_job(fake, offsite_copy=broken), write=lambda line: None)
+
+    assert run.outcome == Outcome.OK
+    assert "Off-cloud copy: NOT sent, the step failed unexpectedly (RuntimeError)." in run.watermark
+
+
+def _seal_for_test(plain: Path, recipient: str, *, timeout: float) -> Path:
+    out = plain.with_name(plain.name + ".age")
+    out.write_bytes(offsite.AGE_HEADER + plain.read_bytes())
+    return out
 
 
 @pytest.mark.django_db
