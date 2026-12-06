@@ -16,8 +16,9 @@ variable "state_bucket" {
 }
 
 variable "google_service_account_unique_id" {
-  description = "Numeric uniqueId of the DEDICATED Google service account the worker job runs as (docs/aws-setup.md, 'Give the worker job its own Google identity'), never the default compute account, which the web service also runs as. Read with: gcloud iam service-accounts describe legion-worker@<project>.iam.gserviceaccount.com --format='value(uniqueId)'. The only identity that may write a backup."
+  description = "Numeric uniqueId of the DEDICATED Google service account the worker job runs as (docs/aws-setup.md, 'Give the worker job its own Google identity'), never the default compute account, which the web service also runs as. Read with: gcloud iam service-accounts describe legion-worker@<project>.iam.gserviceaccount.com --format='value(uniqueId)'. The only identity that may write a backup. Not a credential; sensitive so a plan prints it as (sensitive value)."
   type        = string
+  sensitive   = true
 
   validation {
     condition     = can(regex("^[0-9]{10,30}$", var.google_service_account_unique_id))
@@ -41,7 +42,7 @@ variable "github_repository_id" {
 }
 
 variable "alert_email" {
-  description = "Where the missing-backup alarm and the budget alerts go. Never committed."
+  description = "Where the missing-backup alarm and the budget alerts go. Never committed; sensitive so a plan prints it as (sensitive value)."
   type        = string
   sensitive   = true
 }

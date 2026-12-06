@@ -8386,12 +8386,18 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
   (the Dockerfile is frozen for the GitHub ship path; adding it is a ruling and a ship by hand); a
   write can never replace a copy (unique keys, `If-None-Match` required by the bucket policy,
   STANDARD only, noncurrent versions kept as long as current: 183 + 183 days); the engine refuses to
-  send anything without age's header; the S3 step has a hard deadline inside the task's limit so it
-  can never cost the Drive backup its record; GitHub only plans (no apply role; applies run from the
+  send anything without age's header; the S3 step has a hard deadline inside the task's limit so a
+  timeout cannot cost the Drive backup its record (a kill or out-of-memory end still can); GitHub only plans (no apply role; applies run from the
   laptop), trusted by repository id and workflow file; an account-wide S3 public access block; the
   key is made outside the repository with two offline copies; and a dedicated Google service account
   for the worker job before the first apply. Raising the worker job to 1 GiB is the owner's call.
   The reviewer's picks on the open questions sit beside the builder's in ADR 0106.
+- **Revised after blind review round 2 (same day), still proposed:** every value that names the
+  account (account id, state bucket, service account id, alert email) is a repository secret, since
+  GitHub prints step env in public logs and masks only secrets; the region stays a variable. The
+  setup guide ships the four engine settings from the laptop (`deploy/ship.py`) before the GitHub
+  ship's secret names them, since that ship stops on an env name not live. A fully sent upload whose
+  answer never came is reported as not confirmed, never not sent.
 - **Rejected:** the AWS side pulling from Google (no Google bucket exists, and it would need a
   long-lived Drive token on AWS), and a GitHub Actions copier (the same problem, or database
   credentials in GitHub).

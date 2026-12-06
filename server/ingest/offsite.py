@@ -23,12 +23,15 @@ nothing.
 one S3 PUT (Signature Version 4, checked against AWS's published vectors in `tests/test_offsite.py`)
 are written here on `requests`.
 
-**It can never cost the Drive backup its record.** The step runs after the Drive upload, never
-raises (`push` returns the sentence the watermark carries), and stops by a deadline that leaves the
-task time to save its run row: at most `STEP_SECONDS` after it starts, and `TASK_MARGIN_SECONDS`
-before the Cloud Run task's own limit counted from the start of the backup. A run killed at the
-task limit would be retried with a second `pg_dump`; this deadline is what keeps the S3 step from
-causing that. The AWS side alarms when no new copy arrives (`deploy/aws/monitoring.tf`).
+**What it guards, and what it cannot.** The step runs after the Drive upload, never raises (`push`
+returns the sentence the watermark carries), and stops by a deadline that leaves the task time to
+save its run row: at most `STEP_SECONDS` after it starts, and `TASK_MARGIN_SECONDS` before the
+Cloud Run task's own limit counted from the start of the backup. That covers an error and the task
+timeout: a run killed at the task limit would be retried with a second `pg_dump`, and this deadline
+keeps the S3 step from causing that. It does not cover the process dying: the run row is saved
+only after this step returns (`ingest/jobs.py`), so a kill or an out-of-memory end during the step
+loses the record of a Drive upload that did happen. The AWS side alarms when no new copy arrives
+(`deploy/aws/monitoring.tf`).
 
 **Memory.** The job's /tmp is in memory. While `age` runs, the plaintext dump and its encrypted
 copy are both there, so the peak is about twice the dump plus the process; the plaintext is
@@ -158,7 +161,7 @@ class Budget:
             raise OffsiteError(
                 f"out of time before {stage}. The step stops {STEP_SECONDS} s after it starts "
                 f"and {TASK_MARGIN_SECONDS} s before the task's {TASK_SECONDS} s limit, so the "
-                f"Drive backup's record is always saved."
+                f"task has time to save the Drive backup's record."
             )
 
 
@@ -348,7 +351,9 @@ def digests(path: Path) -> tuple[str, str]:
 class TimedBody:
     """The upload's body: a file read in pieces, refusing each piece once the deadline passes.
     It has a length, so `requests` sends Content-Length and never chunked encoding, which a
-    single S3 PUT refuses."""
+    single S3 PUT refuses. Once every byte has gone out, the sender's last read (which finds the
+    end of the file) is never refused: S3 may already hold the copy, so what follows is said as
+    sent or not confirmed, never as not sent."""
 
     def __init__(self, handle, size: int, budget: Budget):
         self._handle, self._size, self._budget = handle, size, budget
@@ -358,7 +363,8 @@ class TimedBody:
         return self._size
 
     def read(self, size: int = -1) -> bytes:
-        self._budget.check("the rest of the upload")
+        if self.sent < self._size:
+            self._budget.check("the rest of the upload")
         chunk = self._handle.read(size)
         self.sent += len(chunk)
         return chunk

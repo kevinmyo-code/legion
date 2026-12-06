@@ -18,6 +18,8 @@ It prints each step and ends with `DRILL PASSED` or `DRILL FAILED: <why>`, and e
 
 Run it after setup, after any change to `deploy/aws/` or `server/ingest/offsite.py`, and once a month after the 1st.
 
+**If the newest copy fails the drill, drill the previous one by date** with `--key` (list them with `aws s3 ls s3://<bucket>/legion/ --recursive`). A writer that can add objects can add junk that keeps the daily check green, so the newest copy is not always the household's.
+
 ## The same steps by hand
 
 Do it this way the first time, to see what the script does.

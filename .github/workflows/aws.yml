@@ -5,19 +5,26 @@
 #            engine's off-cloud step tests with the stock age CLI installed (so the round trip
 #            through the real tool cannot skip here).
 #   plan   - a same-repo pull request, or a run dispatched on dev, ONLY when the repository
-#            variables below exist. Read-only, -lock=false. The plan role trusts this repository's
-#            id and this file only (deploy/aws/iam_deploy.tf).
+#            secrets and the variable below exist. Read-only, -lock=false. The plan role trusts
+#            this repository's id and this file only (deploy/aws/iam_deploy.tf).
 #
 # There is no apply job: this workflow can never change the AWS account. Applies run from the
 # owner's laptop with his IAM Identity Center login (docs/aws-setup.md).
 #
-# Inert until set up: with no AWS_ACCOUNT_ID variable (a fork, a stranger's clone, this repository
+# Inert until set up: with no AWS_ACCOUNT_ID secret (a fork, a stranger's clone, this repository
 # before the owner makes an account) the gate job says so in the run summary and plan is skipped,
-# never red. Variables, not secrets: none of these values is a credential.
-#   AWS_ACCOUNT_ID, AWS_REGION, AWS_STATE_BUCKET, GCP_BACKUP_SA_UNIQUE_ID, AWS_ALERT_EMAIL
+# never red.
 #
-# The repository is public, so its Actions logs are too: the account id, the service account id
-# and the email are masked before Terraform prints anything.
+# The repository is public, so its Actions logs are too. GitHub prints a step's env and an action's
+# inputs in the log, and masks only SECRETS there. So every value that names the account is a
+# repository secret, never a variable, and no step echoes or masks one by hand:
+#   secrets:   AWS_ACCOUNT_ID, AWS_STATE_BUCKET (its name carries the account id),
+#              GCP_BACKUP_SA_UNIQUE_ID, AWS_ALERT_EMAIL
+#   variable:  AWS_REGION (names nothing of the household's)
+# None of them is a credential; they are secrets for the masking. The gate reads each as a boolean
+# (set or not), never its value. In the plan, GitHub masks every secret's value wherever it appears
+# (the account id inside ARNs and the bucket name included), and Terraform also prints the email
+# and the service account id as (sensitive value) (both variables are sensitive in variables.tf).
 
 name: AWS backup slice
 
@@ -111,26 +118,27 @@ jobs:
     outputs:
       configured: ${{ steps.vars.outputs.configured }}
     steps:
+      # Booleans only: the step's env, printed in the log, says true or false and no value.
       - id: vars
         env:
-          ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
-          REGION: ${{ vars.AWS_REGION }}
-          STATE: ${{ vars.AWS_STATE_BUCKET }}
-          SA: ${{ vars.GCP_BACKUP_SA_UNIQUE_ID }}
-          EMAIL: ${{ vars.AWS_ALERT_EMAIL }}
+          HAS_ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID != '' }}
+          HAS_REGION: ${{ vars.AWS_REGION != '' }}
+          HAS_STATE: ${{ secrets.AWS_STATE_BUCKET != '' }}
+          HAS_SA: ${{ secrets.GCP_BACKUP_SA_UNIQUE_ID != '' }}
+          HAS_EMAIL: ${{ secrets.AWS_ALERT_EMAIL != '' }}
         run: |
           missing=""
-          [ -n "$ACCOUNT" ] || missing="$missing AWS_ACCOUNT_ID"
-          [ -n "$REGION" ] || missing="$missing AWS_REGION"
-          [ -n "$STATE" ] || missing="$missing AWS_STATE_BUCKET"
-          [ -n "$SA" ] || missing="$missing GCP_BACKUP_SA_UNIQUE_ID"
-          [ -n "$EMAIL" ] || missing="$missing AWS_ALERT_EMAIL"
+          [ "$HAS_ACCOUNT" = true ] || missing="$missing secret:AWS_ACCOUNT_ID"
+          [ "$HAS_REGION" = true ] || missing="$missing variable:AWS_REGION"
+          [ "$HAS_STATE" = true ] || missing="$missing secret:AWS_STATE_BUCKET"
+          [ "$HAS_SA" = true ] || missing="$missing secret:GCP_BACKUP_SA_UNIQUE_ID"
+          [ "$HAS_EMAIL" = true ] || missing="$missing secret:AWS_ALERT_EMAIL"
           if [ -z "$missing" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
             echo "AWS is set up for this repository: plan may run." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "AWS is not set up for this repository (missing repository variables:$missing)." \
+            echo "AWS is not set up for this repository (missing:$missing)." \
               "Plan is skipped; nothing failed. See docs/aws-setup.md." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -148,23 +156,13 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Mask account values
-        env:
-          ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
-          SA: ${{ vars.GCP_BACKUP_SA_UNIQUE_ID }}
-          EMAIL: ${{ vars.AWS_ALERT_EMAIL }}
-        run: |
-          echo "::add-mask::$ACCOUNT"
-          echo "::add-mask::$SA"
-          echo "::add-mask::$EMAIL"
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/legion-deploy/legion-backup-plan
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/legion-deploy/legion-backup-plan
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: legion-backup-plan-${{ github.run_id }}
 
@@ -176,9 +174,9 @@ jobs:
       - name: terraform plan
         env:
           TF_VAR_aws_region: ${{ vars.AWS_REGION }}
-          TF_VAR_state_bucket: ${{ vars.AWS_STATE_BUCKET }}
-          TF_VAR_google_service_account_unique_id: ${{ vars.GCP_BACKUP_SA_UNIQUE_ID }}
-          TF_VAR_alert_email: ${{ vars.AWS_ALERT_EMAIL }}
+          TF_VAR_state_bucket: ${{ secrets.AWS_STATE_BUCKET }}
+          TF_VAR_google_service_account_unique_id: ${{ secrets.GCP_BACKUP_SA_UNIQUE_ID }}
+          TF_VAR_alert_email: ${{ secrets.AWS_ALERT_EMAIL }}
           TF_VAR_github_repository: ${{ github.repository }}
           TF_VAR_github_repository_id: ${{ github.repository_id }}
         run: |

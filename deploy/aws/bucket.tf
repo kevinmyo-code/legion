@@ -140,7 +140,8 @@ data "aws_iam_policy_document" "bucket" {
 
   # STANDARD only on write. The lifecycle rule moves copies to Glacier IR itself; a writer
   # choosing a class could pick one the checker cannot read or one with a long minimum charge.
-  # IfExists: a PUT with no storage-class header is STANDARD.
+  # A PUT with no storage-class header is refused too: IfExists makes a missing key match, so this
+  # Deny applies. It fails closed, and the engine always sends STANDARD (offsite.py STORAGE_CLASS).
   statement {
     sid       = "DenyStorageClassesOtherThanStandard"
     effect    = "Deny"

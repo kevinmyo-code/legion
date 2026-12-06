@@ -419,7 +419,7 @@ def test_nothing_starts_when_the_drive_part_used_the_time(tmp_path):
         encryptor=lambda *a, **k: called.append(a),
     )
     assert line.startswith("Off-cloud copy: NOT sent") and "out of time before encrypting" in line
-    assert "Drive backup's record is always saved" in line
+    assert "task has time to save the Drive backup's record" in line
     assert called == [] and http.posts == [] and http.puts == []
 
 
@@ -556,6 +556,38 @@ def test_no_answer_after_the_whole_body_went_out_is_unconfirmed(tmp_path):
     line = _push(tmp_path, _NoAnswer(read_all=True))
     assert line.startswith(f"Off-cloud copy: NOT CONFIRMED at s3://household-backups/{KEY}.")
     assert "the whole body went out" in line and "ReadTimeout" in line
+
+
+class _LastByteAtTheDeadline(FakeHttp):
+    """Sends the body the way http.client does, reading until the end of the file. The clock
+    passes the deadline as the last byte goes out, so the final, empty read comes after it."""
+
+    def __init__(self, clock: Clock, answer: tuple[int, str] | None):
+        super().__init__()
+        self.clock, self.answer = clock, answer
+
+    def put(self, url, data, headers, timeout):
+        while data.read(16):
+            if data.sent == len(data):
+                self.clock.now += 10_000
+        self.puts.append((url, dict(headers), b"", timeout))
+        if self.answer is None:
+            raise requests.ReadTimeout("read timed out")
+        return _Response(*self.answer)
+
+
+def test_a_body_sent_whole_before_the_deadline_hit_is_never_said_as_not_sent(tmp_path):
+    clock = Clock()
+    line = _push(tmp_path, _LastByteAtTheDeadline(clock, None), clock=clock)
+    assert line.startswith(f"Off-cloud copy: NOT CONFIRMED at s3://household-backups/{KEY}.")
+    assert "the whole body went out" in line
+
+
+def test_a_body_sent_whole_before_the_deadline_hit_and_answered_is_sent(tmp_path):
+    clock = Clock()
+    line = _push(tmp_path, _LastByteAtTheDeadline(clock, (200, "")), clock=clock)
+    assert line.startswith(f"Off-cloud copy: s3://household-backups/{KEY}, ")
+    assert "age-encrypted" in line
 
 
 def test_a_failure_part_way_through_the_body_is_not_sent(tmp_path):

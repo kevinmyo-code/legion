@@ -129,21 +129,26 @@ gcloud run jobs execute legion-worker --region "$REGION" --project "$PROJECT" --
 gcloud iam service-accounts describe "$WORKER" --project "$PROJECT" --format='value(uniqueId)'
 ```
 
-The last line prints the numeric **uniqueId**: step 7's `google_service_account_unique_id`, and step 9's `GCP_BACKUP_SA_UNIQUE_ID`.
+The last line prints the numeric **uniqueId**: step 7's `google_service_account_unique_id`, and step 9's `GCP_BACKUP_SA_UNIQUE_ID` secret. Keep it until step 9; it names the identity AWS will trust, so keep it out of anything public.
 
 What the job needs was traced from the repository (`deploy/crontab` and the code each task runs), not proven. If a task's log later shows a permission error, grant that one role to `legion-worker`, never to the compute account. Three things to keep in mind:
 
 - **From now on, every new secret is granted to both accounts.** `deploy/cloudrun/README.md` grants each secret to the compute account only, and the ship's "secret is readable" check (`deploy/ship.py`) looks at the web service's account only. A secret the worker job mounts but cannot read stops the job from starting, and with it every scheduled task, the Drive backup included. Run the same `gcloud secrets add-iam-policy-binding` line a second time with `--member "serviceAccount:$WORKER"`.
 
 - **The separation is real only if the web service cannot act as the worker account.** If the second read command lists `roles/editor`, `roles/owner`, `roles/iam.serviceAccountUser` or `roles/iam.serviceAccountTokenCreator` for the compute account, the web service could still start a job as `legion-worker`. Removing that grant is a separate change to the web service, and the owner's ruling.
-- **A later ship keeps the account, as far as anyone has checked.** `gcloud run jobs deploy` (what a ship runs) is documented as "creates or updates" and does not say whether an omitted `--service-account` keeps the current one. After the next ship, run the first read command again. If it shows the compute account, the copy fails closed: STS refuses the role, the backup line says `NOT sent`, and the alarm fires within days. Run `gcloud run jobs update ... --service-account` again.
+- **A later ship keeps the account: traced in the gcloud source, not yet observed.** No ship script passes `--service-account`, and gcloud 583 changes a job's account only when that flag is given (`googlecloudsdk/command_lib/run/flags.py`, the `ServiceAccountChanges` line). After the next ship, run the first read command again. If it shows the compute account, the copy fails closed: STS refuses the role, the backup line says `NOT sent`, and the alarm fires within days. Run `gcloud run jobs update ... --service-account` again.
 
 *Why:* AWS trusts exactly one Google identity. It should be one only the backup's job holds.
 *Teaches:* service accounts as workload identities, and why the default one is shared by everything.
 
 ## 7. First apply, from your laptop
 
+Every value is set again here, so this works in a new shell:
+
 ```
+export AWS_PROFILE=legion-admin
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+STATE=legion-tfstate-$ACCOUNT
 REPO_ID=$(gh api repos/<owner>/<repo> --jq .id)
 cd deploy/aws
 terraform init \
@@ -169,15 +174,19 @@ AWS sends "AWS Notification - Subscription Confirmation" to the alert address. C
 
 ## 9. Let GitHub plan
 
+From the repository root, in any shell:
+
 ```
-gh variable set AWS_ACCOUNT_ID --body "$ACCOUNT"
+export AWS_PROFILE=legion-admin
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+printf '%s' "$ACCOUNT" | gh secret set AWS_ACCOUNT_ID
+printf '%s' "legion-tfstate-$ACCOUNT" | gh secret set AWS_STATE_BUCKET
+gh secret set GCP_BACKUP_SA_UNIQUE_ID    # paste step 6's uniqueId when asked
+gh secret set AWS_ALERT_EMAIL            # paste your email when asked
 gh variable set AWS_REGION --body us-east-2
-gh variable set AWS_STATE_BUCKET --body "$STATE"
-gh variable set GCP_BACKUP_SA_UNIQUE_ID --body "<uniqueId>"
-gh variable set AWS_ALERT_EMAIL --body "<your email>"
 ```
 
-These are variables, not secrets: none is a credential, and the workflow masks them in its public logs. From now on, a pull request that touches `deploy/aws/` gets a read-only plan, and **Actions, AWS backup slice, Run workflow** on `dev` runs one by hand.
+**Four repository secrets and one variable.** None of the four is a credential. They are secrets because this repository is public, so its Actions logs are too: GitHub prints a step's settings in the log and hides only secrets there. The account id, the state bucket (its name carries the account id), the service account id and your email each name something of yours. The region names nothing, so it stays a variable. Never set any of the four as a variable: a variable is printed in the log. The workflow checks only whether each one is set. From now on, a pull request that touches `deploy/aws/` gets a read-only plan, and **Actions, AWS backup slice, Run workflow** on `dev` runs one by hand.
 
 The plan role trusts this repository's numeric id and `.github/workflows/aws.yml` only. If the plan job is refused its role ("Not authorized to perform sts:AssumeRoleWithWebIdentity"), the `job_workflow_ref` condition in `deploy/aws/iam_deploy.tf` is the first thing to check: GitHub documents that claim for reusable workflows, and nobody has yet seen the token this workflow gets.
 
@@ -199,7 +208,7 @@ to:
     && apt-get install -y --no-install-recommends curl "postgresql-client-${PG_MAJOR}" age \
 ```
 
-with a comment above it naming ADR 0106. Commit it on its own. **Ship it from the laptop** (`python deploy/cloudrun/deploy.py`, then `python deploy/cloudrun/deploy_job.py --image <the image it printed>`, `deploy/cloudrun/README.md`): the GitHub ship path refuses any change to `server/Dockerfile` (`deploy/ship_checks.py`, `FROZEN`). Debian trixie ships `age` for amd64 and arm64; no CI builds the image, so this ship is its first build.
+with a comment above it naming ADR 0106. Commit it on its own. **Ship it from the laptop with `deploy/ship.py`**, the same way as step 12 (dry run first, then the real run): the GitHub ship path refuses any change to `server/Dockerfile` (`deploy/ship_checks.py`, `FROZEN`). Do not run `deploy/cloudrun/deploy.py` and `deploy_job.py` by hand for this: they replace the service's and the job's whole env with the laptop's `.env`, and drop silently every live setting `.env` lacks (step 12 says which). Debian trixie ships `age` for amd64 and arm64; no CI builds the image, so this ship is its first build.
 
 ## 11. Give the worker job room for the encrypted copy (the owner's call: a cost change)
 
@@ -223,7 +232,13 @@ If the dump grows past about 250 MB, check this again: the S3 step is the only p
 
 ## 12. Switch the engine's copy on
 
-Only after steps 10 and 11. Put the four settings in `deploy/cloudrun/.env`, and in the `CLOUDRUN_ENV` secret if you ship from GitHub. The first three come from `terraform output engine_env`, and the fourth is step 4's public key:
+Only after steps 10 and 11. The order matters, because the two ship paths guard the engine's settings differently:
+
+- **The GitHub ship stops on any setting that is not live yet.** `deploy/ship_engine_deploy.sh` refuses a deploy that would add an env name the live service or job does not carry (only the switches committed in `deploy/ship_checks.py` may be added). So the four names cannot arrive through it.
+- **It also stops on a live setting its `CLOUDRUN_ENV` secret lacks** ("the deploy would drop live env"). So once the four are live, that secret must name them, or every later GitHub ship stops.
+- **The laptop ship, `deploy/ship.py`, may add names** and prints them. Its own guards: it refuses to start between :30 and :45 (the :40 cron), on a moved ref or one that is not a fast-forward, on a dirty deploy tree, while a Claude worker task runs, on a flag `.env` and `deploy/cloudrun/flags.yaml` disagree about, and on any live setting it would drop. Running `deploy/cloudrun/deploy.py` and `deploy_job.py` by hand has none of these: gcloud's `--env-vars-file` removes every live env setting before it adds the file's (gcloud 583, `command_lib/run/flags.py`).
+
+**1. Add the four settings to the laptop's `.env`.** It is the one in the deploy tree `ship.py` builds from: `../legion-deploy/deploy/cloudrun/.env`. The first three come from `terraform -chdir=deploy/aws output engine_env`, and the fourth is step 4's public key:
 
 ```
 LEGION_BACKUP_S3_BUCKET=<bucket>
@@ -232,7 +247,27 @@ LEGION_BACKUP_S3_ROLE_ARN=<writer role ARN>
 LEGION_BACKUP_AGE_RECIPIENT=age1...
 ```
 
-Then ship as usual.
+**2. Dry run from the laptop.** It reads the live engine and changes nothing:
+
+```
+git fetch origin
+python deploy/ship.py --sha $(git rev-parse origin/dev) --deploy-tree ../legion-deploy \
+    --worker-tree ../legion-claude-on --force --dry-run
+```
+
+`--force` is there because the engine may already run this commit (steps 10 and 11 shipped it); without it `ship.py` says "nothing to ship" and stops. Read its `env:` line: it should say `adds: LEGION_BACKUP_AGE_RECIPIENT LEGION_BACKUP_S3_BUCKET LEGION_BACKUP_S3_REGION LEGION_BACKUP_S3_ROLE_ARN`. If it adds any other name, find out why before the real run. If it stops with "the deploy would drop live service env" (or job env), a setting a GitHub ship turned on is missing from the laptop's `.env`: add each name it lists with its value from `deploy/ship_checks.py` `SWITCHED_ON`, or for `LEGION_BOOTSTRAP_HOUSEHOLD_ID` the live job's value, and run the dry run again.
+
+**3. The same command without `--dry-run`** ships it.
+
+**4. Put the four names where the GitHub ship reads them.** `CLOUDRUN_ENV` is a secret of the `production` environment and is replaced whole, never edited. The repository's tool rebuilds it from the live service's and job's own plain settings, which now carry the four; it never reads or prints a secret's value, and is safe to run twice:
+
+```
+bash deploy/cloudrun/github_setup.sh --github
+```
+
+It also re-applies the ship identity's grants and the `production` environment's settings, which already exist (`deploy/cloudrun/README.md`, "Shipping from GitHub").
+
+**5. The next GitHub ship.** Its `live_code` and `expect_live_rev` inputs are the commit `ship.py` shipped and the revision it made. That revision carries `ship.py`'s `legion-sha` label, not the GitHub ship's `legion-commit` label, so the GitHub ship says the live code "rests on the pin" and goes on.
 
 ## 13. First copy
 
@@ -242,7 +277,7 @@ The simplest way is to wait for the 1st, when the monthly job runs on its own. T
 gcloud run jobs execute legion-worker --region us-south1 --args=manage.py,backup_nightly --wait
 ```
 
-**A run by hand is a whole backup, with costs.** It pulls a full dump out of Supabase, about 120 MB on the wire, against the monthly egress cap the backup went monthly to save. It also adds a day folder on Drive, and Drive's retention then trashes the oldest of its twelve. Do it once, not as a habit. In the job's log, the backup line now ends with `Off-cloud copy: s3://.../legion/<date>/legion-<date>-<random>.dump.age, N bytes, age-encrypted.` If it says `NOT sent`, the rest of the line says why: an STS refusal means steps 6 and 7 disagree about the uniqueId, or the job is not running as `legion-worker`. `NOT CONFIRMED` means S3 failed once and then found the key taken: the first attempt probably landed, and the check below says.
+**A run by hand is a whole backup, with costs.** It pulls a full dump out of Supabase, about 120 MB on the wire, against the monthly egress cap the backup went monthly to save. It also adds a day folder on Drive, and Drive's retention then trashes the oldest of its twelve. Do it once, not as a habit. In the job's log, the backup line now ends with `Off-cloud copy: s3://.../legion/<date>/legion-<date>-<random>.dump.age, N bytes, age-encrypted.` If it says `NOT sent`, the rest of the line says why: an STS refusal means steps 6 and 7 disagree about the uniqueId, or the job is not running as `legion-worker`. `NOT CONFIRMED` means the copy may have landed: either the whole file went out and S3 never answered, or S3 failed once and then found the key taken. The check below says.
 
 Then check it from the AWS side without waiting a day:
 
@@ -255,3 +290,24 @@ It answers `"ok": true`.
 ## 14. First restore
 
 Follow [aws-backup-restore.md](aws-backup-restore.md). Until a restore has passed, this is not a backup.
+
+## First apply: prove these
+
+Nothing here has run against a real account. Each item below is a claim the code and these steps make that only a real run can settle. Tick them in order; an item that fails is a stop, not a note. The list is the blind reviewer's (round 2, 2026-12-05), reworded.
+
+1. **The public log shows nothing of yours.** After step 9, dispatch a plan on `dev` (Actions, AWS backup slice, Run workflow) and read the whole log of both jobs. The account id, the state bucket, the service account id and your email appear only as `***` or `(sensitive value)`. If any shows in clear, delete that run's logs (the run's page, the menu, "Delete all logs") and stop.
+2. **The worker job runs on its new identity.** After step 6's `jobs update --service-account`, wait for the next half-hourly `heartbeat` run (`deploy/crontab`) and see it succeed in the job's executions. That proves Cloud Scheduler can still start it and every secret it mounts is readable. To undo: `gcloud run jobs update legion-worker --region us-south1 --service-account <the compute account>`. Check again that the compute account holds no Editor, Owner, Service Account User or Token Creator role (step 6's second read command).
+3. **The first apply succeeds.** If IAM refuses the plan role's trust for lacking a `sub` condition, add a `StringLike` condition on `token.actions.githubusercontent.com:sub` in `deploy/aws/iam_deploy.tf`.
+4. **GitHub gets its plan role.** The dispatched plan in item 1 assumes `legion-backup-plan`. If it is refused, the `job_workflow_ref` condition in `deploy/aws/iam_deploy.tf` is the first suspect (step 9).
+5. **AWS trusts the worker's Google identity.** The first real backup (step 13) gets STS credentials. That proves the trust policy's `aud`/`azp`, `sub` and `oaud` checks with a real Google token.
+6. **The bucket policy refuses what it should,** tried by hand with your admin login, each answering 403 (AccessDenied):
+   - a PUT with no `If-None-Match` header;
+   - a PUT with storage class `GLACIER_IR`;
+   - a PUT with no storage-class header at all (refused on purpose: the engine always sends `STANDARD`);
+   - `aws s3 cp` of a file over 8 MB (the CLI then uploads in parts, which cannot carry `If-None-Match`).
+   A test PUT that should succeed needs both `--if-none-match '*'` and `--storage-class STANDARD` and a key under `legion/`; without them it is refused for the wrong reason. A test object stays under Object Lock for 35 days.
+7. **The engine's PUT lands, once.** The first copy's line in the job log says the copy was sent (HTTP 200, with `Content-MD5` into the Object Lock bucket). A second PUT to the same key answers 412.
+8. **A ship keeps the worker's identity.** After the next ship, step 6's first read command still shows `legion-worker` (traced in the gcloud source, not yet observed).
+9. **Memory holds.** On the first run with 1 GiB (step 11), read the job's peak memory in Cloud Run's metrics, and note it beside the dump size.
+10. **The checker and its alarm work.** `aws lambda invoke` (step 13) answers `"ok": true`, the alarm email's confirmation link is clicked (step 8), and a day with no checker data fires the alarm.
+11. **A copy restores.** `restore_drill.py` passes against a real copy (step 14), and once an old enough copy exists, against one fetched by its version id.
