@@ -20,12 +20,15 @@ cases:
           route: fleet
           rounds_max: 1
           router_read: ["next_service"]
+  # Unrecorded since 2026-12-05: a car's own name no longer runs a router read (ADR 0097: the
+  # router cannot see the household's cars), so the model looks it up. Its old recording answered
+  # from a router read and was taken out of the cassette; a live re-record is owed.
   - id: due_for_service
     turns:
       - say: "is the Ranger due for service?"
         expect:
           route: fleet
-          router_read: ["next_service"]
+          calls: ["read_records|next_service"]
   - id: cars_on_file
     turns:
       - say: "what maintenance cars do I have on file?"

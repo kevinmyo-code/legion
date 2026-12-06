@@ -70,7 +70,7 @@ from functools import cache
 
 from agents.legion import flags, read_words, remember_ask, router_guard
 from agents.legion.mail import send_gate
-from agents.legion.router_reads import FOLLOW_UP, rules_for
+from agents.legion.router_reads import FOLLOW_UP, When, calm, picks
 from agents.legion.specs import load_specs
 from agents.runtime import events as ev
 from agents.runtime.budget import LoopLimits
@@ -253,16 +253,15 @@ def _pointing(word: str) -> bool:
     )
 
 
-def _reads_for(domains: tuple[str, ...], transcript: str, local_day: str) -> tuple[dict, ...]:
-    reads = []
-    for name in domains:
-        # The first rule of a domain that plainly asks; never two reads for one domain.
-        for rule in rules_for(name) if local_day else ():
-            args = rule.args(transcript, local_day)
-            if args is not None:
-                reads.append(_read(rule, args))
-                break
-    return tuple(reads)
+def _when(local_day: str, local_time: str) -> When:
+    return When(date.fromisoformat(local_day), int(local_time.split(":")[0]))
+
+
+def _reads_for(domains: tuple[str, ...], transcript: str, local_day: str, local_time: str):
+    """The reads the words plainly ask for (`router_reads.picks`); none with no day."""
+    if not local_day:
+        return ()
+    return tuple(_read(r, a) for r, a in picks(domains, transcript, _when(local_day, local_time)))
 
 
 def _read(rule, args: dict) -> dict:
@@ -272,29 +271,29 @@ def _read(rule, args: dict) -> dict:
     return read
 
 
-def _follow_up_reads(previous: str, previous_reads, transcript: str, local_day: str):
+def _follow_up_reads(previous: str, previous_reads, transcript: str, local_day: str, local_time):
     """The calendar read for a day follow-up, only after a day turn whose one read (the router's or
     the model's) was the calendar: "and tomorrow?" after the to-do list is not a calendar ask."""
     if not (flags.wide_reads_enabled() and local_day and previous == "day"):
         return ()
-    if set(previous_reads) != {FOLLOW_UP.tool}:
+    if tuple(previous_reads) != (FOLLOW_UP.tool,):
         return ()
-    args = FOLLOW_UP.args(transcript, local_day)
+    args = FOLLOW_UP.args(calm(transcript), _when(local_day, local_time))
     return () if args is None else (_read(FOLLOW_UP, args),)
 
 
-def _save_ask(transcript: str, local_day: str) -> RouteDecision:
+def _save_ask(transcript: str, local_day: str, local_time: str) -> RouteDecision:
     """An asked-for save's route: the lexicon's own when it already holds the concierge (the
     reason stays `lexicon`); else the concierge, with one other domain the lexicon names."""
     found = domains_of(transcript)
     if CONCIERGE in found and len(found) <= 2:
-        reads = _reads_for(found, transcript, local_day)
+        reads = _reads_for(found, transcript, local_day, local_time)
         return RouteDecision((_named(found),), LEXICON, found, reads)
     # The ask's own words ("don't forget") are not a reason to leave a domain the fact names.
     plain = _ASK_WORDS.sub(" ", _calm(transcript))
     others = tuple(d for d in domains_of(plain) if d != CONCIERGE)
     joined = tuple(d for d in DOMAINS if d == CONCIERGE or (len(others) == 1 and d in others))
-    reads = _reads_for(joined, transcript, local_day)
+    reads = _reads_for(joined, transcript, local_day, local_time)
     return RouteDecision((_named(joined),), SAVE_ASK, joined, reads)
 
 
@@ -310,9 +309,11 @@ def decide(
     local_day: str = "",
     mail_draft_live: bool = False,
     previous_reads: tuple[str, ...] = (),
+    local_time: str = "12:00",
 ) -> RouteDecision:
     """Where this spoken turn goes. `previous`: the last turn's routed name (`generalist` when
-    none); `local_day`: the turn's own day, ISO, for a read's dates (none: no read is picked).
+    none); `local_day`: the turn's own day, ISO, for a read's dates (none: no read is picked);
+    `local_time`: his clock, HH:MM (before five, "tonight" and "tomorrow" read nothing).
     `mail_draft_live`: the conversation holds a fresh mail draft (`turn.py`). `previous_reads`:
     the tools the last turn ran (`turn.previous_reads`; read only with wide reads on).
     Never raises and asks nobody: it reads his words and its arguments only."""
@@ -328,7 +329,7 @@ def decide(
         # not `_calm`: the phrases' weak-phrase gate reads punctuation.
         return RouteDecision(reason=DISTRESS)
     if remember_ask.asks_to_save(transcript):
-        return _save_ask(transcript, local_day)
+        return _save_ask(transcript, local_day, local_time)
     if flags.mail_enabled():
         if mail_words(transcript):
             return RouteDecision((MAIL,), MAIL_WORDS, (MAIL,))
@@ -337,7 +338,7 @@ def decide(
     found = domains_of(transcript)
     if 1 <= len(found) <= 2:
         return RouteDecision(
-            (_named(found),), LEXICON, found, _reads_for(found, transcript, local_day)
+            (_named(found),), LEXICON, found, _reads_for(found, transcript, local_day, local_time)
         )
     if len(found) > 2:
         return RouteDecision(reason=TOO_MANY, domains=found)
@@ -346,7 +347,7 @@ def decide(
             (previous,),
             STICKY,
             tuple(previous.split("+")),
-            _follow_up_reads(previous, previous_reads, transcript, local_day),
+            _follow_up_reads(previous, previous_reads, transcript, local_day, local_time),
         )
     return RouteDecision()
 

@@ -266,7 +266,11 @@ def test_a_suite_that_attaches_the_phone_names_tools_the_phone_has():
 def test_the_recorded_suites_route_as_they_did_before_t3():
     """`router_routes_t2.json`: the route and the router reads of every `say:` of voice21, money,
     fleet and garage_gate, taken at the T2 landing (7be0441a4), stickiness chained within each
-    case. Zero route changes is what lets those cassettes stand without a paid re-record."""
+    case. Zero route changes is what lets those cassettes stand without a paid re-record. Two reads
+    are gone since (2026-12-05): voice21's to-do list read the calendar, and its recorded model
+    calls the list itself, so the cassette still replays; fleet's "is the Ranger due for service?"
+    read the service, and its recording answered from that read, so it was taken out of the
+    cassette (`fleet.yaml` says so) until a live re-record."""
     snapshot = json.loads((DATA / "router_routes_t2.json").read_text(encoding="utf-8"))
     assert len(snapshot) >= 50
     moved, seen = [], 0

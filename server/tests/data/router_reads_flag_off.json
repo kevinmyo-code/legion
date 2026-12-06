@@ -413,12 +413,7 @@
    "domains": [
     "fleet"
    ],
-   "reads": [
-    {
-     "name": "next_service",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -465,12 +460,7 @@
    "domains": [
     "fleet"
    ],
-   "reads": [
-    {
-     "name": "next_service",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -1363,10 +1353,6 @@
    "reads": [
     {
      "name": "safe_to_spend",
-     "args": {}
-    },
-    {
-     "name": "next_service",
      "args": {}
     }
    ]
@@ -2735,15 +2721,7 @@
    "domains": [
     "day"
    ],
-   "reads": [
-    {
-     "name": "read_calendar",
-     "args": {
-      "from": "2026-03-10",
-      "to": "2026-03-10"
-     }
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -2757,15 +2735,7 @@
    "domains": [
     "day"
    ],
-   "reads": [
-    {
-     "name": "read_calendar",
-     "args": {
-      "from": "2026-03-10",
-      "to": "2026-03-10"
-     }
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -2779,15 +2749,7 @@
    "domains": [
     "day"
    ],
-   "reads": [
-    {
-     "name": "read_calendar",
-     "args": {
-      "from": "2026-03-10",
-      "to": "2026-03-10"
-     }
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -3137,15 +3099,7 @@
    "domains": [
     "day"
    ],
-   "reads": [
-    {
-     "name": "read_calendar",
-     "args": {
-      "from": "2026-03-10",
-      "to": "2026-03-10"
-     }
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -3461,12 +3415,7 @@
    "domains": [
     "fleet"
    ],
-   "reads": [
-    {
-     "name": "next_service",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [

@@ -497,6 +497,7 @@ def run_turn(
             previous_reads(conversation, seq)
             if flags.wide_reads_enabled() and previous == "day"
             else (),
+            state.client_facts["local"]["time"],
         )
         if facts.get("test_mode"):
             # A test-mode turn acts on nothing, and a read is the first thing it would do.

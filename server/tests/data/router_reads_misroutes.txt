@@ -1,0 +1,387 @@
+# The engine's router reads (server/agents/legion/router_reads.py): sentences, by the class of
+# misroute the phone's six review rounds found, and the one read the engine may run for each.
+# Read by tests/test_router_reads_misroutes.py through router.decide, wide reads on and off.
+#
+# Row:   sentence | expected | flag ...
+# expected: none, read_calendar D, read_calendar D1..D2, read_list, or another tool's name; two
+#   reads joined by " + ". With wide reads on the engine reads exactly that; off, that or none.
+# flags:
+#   ok=A/B   any of these is right (a read that holds the answer, or none)
+#   prev=a,b the tools the last turn ran (the day specialist's turn)
+#   at=HH:MM his local time (default 12:00)
+# Every sentence is invented.
+#
+# today: 2026-12-03 (a Thursday)
+
+# ---- plain asks that are right (must keep reading where they read today) ----
+what do I have today | read_calendar 2026-12-03
+what do I have tomorrow | read_calendar 2026-12-04
+what's due | read_calendar 2026-12-03
+what's overdue | read_calendar 2026-12-03
+what's due today | read_calendar 2026-12-03
+what's due tomorrow | read_calendar 2026-12-04
+is anything due tomorrow | read_calendar 2026-12-04
+what's on my calendar today | read_calendar 2026-12-03
+what's on my schedule tomorrow | read_calendar 2026-12-04
+what's on my agenda today | read_calendar 2026-12-03
+what do I have this afternoon | read_calendar 2026-12-03
+what do I have tomorrow morning | read_calendar 2026-12-04
+what's due this week | read_calendar 2026-12-03..2026-12-09
+what do I have Friday | read_calendar 2026-12-04
+any meetings Monday | read_calendar 2026-12-07
+what's on my calendar this week | read_calendar 2026-12-03..2026-12-09
+can I afford lunch | safe_to_spend
+can I afford a new phone | safe_to_spend | ok=safe_to_spend/none
+what's safe to spend | safe_to_spend
+when is my next service due | next_service
+is any maintenance due | next_service
+what do I have today and can I afford lunch | read_calendar 2026-12-03 + safe_to_spend
+what's on my to-do list | read_list
+what reminders do I have | read_list
+what's my net worth | net_worth
+what's my runway | runway
+what's my cash flow this month | cash_flow
+how much have I spent this month | monthly_spend
+what are my goals | list_goals
+what pending charges do I have | list_pending_transactions
+how's my weight | get_weight_trend
+am I losing weight | get_weight_trend
+what's my workout today | get_todays_workout
+what do you remember about me | list_memories
+
+# ---- day words: another day said some other way ----
+what do I have the day after tomorrow | none
+what's due the day after tomorrow | none
+what's due the day before yesterday | none
+what do I have tomorrow or Friday | none
+what's on my calendar tomorrow and Friday | none
+what do I have today and tomorrow | none
+what's on my calendar this weekend | none
+what's due over the weekend | none
+what do I have in a couple of days | none
+what do I have in a few days | none
+what's due in a week | none
+what's due a week from today | none
+what's due a week from Friday | none
+what do I have this coming Friday | read_calendar 2026-12-04
+what do I have Friday week | none
+what's on my calendar the following Monday | none
+what's due tomorrow week | none
+what do I have tonight or tomorrow | none
+what's due today or tomorrow | none
+
+# ---- past tense ----
+what did I have today | none
+what was due yesterday | none
+what was due Friday | none
+what did I have due Monday | none
+what were my meetings Monday | none
+what was on my schedule tomorrow | none
+what had I got on today | none
+what did I have on my agenda this week | none
+what was overdue | none
+what's been due this week | none
+what was I supposed to do today | none
+
+# ---- ordinals, months, numbers ----
+what's due the 11th | none
+what do I have Friday the 11th | none
+what's on my calendar the twelfth | none
+what's due on the first | none
+what's due in January | none
+what do I have December 12 | none
+what do I have on the 4th | none
+what's on my calendar Friday December 4th | none
+what's due by the end of the month | none
+what do I have at 3 tomorrow | none
+what do I have at noon | none
+
+# ---- holidays and named days ----
+what's due before Christmas | none
+what do I have on Easter | none
+what's on my calendar for Mia's birthday | none
+what do I have on my anniversary | none
+what's due over winter break | none
+what do I have on payday | none
+
+# ---- after, before, from, until, ranges ----
+Before, what's on my calendar this week | none
+Until, what do I have Friday | none
+Weeks, what's due this week | none
+what do I have after lunch | none
+what do I have after lunch today | none | ok=read_calendar 2026-12-03/none
+what's on my calendar before noon tomorrow | none | ok=read_calendar 2026-12-04/none
+what do I have from 3 tomorrow | none
+what do I have between now and Friday | none
+what's due this week and next | none
+what's on my schedule through Sunday | none
+what's due until Friday | none
+what's due by Friday | none
+what do I have till Monday | none
+what's on my calendar from today to Sunday | none
+what's due since Monday | none
+what do I have later today | none
+what do I have the rest of the week | none
+what do I have for the rest of today | read_calendar 2026-12-03
+
+# ---- money words in a day sentence ----
+what's due on my Visa | none
+what do I have in checking | none
+what's overdue on rent | none
+what do I have to pay today | none
+what's on my credit card | none
+what do I have in my budget | none
+what's due on my phone bill this week | none
+what do I have left this month | none
+what's due on my loan tomorrow | none
+what bills do I have due this week | none
+what payments do I have due tomorrow | none
+what do I have in my account | none
+what's overdue on my credit card | none
+what's on my bank statement today | none
+
+# ---- money asks that are not today's spendable figure ----
+can I afford a trip in June | none
+can I afford a trip in March | none
+can I afford it this summer | none
+can I afford Christmas | none
+can I afford lunch in December | none
+can I afford a new car in the fall | none
+can I afford it next month | none
+can I afford a vacation next year | none
+can Mia afford lunch | none
+can I afford to take Friday off | none
+can I afford to be late | none
+I can't afford to miss the gym | none
+could we afford a new car next year | none
+can I afford lunch tomorrow | none
+can I afford lunch, log it | none
+can I afford lunch and add it to the budget | none
+what was safe to spend last week | none
+how much could I spend last month | none
+how much can Mia spend | none
+can I afford lunch at the place Mia likes | none | ok=safe_to_spend/none
+how much did I spend last month | none
+how much have I spent this month on groceries | none
+what's my net worth going to be next year | none
+what was my net worth last year | none
+what's Mia's net worth | none
+what was my runway last month | none
+what's my cash flow last month | none
+how's my budget for groceries | none
+how's Mia's budget | none
+how's my budget last month | none
+can I afford lunch on the 5th | none
+can I afford lunch on dec 5 | none
+can I afford dinner on the fifth | none
+can I afford a coffee the 12th | none
+can I afford a coffee never mind | none
+can I afford a coffee not | none
+can I afford a coffee, never mind | none
+can I afford a coffee just kidding | none
+can I afford a 2nd coffee | safe_to_spend
+can I afford a gift for Jan | safe_to_spend | ok=safe_to_spend/none
+can I afford lunch on 2 cards | safe_to_spend
+can I afford lunch on the 2nd | none
+
+# ---- lists ----
+what's on Mia's to-do list | none
+what's on my work to-do list | none
+what's on my to-do list for tomorrow | none
+read me my to-do list and add milk | none
+what reminders do I have tomorrow | none
+what's on my packing list | none
+what's on my to do list at work | none
+what's on my to-do list today | none
+what reminders does Mia have | none
+what's on my reminders for Friday | none
+what's on my calendar and my to-do list | none
+
+# ---- trailing words, leading words ----
+tell me what's on my calendar today | read_calendar 2026-12-03
+show me my calendar | read_calendar 2026-12-03
+can you tell me what's due tomorrow | read_calendar 2026-12-04
+tell Mia what's on my calendar today | none
+hey what's on my calendar today | read_calendar 2026-12-03
+okay, what do I have tomorrow | read_calendar 2026-12-04
+Alfred, what's on my calendar today | read_calendar 2026-12-03
+Friday, what's due | none
+what's on my calendar tomorrow please | read_calendar 2026-12-04
+what do I have today, thank you | read_calendar 2026-12-03
+what's my workout please | none
+what's on my calendar tomorrow, Alfred | none
+alfred what's on my calendar today | none
+what do I have going on tomorrow | read_calendar 2026-12-04
+what do I have scheduled tomorrow | read_calendar 2026-12-04
+what's on the calendar today | read_calendar 2026-12-03
+what's today's workout | get_todays_workout
+can I afford dinner tonight | safe_to_spend
+what do I have this Friday | read_calendar 2026-12-04
+what's overdue today | read_calendar 2026-12-03
+is my calendar free tomorrow | read_calendar 2026-12-04
+what's on my calendar today, thanks | none | ok=read_calendar 2026-12-03/none
+what's due today please | none | ok=read_calendar 2026-12-03/none
+what do I have tomorrow because I need to plan | none | ok=read_calendar 2026-12-04/none
+what's due today for physics | none | ok=read_calendar 2026-12-03/none
+what's my workout today Alfred | none
+hey what's due today | none | ok=read_calendar 2026-12-03/none
+so what's due tomorrow | none | ok=read_calendar 2026-12-04/none
+what's due today in chemistry | none | ok=read_calendar 2026-12-03/none
+what's on my calendar today at work | none | ok=read_calendar 2026-12-03/none
+what's on my calendar today for the kids | none | ok=read_calendar 2026-12-03/none
+what do I have tomorrow in Houston | none | ok=read_calendar 2026-12-04/none
+what's my workout today at the gym | none
+how's my weight since Christmas | none
+
+# ---- someone else ----
+what's on Mia's calendar today | none
+Mia's, what's on my calendar today | none
+Hers, what do I have tomorrow | none
+what does Mia have today | none
+what's due for my son tomorrow | none
+how's Mia's weight trend | none
+what's Mia's workout today | none
+when is Mia's next service due | none
+what does mom have on her calendar today | none
+what do the kids have tomorrow | none
+what's on our calendar tomorrow | read_calendar 2026-12-04
+what do we have today | none
+what's due for Mia today | none
+what's on the family calendar today | none
+is Mia losing weight | none
+what does Alfred remember about me | none
+
+# ---- negations ----
+I don't want to know what's due today | none
+don't read my calendar | none
+not what's on my calendar today, what's on Mia's | none
+what's not due today | none
+what don't I have today | none
+nothing's due today right | none
+I don't care what's on my calendar tomorrow | none
+
+# ---- writes in the same sentence ----
+what's on my calendar tomorrow, also I need milk | none
+what do I have today, cancel the dentist | none
+what's due today and mark it done | none
+what's due tomorrow, push it to Friday | none
+what's my workout today and start it | none
+swap today's workout | none
+skip today's workout | none
+what's my weight trend, I weighed 180 today | none
+when is my next service due and book it | none
+email Mia what's on my calendar today | none
+text Mia what's due today | none
+tell Mia what's on my calendar tomorrow | none
+share my calendar for tomorrow | none
+clear my calendar today | none
+can I afford lunch, buy it | none
+Cancel, what's on my calendar today | none
+okay cancel, what's on my calendar today | none
+hey, delete, what do I have tomorrow | none
+Add, can I afford lunch | none
+Book, when is my next service due | none
+Swap, what's on my calendar today | none
+Tell, what's due today | none
+cancel, okay what's due today | none
+
+# ---- two asks ----
+what's due today and how are my grades | none | ok=read_calendar 2026-12-03/none
+what's on my calendar tomorrow and what's the weather | none | ok=read_calendar 2026-12-04/none
+what do I have today and what's due tomorrow | none | ok=none
+what's on my calendar today and Mia's | none | ok=read_calendar 2026-12-03/none
+can I afford lunch and what's due today | read_calendar 2026-12-03 + safe_to_spend
+what do I have tomorrow and when is my next service | none | ok=read_calendar 2026-12-04 + next_service/next_service/read_calendar 2026-12-04/none
+what do I have today and how's my weight | none | ok=read_calendar 2026-12-03 + get_weight_trend/none
+
+# ---- service, past and future ----
+when did I last get an oil change | none
+how much was my last oil change | none
+what maintenance did I do last year | none
+how much does an oil change cost | none
+schedule an oil change | none
+what maintenance is due next year | none
+what maintenance was done on the Civic | none
+is maintenance expensive | none
+when was my last service | none
+find an oil change place near me | none
+
+# ---- body and memory ----
+how was my weight last month | none
+how's my weight trend since January | none
+what was my workout today | none
+what's my workout tomorrow | none
+what do you remember about me from last week | none
+what do you know about me and Mia | none
+tell Mia what you know about me | none
+what's in my memory about Mia | none
+
+# ---- his clock: before five, "tonight" and "tomorrow" may mean the day already begun ----
+what do I have tonight | none | at=01:30
+what do I have tomorrow | none | at=02:00
+what's due tomorrow | none | at=04:59
+what do I have tomorrow | read_calendar 2026-12-04 | at=05:00
+what do I have today | read_calendar 2026-12-03 | at=02:00
+
+# ---- a weekday that is today's: today or a week from now ----
+what's due Thursday | none
+what do I have Thursday | none
+any meetings Thursday | none
+what's on my calendar this Thursday | none
+
+# ---- the follow-up: after one calendar read, and only a day ----
+and tomorrow? | read_calendar 2026-12-04 | prev=read_calendar
+what about Friday | read_calendar 2026-12-04 | prev=read_calendar
+and tomorrow? | none | prev=read_calendar,read_calendar
+and Thursday | none | prev=read_calendar
+and tomorrow | none | prev=read_calendar | at=00:30
+and the day after | none | prev=read_calendar
+and tomorrow morning | none | prev=read_calendar
+and Mia | none | prev=read_calendar
+
+# ---- a service ask about something that is not a car: a car is said as a car. The router cannot
+# see which cars the household has, so a car's own name reads nothing too (the model looks it up).
+is the dishwasher due for service | none
+is any maintenance due on the house | none
+is any service due on my account | none
+when is the boiler due for service | none
+is any maintenance due on our pool | none
+is the Ranger due for service | none
+is any maintenance due on the Fit | none
+is the Roomba due for service | none
+is the AC due for service | none
+is the Civic due for service | none
+when is my next oil change on the Civic | none
+when is the car due for service | next_service
+is my truck due for service | next_service
+when is our next service | next_service
+
+# ---- a read of today's figure beside a day ask that reads another day: the day's read alone
+what do I have tomorrow and what's my workout | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what do I have Friday and can I afford lunch | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what's due tomorrow and what's safe to spend | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what's on my calendar tomorrow and how's my weight | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what do I have today and what's my workout | read_calendar 2026-12-03 + get_todays_workout | ok=read_calendar 2026-12-03 + get_todays_workout/none
+
+# ---- an ask left to the model that reaches back into the read one, or asks a read's subject
+what's on my calendar today and what about Mia's | none
+what do I have today and what does Mia have | none
+what's due today and what's due for Mia | none
+what do I have tomorrow and how much can I spend | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
+what's due today and how about tomorrow | none
+what's due today and how are my grades | read_calendar 2026-12-03 | ok=read_calendar 2026-12-03/none
+what's on my calendar today and what's on Mia's | none
+what's on my calendar today and what's on hers | none
+what's on my calendar today and what's on his | none
+what's on my calendar today and what's on theirs | none
+what do I have today and when do I see the dentist | none
+what's on my calendar tomorrow and what time is my flight | none
+
+# ---- school work: without wide reads, read with a day only as "due today" or "due tomorrow",
+# bare (the rows below read nothing then); with them, any day, and only as the first ask
+what homework is due today | read_calendar 2026-12-03
+any assignments due tomorrow | read_calendar 2026-12-04
+any homework due tonight | read_calendar 2026-12-03
+what homework is due this afternoon | read_calendar 2026-12-03
+any assignments due for tomorrow | read_calendar 2026-12-04
+how much can I spend and what homework is due tonight | none

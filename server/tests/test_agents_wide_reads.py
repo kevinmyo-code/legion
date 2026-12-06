@@ -3,8 +3,10 @@ more reads the router runs before the model's first round, a day read for a plai
 two reads whose answer code says with no model round, all behind LEGION_AGENTS_WIDE_READS.
 
 1. **Off is what it was.** `router_reads_flag_off.json` is every corpus and eval sentence's route
-   AND reads as the router decided them before this change (written from the base commit); with
-   the switch off the router decides each the same, follow-up reads included.
+   AND reads as the router decided them before this change (written from the base commit, less
+   the five reads of another question the 2026-12-05 narrowing dropped and three service reads of
+   a car named, not said as a car); with the switch off the router decides each the same,
+   follow-up reads included.
 2. **On changes reads, never a route.** The same sentences route identically with it on.
 3. **The new reads**, each pinned to the sentence that asks for it, and what still picks none.
 4. **The loader** refuses a wide rule it must not run, as it does the old table.
@@ -99,21 +101,14 @@ def test_on_routes_every_sentence_as_before(on):
     assert moved == []
 
 
-def test_on_keeps_every_read_off_picked_but_the_to_do_list(on):
-    """With it on, a sentence keeps the read it had (the speaking flag aside), except the to-do
-    list, which `_day` used to read as the calendar ("what's on ...")."""
+def test_on_keeps_every_read_off_picked(on):
+    """With it on, a sentence keeps the read it had (the speaking flag aside)."""
     lost = []
     for said, previous, want in GOLDEN:
         got = [{"name": r["name"], "args": r["args"]} for r in _decide(said, previous).reads]
         if want["reads"] and got != want["reads"]:
             lost.append((said, got, want["reads"]))
-    assert lost == [
-        (
-            "what's on my to-do list",
-            [{"name": "read_list", "args": {}}],
-            [{"name": "read_calendar", "args": {"from": DAY, "to": DAY}}],
-        )
-    ]
+    assert lost == []
 
 
 # =============================================================================
@@ -157,7 +152,7 @@ WIDE = [
     ("and tomorrow?", "day", ("read_calendar",), [("read_calendar", TOMORROW)]),
     ("what about tomorrow?", "day", ("read_calendar",), [("read_calendar", TOMORROW)]),
     ("what about Friday", "day", ("read_calendar",), [("read_calendar", FRIDAY)]),
-    ("and this week", "day", ("read_calendar", "read_calendar"), [("read_calendar", WEEK)]),
+    ("and this week", "day", ("read_calendar",), [("read_calendar", WEEK)]),
     # two domains: two reads, and the model answers both
     (
         "what's due today and can I afford lunch",
@@ -166,20 +161,20 @@ WIDE = [
         [("read_calendar", TODAY_ARGS), ("safe_to_spend", {})],
     ),
     # a due ask with more after it: read, but the model answers the rest
-    (
-        "what's due today and when is my dentist appointment",
-        "generalist",
-        (),
-        [("read_calendar", TODAY_ARGS)],
-    ),
     ("what's due today and how are my grades", "generalist", (), [("read_calendar", TODAY_ARGS)]),
-    ("what's due today for chemistry", "generalist", (), [("read_calendar", TODAY_ARGS)]),
     # an ask that names school: code would say reminders too, so the model answers the read
     ("what's due for school this week", "generalist", (), [("read_calendar", WEEK)]),
     ("what's due for school today", "generalist", (), [("read_calendar", TODAY_ARGS)]),
     ("what homework is due today", "generalist", (), [("read_calendar", TODAY_ARGS)]),
-    ("any assignments due", "generalist", (), [("read_calendar", TODAY_ARGS)]),
+    ("any assignments due tomorrow", "generalist", (), [("read_calendar", TOMORROW)]),
     # ---- what still picks no read ----
+    # words after the ask that are not a day, and school work with no day named (2026-12-05)
+    ("what's due today for chemistry", "generalist", (), []),
+    ("any assignments due", "generalist", (), []),
+    # the other ask asks the calendar again: today's read would be taken for its answer
+    ("what's due today and when is my dentist appointment", "generalist", (), []),
+    # a follow-up after more than one read: the phone's rule too
+    ("and this week", "day", ("read_calendar", "read_calendar"), []),
     ("is anything due before my meeting on Friday", "generalist", (), []),
     ("what's due for chem 120", "generalist", (), []),
     ("what's due by Friday", "generalist", (), []),
