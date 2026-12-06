@@ -27,7 +27,7 @@ SERVER = REPO / "server"
 OUT = SERVER / "tests" / "data" / "router_reads_base_picks.txt"
 BASE = "b5822c153"
 # One letter for each different read: "." is none.
-CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!$%&()*+-/:;<=>?@[]^_{|}~"
 ROW_CHARS = 80
 # What `legion.settings` requires to import; nothing here is read by the router.
 SETTINGS_ENV = {
@@ -67,7 +67,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", default=BASE)
     base = parser.parse_args().base
-    sys.path.insert(0, str(SERVER / "tests"))
+    # The grammar spells the head's own patterns (`router_reads_grammar.derived_rows`): its rows
+    # are made here, in the head's tree, and only read in the base's.
+    sys.path[:0] = [str(SERVER), str(SERVER / "tests")]
+    for name, value in SETTINGS_ENV.items():
+        os.environ.setdefault(name, value)
+    os.environ.setdefault("MEDIA_ROOT", tempfile.gettempdir())
+    import django
+
+    django.setup()
     import router_reads_grammar as grammar
 
     rows = grammar.rows()
