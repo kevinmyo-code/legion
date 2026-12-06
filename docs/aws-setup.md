@@ -294,7 +294,7 @@ If the dump grows past about 250 MB, check this again: the S3 step is the only p
 
 Only after steps 10 and 11 are live. Before step 10 the engine has no `age` and sends nothing; before step 11 the job may run out of memory.
 
-Run every block of this step in one Git Bash shell, from the repository root. In a new shell, set step 6's two variables again first. Every gcloud line below names them, so it acts on that project and region and never on gcloud's defaults:
+Run the gcloud blocks of this step in one Git Bash shell, from the repository root (sub-step 5 runs in Cloud Shell, as it says). In a new shell, set step 6's two variables again first. Every gcloud line below names them:
 
 ```
 PROJECT=<project-id>
@@ -379,7 +379,13 @@ EOF
 DIGEST=$(cat "$T/digest" 2>/dev/null); rm -rf "$T"
 ```
 
-Go on only after `PASS`; the next block refuses to run without it. `STOP` names what is wrong, and each case means the service's template is not what serves, so an update would start a revision from code or settings no ship finished: a deploy that failed or is still running (the template holds its settings), traffic pinned to a revision by name after a rollback, or a job on another image. Change nothing. Let a running ship finish, or ship the code you mean to run (step 10's laptop ship, or a GitHub ship) until it ends with a new revision at 100% of the traffic, then run the check again. One case needs no ship: when the traffic line is the only `STOP` above `nothing changed`, all the traffic is on the newest revision, named, and `gcloud run services update-traffic legion --project "$PROJECT" --region "$REGION" --to-latest` moves none of it while making it follow the newest again. Then:
+Go on only after `PASS`, and run the next block straight after it: a ship in between leaves the digest stale, so after any ship run the check again. The next block refuses to run without a `PASS` in this shell. `STOP` names what is wrong. Change nothing, then:
+
+- **A deploy that failed or is still running** left its settings in the service's template, and an update would start a revision from them. Let a running ship finish, or ship the code you mean to run (step 10's laptop ship, or a GitHub ship) until it ends with a new revision at 100% of the traffic. Then check again.
+- **Traffic pinned to a revision by name** (a rollback does that): the update would make a revision that gets no traffic, and no ship undoes the pin, because gcloud routes a new revision only when traffic follows the latest (`has_latest` in `surface/run/deploy.py` and `surface/run/services/update.py`). Moving the traffic back is your decision, outside this guide.
+- **The job on another image than the service:** the last ship did not finish, or the job was changed by hand. Ship again as in the first case.
+
+Then:
 
 ```
 if [ -n "${DIGEST:-}" ]; then
