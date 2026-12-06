@@ -503,3 +503,62 @@ def test_a_malformed_sts_answer_is_said_and_never_raised(tmp_path):
     line = _push(tmp_path, http)
     assert line.startswith("Off-cloud copy: NOT sent") and "ParseError" in line
     assert http.puts == []
+
+
+class _Metadata:
+    def __init__(self, response=None, error=None):
+        self.response, self.error = response, error
+        self.gets: list[tuple[str, dict, dict, object]] = []
+
+    def get(self, url, params, headers, timeout):
+        self.gets.append((url, params, headers, timeout))
+        if self.error:
+            raise self.error
+        return self.response
+
+
+def test_the_identity_token_is_one_bounded_request_to_the_metadata_server():
+    metadata = _Metadata(_Response(200, "header.payload.signature\n"))
+    assert offsite.google_id_token(http=metadata) == "header.payload.signature"
+    ((url, params, headers, timeout),) = metadata.gets
+    assert url == offsite.METADATA_IDENTITY
+    assert params == {"audience": offsite.GOOGLE_AUDIENCE}
+    assert headers == {"Metadata-Flavor": "Google"}
+    assert timeout == (offsite.CONNECT_SECONDS, offsite.READ_SECONDS)
+
+
+def test_off_google_there_is_no_identity_and_it_says_so():
+    metadata = _Metadata(error=requests.ConnectionError("no route"))
+    with pytest.raises(offsite.OffsiteError, match="no Google metadata server here"):
+        offsite.google_id_token(http=metadata)
+    with pytest.raises(offsite.OffsiteError, match="HTTP 404"):
+        offsite.google_id_token(http=_Metadata(_Response(404, "")))
+
+
+class _NoAnswer(FakeHttp):
+    """Reads `read_all` of the body or only a piece of it, then the connection fails."""
+
+    def __init__(self, read_all: bool):
+        super().__init__()
+        self.read_all = read_all
+
+    def put(self, url, data, headers, timeout):
+        if self.read_all:
+            while data.read(16):
+                pass
+        else:
+            data.read(16)
+        self.puts.append((url, dict(headers), b"", timeout))
+        raise requests.ReadTimeout("read timed out")
+
+
+def test_no_answer_after_the_whole_body_went_out_is_unconfirmed(tmp_path):
+    line = _push(tmp_path, _NoAnswer(read_all=True))
+    assert line.startswith(f"Off-cloud copy: NOT CONFIRMED at s3://household-backups/{KEY}.")
+    assert "the whole body went out" in line and "ReadTimeout" in line
+
+
+def test_a_failure_part_way_through_the_body_is_not_sent(tmp_path):
+    line = _push(tmp_path, _NoAnswer(read_all=False))
+    assert line.startswith(f"Off-cloud copy: NOT sent to s3://household-backups/{KEY}.")
+    assert "ReadTimeout" in line

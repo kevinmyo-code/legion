@@ -208,21 +208,33 @@ def require_sealed(path: Path) -> None:
 # =============================================================================
 
 
-def google_id_token(audience: str = GOOGLE_AUDIENCE) -> str:
-    """The job's service account's ID token, from the metadata server. Off Google there is none."""
-    import google.auth.exceptions
-    import google.auth.transport.requests
-    import google.oauth2.id_token
+METADATA_IDENTITY = (
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity"
+)
 
+
+def google_id_token(audience: str = GOOGLE_AUDIENCE, *, http=requests) -> str:
+    """The job's service account's ID token, from the metadata server. Off Google there is none.
+
+    One request under this module's timeouts rather than google-auth's `fetch_id_token`, whose
+    detection and retries can outlast the step's deadline."""
     try:
-        return google.oauth2.id_token.fetch_id_token(
-            google.auth.transport.requests.Request(), audience
+        response = http.get(
+            METADATA_IDENTITY,
+            params={"audience": audience},
+            headers={"Metadata-Flavor": "Google"},
+            timeout=TIMEOUTS,
         )
-    except google.auth.exceptions.GoogleAuthError as exc:
+    except requests.RequestException as exc:
         raise OffsiteError(
-            f"no Google service-account identity here ({type(exc).__name__}); the copy runs "
-            f"only on Cloud Run."
+            f"no Google metadata server here ({type(exc).__name__}); the copy runs only on "
+            f"Cloud Run."
         ) from exc
+    if response.status_code != 200 or not response.text.strip():
+        raise OffsiteError(
+            f"the metadata server gave no identity token (HTTP {response.status_code})."
+        )
+    return response.text.strip()
 
 
 def assume_role(config: Config, token: str, *, http=requests) -> Credentials:
@@ -340,13 +352,16 @@ class TimedBody:
 
     def __init__(self, handle, size: int, budget: Budget):
         self._handle, self._size, self._budget = handle, size, budget
+        self.sent = 0
 
     def __len__(self) -> int:
         return self._size
 
     def read(self, size: int = -1) -> bytes:
         self._budget.check("the rest of the upload")
-        return self._handle.read(size)
+        chunk = self._handle.read(size)
+        self.sent += len(chunk)
+        return chunk
 
 
 def put_object(
@@ -393,12 +408,18 @@ def put_object(
         )
         headers["Content-Length"] = str(size)
         with path.open("rb") as handle:
-            response = http.put(
-                f"https://{host}{url_path}",
-                data=TimedBody(handle, size, budget),
-                headers=headers,
-                timeout=TIMEOUTS,
-            )
+            body = TimedBody(handle, size, budget)
+            try:
+                response = http.put(
+                    f"https://{host}{url_path}", data=body, headers=headers, timeout=TIMEOUTS
+                )
+            except requests.RequestException as exc:
+                if body.sent < size:
+                    raise
+                raise Unconfirmed(
+                    f"the whole body went out, then no answer from S3 ({type(exc).__name__}), "
+                    f"so the copy may exist. The daily check reads the bucket."
+                ) from exc
         status = response.status_code
         if status == 200:
             return size, attempt
@@ -460,8 +481,10 @@ def push(
         sealed = encryptor(path, config.recipient, timeout=budget.left())
         require_sealed(sealed)
         path.unlink(missing_ok=True)
+        budget.check("asking Google for an identity token")
+        web_identity = token()
         budget.check("asking AWS for a session")
-        credentials = assume_role(config, token(), http=http)
+        credentials = assume_role(config, web_identity, http=http)
         size, attempts = put_object(config, credentials, key, sealed, budget=budget, http=http)
     except Unconfirmed as exc:
         return f"Off-cloud copy: NOT CONFIRMED at {where}. {exc}"

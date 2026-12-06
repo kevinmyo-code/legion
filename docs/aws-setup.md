@@ -131,7 +131,9 @@ gcloud iam service-accounts describe "$WORKER" --project "$PROJECT" --format='va
 
 The last line prints the numeric **uniqueId**: step 7's `google_service_account_unique_id`, and step 9's `GCP_BACKUP_SA_UNIQUE_ID`.
 
-What the job needs was traced from the repository (`deploy/crontab` and the code each task runs), not proven. If a task's log later shows a permission error, grant that one role to `legion-worker`, never to the compute account. Two things to check by eye:
+What the job needs was traced from the repository (`deploy/crontab` and the code each task runs), not proven. If a task's log later shows a permission error, grant that one role to `legion-worker`, never to the compute account. Three things to keep in mind:
+
+- **From now on, every new secret is granted to both accounts.** `deploy/cloudrun/README.md` grants each secret to the compute account only, and the ship's "secret is readable" check (`deploy/ship.py`) looks at the web service's account only. A secret the worker job mounts but cannot read stops the job from starting, and with it every scheduled task, the Drive backup included. Run the same `gcloud secrets add-iam-policy-binding` line a second time with `--member "serviceAccount:$WORKER"`.
 
 - **The separation is real only if the web service cannot act as the worker account.** If the second read command lists `roles/editor`, `roles/owner`, `roles/iam.serviceAccountUser` or `roles/iam.serviceAccountTokenCreator` for the compute account, the web service could still start a job as `legion-worker`. Removing that grant is a separate change to the web service, and the owner's ruling.
 - **A later ship keeps the account, as far as anyone has checked.** `gcloud run jobs deploy` (what a ship runs) is documented as "creates or updates" and does not say whether an omitted `--service-account` keeps the current one. After the next ship, run the first read command again. If it shows the compute account, the copy fails closed: STS refuses the role, the backup line says `NOT sent`, and the alarm fires within days. Run `gcloud run jobs update ... --service-account` again.

@@ -11,7 +11,7 @@ CI runs this same script end to end on every change to `deploy/aws/`, against a 
 ## The drill, one command
 
 ```
-python deploy/aws/restore_drill.py --bucket <bucket> --identity <path to legion-backup.agekey>
+python deploy/aws/restore_drill.py --bucket <bucket> --identity <USB path>/legion-backup.agekey
 ```
 
 It prints each step and ends with `DRILL PASSED` or `DRILL FAILED: <why>`, and exits non-zero when it fails. Add `--key legion/<date>/legion-<date>-<random>.dump.age` to drill an older copy (each copy's key ends in a random part, so no copy can ever be written over), use `--file <copy.dump.age>` instead of `--bucket` for a copy already downloaded, and add `--keep` to keep the decrypted dump and the cluster for a look. `--keep` leaves a **decrypted** copy on disk, so delete it after.
@@ -42,7 +42,7 @@ aws s3api get-object --bucket "$BUCKET" --key <key> --version-id <version id> le
 **2. Decrypt.**
 
 ```
-age --decrypt --identity legion-backup.agekey --output legion.dump legion.dump.age
+age --decrypt --identity <USB path>/legion-backup.agekey --output legion.dump legion.dump.age
 head -c 5 legion.dump    # PGDMP
 ```
 
