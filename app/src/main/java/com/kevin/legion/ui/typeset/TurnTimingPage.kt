@@ -254,7 +254,7 @@ private fun FirstSoundBeside(line: FirstSoundLine, modifier: Modifier) {
 
 /**
  * The five parts in a numbered legend that ends "= answer": the answer the measured answer, never a sum
- * of the figures shown, and each part rounded so the five shown add up to it ([shownParts]); its span in
+ * of the figures shown, and each part rounded so the parts shown add up to it ([shownParts]); its span in
  * the bar keeps the measured time. Live, a part whose mark has not come is blank; a part that will never
  * come is a dash.
  */
