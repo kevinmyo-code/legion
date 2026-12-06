@@ -20,8 +20,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -41,9 +41,13 @@ class CloudTtsModelTest {
     /** One request as Google got it: the model, the voice and whether the style rode along. */
     private data class Call(val model: String, val voice: String, val styled: Boolean, val text: String)
 
-    /** Answers each request through [answer]; audio is the model's first byte, so a clip says who spoke it. */
+    /**
+     * Answers each request through [answer]; audio is the model's first byte, so a clip says who spoke it.
+     * This list and every log list here are copy-on-write: a warm-up appends from its own thread while
+     * a test reads, and a read iterates a snapshot (a synchronized list's iterator is not guarded).
+     */
     private class FakeGemini(val answer: (Call) -> StreamOutcome? = { null }) : GeminiStreamTransport {
-        val calls: MutableList<Call> = Collections.synchronizedList(mutableListOf())
+        val calls: MutableList<Call> = CopyOnWriteArrayList()
         override suspend fun stream(model: String, body: JSONObject, onEvent: (JSONObject) -> Unit): StreamOutcome {
             val part = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
             val voice = body.getJSONObject("generationConfig").getJSONObject("speechConfig")
@@ -85,9 +89,9 @@ class CloudTtsModelTest {
     fun `the lighter model gets every request, in his voice with style and tags, metered under its name`() =
         runBlocking<Unit> {
             val fake = FakeGemini()
-            val usage = Collections.synchronizedList(mutableListOf<CallUsage>())
-            val metered = Collections.synchronizedList(mutableListOf<String>())
-            val logs = Collections.synchronizedList(mutableListOf<String>())
+            val usage = CopyOnWriteArrayList<CallUsage>()
+            val metered = CopyOnWriteArrayList<String>()
+            val logs = CopyOnWriteArrayList<String>()
             val tts = CloudSpeech.create(
                 scope, fake, meter = { m, _ -> metered.add(m) }, log = { logs.add(it) }, usage = { usage.add(it) },
                 model = CloudTtsModel.LIGHTER,
@@ -117,8 +121,8 @@ class CloudTtsModelTest {
                 // Each round is a fresh process: the last round's refusal is not remembered here.
                 GeminiTts.forgetRefusedVoiceForTest()
                 val fake = FakeGemini { c -> if (c.model == lite) StreamOutcome.HttpError(code, body) else null }
-                val usage = Collections.synchronizedList(mutableListOf<CallUsage>())
-                val logs = Collections.synchronizedList(mutableListOf<String>())
+                val usage = CopyOnWriteArrayList<CallUsage>()
+                val logs = CopyOnWriteArrayList<String>()
                 val tts = GeminiTts(
                     fake, scope, log = { logs.add(it) }, usage = { usage.add(it) }, model = CloudTtsModel.LIGHTER,
                 )
@@ -163,7 +167,7 @@ class CloudTtsModelTest {
     fun `a refused lighter model is remembered, and the next conversations skip it, saying so once each`() =
         runBlocking<Unit> {
             val fake = FakeGemini { c -> if (c.model == lite) StreamOutcome.HttpError(404, "not found") else null }
-            val logs = Collections.synchronizedList(mutableListOf<String>())
+            val logs = CopyOnWriteArrayList<String>()
             var clock = 1_000_000L
             fun conversation(voice: String = CloudSpeechWire.VOICE) = GeminiTts(
                 fake, scope, log = { logs.add(it) }, now = { clock }, voice = voice, model = CloudTtsModel.LIGHTER,
@@ -195,7 +199,7 @@ class CloudTtsModelTest {
         runBlocking<Unit> {
             val badRequest = StreamOutcome.HttpError(400, "Request contains an invalid argument.")
             val both = FakeGemini { badRequest }
-            val logs = Collections.synchronizedList(mutableListOf<String>())
+            val logs = CopyOnWriteArrayList<String>()
             val refusedByBoth = GeminiTts(both, scope, log = { logs.add(it) }, model = CloudTtsModel.LIGHTER)
             val clip = refusedByBoth.speak("Invented bad request.")
             collect(clip)
@@ -257,7 +261,7 @@ class CloudTtsModelTest {
             // Turn-timing review r2 and tts-lite r3: both fallbacks are logged once a conversation, so the
             // warm-up's must say warm=1 or the next turn wears it; the model move had no flag at all.
             val line = "Invented kept."
-            val voiceLogs = Collections.synchronizedList(mutableListOf<String>())
+            val voiceLogs = CopyOnWriteArrayList<String>()
             val refusedVoice = FakeGemini { c ->
                 StreamOutcome.HttpError(400, "No matching speaker voice found for name: ${c.voice}")
                     .takeIf { c.voice == "en-xx-invented" }
@@ -276,7 +280,7 @@ class CloudTtsModelTest {
             delay(100)
 
             GeminiTts.forgetRefusedVoiceForTest()
-            val logs = Collections.synchronizedList(mutableListOf<String>())
+            val logs = CopyOnWriteArrayList<String>()
             val refusedLite = FakeGemini { c ->
                 if (c.model == lite) StreamOutcome.HttpError(404, "not found") else null
             }
@@ -310,7 +314,7 @@ class CloudTtsModelTest {
     @Test
     fun `a line the warm-up logs while its log is read never breaks the read`() = runBlocking<Unit> {
         val line = "Invented kept."
-        val lines = Collections.synchronizedList(mutableListOf<String>())
+        val lines = CopyOnWriteArrayList<String>()
         val warmSaid = CountDownLatch(1)
         val reading = CountDownLatch(1)
         val wroteMidRead = CountDownLatch(1)
@@ -360,7 +364,7 @@ class CloudTtsModelTest {
     @Test
     fun `a clip in a script the lighter model lacks moves the conversation to Standard`() = runBlocking<Unit> {
         val fake = FakeGemini()
-        val logs = Collections.synchronizedList(mutableListOf<String>())
+        val logs = CopyOnWriteArrayList<String>()
         val tts = GeminiTts(fake, scope, log = { logs.add(it) }, model = CloudTtsModel.LIGHTER)
         collect(tts.speak("Invented English."))
         collect(tts.speak("မင်္ဂလာပါ။"))

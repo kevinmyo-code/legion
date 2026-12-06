@@ -13,12 +13,6 @@ import com.kevin.legion.service.MicArbiter
 import com.kevin.legion.testutil.RoomTestReset
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.CoroutineContext
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -174,52 +168,40 @@ class VoiceNoteControllerTest {
 
     // -------------------------------------------------------------------- transcribeAndPersist
 
+    /**
+     * A stopped recording's row with real audio, made without [VoiceNoteController.stop]: stop()
+     * launches its own transcription of the row, and that second run racing the test's own call
+     * could clear the failure reason between the call's last write and the test's read.
+     */
+    private suspend fun stoppedNote(): Pair<Long, String> {
+        val audioPath = realAudioFile()
+        val id = dao().insert(
+            VoiceNote(startedAt = 1_000L, endedAt = 2_000L, kind = VoiceNoteKind.SOLO, audioPath = audioPath),
+        )
+        return id to audioPath
+    }
+
     @Test
     fun `a failed transcription leaves summary and transcript null, audio untouched`() = runControllerTest {
-        val started = VoiceNoteController.start(context, VoiceNoteKind.SOLO) as VoiceNoteStartResult.Started
-        VoiceNoteController.stop(context)
+        val (id, audioPath) = stoppedNote()
 
-        // Direct call, not through stop()'s own fire-and-forget launch - see
-        // transcribeAndPersist's own doc comment for why this seam exists.
-        VoiceNoteController.transcribeAndPersist(context, started.noteId, started.audioPath)
+        VoiceNoteController.transcribeAndPersist(context, id, audioPath)
 
-        val note = dao().getById(started.noteId)!!
+        val note = dao().getById(id)!!
         assertNull("no Gemini key in this environment - transcription must fail, never fabricate a summary",
             note.summary)
         assertNull(note.transcript)
         assertTrue("a failed transcription must never delete the audio a retry would need",
-            File(started.audioPath).exists())
-    }
-
-    /** Each resume of a coroutine launched on it waits here until the test takes it. */
-    private class HeldDispatcher : CoroutineDispatcher() {
-        val resumes = LinkedBlockingQueue<Runnable>()
-        override fun dispatch(context: CoroutineContext, block: Runnable) = resumes.put(block)
+            File(audioPath).exists())
     }
 
     @Test
     fun `a failed transcription stores its reason in words and clears the in-flight marker`() = runControllerTest {
-        // Red repro: stop()'s own transcription is held, then stepped one resume at a time after the
-        // direct call, the row read before each step; it stops where that second run has the row.
-        val held = HeldDispatcher()
-        val heldScope = CoroutineScope(held)
-        VoiceNoteController.controllerScopeOverride = heldScope
-        val started = VoiceNoteController.start(context, VoiceNoteKind.SOLO) as VoiceNoteStartResult.Started
-        VoiceNoteController.stop(context)
+        val (id, audioPath) = stoppedNote()
 
-        VoiceNoteController.transcribeAndPersist(context, started.noteId, started.audioPath)
+        VoiceNoteController.transcribeAndPersist(context, id, audioPath)
 
-        val stopsRun = heldScope.coroutineContext.job.children.single()
-        var note = dao().getById(started.noteId)!!
-        var window: Runnable? = null
-        while (window == null && !stopsRun.isCompleted) {
-            val resume = held.resumes.poll(5, TimeUnit.SECONDS) ?: break
-            note = dao().getById(started.noteId)!!
-            if (note.transcriptionFailureReason == null) window = resume else resume.run()
-        }
-        window?.run()
-        while (!stopsRun.isCompleted) held.resumes.poll(5, TimeUnit.SECONDS)?.run() ?: break
-        assertTrue("stop()'s own run was never caught mid-write", window != null)
+        val note = dao().getById(id)!!
         assertTrue("a failure must be readable as words, never only a boolean",
             note.transcriptionFailureReason?.isNotBlank() == true)
         assertNull("the row must not read as still in flight once the attempt has finished",
