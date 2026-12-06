@@ -93,7 +93,7 @@ Kevin, on plan Q1 (router-run reads, code-said answers and the day follow-up on 
 - **The full set comes after the first version lands.** Kevin: *"i waht the full set added once first version lands"*. Then the phone's reads extend to money, cars, body, shopping, memory, the brief, other named lists and follow-ups. Of these, cars and body wait until each has a read-only path, and shopping and memory mean the grocery list and the list of all memories, never a search by item or subject (2026-12-05 amendment). The limits stay: never mail, web or news, the brief excepted; never a write; not a vague ask; never the ID vault ([[0076-the-id-vault]]).
 - **The agenda block** ([[0093-voice-agenda-block-is-a-bounded-push-exception]]) does not retire with the phone loop, which stays. By plan pick Q1(c) it stays until router reads on the phone cover today's asks, then retires.
 
-**Two tables.** The rule lives twice: in Kotlin on the phone and in Python on the engine. The shared fixture `shared/router-reads/phrasings.txt` is read by tests on both sides; what it does not pin, and the engine's open wrong reads, are in [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]'s Consequences.
+**Two tables.** The rule lives twice: in Kotlin on the phone and in Python on the engine. The shared fixture `shared/router-reads/phrasings.txt` is read by tests on both sides; what it does not pin, and the engine's wrong reads (fixed 2026-12-05), are in [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]'s Consequences.
 
 ## Amendment 2026-12-05: the phone's full set, three points settled (Kevin)
 

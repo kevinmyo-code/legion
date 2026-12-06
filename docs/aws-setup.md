@@ -210,15 +210,17 @@ to:
 
 with a comment above it naming ADR 0106. Commit it on its own. **Ship it from the laptop with `deploy/ship.py`:** the GitHub ship path refuses any change to `server/Dockerfile` (`deploy/ship_checks.py`, `FROZEN`). Do not run `deploy/cloudrun/deploy.py` and `deploy_job.py` by hand for this: gcloud's `--env-vars-file` removes every live env setting before it adds the file's (gcloud 583, `command_lib/run/flags.py`), so they drop silently every live setting the laptop's `.env` lacks. Debian trixie ships `age` for amd64 and arm64; no CI builds the image, so this ship is its first build.
 
-`ship.py` builds from the deploy tree `../legion-deploy` and takes the env from that tree's `deploy/cloudrun/.env`, with `deploy/cloudrun/flags.yaml` over it. With the command below it stops: between :30 and :45 (the :40 cron); when `origin/dev` or `origin/main` is not an ancestor of the commit (not a fast-forward); on a real local change in the deploy tree; when the worker checkout has local changes, or a Claude worker task is running and the worker must move to the commit; on a flag `.env` and `flags.yaml` disagree about; and on any live env name it would drop. It does not stop because `dev` moved after you read it: only `--expect-dev` or `--branch` adds that check, and the command below passes neither. **It checks env names, not values:** a stale value in `.env` ships as it is. So:
+`ship.py` builds from the deploy tree `../legion-deploy` and takes the env from that tree's `deploy/cloudrun/.env`, with `deploy/cloudrun/flags.yaml` over it. With the command below it stops: between :30 and :45 (the :40 cron); when `origin/dev` or `origin/main` is not an ancestor of the commit (not a fast-forward); on a real local change in the deploy tree; when the worker checkout has local changes, or a Claude worker task is running and the worker must move to the commit; on a flag `.env` and `flags.yaml` disagree about; and on any live env name it would drop. A `dev` that moves on after you read it stops it too: `origin/dev` is then no longer an ancestor of the commit (`deploy/ship.py`, the fast-forward check). `--expect-dev` and `--branch` pin `dev` more tightly; the command below passes neither. **It checks env names, not values:** a stale value in `.env` ships as it is. So:
 
-**1. Compare the laptop's `.env` with the live engine,** plain settings only. GitHub ships have set the live env from the `CLOUDRUN_ENV` secret since 2026-11-21, so the laptop's `.env` may be behind. From the repository root at `origin/dev`, signed in to gcloud:
+**1. Compare the laptop's `.env` with the live engine,** plain settings only. GitHub ships have set the live env from the `CLOUDRUN_ENV` secret since 2026-11-21, so the laptop's `.env` may be behind. From the repository root at `origin/dev`, signed in to gcloud, with step 6's two variables set again:
 
 ```
+PROJECT=<project-id>
+REGION=us-south1
 ENVF=../legion-deploy/deploy/cloudrun/.env
 T=$(mktemp -d)
-gcloud run services describe legion --region us-south1 --format=json > "$T/service.json"
-gcloud run jobs describe legion-worker --region us-south1 --format=json > "$T/job.json"
+gcloud run services describe legion --project "$PROJECT" --region "$REGION" --format=json > "$T/service.json"
+gcloud run jobs describe legion-worker --project "$PROJECT" --region "$REGION" --format=json > "$T/job.json"
 python - "$ENVF" "$T/service.json" "$T/job.json" <<'EOF'
 import json, sys
 from pathlib import Path
@@ -248,7 +250,7 @@ EOF
 rm -rf "$T"
 ```
 
-It builds the plain env a ship would send, the way `ship.py` does (`.env`, then `flags.yaml`, then `deploy/cloudrun/_common.py`), and compares it with the live service's and job's plain settings. It prints names only, never a value; secrets are left out on both sides. It counts every flag's secret as readable; the dry run checks that. On a difference:
+It builds the plain env a ship would send, the way `ship.py` does (`.env`, then `flags.yaml`, then `deploy/cloudrun/_common.py`), and compares it with the live service's and job's plain settings. It prints names only, with one exception: when `.env` and `flags.yaml` disagree about a flag, its `stop:` line shows both values of that flag. A flag value is a switch such as `on`, or the GitHub repository list (`deploy/cloudrun/flags.yaml`), never a secret. Secrets are left out on both sides. It counts every flag's secret as readable; the dry run checks that. On a difference:
 
 - **value differs:** the live value is what runs, and the ship would replace it with `.env`'s. Unless you mean to change that setting (a change with its own ruling), copy the live value into `.env`: Cloud Run's console shows it on the service's or job's "Variables & Secrets" tab. A name that `flags.yaml` sets takes its value from there, not `.env`: a difference on one means the live value is not the committed one, so stop and find out why.
 - **live, a ship would drop:** the dry run stops on it too. Add the name to `.env` with its live value.
@@ -292,6 +294,13 @@ If the dump grows past about 250 MB, check this again: the S3 step is the only p
 
 Only after steps 10 and 11 are live. Before step 10 the engine has no `age` and sends nothing; before step 11 the job may run out of memory.
 
+Run every block of this step in one Git Bash shell, from the repository root. In a new shell, set step 6's two variables again first. Every gcloud line below names them, so it acts on that project and region and never on gcloud's defaults:
+
+```
+PROJECT=<project-id>
+REGION=us-south1
+```
+
 The four settings go straight onto the live job and service, then into the two files a ship reads them from. Not through a ship, because:
 
 - **A ship of a commit the engine already runs changes nothing.** `ship.py --force` finds the image built and the job and the service on that digest, and skips all three, so new `.env` lines never reach Cloud Run.
@@ -306,25 +315,98 @@ VARS="$(terraform -chdir=deploy/aws output -json engine_env \
   | python -c "import json,sys; print(','.join(k + '=' + v for k, v in sorted(json.load(sys.stdin).items())))"),LEGION_BACKUP_AGE_RECIPIENT=<age1... from step 4>"
 ```
 
-**2. Set them on the job, then the service.** No ship may be running. First note how many env names each carries now: step 3's two commands with `wc -l` in place of `grep '^LEGION_BACKUP_'`. Then:
+**2. Check that the engine serves shipped code, then set them on the job and the service.** No ship may be running. First note how many env names each carries now: sub-step 3 below, its two commands with `wc -l` in place of `grep '^LEGION_BACKUP_'`. Then the check. It reads the live engine, changes nothing, and ends with `PASS` or `STOP` in words:
 
 ```
-gcloud run jobs update legion-worker --region us-south1 --update-env-vars "$VARS"
-gcloud run services update legion --region us-south1 --update-env-vars "$VARS"
+unset DIGEST
+T=$(mktemp -d)
+gcloud run services describe legion --project "$PROJECT" --region "$REGION" --format=json > "$T/service.json"
+gcloud run jobs describe legion-worker --project "$PROJECT" --region "$REGION" --format=json > "$T/job.json"
+REV=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['status'].get('latestReadyRevisionName', ''))" "$T/service.json" 2>/dev/null)
+gcloud run revisions describe "${REV:-none}" --project "$PROJECT" --region "$REGION" --format=json > "$T/revision.json"
+python - "$T" <<'EOF'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+def load(name):
+    try:
+        return json.loads((d / f"{name}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+def get(obj, *path):
+    for key in path:
+        try:
+            obj = obj[key]
+        except (KeyError, IndexError, TypeError):
+            return ""
+    return obj or ""
+svc, job, rev = load("service"), load("job"), load("revision")
+ready = get(svc, "status", "latestReadyRevisionName")
+created = get(svc, "status", "latestCreatedRevisionName")
+digest = get(rev, "status", "imageDigest")
+template = get(svc, "spec", "template", "spec", "containers", 0, "image")
+job_image = get(job, "spec", "template", "spec", "template", "spec", "containers", 0, "image")
+routes = get(svc, "spec", "traffic") or []
+served = [(t.get("revisionName"), t.get("percent")) for t in get(svc, "status", "traffic") or [] if t.get("percent")]
+stops = []
+if not ready or not created:
+    stops.append("could not read the service's newest and ready revisions")
+elif created != ready:
+    stops.append(f"the newest revision ({created}) is not the ready one ({ready}): "
+                 "a deploy failed or is still running, and the service's template holds its settings")
+if not (len(routes) == 1 and routes[0].get("latestRevision") is True and routes[0].get("percent") == 100):
+    stops.append("traffic does not follow the newest revision (a rollback or a split pins it by name), "
+                 "so the update would make a revision that is not the one serving")
+if served != [(ready, 100)]:
+    stops.append(f"{ready or 'the ready revision'} does not serve 100% of the traffic (serving: {served or 'unread'})")
+if "@sha256:" not in digest:
+    stops.append(f"could not read the image digest {ready or 'the ready revision'} runs")
+elif job_image != digest:
+    stops.append(f"the job runs {job_image or 'an unread image'}, not the serving {digest}")
+if "@sha256:" in template and template != digest:
+    stops.append(f"the service's template names {template}, not the serving {digest}")
+if stops:
+    for line in stops:
+        print(f"STOP: {line}.")
+    print("STOP: nothing changed. Do not set the four.")
+else:
+    (d / "digest").write_text(digest, encoding="utf-8")
+    print(f"{ready} is the newest revision and serves 100% of the traffic; it runs {digest}, and so does the job.")
+    if template != digest:
+        print(f"The template names {template}; the update below names the digest instead.")
+    print("PASS")
+EOF
+DIGEST=$(cat "$T/digest" 2>/dev/null); rm -rf "$T"
 ```
 
-`--update-env-vars` adds or replaces only the names it is given. Every other env setting, every secret mount, the image, the memory, the labels and the job's service account stay as they are: gcloud 583 clears the other env settings only for `--set-env-vars`, `--env-vars-file` or `--clear-env-vars` (`command_lib/run/flags.py`, `_GetEnvChanges`), and changes labels only for a label flag. That is traced in the gcloud source, not yet observed. The job's change reaches its next execution. The service's makes a new revision of the same image. Only `backup_nightly` reads the four; the service carries them unread, as every ship lays them out (`deploy/cloudrun/_common.py`).
+Go on only after `PASS`; the next block refuses to run without it. `STOP` names what is wrong, and each case means the service's template is not what serves, so an update would start a revision from code or settings no ship finished: a deploy that failed or is still running (the template holds its settings), traffic pinned to a revision by name after a rollback, or a job on another image. Change nothing. Let a running ship finish, or ship the code you mean to run (step 10's laptop ship, or a GitHub ship) until it ends with a new revision at 100% of the traffic, then run the check again. One case needs no ship: when the traffic line is the only `STOP` above `nothing changed`, all the traffic is on the newest revision, named, and `gcloud run services update-traffic legion --project "$PROJECT" --region "$REGION" --to-latest` moves none of it while making it follow the newest again. Then:
+
+```
+if [ -n "${DIGEST:-}" ]; then
+  gcloud run jobs update legion-worker --project "$PROJECT" --region "$REGION" --update-env-vars "$VARS" \
+    && gcloud run services update legion --project "$PROJECT" --region "$REGION" \
+         --image "$DIGEST" --update-env-vars "$VARS"
+else
+  echo "STOP: nothing changed. Run the check above until it prints PASS."
+fi
+```
+
+`--update-env-vars` adds or replaces only the names it is given. Every other env setting, every secret mount, the memory, the labels and the job's service account stay as they are: gcloud 583 clears the other env settings only for `--set-env-vars`, `--env-vars-file` or `--clear-env-vars` (`command_lib/run/flags.py`, `_GetEnvChanges`), and changes labels only for a label flag. That is traced in the gcloud source, not yet observed.
+
+**The service's `--image` names the digest the serving revision runs,** so the new revision runs that image. Without it, the new revision takes its image from the template, and the template may name `server:latest`: every GitHub ship deploys that tag (`deploy/cloudrun/deploy.py`), and a later build can move it to code no ship finished. Cloud Run's deploying page says a tag "will be resolved to a digest" for a revision; it does not say whether a later revision keeps the earlier digest, and naming the digest makes that question moot. The image is all the digest fixes. The rest of the template is the serving revision's only because the check found the newest revision serving, which is why the check comes first. The job's image is not named: both ships set it by digest (`deploy/ship_engine_deploy.sh`, `deploy/ship.py`), and the check found it equal to the serving one.
+
+The job's change reaches its next execution. The service's makes a new revision of the serving image with the four names added, and gcloud sends it all the traffic because traffic follows the newest revision (`surface/run/services/update.py`, `has_latest`; the check proved that). A digest in the template changes no later ship: the GitHub ship names `server:latest` again and the laptop ship a digest, and neither reads the template's image (each reads the serving revision's). Only `backup_nightly` reads the four; the service carries them unread, as every ship lays them out (`deploy/cloudrun/_common.py`).
 
 **3. Confirm the four names are live.** These print env names only, never a value:
 
 ```
-gcloud run services describe legion --region us-south1 \
+gcloud run services describe legion --project "$PROJECT" --region "$REGION" \
   --format='value(spec.template.spec.containers[0].env[].name)' | tr ' ;,' '\n' | grep '^LEGION_BACKUP_'
-gcloud run jobs describe legion-worker --region us-south1 \
+gcloud run jobs describe legion-worker --project "$PROJECT" --region "$REGION" \
   --format='value(spec.template.spec.template.spec.containers[0].env[].name)' | tr ' ;,' '\n' | grep '^LEGION_BACKUP_'
 ```
 
-Each prints the four names. Run them again with `wc -l` in place of `grep '^LEGION_BACKUP_'`: each count is four higher than the one you noted before step 2, so nothing else went. Then run step 6's first read command again: it still shows `legion-worker`.
+Each prints the four names. Run them again with `wc -l` in place of `grep '^LEGION_BACKUP_'`: each count is four higher than the one you noted before sub-step 2, so nothing else went. Then run step 6's first read command again (it uses the `PROJECT` and `REGION` set at the top of this step): it still shows `legion-worker`.
 
 **4. Add the same four lines to the laptop's `.env`** (`../legion-deploy/deploy/cloudrun/.env`), so the next `ship.py` run keeps them:
 
@@ -354,13 +436,15 @@ It rewrites more than the secret. On GitHub, in the `production` environment:
 
 On Google it re-applies the ship identity's roles and bindings. Afterwards, in the repository's Settings, Environments, `production`, check: the required reviewer is you, deployment branches list `dev`, `CLOUDRUN_ENV` was updated today, and any other protection setting you had set by hand is still there.
 
-**6. The next GitHub ship.** Run it with `dry_run` on first (its default): it stops after its read-only checks, and it stops on a live name the rebuilt secret lacks. Its `live_code` input is the commit steps 10 and 11 shipped (step 2 changed settings, not code). Its `expect_live_rev` is the revision step 2's service update made:
+**6. The next GitHub ship.** Run it with `dry_run` on first (its default): it stops after its read-only checks, and it stops on a live name the rebuilt secret lacks. Its `expect_live_rev` is the revision sub-step 2's service update made. Its `live_code` is the commit that revision's code was built from (sub-step 2 changed settings, not code). Read it from the revision's labels; do not assume it is step 10's or 11's commit, because any GitHub ship since then moved it:
 
 ```
-gcloud run services describe legion --region us-south1 --format='value(status.latestReadyRevisionName)'
+REV=$(gcloud run services describe legion --project "$PROJECT" --region "$REGION" --format='value(status.latestReadyRevisionName)')
+gcloud run revisions describe "$REV" --project "$PROJECT" --region "$REGION" --format=json \
+  | python -c "import json,sys; l=json.load(sys.stdin)['metadata'].get('labels') or {}; print('expect_live_rev', sys.argv[1]); print('legion-commit', l.get('legion-commit') or 'none'); print('legion-sha', l.get('legion-sha') or 'none')" "$REV"
 ```
 
-Step 2 changed no label, so that revision carries whatever `legion-commit` label the ship before it left. The GitHub ship's first step prints which: the label matches `live_code`, or `live_code` "rests on the pin".
+Sub-step 2 changed no label, so the revision carries the labels the deploy before it left. If `legion-commit` names a commit, a GitHub ship set it: that is `live_code`, and the ship stops if they differ. If it says `none`, the last deploy was not a GitHub ship. Then `legion-sha` is the commit the laptop's `ship.py` last set, right only if that was the last deploy (a GitHub ship leaves the label as it was), so check it against that run's output before you use it. The GitHub ship's first step then prints that `live_code` "rests on the pin": nothing on the engine checks it.
 
 ## 13. First copy
 
