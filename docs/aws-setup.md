@@ -306,7 +306,7 @@ VARS="$(terraform -chdir=deploy/aws output -json engine_env \
   | python -c "import json,sys; print(','.join(k + '=' + v for k, v in sorted(json.load(sys.stdin).items())))"),LEGION_BACKUP_AGE_RECIPIENT=<age1... from step 4>"
 ```
 
-**2. Set them on the job, then the service.** No ship may be running:
+**2. Set them on the job, then the service.** No ship may be running. First note how many env names each carries now: step 3's two commands with `wc -l` in place of `grep '^LEGION_BACKUP_'`. Then:
 
 ```
 gcloud run jobs update legion-worker --region us-south1 --update-env-vars "$VARS"
@@ -324,7 +324,7 @@ gcloud run jobs describe legion-worker --region us-south1 \
   --format='value(spec.template.spec.template.spec.containers[0].env[].name)' | tr ' ;,' '\n' | grep '^LEGION_BACKUP_'
 ```
 
-Each prints the four names. Then run step 6's first read command again: it still shows `legion-worker`.
+Each prints the four names. Run them again with `wc -l` in place of `grep '^LEGION_BACKUP_'`: each count is four higher than the one you noted before step 2, so nothing else went. Then run step 6's first read command again: it still shows `legion-worker`.
 
 **4. Add the same four lines to the laptop's `.env`** (`../legion-deploy/deploy/cloudrun/.env`), so the next `ship.py` run keeps them:
 

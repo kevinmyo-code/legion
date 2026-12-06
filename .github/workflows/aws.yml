@@ -26,9 +26,9 @@
 # appears in the log (the account id inside an ARN and the bucket name included), and GitHub
 # documents that this redaction is not guaranteed: a value transformed on the way out is missed.
 # The account id and the state bucket rely on that masking alone. The email and the service account
-# id are also declared sensitive in variables.tf, and Terraform documents that a plan hides them and
-# expressions built from them; whether that holds through the aws_iam_policy_document data source
-# that carries the service account id (iam_writer.tf) is not verified. docs/aws-setup.md "First apply: prove these", item 1, reads the
+# id are also declared sensitive in variables.tf, which keeps Terraform from displaying those
+# variables' values; whether a value built from one stays hidden, the service account id inside
+# the aws_iam_policy_document data source (iam_writer.tf) included, is not verified. docs/aws-setup.md "First apply: prove these", item 1, reads the
 # whole log of a real plan as the proof.
 
 name: AWS backup slice
