@@ -13,20 +13,24 @@ today's. A greeting, a filler word, a name and a comma, "tell me" or "show me" m
 `ReadRule.opens`/`closes`); a word a refusal keys on is never taken for a name ("Cancel, what's
 on my calendar" reads nothing). Any other word left over (a past tense, a number, a month, a
 holiday, "after", someone else's name, another domain's word, a clause that is not a question)
-means no read, and the model answers with the same tool. Two asks joined by "and" read only when
-each is wholly a question of a different spec or a question of its own left to the model that
-does not ask a read spec's subject again or reach for someone else's ("and what's on hers"); a
-day said outside the day's ask is the day read, and a read of today's figure beside a day ask
-that reads another day is dropped (`picks`). Before five on his clock, "tonight" and "tomorrow"
-read nothing. A car in a service ask is said as a car: the router cannot see the household's cars. A
-thing he may afford is never a date ("lunch on the 5th") or taken back ("a coffee never mind").
-No read runs when any word asks to change something, a name's place included. A missed read
-costs one model round; a wrong one is a wrong answer the model gives with confidence, so every
-doubtful sentence reads nothing. `tests/data/router_reads_misroutes.txt` holds the sentences.
-The narrowing only takes reads away, with one difference kept: runs of space are made one
-(`calm`), so a sentence said with two spaces reads what the rule before it read for the same
-words with one. `tests/test_router_reads_no_widening.py` runs a generated grammar of 54,798
-sentences and fails on any read the rule before it (b5822c153) did not make for the same words.
+means no read, and the model answers with the same tool. Two asks joined by "and", ", and" or a
+comma (`_JOINT`) read only when each is wholly a question of a different spec or a question of its
+own left to the model that does not ask a read spec's subject again or reach for someone else's
+("and what's on hers"); a day said outside the day's ask is the day read, a span ("until",
+"by", "weeks") beside a day only a wide window reads refuses the sentence, and a read of today's
+figure beside a day ask that reads another day is dropped (`picks`). Before five on his clock,
+"tonight" and "tomorrow" read nothing. A car in a service ask is said as a car: the router cannot
+see the household's cars. A thing he may afford is never a date ("lunch on the 5th") or taken back
+("a coffee never mind"). No read runs when any word asks to change something, a name's place
+included. A missed read costs one model round; a wrong one is a wrong answer the model gives with
+confidence, so every doubtful sentence reads nothing. `tests/data/router_reads_misroutes.txt`
+holds the sentences. The narrowing only takes reads away, with one difference kept: any whitespace
+between words (two spaces, a tab, a line break) is made one space (`calm`), so such a sentence
+reads what the rule before it read for the same words single-spaced. Code says an answer itself
+only where the rule before it did. `tests/test_router_reads_no_widening.py` runs a generated
+grammar, most of it spelled from this module's own patterns (`router_reads_grammar`), and fails on
+any read, or answer said by code, that the rule before it (b5822c153) did not make for the same
+words.
 
 What may never be a router read (`check_router_reads`): a tool the spec does not hold, a write, a
 read of third-party text (ADR 0090), a read that sends his words out of the engine
@@ -131,6 +135,9 @@ _DAY_WORD = re.compile(
     r"\b(today|tonight|tomorrow|yesterday|morning|afternoon|evening|night|week|weekend|month|"
     r"year|next|last|later|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\d"
 )
+# A span to a day ("until Christmas", "by Friday"): the base refused the whole sentence on one when
+# it read a day only through its window (`picks`).
+_SPAN = re.compile(r"\b(before|after|until|till|by|weeks)\b")
 _END = re.compile(r"[?.!]+$")
 # "Tell me" and "show me" open an ask (`_bare`); "tell" anywhere else is an act.
 _TELL_ME = re.compile(r"^(tell|show) me ")
@@ -141,7 +148,8 @@ _NOT_A_NAME = re.compile(
         (
             _ACTS.pattern,
             _DAY_WORD.pattern,
-            r"\b(before|after|until|till|by|since|weeks)\b",
+            _SPAN.pattern,
+            r"\bsince\b",
             r"'s\b|\b(hers|his|theirs|yours|ours)\b",
         )
     )
@@ -149,7 +157,8 @@ _NOT_A_NAME = re.compile(
 
 
 def calm(text: str) -> str:
-    """Lower case, a curly apostrophe made straight, runs of space made one, end marks dropped."""
+    """Lower case, a curly apostrophe made straight, any whitespace made one space, end marks
+    dropped."""
     words = " ".join((text or "").lower().replace("\N{RIGHT SINGLE QUOTATION MARK}", "'").split())
     return _END.sub("", words).strip()
 
@@ -194,6 +203,7 @@ _ANY_DAY = r"((for|on) )?(today|tonight|tomorrow|this (morning|afternoon|evening
 _A_WEEK_DAY = r"((for|on) )?(this week|" + _WEEKDAY_SAID + ")"
 # A day code says the answer for, and a follow-up's day: the words they were built on.
 _SPOKEN_DAY = r"(today|tonight|tomorrow|this week|(on )?" + _WEEKDAY + ")"
+_FOLLOW = re.compile(r"(and|what about|how about) (.+)")
 _FOLLOW_DAY = r"((for|on) )?(today|tonight|tomorrow|this week|" + _WEEKDAY + ")"
 
 
@@ -240,9 +250,9 @@ _ask = _Ask
 _WHATS = r"what('s| is|s)"
 _CAL = r"(calendar|schedule|agenda)"
 # His calendar, and nothing but a day after it (no day: today).
+# "Whats on" with no apostrophe only before "my": the base read "my calendar", not "the calendar".
 _CALENDAR = _ask(
-    _WHATS
-    + r" on (my|our|the) "
+    r"(what('s| is) on (my|our|the)|whats on my) "
     + _CAL
     + r"|(is there |do i have )?anything on my "
     + _CAL
@@ -271,6 +281,8 @@ _DUE = _ask(_WHATS + r" due|what do i have due|(is |do i have )?anything due", "
 _SAID_DUE = _ask(_WHATS + r" due|what do i have due|(is )?anything due", "today")
 # Overdue work, and nothing after it but "today".
 _OVERDUE = _ask(r"(is )?anything overdue|" + _WHATS + r" overdue", "today", days="today")
+# The overdue asks code says the answer to: the base's, with no "whats".
+_SAID_OVERDUE = _ask(r"(is )?anything overdue|what('s| is) overdue", "today", days="today")
 # An ask that names school: read, never said by code; the day must be named.
 _SCHOOL = _ask(
     _WHATS + r" due for school|what homework is due|any (assignments|homework) due", None
@@ -315,7 +327,7 @@ def _calendar(asks: tuple[_Ask, ...], days: str) -> Callable[[str, When], dict |
 def follow_up_day(words: str, when: When) -> dict | None:
     """The calendar read for a plain day follow-up ("and tomorrow?", "what about Friday"); the
     router asks only after a day turn whose one read was the calendar (`router.decide`)."""
-    match = re.fullmatch(r"(and|what about|how about) (.+)", words)
+    match = _FOLLOW.fullmatch(words)
     return _window(match.group(2), when, _FOLLOW_DAY) if match else None
 
 
@@ -452,7 +464,10 @@ WIDE_READS: dict[str, tuple[ReadRule, ...]] = {
     "day": (
         ReadRule("read_list", _whole(_LIST), speaks=True, **_SOLE),
         ReadRule(
-            "read_calendar", _calendar((_SAID_DUE, _OVERDUE), _SPOKEN_DAY), speaks=True, **_SOLE
+            "read_calendar",
+            _calendar((_SAID_DUE, _SAID_OVERDUE), _SPOKEN_DAY),
+            speaks=True,
+            **_SOLE,
         ),
         ReadRule(
             "read_calendar", _calendar((_DUE, _OVERDUE, _HOMEWORK_OVERDUE), _ANY_DAY), opens=False
@@ -493,10 +508,11 @@ def picks(
     domains: tuple[str, ...], transcript: str, when: When
 ) -> tuple[tuple[ReadRule, dict], ...]:
     """The reads `transcript` plainly asks for (module docstring): the words are one ask wholly
-    claimed by the first rule of a spec in `domains` that may claim it, or two joined by "and",
+    claimed by the first rule of a spec in `domains` that may claim it, or two joined (`_JOINT`),
     each claimed by a different spec or a question of its own left to the model, one claimed at
-    least. Nothing when a word asks to change something, a part is neither, or a day said outside
-    the day's own ask is not the day it reads."""
+    least. Nothing when a word asks to change something, a part is neither, a day said outside
+    the day's own ask is not the day it reads, or a span sits beside a day only a wide window
+    reads."""
     opened, words, closed = _bare(calm(transcript))
     if _ACTS.search(words):
         return ()
@@ -524,6 +540,10 @@ def picks(
         same = _same_day(day[1], day[2], when) if day else frozenset()
         others = left + [ask for name, (_r, _a, ask) in claimed.items() if name != "day"]
         if any(w.group(0) not in same for ask in others for w in _DAY_WORD.finditer(ask)):
+            return ()
+        # A day only a wide window reads (`_DAY` reads another or none for these words): the base's
+        # window refused the whole sentence for a span beside it.
+        if day and day[1] != _DAY(day[2], when) and any(_SPAN.search(a) for a in others):
             return ()
         today = when.day.isoformat()
         if day and day[1] != {"from": today, "to": today}:
