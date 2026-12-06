@@ -39,7 +39,7 @@ class TypesetTypeInitOrderTest {
     private class FreshPackageLoader(parent: ClassLoader) : ClassLoader(parent) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> =
             if (name.startsWith("$PACKAGE.")) {
-                synchronized(getClassLoadingLock(name)) { findLoadedClass(name) ?: defineFresh(name) }
+                synchronized(this) { findLoadedClass(name) ?: defineFresh(name) }
             } else {
                 super.loadClass(name, resolve)
             }
