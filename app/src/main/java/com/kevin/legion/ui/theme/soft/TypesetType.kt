@@ -10,28 +10,6 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.kevin.legion.R
 
-/**
- * Source Serif 4 (ADR 0081), bundled as six static TTFs from Adobe's 4.005 release: minSdk is 24
- * and a variable-font axis needs 26, the same reason Figtree went in as statics. Licence:
- * `assets/licenses/source-serif-4-OFL.txt` (SIL OFL 1.1, Reserved Font Name "Source").
- *
- * Two optical sizes, because the prototype set `font-optical-sizing: auto` on the variable font:
- * [SourceSerif] is the Text cut (12 to 34 on the scale), [SourceSerifDisplay] the Display cut
- * that the same automatic sizing picks at 64 and 92.
- */
-internal val SourceSerif = FontFamily(
-    Font(R.font.source_serif_4_regular, FontWeight.Normal),
-    Font(R.font.source_serif_4_italic, FontWeight.Normal, FontStyle.Italic),
-    Font(R.font.source_serif_4_semibold, FontWeight.SemiBold),
-    Font(R.font.source_serif_4_semibold_italic, FontWeight.SemiBold, FontStyle.Italic),
-)
-
-/** The Display optical size, for the two big figures (64 and 92). */
-internal val SourceSerifDisplay = FontFamily(
-    Font(R.font.source_serif_4_display_regular, FontWeight.Normal),
-    Font(R.font.source_serif_4_display_semibold, FontWeight.SemiBold),
-)
-
 /** Lining, tabular figures: numbers in a column line up, as the prototype's `lining-nums tabular-nums`. */
 private const val FIGURES = "lnum, tnum"
 
@@ -40,44 +18,70 @@ private const val FIGURES = "lnum, tnum"
  * for the Typeset components. Colour is left unset: the caller passes ink or meta.
  */
 object TypesetType {
+    // The fonts live in here, not at the top of this file: SoftTypography below reads this object
+    // while it initialises, so this object must read nothing from the file's top level. Otherwise a
+    // process that touches this object first (Matrix mode does) has SoftTypography read it half-built.
+
+    /**
+     * Source Serif 4 (ADR 0081), bundled as six static TTFs from Adobe's 4.005 release: minSdk is 24
+     * and a variable-font axis needs 26, the same reason Figtree went in as statics. Licence:
+     * `assets/licenses/source-serif-4-OFL.txt` (SIL OFL 1.1, Reserved Font Name "Source").
+     *
+     * Two optical sizes, because the prototype set `font-optical-sizing: auto` on the variable font:
+     * [sourceSerif] is the Text cut (12 to 34 on the scale), [sourceSerifDisplay] the Display cut
+     * that the same automatic sizing picks at 64 and 92.
+     */
+    internal val sourceSerif = FontFamily(
+        Font(R.font.source_serif_4_regular, FontWeight.Normal),
+        Font(R.font.source_serif_4_italic, FontWeight.Normal, FontStyle.Italic),
+        Font(R.font.source_serif_4_semibold, FontWeight.SemiBold),
+        Font(R.font.source_serif_4_semibold_italic, FontWeight.SemiBold, FontStyle.Italic),
+    )
+
+    /** The Display optical size, for the two big figures (64 and 92). */
+    internal val sourceSerifDisplay = FontFamily(
+        Font(R.font.source_serif_4_display_regular, FontWeight.Normal),
+        Font(R.font.source_serif_4_display_semibold, FontWeight.SemiBold),
+    )
+
     /** Small-caps labels: 12, semibold, tracked. The caller upper-cases the words. */
     val caps = TextStyle(
-        fontFamily = SourceSerif, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp,
+        fontFamily = sourceSerif, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp,
         letterSpacing = 0.09.em,
     )
 
     /** Metadata and secondary lines: 14. */
-    val small = TextStyle(fontFamily = SourceSerif, fontSize = 14.sp, lineHeight = 20.sp)
+    val small = TextStyle(fontFamily = sourceSerif, fontSize = 14.sp, lineHeight = 20.sp)
 
     /** Italic metadata: dateline, "as of", status words. */
     val smallItalic = small.copy(fontStyle = FontStyle.Italic)
 
     /** Body: 17. */
-    val body = TextStyle(fontFamily = SourceSerif, fontSize = 17.sp, lineHeight = 24.sp)
+    val body = TextStyle(fontFamily = sourceSerif, fontSize = 17.sp, lineHeight = 24.sp)
 
     /** Body, semibold: a row's name, a figure's label. */
     val bodyStrong = body.copy(fontWeight = FontWeight.SemiBold)
 
     /** The lead: 21, semibold. A status line while talking, a hero label. */
     val lead = TextStyle(
-        fontFamily = SourceSerif, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 26.sp,
+        fontFamily = sourceSerif, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 26.sp,
     )
 
     /** A figure: 34, semibold, lining tabular numbers. */
     val fig = TextStyle(
-        fontFamily = SourceSerif, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 36.sp,
+        fontFamily = sourceSerif, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 36.sp,
         letterSpacing = (-0.01).em, fontFeatureSettings = FIGURES,
     )
 
     /** The hero number: 64, Display cut. */
     val hero = TextStyle(
-        fontFamily = SourceSerifDisplay, fontSize = 64.sp, lineHeight = 64.sp,
+        fontFamily = sourceSerifDisplay, fontSize = 64.sp, lineHeight = 64.sp,
         letterSpacing = (-0.02).em, fontFeatureSettings = "lnum",
     )
 
     /** The time, the page's headline: 92, Display cut. */
     val time = TextStyle(
-        fontFamily = SourceSerifDisplay, fontSize = 92.sp, lineHeight = 92.sp,
+        fontFamily = sourceSerifDisplay, fontSize = 92.sp, lineHeight = 92.sp,
         letterSpacing = (-0.035).em, fontFeatureSettings = "lnum",
     )
 }

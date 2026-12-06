@@ -148,7 +148,7 @@ class TypesetThemeTest {
     @Test
     fun `Typeset sets Source Serif 4 on the one scale, Matrix keeps Figtree`() {
         val day = softLook(matrix = false, edition = TypesetEdition.DAY).typography
-        assertEquals(SourceSerif, day.bodyLarge.fontFamily)
+        assertEquals(TypesetType.sourceSerif, day.bodyLarge.fontFamily)
         assertEquals(SoftTypography, softLook(matrix = false, edition = TypesetEdition.NIGHT).typography)
         assertEquals(SoftFigtreeTypography, softLook(matrix = true, edition = TypesetEdition.DAY).typography)
         val scale = listOf(TypesetType.caps, TypesetType.small, TypesetType.body, TypesetType.lead,
@@ -158,7 +158,7 @@ class TypesetThemeTest {
             listOf(displayLarge, headlineMedium, titleLarge, titleMedium, bodyLarge, bodyMedium, labelMedium)
         }.map { it.fontSize.value }.toSet()
         assertTrue("every Material role sits on the scale: $sizes", sizes.all { it in scale })
-        assertEquals(SourceSerifDisplay, TypesetType.time.fontFamily)
+        assertEquals(TypesetType.sourceSerifDisplay, TypesetType.time.fontFamily)
     }
 
     @Test
