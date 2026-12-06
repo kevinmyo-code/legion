@@ -8382,6 +8382,16 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
   after 30 days, and expires copies at 366 days. Terraform is in `deploy/aws/`, and GitHub OIDC
   gives a read-only plan role and a dev-only apply role. The region is `us-east-2`. It costs under
   $0.01 a month.
+- **Revised after a blind review (same day), still proposed:** `age` left out of the engine image
+  (the Dockerfile is frozen for the GitHub ship path; adding it is a ruling and a ship by hand); a
+  write can never replace a copy (unique keys, `If-None-Match` required by the bucket policy,
+  STANDARD only, noncurrent versions kept as long as current: 183 + 183 days); the engine refuses to
+  send anything without age's header; the S3 step has a hard deadline inside the task's limit so it
+  can never cost the Drive backup its record; GitHub only plans (no apply role; applies run from the
+  laptop), trusted by repository id and workflow file; an account-wide S3 public access block; the
+  key is made outside the repository with two offline copies; and a dedicated Google service account
+  for the worker job before the first apply. Raising the worker job to 1 GiB is the owner's call.
+  The reviewer's picks on the open questions sit beside the builder's in ADR 0106.
 - **Rejected:** the AWS side pulling from Google (no Google bucket exists, and it would need a
   long-lived Drive token on AWS), and a GitHub Actions copier (the same problem, or database
   credentials in GitHub).

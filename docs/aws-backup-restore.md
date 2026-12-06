@@ -14,7 +14,7 @@ CI runs this same script end to end on every change to `deploy/aws/`, against a 
 python deploy/aws/restore_drill.py --bucket <bucket> --identity <path to legion-backup.agekey>
 ```
 
-It prints each step and ends with `DRILL PASSED` or `DRILL FAILED: <why>`, and exits non-zero when it fails. Add `--key legion/<date>/legion-<date>.dump.age` to drill an older copy, use `--file <copy.dump.age>` instead of `--bucket` for a copy already downloaded, and add `--keep` to keep the decrypted dump and the cluster for a look. `--keep` leaves a **decrypted** copy on disk, so delete it after.
+It prints each step and ends with `DRILL PASSED` or `DRILL FAILED: <why>`, and exits non-zero when it fails. Add `--key legion/<date>/legion-<date>-<random>.dump.age` to drill an older copy (each copy's key ends in a random part, so no copy can ever be written over), use `--file <copy.dump.age>` instead of `--bucket` for a copy already downloaded, and add `--keep` to keep the decrypted dump and the cluster for a look. `--keep` leaves a **decrypted** copy on disk, so delete it after.
 
 Run it after setup, after any change to `deploy/aws/` or `server/ingest/offsite.py`, and once a month after the 1st.
 
@@ -30,7 +30,14 @@ KEY=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix legion/ --query 'sor
 aws s3 cp "s3://$BUCKET/$KEY" legion.dump.age
 ```
 
-A copy older than 30 days is in Glacier Instant Retrieval: it downloads just as fast and costs $0.03 per GB to read. `aws s3api list-object-versions --bucket "$BUCKET" --prefix legion/` shows every kept version, including ones a same-day rerun replaced.
+A copy older than 30 days is in Glacier Instant Retrieval: it downloads just as fast and costs $0.03 per GB to read. A rerun on the same day adds a second copy beside the first; it never replaces one.
+
+A copy older than 183 days is no longer listed: it is kept as a noncurrent version for another 183 days. Find it and download it by its version id, then drill it with `--file`:
+
+```
+aws s3api list-object-versions --bucket "$BUCKET" --prefix legion/ --query 'Versions[].[Key,VersionId,LastModified]' --output text
+aws s3api get-object --bucket "$BUCKET" --key <key> --version-id <version id> legion.dump.age
+```
 
 **2. Decrypt.**
 

@@ -2,9 +2,11 @@
 
 The decision is [ADR 0106](adr/0106-off-cloud-backup-copy-on-aws.md), and the code is `deploy/aws/`. To restore, see [aws-backup-restore.md](aws-backup-restore.md).
 
-**This is optional.** LEGION runs the same without it. Each step says what it is for and what it teaches. The whole thing fits in one sitting of about two hours, most of it waiting on email and sign-in pages. **Spending:** under $0.01 a month at today's dump size (the ADR has the arithmetic), with a budget alert at $1.
+**This is optional.** LEGION runs the same without it. Each step says what it is for and what it teaches. The whole thing fits in one or two sittings of about two hours, most of it waiting on email and sign-in pages. **Spending:** under $0.01 a month at today's dump size (the ADR has the arithmetic), with a budget alert at $1.
 
 Run the commands in Git Bash from the repository root. Where a command shows `<like-this>`, put in your own value. Commit none of those values: account numbers, emails and key files never go in the repository.
+
+**Two steps need the owner's ruling before they are done**, because they change the engine rather than add to AWS: step 10 (a new package in the engine image) and step 11 (more memory for the worker job). Until both are done, leave step 12 alone: the engine's copy stays off and nothing changes.
 
 ## 0. Tools (once per machine)
 
@@ -12,7 +14,7 @@ Run the commands in Git Bash from the repository root. Where a command shows `<l
 winget install Hashicorp.Terraform Amazon.AWSCLI FiloSottile.age
 ```
 
-PostgreSQL 17's binaries are needed for the restore drill only (step 12). Set `LEGION_PG_BIN_DIR` to their `bin` folder when they are not on PATH.
+PostgreSQL 17's binaries are needed for the restore drill only (step 14). Set `LEGION_PG_BIN_DIR` to their `bin` folder when they are not on PATH.
 
 ## 1. Create the AWS account
 
@@ -41,20 +43,31 @@ In the console, open **IAM Identity Center** and choose **Enable**, in region `u
    aws sts get-caller-identity --profile legion-admin
    ```
 
-*Why:* this signs you in with short-lived credentials that expire on their own, so no access key sits in a file.
-*Teaches:* how humans get into AWS without long-lived keys, the same idea the engine uses in step 7.
+*Why:* this signs you in with short-lived credentials that expire on their own, so no access key sits in a file. **Every apply runs with this login, from this laptop.** GitHub can only plan.
+*Teaches:* how humans get into AWS without long-lived keys, the same idea the engine uses in step 12.
 
 From here on, `export AWS_PROFILE=legion-admin` in each new shell, and `aws sso login` when it says the session expired.
 
-## 4. Make the household's backup key
+## 4. Make the household's backup key, outside the repository
 
 ```
-age-keygen -o legion-backup.agekey
+age-keygen -o "$HOME/legion-backup.agekey"
 ```
 
-It prints `Public key: age1...`. Keep that line; it is not a secret. **The file is the secret.** Put it in your password manager and on one offline copy (a USB stick in a drawer). Then delete it from the laptop, or keep it only somewhere you would keep a passport scan.
+It is written to your home folder, never inside the repository (`*.agekey` is in `.gitignore` as a second guard). It prints `Public key: age1...`. Keep that line; it is not a secret. **The file is the secret.**
 
-*Why:* the engine encrypts every copy to this key before it leaves Google, so neither Google nor AWS can read the copies. **Lose both copies of this file and every S3 backup is unreadable.**
+Make two offline copies, then delete the file from the laptop:
+
+1. **A USB stick kept at home**, holding only this file. The restore drill reads the key from it (`--identity <USB path>/legion-backup.agekey`).
+2. **A paper copy kept somewhere else**, such as with your passport or at a relative's: open the file, and write or print the line that starts `AGE-SECRET-KEY-1`. That one line is the whole key.
+
+```
+rm "$HOME/legion-backup.agekey"
+```
+
+A password manager is allowed as a third place, if you want one. It is a place: whoever runs it, plus your master password, then stands between the key and every copy. Do not use a Google account's password manager for it, so the key and the Drive copy never share one login. The ADR says the same.
+
+*Why:* the engine encrypts every copy to this key before it leaves Google, so neither Google nor AWS can read the copies. **Lose both offline copies of this file and every S3 backup is unreadable.**
 *Teaches:* client-side encryption: the cloud stores bytes it cannot open.
 
 ## 5. Make the bucket Terraform keeps its state in
@@ -73,19 +86,63 @@ echo "$STATE"
 *Why:* state is Terraform's record of what it built. Versioning lets you undo a bad write to it, and S3-native locking (`use_lockfile`) stops two applies from colliding.
 *Teaches:* S3 basics, and the bootstrap problem every infrastructure-as-code setup has.
 
-## 6. Find the Google identity that will write the backups
+## 6. Give the worker job its own Google identity (required before step 7)
 
-The Cloud Run job runs as the default compute service account. Read its numeric uniqueId. This is read-only:
+Today the worker job (`legion-worker`, every scheduled task including the backup) and the web service both run as the project's **default compute service account**. AWS must trust an identity that only the worker job holds, or the web service could write backups too. So the worker job moves to a dedicated account first. **Do this before the first apply, and never give Terraform the default compute account's id.**
+
+These are Google writes, run by you, by hand:
 
 ```
-gcloud iam service-accounts describe <project-number>-compute@developer.gserviceaccount.com --format='value(uniqueId)'
+PROJECT=<project-id>
+REGION=us-south1
+WORKER=legion-worker@$PROJECT.iam.gserviceaccount.com
+COMPUTE=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')-compute@developer.gserviceaccount.com
+
+# Look first (read-only): what the job runs as now, and the compute account's project roles.
+gcloud run jobs describe legion-worker --region "$REGION" --project "$PROJECT" \
+  --format='value(spec.template.spec.template.spec.serviceAccountName)'
+gcloud projects get-iam-policy "$PROJECT" --flatten=bindings \
+  --filter="bindings.members:serviceAccount:$COMPUTE" --format='value(bindings.role)'
+
+# The account.
+gcloud iam service-accounts create legion-worker --project "$PROJECT" \
+  --display-name "LEGION worker job (ADR 0106)"
+
+# Read access to every secret the job mounts today.
+for s in $(gcloud run jobs describe legion-worker --region "$REGION" --project "$PROJECT" --format=json \
+  | python -c "import json,sys; c=json.load(sys.stdin)['spec']['template']['spec']['template']['spec']['containers'][0]; print(' '.join(sorted({e['valueFrom']['secretKeyRef']['name'] for e in c.get('env', []) if 'valueFrom' in e})))"); do
+  gcloud secrets add-iam-policy-binding "$s" --project "$PROJECT" \
+    --member "serviceAccount:$WORKER" --role roles/secretmanager.secretAccessor
+done
+
+# claude_files_prune deletes from the Claude files bucket, when one is set in deploy/cloudrun/.env.
+gcloud storage buckets add-iam-policy-binding "gs://<LEGION_CLAUDE_FILES_BUCKET value>" \
+  --member "serviceAccount:$WORKER" --role roles/storage.objectAdmin
+
+# The GitHub ship identity may deploy the job as this account (it already may as the compute one).
+gcloud iam service-accounts add-iam-policy-binding "$WORKER" --project "$PROJECT" \
+  --member "serviceAccount:legion-ship@$PROJECT.iam.gserviceaccount.com" --role roles/iam.serviceAccountUser
+
+# Move the job, prove its secrets are readable with a task that touches no data, read the id.
+gcloud run jobs update legion-worker --region "$REGION" --project "$PROJECT" --service-account "$WORKER"
+gcloud run jobs execute legion-worker --region "$REGION" --project "$PROJECT" --args=manage.py,check --wait
+gcloud iam service-accounts describe "$WORKER" --project "$PROJECT" --format='value(uniqueId)'
 ```
 
-*Why:* AWS will trust exactly this identity, and nothing else on Google, to write backups.
+The last line prints the numeric **uniqueId**: step 7's `google_service_account_unique_id`, and step 9's `GCP_BACKUP_SA_UNIQUE_ID`.
+
+What the job needs was traced from the repository (`deploy/crontab` and the code each task runs), not proven. If a task's log later shows a permission error, grant that one role to `legion-worker`, never to the compute account. Two things to check by eye:
+
+- **The separation is real only if the web service cannot act as the worker account.** If the second read command lists `roles/editor`, `roles/owner`, `roles/iam.serviceAccountUser` or `roles/iam.serviceAccountTokenCreator` for the compute account, the web service could still start a job as `legion-worker`. Removing that grant is a separate change to the web service, and the owner's ruling.
+- **A later ship keeps the account, as far as anyone has checked.** `gcloud run jobs deploy` (what a ship runs) is documented as "creates or updates" and does not say whether an omitted `--service-account` keeps the current one. After the next ship, run the first read command again. If it shows the compute account, the copy fails closed: STS refuses the role, the backup line says `NOT sent`, and the alarm fires within days. Run `gcloud run jobs update ... --service-account` again.
+
+*Why:* AWS trusts exactly one Google identity. It should be one only the backup's job holds.
+*Teaches:* service accounts as workload identities, and why the default one is shared by everything.
 
 ## 7. First apply, from your laptop
 
 ```
+REPO_ID=$(gh api repos/<owner>/<repo> --jq .id)
 cd deploy/aws
 terraform init \
   -backend-config="bucket=$STATE" -backend-config="key=legion/aws-backup.tfstate" \
@@ -94,19 +151,21 @@ terraform apply \
   -var="state_bucket=$STATE" \
   -var="google_service_account_unique_id=<uniqueId from step 6>" \
   -var="github_repository=<owner>/<repo>" \
+  -var="github_repository_id=$REPO_ID" \
   -var="alert_email=<your email>"
 ```
 
-Read the plan before typing `yes`: about 30 resources, nothing destroyed. Then commit the `.terraform.lock.hcl` that `init` wrote, in a normal commit. Afterwards `terraform output` prints the engine settings for step 10.
+Read the plan before typing `yes`: about 27 resources, nothing destroyed. It includes an **account-wide S3 public access block**: no bucket in this account can ever be made public, not only the backup bucket. Then commit the `.terraform.lock.hcl` that `init` wrote, in a normal commit. Afterwards `terraform output` prints the engine settings for step 12.
 
-*Why from the laptop:* the roles GitHub would use do not exist until this apply creates them. Any later change to `iam_deploy.tf` also runs from here, because the apply role cannot change the deploy layer.
-*Teaches:* IAM roles, trust policies, a permissions boundary, Lambda, EventBridge Scheduler, CloudWatch, SNS and Budgets, all in one plan you can read.
+**Every later change applies the same way**, from this laptop with the step 3 login. GitHub has no role that can apply.
+
+*Teaches:* IAM roles, trust policies, a permissions boundary, a bucket policy, Lambda, EventBridge Scheduler, CloudWatch, SNS and Budgets, all in one plan you can read.
 
 ## 8. Confirm the alarm email
 
 AWS sends "AWS Notification - Subscription Confirmation" to the alert address. Click its link. Until you do, the missing-backup alarm has nowhere to go. Budget emails need no confirmation.
 
-## 9. Let GitHub plan and apply
+## 9. Let GitHub plan
 
 ```
 gh variable set AWS_ACCOUNT_ID --body "$ACCOUNT"
@@ -116,13 +175,53 @@ gh variable set GCP_BACKUP_SA_UNIQUE_ID --body "<uniqueId>"
 gh variable set AWS_ALERT_EMAIL --body "<your email>"
 ```
 
-These are variables, not secrets: none is a credential, and the workflow masks them in its public logs. From now on, a pull request that touches `deploy/aws/` gets a read-only plan. To apply, go to **Actions, AWS backup slice, Run workflow** on `dev` with `apply`.
+These are variables, not secrets: none is a credential, and the workflow masks them in its public logs. From now on, a pull request that touches `deploy/aws/` gets a read-only plan, and **Actions, AWS backup slice, Run workflow** on `dev` runs one by hand.
 
-*Teaches:* OIDC federation from GitHub. The workflow proves which repository and branch it is, and AWS hands it a role for an hour.
+The plan role trusts this repository's numeric id and `.github/workflows/aws.yml` only. If the plan job is refused its role ("Not authorized to perform sts:AssumeRoleWithWebIdentity"), the `job_workflow_ref` condition in `deploy/aws/iam_deploy.tf` is the first thing to check: GitHub documents that claim for reusable workflows, and nobody has yet seen the token this workflow gets.
 
-## 10. Switch the engine's copy on
+*Teaches:* OIDC federation from GitHub. The workflow proves which repository and file it is, and AWS hands it a read-only role for an hour.
 
-Put the four settings in `deploy/cloudrun/.env`, and in the `CLOUDRUN_ENV` secret if you ship from GitHub. The first three come from `terraform output engine_env`, and the fourth is step 4's public key:
+## 10. Add age to the engine image and ship by hand (needs the owner's ruling)
+
+**A new package in the engine image is a ruling, not a setup step.** Until it is made, the engine has no `age`, and with the copy switched on the backup line says `Off-cloud copy: NOT sent ... age is not installed in the engine image` and sends nothing.
+
+When ruled, change this line of `server/Dockerfile`:
+
+```
+    && apt-get install -y --no-install-recommends curl "postgresql-client-${PG_MAJOR}" \
+```
+
+to:
+
+```
+    && apt-get install -y --no-install-recommends curl "postgresql-client-${PG_MAJOR}" age \
+```
+
+with a comment above it naming ADR 0106. Commit it on its own. **Ship it from the laptop** (`python deploy/cloudrun/deploy.py`, then `python deploy/cloudrun/deploy_job.py --image <the image it printed>`, `deploy/cloudrun/README.md`): the GitHub ship path refuses any change to `server/Dockerfile` (`deploy/ship_checks.py`, `FROZEN`). Debian trixie ships `age` for amd64 and arm64; no CI builds the image, so this ship is its first build.
+
+## 11. Give the worker job room for the encrypted copy (the owner's call: a cost change)
+
+The job's `/tmp` is in memory. While `age` runs, the plain dump and its encrypted copy are both there, so the backup needs about **twice the dump size plus the process**: about 112 MB of files at the December 2026 size (56 MB), and the Django process on top, against the job's 512 MiB. The S3 step deletes the plain dump once it is sealed, which shortens the time both are held but not the peak.
+
+To give it room, change one line of `deploy/cloudrun/deploy_job.py`:
+
+```
+        "--memory", "512Mi",
+```
+
+to:
+
+```
+        "--memory", "1Gi",
+```
+
+and ship it. Every worker task then runs with 1 GiB, which doubles the job's memory charge per second of run time (still inside Cloud Run's free allowance at today's use, unchecked). A `gcloud run jobs update --memory` alone would be undone by the next ship, because `deploy_job.py` sets the memory on every deploy.
+
+If the dump grows past about 250 MB, check this again: the S3 step is the only part of the backup that needs the second copy.
+
+## 12. Switch the engine's copy on
+
+Only after steps 10 and 11. Put the four settings in `deploy/cloudrun/.env`, and in the `CLOUDRUN_ENV` secret if you ship from GitHub. The first three come from `terraform output engine_env`, and the fourth is step 4's public key:
 
 ```
 LEGION_BACKUP_S3_BUCKET=<bucket>
@@ -131,9 +230,9 @@ LEGION_BACKUP_S3_ROLE_ARN=<writer role ARN>
 LEGION_BACKUP_AGE_RECIPIENT=age1...
 ```
 
-Then ship as usual. The image must include this branch's Dockerfile, which adds `age`.
+Then ship as usual.
 
-## 11. First copy
+## 13. First copy
 
 The simplest way is to wait for the 1st, when the monthly job runs on its own. To see it now, run the job once by hand:
 
@@ -141,7 +240,7 @@ The simplest way is to wait for the 1st, when the monthly job runs on its own. T
 gcloud run jobs execute legion-worker --region us-south1 --args=manage.py,backup_nightly --wait
 ```
 
-**A run by hand is a whole backup, with costs.** It pulls a full dump out of Supabase, about 120 MB on the wire, against the monthly egress cap the backup went monthly to save. It also adds a day folder on Drive, and Drive's retention then trashes the oldest of its twelve. Do it once, not as a habit. In the job's log, the backup line now ends with `Off-cloud copy: s3://.../legion/<date>/legion-<date>.dump.age, N bytes, age-encrypted.` If it says `NOT sent`, the rest of the line says why: an STS refusal means steps 6 and 7 disagree about the uniqueId.
+**A run by hand is a whole backup, with costs.** It pulls a full dump out of Supabase, about 120 MB on the wire, against the monthly egress cap the backup went monthly to save. It also adds a day folder on Drive, and Drive's retention then trashes the oldest of its twelve. Do it once, not as a habit. In the job's log, the backup line now ends with `Off-cloud copy: s3://.../legion/<date>/legion-<date>-<random>.dump.age, N bytes, age-encrypted.` If it says `NOT sent`, the rest of the line says why: an STS refusal means steps 6 and 7 disagree about the uniqueId, or the job is not running as `legion-worker`. `NOT CONFIRMED` means S3 failed once and then found the key taken: the first attempt probably landed, and the check below says.
 
 Then check it from the AWS side without waiting a day:
 
@@ -151,6 +250,6 @@ aws lambda invoke --function-name legion-backup-check --cli-binary-format raw-in
 
 It answers `"ok": true`.
 
-## 12. First restore
+## 14. First restore
 
 Follow [aws-backup-restore.md](aws-backup-restore.md). Until a restore has passed, this is not a backup.
