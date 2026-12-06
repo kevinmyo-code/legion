@@ -22,9 +22,14 @@
 #              GCP_BACKUP_SA_UNIQUE_ID, AWS_ALERT_EMAIL
 #   variable:  AWS_REGION (names nothing of the household's)
 # None of them is a credential; they are secrets for the masking. The gate reads each as a boolean
-# (set or not), never its value. In the plan, GitHub masks every secret's value wherever it appears
-# (the account id inside ARNs and the bucket name included), and Terraform also prints the email
-# and the service account id as (sensitive value) (both variables are sensitive in variables.tf).
+# (set or not), never its value. GitHub's runner prints a secret's exact value as *** wherever it
+# appears in the log (the account id inside an ARN and the bucket name included), and GitHub
+# documents that this redaction is not guaranteed: a value transformed on the way out is missed.
+# The account id and the state bucket rely on that masking alone. The email and the service account
+# id are also declared sensitive in variables.tf, and Terraform documents that a plan hides them and
+# expressions built from them; whether that holds through the aws_iam_policy_document data source
+# that carries the service account id (iam_writer.tf) is not verified. docs/aws-setup.md "First apply: prove these", item 1, reads the
+# whole log of a real plan as the proof.
 
 name: AWS backup slice
 

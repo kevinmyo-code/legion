@@ -22,6 +22,12 @@ in one slot; a chain of more than one opener from a sample; a name that is not a
 a day of a form crossed with a weekday other than Thursday or Friday (each weekday is said with one
 form of each ask); and a new rule shaped unlike `_calendar`, `_whole` or `_money` (`_asks` raises).
 
+Spellings `spellings` gets wrong without raising, so a pattern using one is tested less than it
+looks: one character repeated with a minimum above one (`x{2,3}`) is spelled once, which the
+pattern does not match; `\\W` is taken for an open piece and spelled from `fill`; a range in a
+class is spelled by its first character only; a repeated group of more than six spellings is
+spelled once, never twice; and `+` on one character is spelled once, never twice.
+
 Every sentence is invented. The day is a Thursday.
 """
 

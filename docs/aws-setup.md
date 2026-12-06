@@ -208,7 +208,65 @@ to:
     && apt-get install -y --no-install-recommends curl "postgresql-client-${PG_MAJOR}" age \
 ```
 
-with a comment above it naming ADR 0106. Commit it on its own. **Ship it from the laptop with `deploy/ship.py`**, the same way as step 12 (dry run first, then the real run): the GitHub ship path refuses any change to `server/Dockerfile` (`deploy/ship_checks.py`, `FROZEN`). Do not run `deploy/cloudrun/deploy.py` and `deploy_job.py` by hand for this: they replace the service's and the job's whole env with the laptop's `.env`, and drop silently every live setting `.env` lacks (step 12 says which). Debian trixie ships `age` for amd64 and arm64; no CI builds the image, so this ship is its first build.
+with a comment above it naming ADR 0106. Commit it on its own. **Ship it from the laptop with `deploy/ship.py`:** the GitHub ship path refuses any change to `server/Dockerfile` (`deploy/ship_checks.py`, `FROZEN`). Do not run `deploy/cloudrun/deploy.py` and `deploy_job.py` by hand for this: gcloud's `--env-vars-file` removes every live env setting before it adds the file's (gcloud 583, `command_lib/run/flags.py`), so they drop silently every live setting the laptop's `.env` lacks. Debian trixie ships `age` for amd64 and arm64; no CI builds the image, so this ship is its first build.
+
+`ship.py` builds from the deploy tree `../legion-deploy` and takes the env from that tree's `deploy/cloudrun/.env`, with `deploy/cloudrun/flags.yaml` over it. With the command below it stops: between :30 and :45 (the :40 cron); when `origin/dev` or `origin/main` is not an ancestor of the commit (not a fast-forward); on a real local change in the deploy tree; when the worker checkout has local changes, or a Claude worker task is running and the worker must move to the commit; on a flag `.env` and `flags.yaml` disagree about; and on any live env name it would drop. It does not stop because `dev` moved after you read it: only `--expect-dev` or `--branch` adds that check, and the command below passes neither. **It checks env names, not values:** a stale value in `.env` ships as it is. So:
+
+**1. Compare the laptop's `.env` with the live engine,** plain settings only. GitHub ships have set the live env from the `CLOUDRUN_ENV` secret since 2026-11-21, so the laptop's `.env` may be behind. From the repository root at `origin/dev`, signed in to gcloud:
+
+```
+ENVF=../legion-deploy/deploy/cloudrun/.env
+T=$(mktemp -d)
+gcloud run services describe legion --region us-south1 --format=json > "$T/service.json"
+gcloud run jobs describe legion-worker --region us-south1 --format=json > "$T/job.json"
+python - "$ENVF" "$T/service.json" "$T/job.json" <<'EOF'
+import json, sys
+from pathlib import Path
+sys.path[:0] = ["deploy", "deploy/cloudrun"]
+import _common as c
+import ship
+env_file, svc_file, job_file = sys.argv[1:]
+try:
+    values = ship.decide_flags(
+        ship.read_env_text(Path(env_file).read_text(encoding="utf-8")),
+        ship.load_flags(Path("deploy/cloudrun/flags.yaml").read_text(encoding="utf-8")),
+        lambda secret: True,
+    ).values
+except ship.Stop as stop:
+    sys.exit(f"stop: {stop}")
+plans = {"service": c.plain_env_from(values), "job": c.job_plain_env_from(values)}
+for side, path in (("service", svc_file), ("job", job_file)):
+    spec = json.loads(Path(path).read_text(encoding="utf-8"))["spec"]["template"]["spec"]
+    cont = (spec if side == "service" else spec["template"]["spec"])["containers"][0]
+    live = {e["name"]: e["value"] for e in cont.get("env", []) if "value" in e and "valueFrom" not in e}
+    plan = plans[side]
+    differs = sorted(n for n in live.keys() & plan.keys() if live[n] != plan[n])
+    print(f"{side}, value differs: {' '.join(differs) or 'none'}")
+    print(f"{side}, live, a ship would drop: {' '.join(sorted(live.keys() - plan.keys())) or 'none'}")
+    print(f"{side}, a ship would add: {' '.join(sorted(plan.keys() - live.keys())) or 'none'}")
+EOF
+rm -rf "$T"
+```
+
+It builds the plain env a ship would send, the way `ship.py` does (`.env`, then `flags.yaml`, then `deploy/cloudrun/_common.py`), and compares it with the live service's and job's plain settings. It prints names only, never a value; secrets are left out on both sides. It counts every flag's secret as readable; the dry run checks that. On a difference:
+
+- **value differs:** the live value is what runs, and the ship would replace it with `.env`'s. Unless you mean to change that setting (a change with its own ruling), copy the live value into `.env`: Cloud Run's console shows it on the service's or job's "Variables & Secrets" tab. A name that `flags.yaml` sets takes its value from there, not `.env`: a difference on one means the live value is not the committed one, so stop and find out why.
+- **live, a ship would drop:** the dry run stops on it too. Add the name to `.env` with its live value.
+- **a ship would add:** a name `.env` sets that is not live. Expect none here; find out why before the real run.
+
+Run it again until the first two lines of each side say `none`.
+
+**2. Dry run.** It reads the live engine and changes nothing:
+
+```
+git fetch origin
+python deploy/ship.py --sha $(git rev-parse origin/dev) --deploy-tree ../legion-deploy \
+    --worker-tree ../legion-claude-on --dry-run
+```
+
+Read its `env:` line: it should say `adds: nothing`. If it stops with "the deploy would drop live service env" (or job env), a setting a GitHub ship turned on is missing from the laptop's `.env`: add each name it lists with its value from `deploy/ship_checks.py` `SWITCHED_ON`, or for `LEGION_BOOTSTRAP_HOUSEHOLD_ID` the live job's value, and run it again.
+
+**3. The same command without `--dry-run`** ships it.
 
 ## 11. Give the worker job room for the encrypted copy (the owner's call: a cost change)
 
@@ -232,13 +290,43 @@ If the dump grows past about 250 MB, check this again: the S3 step is the only p
 
 ## 12. Switch the engine's copy on
 
-Only after steps 10 and 11. The order matters, because the two ship paths guard the engine's settings differently:
+Only after steps 10 and 11 are live. Before step 10 the engine has no `age` and sends nothing; before step 11 the job may run out of memory.
 
-- **The GitHub ship stops on any setting that is not live yet.** `deploy/ship_engine_deploy.sh` refuses a deploy that would add an env name the live service or job does not carry (only the switches committed in `deploy/ship_checks.py` may be added). So the four names cannot arrive through it.
-- **It also stops on a live setting its `CLOUDRUN_ENV` secret lacks** ("the deploy would drop live env"). So once the four are live, that secret must name them, or every later GitHub ship stops.
-- **The laptop ship, `deploy/ship.py`, may add names** and prints them. Its own guards: it refuses to start between :30 and :45 (the :40 cron), on a moved ref or one that is not a fast-forward, on a dirty deploy tree, while a Claude worker task runs, on a flag `.env` and `deploy/cloudrun/flags.yaml` disagree about, and on any live setting it would drop. Running `deploy/cloudrun/deploy.py` and `deploy_job.py` by hand has none of these: gcloud's `--env-vars-file` removes every live env setting before it adds the file's (gcloud 583, `command_lib/run/flags.py`).
+The four settings go straight onto the live job and service, then into the two files a ship reads them from. Not through a ship, because:
 
-**1. Add the four settings to the laptop's `.env`.** It is the one in the deploy tree `ship.py` builds from: `../legion-deploy/deploy/cloudrun/.env`. The first three come from `terraform -chdir=deploy/aws output engine_env`, and the fourth is step 4's public key:
+- **A ship of a commit the engine already runs changes nothing.** `ship.py --force` finds the image built and the job and the service on that digest, and skips all three, so new `.env` lines never reach Cloud Run.
+- **The GitHub ship refuses to add an env name** the live service or job does not carry (`deploy/ship_engine_deploy.sh`; only the switches committed in `deploy/ship_checks.py` may be added).
+- **Both ships stop on a live env name their env lacks** ("the deploy would drop live env"). So once the four are live, the laptop's `.env` and the `CLOUDRUN_ENV` secret must both name them. Until they do, any ship stops before it changes anything.
+
+**1. The four values.** The first three come from Terraform; the fourth is step 4's public key:
+
+```
+export AWS_PROFILE=legion-admin
+VARS="$(terraform -chdir=deploy/aws output -json engine_env \
+  | python -c "import json,sys; print(','.join(k + '=' + v for k, v in sorted(json.load(sys.stdin).items())))"),LEGION_BACKUP_AGE_RECIPIENT=<age1... from step 4>"
+```
+
+**2. Set them on the job, then the service.** No ship may be running:
+
+```
+gcloud run jobs update legion-worker --region us-south1 --update-env-vars "$VARS"
+gcloud run services update legion --region us-south1 --update-env-vars "$VARS"
+```
+
+`--update-env-vars` adds or replaces only the names it is given. Every other env setting, every secret mount, the image, the memory, the labels and the job's service account stay as they are: gcloud 583 clears the other env settings only for `--set-env-vars`, `--env-vars-file` or `--clear-env-vars` (`command_lib/run/flags.py`, `_GetEnvChanges`), and changes labels only for a label flag. That is traced in the gcloud source, not yet observed. The job's change reaches its next execution. The service's makes a new revision of the same image. Only `backup_nightly` reads the four; the service carries them unread, as every ship lays them out (`deploy/cloudrun/_common.py`).
+
+**3. Confirm the four names are live.** These print env names only, never a value:
+
+```
+gcloud run services describe legion --region us-south1 \
+  --format='value(spec.template.spec.containers[0].env[].name)' | tr ' ;,' '\n' | grep '^LEGION_BACKUP_'
+gcloud run jobs describe legion-worker --region us-south1 \
+  --format='value(spec.template.spec.template.spec.containers[0].env[].name)' | tr ' ;,' '\n' | grep '^LEGION_BACKUP_'
+```
+
+Each prints the four names. Then run step 6's first read command again: it still shows `legion-worker`.
+
+**4. Add the same four lines to the laptop's `.env`** (`../legion-deploy/deploy/cloudrun/.env`), so the next `ship.py` run keeps them:
 
 ```
 LEGION_BACKUP_S3_BUCKET=<bucket>
@@ -247,27 +335,32 @@ LEGION_BACKUP_S3_ROLE_ARN=<writer role ARN>
 LEGION_BACKUP_AGE_RECIPIENT=age1...
 ```
 
-**2. Dry run from the laptop.** It reads the live engine and changes nothing:
+Step 10's comparison then names none of the four.
 
-```
-git fetch origin
-python deploy/ship.py --sha $(git rev-parse origin/dev) --deploy-tree ../legion-deploy \
-    --worker-tree ../legion-claude-on --force --dry-run
-```
-
-`--force` is there because the engine may already run this commit (steps 10 and 11 shipped it); without it `ship.py` says "nothing to ship" and stops. Read its `env:` line: it should say `adds: LEGION_BACKUP_AGE_RECIPIENT LEGION_BACKUP_S3_BUCKET LEGION_BACKUP_S3_REGION LEGION_BACKUP_S3_ROLE_ARN`. If it adds any other name, find out why before the real run. If it stops with "the deploy would drop live service env" (or job env), a setting a GitHub ship turned on is missing from the laptop's `.env`: add each name it lists with its value from `deploy/ship_checks.py` `SWITCHED_ON`, or for `LEGION_BOOTSTRAP_HOUSEHOLD_ID` the live job's value, and run the dry run again.
-
-**3. The same command without `--dry-run`** ships it.
-
-**4. Put the four names where the GitHub ship reads them.** `CLOUDRUN_ENV` is a secret of the `production` environment and is replaced whole, never edited. The repository's tool rebuilds it from the live service's and job's own plain settings, which now carry the four; it never reads or prints a secret's value, and is safe to run twice:
+**5. Put the four names where the GitHub ship reads them.** `CLOUDRUN_ENV` is a secret of the `production` environment and is replaced whole, never edited. The repository's tool rebuilds it from the live service's and job's own plain settings, which now carry the four. It never reads or prints a secret's value:
 
 ```
 bash deploy/cloudrun/github_setup.sh --github
 ```
 
-It also re-applies the ship identity's grants and the `production` environment's settings, which already exist (`deploy/cloudrun/README.md`, "Shipping from GitHub").
+Run it in Google Cloud Shell (shell.cloud.google.com), as its header says, from a clone of the repository. It needs gcloud signed in, `python3` and `gh`; `command -v gcloud python3 gh` must print three paths. Google's Cloud Shell page lists Python 3 and does not list `gh`, so install `gh` there if it is missing. Not in this laptop's Git Bash: it has no `python3` command, so the script dies at its first `python3` line, after re-applying its Google grants (steps 1 to 4, which already exist) and before anything on GitHub.
 
-**5. The next GitHub ship.** Its `live_code` and `expect_live_rev` inputs are the commit `ship.py` shipped and the revision it made. That revision carries `ship.py`'s `legion-sha` label, not the GitHub ship's `legion-commit` label, so the GitHub ship says the live code "rests on the pin" and goes on.
+It rewrites more than the secret. On GitHub, in the `production` environment:
+
+- **the environment's protection,** by a PUT that names one required reviewer, the `gh` login running it, and custom deployment branches. A reviewer added by hand is gone afterwards;
+- **a `dev` branch policy,** added only when missing;
+- **the variables** `GCP_PROJECT`, `GCP_WIF_PROVIDER`, `GCP_SHIP_SERVICE_ACCOUNT`, `LEGION_ENGINE_URL` and `LEGION_APK_BUCKET`, from the live values;
+- **the `CLOUDRUN_ENV` secret.**
+
+On Google it re-applies the ship identity's roles and bindings. Afterwards, in the repository's Settings, Environments, `production`, check: the required reviewer is you, deployment branches list `dev`, `CLOUDRUN_ENV` was updated today, and any other protection setting you had set by hand is still there.
+
+**6. The next GitHub ship.** Run it with `dry_run` on first (its default): it stops after its read-only checks, and it stops on a live name the rebuilt secret lacks. Its `live_code` input is the commit steps 10 and 11 shipped (step 2 changed settings, not code). Its `expect_live_rev` is the revision step 2's service update made:
+
+```
+gcloud run services describe legion --region us-south1 --format='value(status.latestReadyRevisionName)'
+```
+
+Step 2 changed no label, so that revision carries whatever `legion-commit` label the ship before it left. The GitHub ship's first step prints which: the label matches `live_code`, or `live_code` "rests on the pin".
 
 ## 13. First copy
 
@@ -300,12 +393,31 @@ Nothing here has run against a real account. Each item below is a claim the code
 3. **The first apply succeeds.** If IAM refuses the plan role's trust for lacking a `sub` condition, add a `StringLike` condition on `token.actions.githubusercontent.com:sub` in `deploy/aws/iam_deploy.tf`.
 4. **GitHub gets its plan role.** The dispatched plan in item 1 assumes `legion-backup-plan`. If it is refused, the `job_workflow_ref` condition in `deploy/aws/iam_deploy.tf` is the first suspect (step 9).
 5. **AWS trusts the worker's Google identity.** The first real backup (step 13) gets STS credentials. That proves the trust policy's `aud`/`azp`, `sub` and `oaud` checks with a real Google token.
-6. **The bucket policy refuses what it should,** tried by hand with your admin login, each answering 403 (AccessDenied):
-   - a PUT with no `If-None-Match` header;
-   - a PUT with storage class `GLACIER_IR`;
-   - a PUT with no storage-class header at all (refused on purpose: the engine always sends `STANDARD`);
-   - `aws s3 cp` of a file over 8 MB (the CLI then uploads in parts, which cannot carry `If-None-Match`).
-   A test PUT that should succeed needs both `--if-none-match '*'` and `--storage-class STANDARD` and a key under `legion/`; without them it is refused for the wrong reason. A test object stays under Object Lock for 35 days.
+6. **The bucket policy refuses what it should.** Try each with your admin login, from the repository root. Each request breaks one rule and meets every other (HTTPS, a key under `legion/`, `If-None-Match`, storage class `STANDARD`, a checksum, which an Object Lock bucket requires), so its 403 (AccessDenied) proves that one rule:
+
+   ```
+   export AWS_PROFILE=legion-admin
+   BUCKET=$(terraform -chdir=deploy/aws output -json engine_env \
+     | python -c "import json,sys; print(json.load(sys.stdin)['LEGION_BACKUP_S3_BUCKET'])")
+   printf 'refusal test\n' > refusal-test.txt
+   # No If-None-Match:
+   aws s3api put-object --bucket "$BUCKET" --key legion/refusal-test/1.txt --body refusal-test.txt \
+     --storage-class STANDARD --checksum-algorithm CRC32
+   # Storage class GLACIER_IR:
+   aws s3api put-object --bucket "$BUCKET" --key legion/refusal-test/2.txt --body refusal-test.txt \
+     --if-none-match '*' --storage-class GLACIER_IR --checksum-algorithm CRC32
+   # No storage-class header (refused on purpose: the engine always sends STANDARD):
+   aws s3api put-object --bucket "$BUCKET" --key legion/refusal-test/3.txt --body refusal-test.txt \
+     --if-none-match '*' --checksum-algorithm CRC32
+   # A key outside legion/:
+   aws s3api put-object --bucket "$BUCKET" --key refusal-test/4.txt --body refusal-test.txt \
+     --if-none-match '*' --storage-class STANDARD --checksum-algorithm CRC32
+   # A multipart upload, which cannot carry If-None-Match (`aws s3 cp` of a file over 8 MB starts with this call):
+   aws s3api create-multipart-upload --bucket "$BUCKET" --key legion/refusal-test/5.txt --storage-class STANDARD
+   rm refusal-test.txt
+   ```
+
+   **Do not try a PUT that should succeed.** Any object under `legion/` becomes the newest copy the checker reads (`deploy/aws/lambda/backup_check/handler.py`, by last-modified time). A test file fails it, so the alarm fires, and Object Lock keeps the file 35 days. Item 7 proves a PUT that should succeed. **If any line above succeeds, stop:** that rule does not hold. A PUT that succeeded made an object under Object Lock for 35 days, the newest copy if its key is under `legion/`. A multipart upload that started holds no object, and the bucket's lifecycle rule aborts it after a day.
 7. **The engine's PUT lands, once.** The first copy's line in the job log says the copy was sent (HTTP 200, with `Content-MD5` into the Object Lock bucket). A second PUT to the same key answers 412.
 8. **A ship keeps the worker's identity.** After the next ship, step 6's first read command still shows `legion-worker` (traced in the gcloud source, not yet observed).
 9. **Memory holds.** On the first run with 1 GiB (step 11), read the job's peak memory in Cloud Run's metrics, and note it beside the dump size.
