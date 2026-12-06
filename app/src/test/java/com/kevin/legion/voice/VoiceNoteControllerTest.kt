@@ -13,6 +13,12 @@ import com.kevin.legion.service.MicArbiter
 import com.kevin.legion.testutil.RoomTestReset
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -185,14 +191,35 @@ class VoiceNoteControllerTest {
             File(started.audioPath).exists())
     }
 
+    /** Each resume of a coroutine launched on it waits here until the test takes it. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        val resumes = LinkedBlockingQueue<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) = resumes.put(block)
+    }
+
     @Test
     fun `a failed transcription stores its reason in words and clears the in-flight marker`() = runControllerTest {
+        // Red repro: stop()'s own transcription is held, then stepped one resume at a time after the
+        // direct call, the row read before each step; it stops where that second run has the row.
+        val held = HeldDispatcher()
+        val heldScope = CoroutineScope(held)
+        VoiceNoteController.controllerScopeOverride = heldScope
         val started = VoiceNoteController.start(context, VoiceNoteKind.SOLO) as VoiceNoteStartResult.Started
         VoiceNoteController.stop(context)
 
         VoiceNoteController.transcribeAndPersist(context, started.noteId, started.audioPath)
 
-        val note = dao().getById(started.noteId)!!
+        val stopsRun = heldScope.coroutineContext.job.children.single()
+        var note = dao().getById(started.noteId)!!
+        var window: Runnable? = null
+        while (window == null && !stopsRun.isCompleted) {
+            val resume = held.resumes.poll(5, TimeUnit.SECONDS) ?: break
+            note = dao().getById(started.noteId)!!
+            if (note.transcriptionFailureReason == null) window = resume else resume.run()
+        }
+        window?.run()
+        while (!stopsRun.isCompleted) held.resumes.poll(5, TimeUnit.SECONDS)?.run() ?: break
+        assertTrue("stop()'s own run was never caught mid-write", window != null)
         assertTrue("a failure must be readable as words, never only a boolean",
             note.transcriptionFailureReason?.isNotBlank() == true)
         assertNull("the row must not read as still in flight once the attempt has finished",

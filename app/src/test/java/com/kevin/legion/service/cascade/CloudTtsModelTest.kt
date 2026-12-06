@@ -22,6 +22,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The cloud voice's model choice ([CloudTtsModel]): Standard by default, the lighter model when
@@ -300,6 +302,47 @@ class CloudTtsModelTest {
             val turnLine = logs.single { it.startsWith("tts_model_fallback") }
             assertEquals(TurnMark.FellBack("voice_model"), TurnMark.ofSpeechLine(turnLine))
         }
+
+    /**
+     * Repro for the test above: its read of the warm-up's log lines, with one line forced to land
+     * mid-read. The warm-up's lines wait for warm() to log first, so the read starts on that line.
+     */
+    @Test
+    fun `a line the warm-up logs while its log is read never breaks the read`() = runBlocking<Unit> {
+        val line = "Invented kept."
+        val lines = Collections.synchronizedList(mutableListOf<String>())
+        val warmSaid = CountDownLatch(1)
+        val reading = CountDownLatch(1)
+        val wroteMidRead = CountDownLatch(1)
+        val refusedVoice = FakeGemini { c ->
+            StreamOutcome.HttpError(400, "No matching speaker voice found for name: ${c.voice}")
+                .takeIf { c.voice == "en-xx-invented" }
+        }
+        val log: (String) -> Unit = { l ->
+            if (!l.startsWith("tts_warm")) warmSaid.await(5, TimeUnit.SECONDS)
+            if (l.startsWith("tts_cloud")) reading.await(5, TimeUnit.SECONDS)
+            lines.add(l)
+            if (l.startsWith("tts_cloud")) wroteMidRead.countDown()
+        }
+        val kept = ConcurrentHashMap<String, ByteArray>()
+        val warmer = GeminiTts(
+            refusedVoice, scope, log = log, keepLines = setOf(line), kept = kept, voice = "en-xx-invented",
+        )
+        assertEquals(1, warmer.warm(listOf(line)))
+        warmSaid.countDown()
+        fun fellBackPausingOnce(l: String): Boolean {
+            if (reading.count > 0L) {
+                reading.countDown()
+                wroteMidRead.await(5, TimeUnit.SECONDS)
+            }
+            return l.startsWith("tts_voice_fallback")
+        }
+        val read = runCatching { lines.none(::fellBackPausingOnce) }
+        withTimeout(5_000) { while (kept.isEmpty()) delay(10) }
+        read.getOrThrow()
+        assertEquals("the warm-up never logged during the read", 0L, wroteMidRead.count)
+        assertTrue(lines.any { it.startsWith("tts_voice_fallback") })
+    }
 
     @Test
     fun `a kept line says it came from memory, a fresh render does not`() = runBlocking<Unit> {
