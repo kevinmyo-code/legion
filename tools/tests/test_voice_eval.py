@@ -459,6 +459,20 @@ def test_a_spoken_case_whose_voice_made_no_audio_fails():
     assert ve.score_case(case, runs[0], phone=False).passed
 
 
+def test_the_scorecard_row_keeps_what_each_turn_heard():
+    # gates.yml prints these for a case that failed its first try (gate_first_try.py).
+    case = {"id": "shape", "say": "x", "expect": {"missed": True}}
+    lines = case_lines("shape", "Five.", [], "Sorry?")
+    audio = L("LIVE_TEST", "stt_audio audio_ms=900 voiced_ms=400 result=text")
+    missed = L("LIVE_TEST", "missed reason=too_short")
+    lines = lines[:1] + [audio] + lines[1:3] + [missed] + lines[3:]
+    facts, runs = parse(lines)
+    _, summary = ve.scorecard([case], runs, facts, phone=False)
+    row = summary["cases"][0]
+    assert row["heard"] == ["Five."] and row["missed"] == ["too_short"]
+    assert row["voiced_ms"] == [400]
+
+
 def test_a_goodbye_case_passes_only_when_the_conversation_ended():
     case = {"id": "bye", "say": "Goodbye, Alfred.", "expect": {"ends": True}}
     lines = [l for l in case_lines("bye", "Goodbye, Alfred.", [], "") if "assistant text" not in l]

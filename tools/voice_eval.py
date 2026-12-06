@@ -723,7 +723,11 @@ def scorecard(cases: list[dict], runs: list[CaseRun], run_facts: dict, *, phone:
         row = {"id": case["id"], "pass": v.passed, "proves_nothing": na, "inconclusive": v.inconclusive, "known_limit": v.known_limit, "llm": v.llm, "tools": tools, "ms": ms,
                "tokens": tok, "usd": str(cost), "priced": not any("no price" in n for n in notes), "failures": v.failures, "warnings": v.warnings,
                "answer": " | ".join(t.answer for t in run.turns), "notes": run.notes,
-               "timings": run.timings}
+               "timings": run.timings,
+               # What each turn's checks judged: the words heard (a spoken case: the
+               # transcript), the guard's drop reason, the voiced audio (gates.yml keeps them).
+               "heard": [t.user for t in run.turns], "missed": [t.missed for t in run.turns],
+               "voiced_ms": run.voiced_ms}
         rows.append(row)
         flag = ("INCN" if v.inconclusive else "KNWN" if known else "N/A " if na
                 else "PASS" if v.passed else "FAIL")
