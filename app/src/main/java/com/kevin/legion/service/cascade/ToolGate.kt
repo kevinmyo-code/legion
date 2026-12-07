@@ -5,8 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Which of two fixed tool sets a cascade turn is sent with (#453): [Set.CHAT] (search, plus the one
- * tool that ends a conversation) for a turn that is a whole-utterance pleasantry or closer, and
+ * Which of two fixed tool sets a cascade turn is sent with (#453): [Set.CHAT] (the one tool that
+ * ends a conversation) for a turn that is a whole-utterance pleasantry or closer, and
  * [Set.FULL] (everything) for every other turn.
  *
  * CHAT is a CLOSED allowlist ([PLEASANTRY]) and nothing else. An earlier cut also sent "wh-questions
@@ -123,7 +123,7 @@ internal object ToolGate {
         else -> choose(heard, sticky, companion)
     }
 
-    /** [full] cut to [CHAT_TOOLS], sent inline: the same instruction and search, no cache of its own. */
+    /** [full] cut to [CHAT_TOOLS], sent inline: the same instruction, no cache of its own. Search is [SearchGate]'s. */
     fun chatPrefix(full: CascadePrefix): CascadePrefix {
         val kept = JSONArray()
         for (i in 0 until full.functionDeclarations.length()) {

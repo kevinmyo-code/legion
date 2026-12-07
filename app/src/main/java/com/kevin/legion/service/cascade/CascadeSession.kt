@@ -223,6 +223,9 @@ internal class CascadeSession(
     /** A turn of this conversation went out with the full tool set: later turns stay on it ([ToolGate]). */
     @Volatile private var fullToolsUsed = false
 
+    /** The last turn turned search on from his own words ([SearchGate]): the next one keeps it once. */
+    @Volatile private var searchCarry = false
+
     /** The prompt build started at open ([buildPrompt]); null until then. */
     @Volatile private var prefixReady: Deferred<CascadePrefix>? = null
     @Volatile private var preambleReady: Deferred<Unit>? = null
@@ -956,6 +959,7 @@ internal class CascadeSession(
                 MODEL,
                 split.cacheable,
                 CascadeRules.declarations(LiveToolbox.declarations()),
+                search = false, // [SearchGate] turns it on per turn, sent inline
             ).also { CascadePrep.offer(split, it) }
             LiveLatency.log(LiveLatency.TAG, "open_declarations_ms=${System.currentTimeMillis() - t}")
             built.also {
@@ -1039,10 +1043,24 @@ internal class CascadeSession(
     private fun toolsFor(full: CascadePrefix, heard: String, fromUser: Boolean, log: Boolean): CascadePrefix {
         val verdict = toolVerdict(heard, fromUser)
         if (log && verdict.set == ToolGate.Set.FULL) fullToolsUsed = true
-        val sent = ToolGate.prefixFor(full, verdict)
+        // Search on his words alone (12-07): a pleasantry never needs it.
+        val search = if (verdict.set == ToolGate.Set.CHAT) {
+            SearchGate.Verdict(false, "chat")
+        } else {
+            SearchGate.decide(
+                heard, ownWords = fromUser && opener == null && carriedBlock.isEmpty(), carried = searchCarry,
+                year = LocalDate.now().year, companion = CompanionProfile.name(ctx),
+            )
+        }
+        val sent = SearchGate.prefixFor(ToolGate.prefixFor(full, verdict), search)
         if (log) {
+            searchCarry = SearchGate.carries(search)
             val n = sent.functionDeclarations.length()
-            LiveLatency.log(LiveLatency.TAG, "tool_set=${verdict.set.name.lowercase()} why=${verdict.why} n=$n")
+            val on = if (search.on) "on" else "off"
+            LiveLatency.log(
+                LiveLatency.TAG,
+                "tool_set=${verdict.set.name.lowercase()} why=${verdict.why} n=$n search=$on search_why=${search.why}",
+            )
         }
         return sent
     }
