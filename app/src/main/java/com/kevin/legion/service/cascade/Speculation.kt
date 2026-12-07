@@ -76,6 +76,14 @@ internal object SpeculationRules {
     fun longEnough(text: String): Boolean = text.count { it.isLetterOrDigit() } >= MIN_CHARS
 
     /**
+     * A streamed utterance drafts on the stream's own running guess ([StreamGuess], 2026-12-07), where
+     * [CascadeRules.cloudDrafts] would pay for a second transcription: the same setting, never for a
+     * turn the engine hears.
+     */
+    fun streamDrafts(speculate: Boolean, cloud: Boolean, engineHears: Boolean, streamed: Boolean): Boolean =
+        speculate && cloud && !engineHears && streamed
+
+    /**
      * His words for a streamed draft's match, as the engine's draft-start matches them
      * (`preempt.normalise`): case, punctuation and spacing do not count, the words and digits do. The
      * stream's running guess and its final are two outputs of one service, and the final is often

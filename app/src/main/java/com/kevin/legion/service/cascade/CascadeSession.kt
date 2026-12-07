@@ -1380,8 +1380,9 @@ internal class CascadeSession(
                     // utterance: a streamed one drafts on the stream's running guess, never on a second
                     // transcription (2026-12-07).
                     val cloud = b.kind == SpeechBackend.Kind.CLOUD
-                    if (CascadeRules.cloudDrafts(speculate, cloud, u.engine != null, u.streamed)) watchCloudSilence(u)
-                    if (CascadeRules.streamDrafts(speculate, cloud, u.engine != null, u.streamed)) watchStreamGuess(u)
+                    val engineHears = u.engine != null
+                    if (CascadeRules.cloudDrafts(speculate, cloud, engineHears, u.streamed)) watchCloudSilence(u)
+                    if (SpeculationRules.streamDrafts(speculate, cloud, engineHears, u.streamed)) watchStreamGuess(u)
                     if (cloud && u.engine == null && streamStt == CascadeRules.STREAM_LANGUAGES) {
                         LiveLatency.log(LiveLatency.TAG, "stt_stream_skip id=${u.id} reason=languages")
                     }
