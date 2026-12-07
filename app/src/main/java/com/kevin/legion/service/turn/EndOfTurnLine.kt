@@ -19,7 +19,9 @@ internal object EndOfTurnLine {
         }
         // The bench greps `eot_early=1`; the score is the verdict that ended the turn (the last one).
         val early = end.scores.lastOrNull()?.takeIf { end.reason == EndOfTurnPolicy.Reason.EARLY }
-            ?.let { " eot_early=1 score=%.2f".format(Locale.US, it.score) }.orEmpty()
+            ?.let { " eot_early=1 score=%.2f".format(Locale.US, it.score) }.orEmpty() +
+            // Which bar it cleared: 0.95 on the score alone, 0.80 with his words agreeing (2026-12-07).
+            end.earlyBar?.let { " eot_early_bar=%.2f".format(Locale.US, it) }.orEmpty()
         return "eot_ms=${end.silenceMs} eot_reason=${end.reason.wire} " +
             "eot_longest_silence_ms=${end.longestSilenceMs} st_checks=${end.scores.size} " +
             "st_scores=${scores.ifEmpty { "none" }}$early"

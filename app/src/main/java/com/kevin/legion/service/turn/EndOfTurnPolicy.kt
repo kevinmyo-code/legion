@@ -34,10 +34,18 @@ package com.kevin.legion.service.turn
  *   once if that is already past), [Reason.EARLY]. On the A25 at 4 threads the first verdict lands at
  *   288-416 ms of silence (2026-11-20 cloud session, n=23), so this saves about 0.1-0.2 s against
  *   [FINISHED_MS]. The threshold sits above the two verdicts talked past in that session (0.94) and
- *   below the clear turns (0.97-0.98). The policy never sees words (the cloud's STT runs after the
- *   end), so the score alone guards a mid-sentence pause: a silence that already
- *   heard "not done" keeps the [finishedMs] rule however high a later check scores, and a verdict
- *   that lands at or after [finishedMs] (a slow phone) ends exactly as before.
+ *   below the clear turns (0.97-0.98). On the score alone it guards a mid-sentence pause: a silence
+ *   that already heard "not done" keeps the [finishedMs] rule however high a later check scores, and
+ *   a verdict that lands at or after [finishedMs] (a slow phone) ends exactly as before.
+ * - **A lower bar when his words agree (Kevin 2026-12-07, "drop the 95% bar to around 80%"):** the
+ *   first verdict also counts as clear at [EARLY_THRESHOLD_WORDS] when the turn has at least
+ *   [SHORT_SPEECH_MS] of speech AND [wordsFinished] says his words so far read as finished
+ *   ([TurnWords]: the streaming transcriber's guess, caught up, not ending on "and", "the", "to"...).
+ *   Not on the score alone: every false early end on record scored 0.94 (two talked past on
+ *   2026-11-20, two short-start fragments on 12-04), so 0.80 alone would bring both back. The
+ *   short-start half is closed by the speech floor (those were 0.2-0.4 s), the dangling-word half by
+ *   the words. Without a streamed guess (batch speech-to-text, the laptop, Live) [wordsFinished] is
+ *   false and the bar stays [EARLY_THRESHOLD]. Logged as `eot_early_bar=` beside `eot_early=1`.
  * - **A short start waits (12-04, Kevin's split requests):** with [finishedMs] on, a turn with under
  *   [SHORT_SPEECH_MS] of speech whose "done" is not clear ends at [SHORT_END_MS] of silence,
  *   [Reason.SHORT], not at [finishedMs]. Not clear: the silence's first verdict scored under
@@ -64,6 +72,11 @@ internal class EndOfTurnPolicy(
     private val earlyEnd: Boolean = false,
     /** Alfred waits for an answer now (a question, a confirm): a short start does not wait. Live: never. */
     private val answerExpected: () -> Boolean = { false },
+    /**
+     * His words so far read as finished ([TurnWords]); asked only for a first verdict between
+     * [EARLY_THRESHOLD_WORDS] and [EARLY_THRESHOLD]. False (the score-alone bar) without a streamed guess.
+     */
+    private val wordsFinished: () -> Boolean = { false },
 ) {
 
     enum class Reason(val wire: String) {
@@ -85,6 +98,8 @@ internal class EndOfTurnPolicy(
             val silenceMs: Int,
             val scores: List<Score>,
             val longestSilenceMs: Int = silenceMs,
+            /** The bar the early end cleared ([EARLY_THRESHOLD] or [EARLY_THRESHOLD_WORDS]); null when not early. */
+            val earlyBar: Float? = null,
         ) : Action
         /** Speech came back during the silence; anything pending was cancelled. */
         data class SpeechResumed(val afterSilenceMs: Int) : Action
@@ -109,6 +124,9 @@ internal class EndOfTurnPolicy(
 
     /** Smart Turn said "done" before the base, and [finishedMs] is on: the silence that ends the turn. */
     private var finishAtMs: Int? = null
+
+    /** The bar the pending early end cleared, for its line ([Action.EndActivity.earlyBar]). */
+    private var earlyBar: Float? = null
     // This turn: a hold carried a silence past the base at least once, and the longest silence seen.
     private var extendedThisTurn = false
     private var longestSilenceMs = 0
@@ -187,7 +205,7 @@ internal class EndOfTurnPolicy(
         val first = !anyResult
         anyResult = true
         val done = score >= THRESHOLD
-        if (done && finishedApplies(first)) return finish(clear = first && score >= EARLY_THRESHOLD)
+        if (done && finishedApplies(first)) return finish(if (first) clearBar(score) else null)
         return when {
             // The verdict that matters for the base: only a "not done" before baseMs holds.
             first && !done && silenceMs < baseMs -> {
@@ -257,18 +275,31 @@ internal class EndOfTurnPolicy(
         finishedMs < baseMs && silenceMs < baseMs && (first || hold)
 
     /**
-     * [clear]: the silence's first verdict, scoring high. It ends early only if it beat [finishedMs];
-     * a verdict that is not clear (a low first score, or "done" after "not done") on a short start
-     * waits [SHORT_END_MS], unless no wait applies to this turn ([shortMayWait]).
+     * The bar a silence's FIRST verdict of [score] clears, or null when it is not clear: [EARLY_THRESHOLD]
+     * on the score alone, or [EARLY_THRESHOLD_WORDS] on a turn past the short start whose words read
+     * as finished ([wordsFinished], asked only in that band).
      */
-    private fun finish(clear: Boolean): List<Action> {
+    private fun clearBar(score: Float): Float? = when {
+        score >= EARLY_THRESHOLD -> EARLY_THRESHOLD
+        score >= EARLY_THRESHOLD_WORDS && speechMs >= SHORT_SPEECH_MS && wordsFinished() -> EARLY_THRESHOLD_WORDS
+        else -> null
+    }
+
+    /**
+     * [bar]: the silence's first verdict cleared it ([clearBar]). Such a verdict ends early only if it
+     * beat [finishedMs]; a verdict that is not clear (a low first score, or "done" after "not done") on
+     * a short start waits [SHORT_END_MS], unless no wait applies to this turn ([shortMayWait]).
+     */
+    private fun finish(bar: Float?): List<Action> {
         hold = false
+        val clear = bar != null
         val at = when {
             earlyEnd && clear && silenceMs < finishedMs -> EARLY_MS
             !clear && shortMayWait && speechMs < SHORT_SPEECH_MS -> SHORT_END_MS
             else -> finishedMs
         }
         finishAtMs = at
+        earlyBar = bar.takeIf { at == EARLY_MS }
         return if (silenceMs >= at) end(finishReason(at)) else emptyList()
     }
 
@@ -306,7 +337,10 @@ internal class EndOfTurnPolicy(
     }
 
     private fun end(reason: Reason): List<Action> {
-        val action = Action.EndActivity(reason, silenceMs, scores.toList(), maxOf(longestSilenceMs, silenceMs))
+        val action = Action.EndActivity(
+            reason, silenceMs, scores.toList(), maxOf(longestSilenceMs, silenceMs),
+            earlyBar = earlyBar.takeIf { reason == Reason.EARLY },
+        )
         phase = Phase.IDLE
         resetSilence()
         extendedThisTurn = false
@@ -318,6 +352,7 @@ internal class EndOfTurnPolicy(
         silenceMs = 0
         hold = false
         finishAtMs = null
+        earlyBar = null
         anyResult = false
         inFlight = null
     }
@@ -337,6 +372,12 @@ internal class EndOfTurnPolicy(
 
         /** A first verdict at or above this ends the cascade's turn at [EARLY_MS] (Pipecat ends on > 0.5). */
         const val EARLY_THRESHOLD = 0.95f
+
+        /**
+         * The early bar when his words agree ([wordsFinished]) on a turn past the short start; under it,
+         * or without the words, [EARLY_THRESHOLD] holds (Kevin 2026-12-07: "around 80%").
+         */
+        const val EARLY_THRESHOLD_WORDS = 0.80f
 
         /** The least silence an early end takes; a verdict landing sooner waits for it. */
         const val EARLY_MS = 300

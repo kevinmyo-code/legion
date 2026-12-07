@@ -8428,3 +8428,16 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Checked:** every change takes reads away, with one difference kept: any whitespace between words is made one space, so a sentence with two spaces, a tab or a line break where one space goes reads what the table before the fix read for the same words single-spaced (keeping the runs would have lost that table's reads for a sentence with one doubled space). `server/tests/test_router_reads_no_widening.py` runs a generated grammar (`server/tests/router_reads_grammar.py`, hand-written rows and rows spelled from the table's own patterns) through the router, wide reads off and on, and fails on any other read, or any answer said by code, that the table before the fix (b5822c153) did not make for the same words; that table's picks are a committed snapshot, rewritten by `tools/router_reads_base_snapshot.py`, and the test fails when the snapshot's header line names any other commit (it checks that line, not that the picks were made at that commit). Each of three review rounds found a widening the tests of the day did not catch: round 1 a homework ask with "tonight" ("any homework due tonight"), round 2 an act word taken for a name ("Cancel, what's on my calendar today"), round 3 "whats on the agenda", code saying "whats overdue" and a span beside a week or weekday ask. So the spelled rows were added: a branch added to a pattern is tested the day it lands. The router corpus and every recorded eval sentence were compared too. The limits of ADR 0097 (reads only, no read-through tool, nothing that leaves the engine, nothing spoken verbatim, never a recruiter) are unchanged. There was no free-text search read on the engine to remove.
 - **Cost:** some right reads go too ("what's due today for chemistry", "is my physics lab due tomorrow", "any assignments due", "read me everything on my calendar this week", "is the Ranger due for service"); the model answers them in two rounds, as before router reads. voice21's recorded to-do case no longer reads the calendar first. fleet's recorded "is the Ranger due for service?" answered from the read it no longer gets, so it is out of the cassette until a live re-record.
 - ADR 0097 gains a dated fix section; ADR 0105's open defect is marked fixed.
+
+## 2026-12-07 - Voice: answers start on the streamed guess, and a lower early bar when his words agree (Kevin)
+
+- **Ruling (Kevin):** *"can u take on 1 and 2?"*, replying to two ideas for the wait after he stops
+  talking: start the model on his words while the turn is still deciding, and drop Smart Turn's
+  early bar from 0.95 to around 0.80.
+- **Recorded by the builder, not ruled:** 0.80 applies only with at least 600 ms of speech and the
+  streamed guess reading finished; 0.95 stays on the score alone, because every false early end on
+  record scored 0.94. Drafts on the streamed guess reuse the "Answer sooner" setting, cap at three an
+  utterance, and are kept only on the same words. Details in ADR 0064's 2026-12-07 amendment.
+- **Cost:** up to three extra text-model calls an utterance when a guess changes; no extra
+  transcription.
+

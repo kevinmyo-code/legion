@@ -61,6 +61,13 @@ internal class TurnTaker(
          * did before the short start's wait ([EndOfTurnPolicy], r1 F3). Asked when speech starts. Live: false.
          */
         fun answerExpected(): Boolean = false
+
+        /**
+         * His words so far read as finished ([TurnWords]), from a streaming transcriber's running
+         * guess: a clear-enough Smart Turn "done" may then end the turn at the lower early bar
+         * ([EndOfTurnPolicy.EARLY_THRESHOLD_WORDS]). Asked at a first verdict in that band. Live: false.
+         */
+        fun wordsLookFinished(): Boolean = false
     }
 
     private val lock = Any()
@@ -73,6 +80,7 @@ internal class TurnTaker(
         finishedMs = endFinishedMs,
         earlyEnd = config.earlyEnd,
         answerExpected = { sink.answerExpected() },
+        wordsFinished = { sink.wordsLookFinished() },
     )
     private val earlyEnds = EarlyEndWatch()
     private val gate = BargeInGate()

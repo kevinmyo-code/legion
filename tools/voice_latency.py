@@ -13,7 +13,7 @@ The phone writes these lines from GeminiLiveSession / LiveToolbox (see LiveLaten
         st_scores=<score@asked>arrived,...>  silence before the phone's activityEnd (local end of turn);
                                            extended = a Smart Turn hold carried some silence of the
                                            turn past 700 ms; st_scores holds the last 4 checks only;
-                                           early adds eot_early=1 score=<p>
+                                           early adds eot_early=1 score=<p> eot_early_bar=<0.95|0.80>
     eot_reply_ms=<n>                       the phone's activityEnd to first reply audio
     st_score=<p> st_asked_at_ms=<n> st_arrive_ms=<n> st_feat_ms=<n> st_infer_ms=<n> ...
                                            one Smart Turn check; asked/arrived are ms of silence

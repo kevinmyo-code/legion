@@ -51,6 +51,19 @@ class EndOfTurnLineTest {
     }
 
     @Test
+    fun `an early end names the bar it cleared, 0_80 with his words, 0_95 on the score alone`() {
+        val words = EndActivity(
+            Reason.EARLY, silenceMs = 320, scores = listOf(Score(0.86f, 192, 288)), earlyBar = 0.80f,
+        )
+        val line = EndOfTurnLine.of(words)
+        assertTrue(line, line.endsWith("eot_early=1 score=0.86 eot_early_bar=0.80"))
+        val alone = EndActivity(
+            Reason.EARLY, silenceMs = 320, scores = listOf(Score(0.97f, 192, 288)), earlyBar = 0.95f,
+        )
+        assertTrue(EndOfTurnLine.of(alone).endsWith("eot_early=1 score=0.97 eot_early_bar=0.95"))
+    }
+
+    @Test
     fun `the line is keys and numbers only`() {
         val end = EndActivity(Reason.EXTENDED, silenceMs = 900, scores = listOf(Score(0.4567f, 192, 700)))
         val pairs = (EndOfTurnLine.of(end) + " " +

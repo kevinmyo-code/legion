@@ -181,3 +181,27 @@ none (Kevin, 2026-11-19, Q2).
   the phone sends it until a turn that carried it is answered.
 - The trigger rules, the echo floor, the warm-up and the self-interrupt verdict are unchanged. Live
   is unchanged. Code: `service/cascade/BargeHold.kt`.
+
+## Amendment, 2026-12-07: a lower early bar when his words agree, and answers start on the streamed guess
+
+Kevin, asked about the wait after he stops talking: *"can u take on 1 and 2?"* (1: start thinking
+early, 2: drop the 95% bar to around 80%). Cascade only; Live and the laptop voice are unchanged.
+
+- **The lower bar:** the first verdict of a silence also counts as clear at **>= 0.80** when the turn
+  has at least 600 ms of speech AND the streaming transcriber's running guess has caught up with his
+  last speech and does not end on a word that leaves the sentence open ("and", "the", "to", "my", a
+  filler...; `service/turn/TurnWords.kt`). Otherwise the bar stays **0.95**. Logged
+  `eot_early_bar=0.80` or `0.95` beside `eot_early=1`.
+- **Why not 0.80 on the score alone:** every false early end on record scored 0.94 (the two talked
+  past on 2026-11-21, the two short-start fragments on 12-04). The 600 ms floor closes the short-start
+  shape; the words close the mid-sentence pause. Without a streamed guess (batch speech-to-text,
+  another language) the words never agree and nothing changes.
+- **Answers start on the guess:** with "Answer sooner" on and streamed speech-to-text, the model is
+  asked on the running guess after 300 ms of quiet, and again at the end of turn if nothing started in
+  the pause. Nothing is heard and no tool runs until the final transcript says the same words
+  (case and punctuation aside); speech after the draft started, or a guess that changes, drops it.
+  At most three drafts an utterance, each one text-model call and no second transcription; a dropped
+  one is costed as discarded (`spec_start trigger=stream`, `spec_kept`, `spec_discard reason=`).
+- **Not measured yet:** a guess that lags a whole word behind his speech can still pass the words
+  check. `eot_early_resumed=1` in a drive log, read with `eot_early_bar=0.80`, gives the real false-end
+  rate of the lower bar. Off switches: "End clear turns sooner" (both bars) and "Answer sooner".
