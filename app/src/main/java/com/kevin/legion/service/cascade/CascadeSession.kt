@@ -1375,10 +1375,12 @@ internal class CascadeSession(
                 // A held one neither starts nor drafts: a cough is not worth a speculative answer.
                 if (!held) {
                     onUserTurnStart()
-                    // No drafts for a turn the engine hears (plan 1119 row 25), nor for one transcribed
-                    // while he speaks: one transcriber per utterance.
+                    // No drafts for a turn the engine hears (plan 1119 row 25). One transcriber per
+                    // utterance: a streamed one drafts on the stream's running guess, never on a second
+                    // transcription (2026-12-07).
                     val cloud = b.kind == SpeechBackend.Kind.CLOUD
                     if (CascadeRules.cloudDrafts(speculate, cloud, u.engine != null, u.streamed)) watchCloudSilence(u)
+                    if (CascadeRules.streamDrafts(speculate, cloud, u.engine != null, u.streamed)) watchStreamGuess(u)
                     if (cloud && u.engine == null && streamStt == CascadeRules.STREAM_LANGUAGES) {
                         LiveLatency.log(LiveLatency.TAG, "stt_stream_skip id=${u.id} reason=languages")
                     }
@@ -1416,6 +1418,10 @@ internal class CascadeSession(
             } else {
                 u.end()
             }
+            // Streamed: his final is a few hundred ms away, so a draft on the guess as it stands now (one
+            // that did not already start in the pause, an early end lands at 300 ms) still saves that wait.
+            // Queued on the loop ahead of the turn's own end, so the turn finds it.
+            if (u.draftsOnGuess) scope.launch(loop) { draftOnGuess(u, atEnd = true) }
             val at = System.currentTimeMillis()
             val source = plan?.phoneEnd ?: CascadeRules.EotSource.PHONE_DETECTOR
             scope.launch(loop) { onTurnEnd(u, at, source, null) }
@@ -4536,6 +4542,48 @@ internal class CascadeSession(
     }
 
     /**
+     * Streamed speech-to-text's early signal (2026-12-07, Kevin: "start thinking early"): after
+     * [SpeculationRules.CLOUD_SILENCE_MS] of quiet the model is asked on the stream's running guess
+     * ([StreamGuess]), and at the end of turn if no draft started in the pause ([sendActivityEnd]).
+     * No second transcription is paid for. The draft is kept only when the final says the same words
+     * ([TurnDraft.sameTurn]); a guess that changes drops it and may start another, up to
+     * [SpeculationRules.MAX_STREAM_DRAFTS] an utterance.
+     */
+    private fun watchStreamGuess(u: TurnUtterance) {
+        u.draftsOnGuess = true
+        specPollJob?.cancel()
+        specPollJob = scope.launch(loop) {
+            while (currentUtt === u && !closing.get()) {
+                delay(SpeculationRules.CLOUD_POLL_MS)
+                if (currentUtt !== u) break
+                draftOnGuess(u, atEnd = false)
+            }
+        }
+    }
+
+    /** One look at [u]'s running guess: keep, drop or start the draft on it. Runs on [loop]. */
+    @Suppress("ReturnCount") // one exit per reason not to draft
+    private fun draftOnGuess(u: TurnUtterance, atEnd: Boolean) {
+        val g = u.guess ?: return
+        val heard = (carry + " " + g.text).trim()
+        draft?.takeIf { it.utt === u }?.let { d ->
+            // Same words: the draft stands. Others: a later word came in, so it is of half his turn.
+            if (d.sameTurn(heard)) return
+            discardDraft("guess_changed")
+        }
+        val last = lastLocalSpeechAtMs
+        val quiet = last > 0 && System.currentTimeMillis() - last >= SpeculationRules.CLOUD_SILENCE_MS
+        if (!atEnd && !quiet) return
+        if (!draftable(heard) || draftRefusal() != null) return
+        if (!u.spendCloudDraft(SpeculationRules.MAX_STREAM_DRAFTS)) return
+        // Holding his last speech: any speech after it drops the draft ([onLocalSpeech]).
+        val next = TurnDraft(u, TurnDraft.TRIGGER_STREAM, System.currentTimeMillis(), speechAtSnapshotMs = last)
+        discardDraft("superseded")
+        draft = next
+        startDraftAnswer(next, heard)
+    }
+
+    /**
      * The cloud voice's whole-clip transcriber, or null on another backend. Every caller that pushes
      * kept audio at once uses it: the streaming transcriber is only ever fed live by the mic.
      */
@@ -4580,6 +4628,8 @@ internal class CascadeSession(
         return when {
             !speculate -> "off"
             u.backend.kind != SpeechBackend.Kind.CLOUD -> "not_cloud"
+            // The stream's final is the transcript; its answer drafts report on `spec_kept`/`spec_discard`.
+            u.streamed -> "streamed"
             d == null -> if (u.cloudDraftBudgetLeft) "none_started" else "budget_spent"
             d.utt !== u -> "other_utterance"
             d.stt == null -> "no_transcript_draft"
@@ -4608,7 +4658,7 @@ internal class CascadeSession(
         val reason = when {
             d.utt !== u -> "other_utterance"
             answer == null -> if (d.audioConfirmed) null else "no_answer"
-            !SpeculationRules.sameText(d.heard.orEmpty(), heard) -> "text_changed"
+            !d.sameTurn(heard) -> "text_changed"
             d.historySize != history.size || d.preamble != turnPreamble() -> "context_changed"
             answer.unusableReason != null -> answer.unusableReason
             else -> null

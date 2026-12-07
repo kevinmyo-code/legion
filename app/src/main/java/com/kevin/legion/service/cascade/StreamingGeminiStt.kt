@@ -34,9 +34,14 @@ import java.util.concurrent.atomic.AtomicInteger
  * fault before the batch call starts, so an overlapping utterance does not pay it too. A setup refused
  * with `customVocabulary` on it goes again once without it ([SttStreamBreaker.plainSetup]).
  *
- * Interim text is never a transcript: it lives in the utterance's actor only, to notice a session that
- * disagrees with itself. The key rides on the socket's URL ([LiveSttWire.url]); no log line carries the
- * key, the URL or an upstream message, only the tokens of [LiveSttWire.category] and the ones below.
+ * Interim text is never a transcript: the final is the only text that reaches the model as his words.
+ * The running guess ([Utterance.guess], finals so far plus the interim) is read for two things only,
+ * as the engine's draft-start reads it (`server/agents/legion/preempt.py`): a speculative answer may
+ * START on it, kept only if the final says the same words ([SpeculationRules.sameWords]), and a turn's
+ * early end may lean on it ([com.kevin.legion.service.turn.EndOfTurnPolicy.EARLY_THRESHOLD_WORDS]).
+ *
+ * The key rides on the socket's URL ([LiveSttWire.url]); no log line carries the key, the URL or an
+ * upstream message, only the tokens of [LiveSttWire.category] and the ones below.
  *
  * One `stt_stream` line per utterance; `tools/stt_stream_check.py` reads it.
  */
@@ -57,6 +62,8 @@ internal class StreamingGeminiStt(
     private val finalTimeoutMs: Long = LiveSttWire.FINAL_TIMEOUT_MS,
     private val promptFinalMs: Long = LiveSttWire.PROMPT_FINAL_MS,
     private val capBytes: Int = TurnUtterance.KEEP_CAP_BYTES,
+    /** Wall clock, for [StreamGuess.atMs]: compared with the phone's last speech, which is wall clock too. */
+    private val wallNow: () -> Long = System::currentTimeMillis,
 ) : SpeechToText {
     override val endsTurns = false
     private val ids = AtomicInteger(-1)
@@ -92,8 +99,18 @@ internal class StreamingGeminiStt(
         /** Why the utterance was stopped from outside ([cancel], a [result] timeout), for its line. */
         @Volatile private var stopped: String? = null
 
+        /**
+         * The running guess of his words while he speaks, or null before the first one. Never his
+         * transcript ([StreamGuess]); stops changing once the end goes to the service.
+         */
+        @Volatile var guess: StreamGuess? = null
+            private set
+
         private val job: Job = scope.launch {
-            val actor = Actor(id, streamKey, audioCh, inbox, { endAt }, { stopped })
+            val onGuess: (String) -> Unit = { text ->
+                if (text != guess?.text) guess = StreamGuess(text, wallNow())
+            }
+            val actor = Actor(id, streamKey, audioCh, inbox, { endAt }, { stopped }, onGuess)
             try {
                 val r = try {
                     actor.run()
@@ -147,6 +164,8 @@ internal class StreamingGeminiStt(
         private val inbox: Channel<LiveSttHeard>,
         private val endAt: () -> Long,
         private val stopped: () -> String?,
+        /** The running guess changed (only until the end signal is sent). */
+        private val onGuess: (String) -> Unit,
     ) {
         private val held = ByteArrayOutputStream()
         private var socket: WireSocket? = null
@@ -164,6 +183,9 @@ internal class StreamingGeminiStt(
         private var sentBeforeEnd = 0L
         private val finals = mutableListOf<String>()
         private var interim = ""
+
+        /** The interim words not yet final, for the guess: a final ends the interim it settled. */
+        private var tail = ""
         private var interimSeen = false
         private val usages = mutableListOf<JSONObject>()
         private var openAt: Long? = null
@@ -336,6 +358,12 @@ internal class StreamingGeminiStt(
                         interimSeen = true
                     }
                     m.final?.let { finals.add(it) }
+                    if (m.final != null) tail = ""
+                    m.interim?.let { tail = it }
+                    // Up to the end signal (the drain at the end included): after it, only the final counts.
+                    if (endSentAt == null && (m.interim != null || m.final != null)) {
+                        StreamGuess.of(finals, tail).takeIf { it.isNotEmpty() }?.let(onGuess)
+                    }
                     return m.complete
                 }
             }
@@ -592,5 +620,31 @@ internal class StreamingGeminiStt(
 
         /** Fallbacks after the service did answer (or the phone chose not to wait): not a failed call. */
         private val ANSWERED = setOf(QUIET, NO_WORDS_HEARD, EMPTY_FINAL, SECOND_OPINION)
+    }
+}
+
+/**
+ * The streaming transcriber's running guess of his words ([StreamingGeminiStt.Utterance.guess]) and
+ * when it last changed, by the wall clock. **Never a transcript:** a speculative answer may start on
+ * it and is kept only when the final says the same words; the early end of a turn may lean on it.
+ */
+internal data class StreamGuess(val text: String, val atMs: Long) {
+    companion object {
+        private val SPACES = Regex("\\s+")
+
+        /**
+         * The finals heard before the end (appended segments), then the interim (the words not yet
+         * final). The service's guide does not say whether an interim repeats the finals before it, so
+         * an interim that already starts with them stands alone, and either way no word is counted twice.
+         */
+        fun of(finals: List<String>, interim: String): String {
+            val done = finals.joinToString("")
+            val joined = when {
+                done.isBlank() -> interim
+                SpeculationRules.sameWordsPrefix(done, interim) -> interim
+                else -> done + interim
+            }
+            return SPACES.replace(joined, " ").trim()
+        }
     }
 }

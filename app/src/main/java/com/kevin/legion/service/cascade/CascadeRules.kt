@@ -25,6 +25,13 @@ internal object CascadeRules {
     fun cloudDrafts(speculate: Boolean, cloud: Boolean, engineHears: Boolean, streamed: Boolean): Boolean =
         speculate && cloud && !engineHears && !streamed
 
+    /**
+     * A streamed utterance drafts on the stream's own running guess instead ([StreamGuess], 2026-12-07):
+     * the same setting, never for a turn the engine hears, and no second transcription.
+     */
+    fun streamDrafts(speculate: Boolean, cloud: Boolean, engineHears: Boolean, streamed: Boolean): Boolean =
+        speculate && cloud && !engineHears && streamed
+
     const val STREAM_ON = "on"
     const val STREAM_OFF = "off"
     const val STREAM_LANGUAGES = "languages"
