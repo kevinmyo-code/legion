@@ -8457,3 +8457,23 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
   before the first wait line more often, since that line comes later. The existing cut of a playing
   wait line when the answer's audio is in with more than 300 ms of the line left (DeadAir,
   2026-11-21) is unchanged; put to Kevin.
+
+
+## 2026-12-07 - Voice: Alfred's today snapshot; reads answered from it, tools for writes (Kevin)
+
+- **Ruling (Kevin):** *"can't we like prepare the data beforehand? Like things like my day, my
+  classes, my list, and then the model doesn't need to do a tool call"*, then *"Yes the snapshot
+  should refresh on a schedule too"*, *"That should cut data lookups. Only write and amend and delete
+  should tool right after this"* and, on the proposal in #572, *"Good, do it and deploy after"*.
+- **Change:** ADR 0093's agenda block widens into a today snapshot (`TodaySnapshot`,
+  `SnapshotBlock`): today's agenda as before, the next six days' events and due work, open
+  reminders, the open to-do list, the grocery list and the other checklists' names. Kept warm in
+  memory (app start, the 10-minute greeting timer while the screen is on, screen on and unlock, a
+  wake onset, after every conversation); a conversation uses the kept copy when it is under 30
+  minutes old and from today, else reads it at open as before. After a write it is read again and
+  used once the change shows in the phone's data; until then it stays withdrawn.
+- **Recorded by the builder, not ruled:** the snapshot rides in his turns, never in the cached
+  prefix, so a refresh never changes the context cache (a create is about 13,500 tokens). The
+  coordinator's first description put it in the prefix; Kevin's "do it" was to the issue's proposal,
+  which says why not. Reads outside the snapshot (history, search, money, memory, the car, the body,
+  weather, mail, news) keep their read tools. Router reads (ADR 0097) are unchanged.

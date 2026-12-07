@@ -3,6 +3,7 @@ package com.kevin.legion.service.cascade
 import com.kevin.legion.calendar.DueList
 import com.kevin.legion.calendar.DueSummary
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -64,12 +65,20 @@ internal object AgendaBlock {
     /** What the phone read for today ([com.kevin.legion.calendar.CalendarWindowRead.today]). */
     data class Snapshot(val events: List<AgendaEvent>, val due: DueSummary, val readAtMs: Long)
 
-    /** The block from [s], as of its read; times on [zone]'s clock. */
-    fun render(s: Snapshot, zone: ZoneId): String {
+    /**
+     * The block from [s], as of its read; times on [zone]'s clock. [aheadUntil]: the last day the
+     * today snapshot ([SnapshotBlock]) also lists, so only days after it send the model to the tool.
+     */
+    fun render(s: Snapshot, zone: ZoneId, aheadUntil: LocalDate? = null): String {
         val readAt = Instant.ofEpochMilli(s.readAtMs).atZone(zone)
         val at = hhmm(readAt.toLocalTime())
         val day = readAt.toLocalDate()
         val dayName = day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)
+        val otherDays = if (aheadUntil == null) {
+            "any other day or range (tomorrow, this week), for work due after today"
+        } else {
+            "any day after $aheadUntil (the snapshot below lists the days up to it)"
+        }
         val lines = mutableListOf<String>()
         lines += "TODAY'S AGENDA, read from the phone's own calendar and to-do list at $at (today is " +
             "$dayName $day). It is what $TOOL returns for today, read at $at: today's events, open work " +
@@ -78,7 +87,7 @@ internal object AgendaBlock {
             "without a tool call; you may say it is as of $at. A plain \"what's due\" with no day named " +
             "means due today plus overdue: answer it from this block. When you say what he has today or " +
             "what is due, include the overdue work, and where a line says more are not listed, say how many. " +
-            "Call $TOOL for any other day or range (tomorrow, this week), for work due after today, for " +
+            "Call $TOOL for $otherDays, for " +
             "the full list behind an \"and N more\" line, and for anything not in this block. Every change " +
             "(complete, add, move, delete) goes through its tool, never through this block."
         lines += events(s.events, s.readAtMs, zone)

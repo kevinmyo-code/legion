@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-11-16
-amended: 2026-12-04
+amended: 2026-12-07
 decided-by: Kevin
 supersedes: []
 source: "[[decisions#2026-11-16 - Today's agenda rides in the voice turn: a bounded exception to pull-based tools (Kevin)]]"
@@ -11,6 +11,8 @@ tags: [adr]
 # 93. Today's agenda rides in the voice turn: a bounded exception to pull-based tools
 
 ## Standing
+
+**AMENDED 2026-12-07 (Kevin, #572): the block widens into Alfred's today snapshot, and reads are answered from it.** *"prepare the data beforehand ... my day, my classes, my list"*, *"the snapshot should refresh on a schedule too"*, *"Only write and amend and delete should tool right after this"*, *"do it and deploy after"*. The snapshot (`service/cascade/TodaySnapshot.kt`, rendered by `service/cascade/SnapshotBlock.kt`) is this block plus the next six days' calendar events and due work, open reminders, the open to-do list, the grocery list and the other checklists' names, all phone data, each part as facts, EMPTY or COULD NOT BE READ, each list capped with its true count. A question about anything in it is answered with no tool call; a read tool is for what is not in it; every change goes through its tool. It is kept warm in memory (app start, the greeting timer while the screen is on, screen on and unlock, a wake onset, after each conversation) and used at open when under 30 minutes old and from today, else read at open as before. After a write it is read again and used once the change shows in the phone's data; until then it stays withdrawn. Still in his turns, never in the cached prefix. "No other domain may cite it" now reads: no domain outside the snapshot may cite it. The retirement clause below (router reads replacing the block) no longer holds: router reads stay for exact sentences, and the snapshot covers everything else.
 
 **AMENDED 2026-12-04 by [[0105-on-the-phone-the-brain-and-speech-stay-on-the-phone]]:** the phone loop stays, so the block does not retire with it. By plan pick Q1(c), accepted by Kevin (*"go with ur pick"*), the block stays until router reads on the phone cover today's asks, then retires.
 

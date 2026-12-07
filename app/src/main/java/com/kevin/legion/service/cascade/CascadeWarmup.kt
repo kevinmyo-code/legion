@@ -66,12 +66,17 @@ internal object CascadeWarmup {
         scope.launch {
             delay(START_DELAY_MS)
             CascadePrep.prepare(ctx, "start")
+            TodaySnapshot.refresh(ctx, "start")
             GreetingFactory.prefetch(ctx, "start")
             // The greeting's facts pack, kept fresh while the screen is on (a dark screen asks
             // for nothing; the onset and the tap still refresh it).
             while (true) {
                 delay(GreetingPackCache.TIMER_MS)
-                if (screenOn(ctx)) GreetingFactory.prefetch(ctx, "timer")
+                if (screenOn(ctx)) {
+                    GreetingFactory.prefetch(ctx, "timer")
+                    // Alfred's today snapshot on the same beat (#572: "refresh on a schedule too").
+                    TodaySnapshot.refresh(ctx, "timer")
+                }
                 // Listening check-ins look on the same beat (alfred-greets ticket 03).
                 CheckIns.evaluate(ctx, CheckInMoments.Trigger.TICK)
             }
@@ -88,6 +93,7 @@ internal object CascadeWarmup {
             override fun onReceive(context: Context, intent: Intent) {
                 val reason = if (intent.action == Intent.ACTION_USER_PRESENT) "unlock" else "screen_on"
                 GreetingFactory.prefetch(ctx, reason)
+                TodaySnapshot.refresh(ctx, reason)
                 if (intent.action == Intent.ACTION_USER_PRESENT) CheckIns.evaluate(ctx, CheckInMoments.Trigger.UNLOCK)
             }
         }
@@ -104,6 +110,7 @@ internal object CascadeWarmup {
         if (conversationOpen) return
         LiveLatency.log(LiveLatency.TAG, "wake_onset")
         CascadePrep.prepare(ctx, "onset")
+        TodaySnapshot.refresh(ctx, "onset")
         GreetingFactory.prefetch(ctx, "onset")
         if (missCooling(System.currentTimeMillis())) {
             LiveLatency.log(LiveLatency.TAG, "prewarm_skip reason=miss_cooldown")

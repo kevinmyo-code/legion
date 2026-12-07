@@ -442,7 +442,11 @@ class CascadeWiringTest {
         val s = session()
         // One source of truth (2026-11-16): the block reads what day read_calendar reads, no pack.
         val load = bodyOf(s, "loadAgenda")
-        assertTrue(load.contains("withTimeoutOrNull(AGENDA_WAIT_MS) { CalendarWindowRead.today(ctx, zone, nowMs) }"))
+        // The kept snapshot first (#572), else a bounded read now; the snapshot reads today as the tool does.
+        assertTrue(load.contains("val kept = TodaySnapshot.fresh(nowMs, zone)"))
+        assertTrue(load.contains("kept ?: withTimeoutOrNull(AGENDA_WAIT_MS) { TodaySnapshot.read(ctx, zone, nowMs) }"))
+        val snapshot = File(sourceRoot(), "service/cascade/TodaySnapshot.kt").readText()
+        assertTrue(snapshot.contains("today = part { CalendarWindowRead.today(context, zone, nowMs) }"))
         assertFalse(load.contains("GreetingFactory"))
         val toolbox = MainSource.read(MainSource.LIVE_TOOLBOX)
         assertTrue(toolbox.contains("com.kevin.legion.calendar.CalendarWindowRead.read(context, startMs, endMs, zone, nowMs)"))
@@ -450,6 +454,28 @@ class CascadeWiringTest {
         assertTrue(bodyOf(s, "agendaNow").contains("AgendaBlock.current("))
         // The greeting never waits for the agenda: it does not wait for the preamble at all.
         assertTrue(s.contains("awaitPrompt(liveContextWaitMs = 0)"))
+    }
+
+    @Test
+    fun `a write drops the kept snapshot and re-reads it, used only once the change shows`() {
+        val s = session()
+        val change = bodyOf(s, "noteChange")
+        assertTrue(change.contains("if (agendaChangedAt == null) agendaChangedAt = LocalTime.now()"))
+        assertTrue(change.contains("TodaySnapshot.invalidate()"))
+        assertTrue(change.contains("agendaFacts?.let { rereadAfterWrite(it) }"))
+        val reread = bodyOf(s, "rereadAfterWrite")
+        assertTrue(reread.contains("if (!read.sameFacts(before))"))
+        assertTrue(reread.indexOf("agendaRead = SnapshotBlock.render(read, zone)") < reread.indexOf("agendaChangedAt = null"))
+        assertTrue(reread.contains("if (agendaGen.get() != gen) return@launch"))
+    }
+
+    @Test
+    fun `the snapshot is kept warm on a schedule and at every moment the prompt is prepared`() {
+        val warm = File(sourceRoot(), "service/cascade/CascadeWarmup.kt").readText()
+        for (reason in listOf("\"start\"", "\"timer\"", "\"onset\"", "reason")) {
+            assertTrue(reason, warm.contains("TodaySnapshot.refresh(ctx, $reason)"))
+        }
+        assertTrue(session().contains("TodaySnapshot.refresh(ctx, \"close\")"))
     }
 
     @Test
