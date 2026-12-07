@@ -311,26 +311,26 @@ class StreamingGeminiSttTest {
             if (isSetup(it)) server(SETUP_COMPLETE)
             if (isAudio(it)) {
                 when (++audio) {
-                    1 -> server(interim("Remind"))
-                    2 -> server(segment("Remind me"))
-                    3 -> server(interim(" to call"))
+                    1 -> server(interim("Invented"))
+                    2 -> server(segment("Invented"))
+                    3 -> server(interim(" words"))
                 }
             }
             if (isEnd(it)) {
                 server(interim("Something else"))
-                // Final segments are appended: the end's final carries only the words after "Remind me".
-                server(final(" to call."))
+                // Final segments are appended: the end's final carries only the words after the first.
+                server(final(" words."))
             }
         }
         val u = r.stt.begin() as StreamingGeminiStt.Utterance
         runCurrent()
         say(u, *speech())
-        assertEquals("Remind me to call", u.guess?.text)
+        assertEquals("Invented words", u.guess?.text)
         u.end()
-        assertEquals("Remind me to call.", (u.result(30_000) as SttResult.Text).text)
+        assertEquals("Invented words.", (u.result(30_000) as SttResult.Text).text)
         // After the end signal the guess is frozen: a draft never starts on an after-the-end interim.
-        assertEquals("Remind me to call", u.guess?.text)
-        assertTrue(r.logs.none { it.contains("Remind") })
+        assertEquals("Invented words", u.guess?.text)
+        assertTrue(r.logs.none { it.contains("Invented") })
     }
 
     @Test
