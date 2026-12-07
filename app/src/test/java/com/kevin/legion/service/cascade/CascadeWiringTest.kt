@@ -278,9 +278,13 @@ class CascadeWiringTest {
         assertTrue("the prompt starts building before the mic and the line", build < openNow.indexOf("startMic()"))
         assertTrue(openNow.indexOf("speakScripted(") > openNow.indexOf("startMic()"))
         val prompt = bodyOf(s, "buildPrompt")
-        for (phase in listOf("open_base_ms=", "open_declarations_ms=", "open_live_context_ms=", "open_prefix_ready_ms=")) {
+        val phases = listOf("open_base_ms=", "open_declarations_ms=", "open_live_context kept=", "open_prefix_ready_ms=")
+        for (phase in phases) {
             assertTrue("buildPrompt no longer logs $phase", prompt.contains(phase))
         }
+        // The live context's own build logs its time; a copy kept ahead is taken first (2026-12-07).
+        assertTrue(bodyOf(s, "buildLiveContext").contains("open_live_context_ms="))
+        assertTrue(prompt.contains("LiveContextKeep.freshOrRunning()"))
         // The prefix never waits on the live context, and the open no longer creates the cache: it is
         // made from a conversation's second turn (cost cut 4), so a one-turn conversation pays none.
         val prefixPart = prompt.substring(prompt.indexOf("prefixReady ="), prompt.indexOf("preambleReady ="))
@@ -288,7 +292,8 @@ class CascadeWiringTest {
         assertFalse(prefixPart.contains("buildLiveContext("))
         assertTrue(bodyOf(s, "newTextLoop").contains("mayCreateCache = { userTurns.get() >= 2 }"))
         // The first turn and the greeting wait for it instead.
-        assertTrue(bodyOf(s, "answerTurn").contains("awaitPrompt()"))
+        assertTrue(bodyOf(s, "answerTurn").contains("awaitPromptFor(record)"))
+        assertTrue(bodyOf(s, "awaitPromptFor").contains("awaitPrompt()"))
         assertTrue(bodyOf(s, "speakGreeting").contains("awaitPrompt(liveContextWaitMs = 0)"))
         // A cancel while the prompt builds clears the turn and keeps his words.
         val answer = bodyOf(s, "answerTurn")
