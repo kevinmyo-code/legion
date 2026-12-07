@@ -69,11 +69,15 @@ internal class TurnUtterance(
     /** Another cloud draft may start: fewer than [SpeculationRules.MAX_CLOUD_DRAFTS] have. */
     val cloudDraftBudgetLeft: Boolean get() = cloudDrafts.get() < SpeculationRules.MAX_CLOUD_DRAFTS
 
-    /** Counts one cloud draft against the cap; false (and not counted) when the cap is spent. */
-    fun spendCloudDraft(): Boolean {
+    /**
+     * Counts one draft against [cap]; false (and not counted) when the cap is spent. One counter: an
+     * utterance drafts either from a draft transcription ([SpeculationRules.MAX_CLOUD_DRAFTS]) or, when
+     * streamed, from the running guess ([SpeculationRules.MAX_STREAM_DRAFTS]), never both.
+     */
+    fun spendCloudDraft(cap: Int = SpeculationRules.MAX_CLOUD_DRAFTS): Boolean {
         while (true) {
             val n = cloudDrafts.get()
-            if (n >= SpeculationRules.MAX_CLOUD_DRAFTS) return false
+            if (n >= cap) return false
             if (cloudDrafts.compareAndSet(n, n + 1)) return true
         }
     }
@@ -92,6 +96,12 @@ internal class TurnUtterance(
 
     /** Transcribed while he speaks ([StreamingGeminiStt]): no cloud draft may race it ([CascadeRules.cloudDrafts]). */
     val streamed: Boolean get() = (inner as? StreamingGeminiStt.Utterance)?.streaming == true
+
+    /** Answers may be drafted on this utterance's running guess ([CascadeRules.streamDrafts]); set at its start. */
+    @Volatile var draftsOnGuess = false
+
+    /** The streaming transcriber's running guess ([StreamGuess], never a transcript), or null. */
+    val guess: StreamGuess? get() = (inner as? StreamingGeminiStt.Utterance)?.takeIf { it.streaming }?.guess
 
     /** The audio sent so far, or null when this utterance keeps none. */
     fun keptAudio(): ByteArray? = if (keepAudio) synchronized(kept) { kept.toByteArray() } else null

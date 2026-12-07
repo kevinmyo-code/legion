@@ -53,8 +53,16 @@ internal object SpeculationRules {
     /** Under this much kept audio a draft transcription is not worth paying for. */
     const val CLOUD_MIN_AUDIO_BYTES = 400 * 32
 
+    /**
+     * Most drafts one streamed utterance may start ([StreamGuess]). Each costs one text-model call and
+     * no transcription (the stream is already paid for); a guess that changes after a draft started
+     * drops it and may start the next, so a late word costs one call, never a wrong answer.
+     */
+    const val MAX_STREAM_DRAFTS = 3
+
     private val TRAILING = Regex("[\\s.,!?;:…]+$")
     private val SPACES = Regex("\\s+")
+    private val NOT_WORD = Regex("[^\\p{L}\\p{N}_\\s']")
 
     /**
      * The words a draft was made from and the confirmed words are the same turn: identical after
@@ -66,6 +74,28 @@ internal object SpeculationRules {
     fun norm(s: String): String = SPACES.replace(TRAILING.replace(s.trim(), ""), " ")
 
     fun longEnough(text: String): Boolean = text.count { it.isLetterOrDigit() } >= MIN_CHARS
+
+    /**
+     * His words for a streamed draft's match, as the engine's draft-start matches them
+     * (`preempt.normalise`): case, punctuation and spacing do not count, the words and digits do. The
+     * stream's running guess and its final are two outputs of one service, and the final is often
+     * re-punctuated ("remind me to call mom" against "Remind me to call Mom."); that is the same turn.
+     */
+    fun words(s: String): String {
+        val t = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
+            .lowercase(java.util.Locale.ROOT).replace('\u2019', '\'')
+        return NOT_WORD.replace(t, " ").split(SPACES).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
+    /** A streamed draft's words and the final are the same turn ([words]). */
+    fun sameWords(draft: String, confirmed: String): Boolean = words(draft) == words(confirmed)
+
+    /** [whole] begins with every word of [start] ([words]); false when [start] has none. */
+    fun sameWordsPrefix(start: String, whole: String): Boolean {
+        val a = words(start)
+        val b = words(whole)
+        return a.isNotEmpty() && (b == a || b.startsWith("$a "))
+    }
 }
 
 /**
@@ -76,7 +106,10 @@ internal object SpeculationRules {
  */
 internal class TurnDraft(
     val utt: TurnUtterance,
-    /** `eot` (the laptop decided, flushing), `maybe` (the laptop's lower threshold), `silence` (cloud). */
+    /**
+     * `eot` (the laptop decided, flushing), `maybe` (the laptop's lower threshold), `silence` (cloud,
+     * a draft transcription), `stream` (cloud, the streaming transcriber's running guess).
+     */
     val trigger: String,
     val startedAtMs: Long,
     /** Cloud: the time of his last speech when the audio was taken; later speech means a new turn. */
@@ -87,6 +120,15 @@ internal class TurnDraft(
     @Volatile var stt: Deferred<SttResult>? = null
     @Volatile var sttHold: UsageHold? = null
     @Volatile var audioConfirmed = false
+
+    /** Started on the streaming transcriber's running guess: matched on [SpeculationRules.sameWords]. */
+    val streamed: Boolean get() = trigger == TRIGGER_STREAM
+
+    /** The final is this draft's turn: the same words, by the rule its trigger matches on. */
+    fun sameTurn(confirmed: String): Boolean {
+        val mine = heard.orEmpty()
+        return if (streamed) SpeculationRules.sameWords(mine, confirmed) else SpeculationRules.sameText(mine, confirmed)
+    }
     var historySize = -1
     var preamble = ""
     val resumed = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -97,6 +139,10 @@ internal class TurnDraft(
         if (!audioConfirmed) stt?.cancel()
         // A no-op when the transcript was already released as the turn's.
         sttHold?.release(discarded = true)
+    }
+
+    companion object {
+        const val TRIGGER_STREAM = "stream"
     }
 }
 

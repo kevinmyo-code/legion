@@ -305,6 +305,34 @@ class StreamingGeminiSttTest {
     }
 
     @Test
+    fun `the running guess follows his words until the end signal, then stops`() = runTest {
+        var audio = 0
+        val r = rig {
+            if (isSetup(it)) server(SETUP_COMPLETE)
+            if (isAudio(it)) {
+                when (++audio) {
+                    1 -> server(interim("Remind"))
+                    2 -> server(segment("Remind me"))
+                    3 -> server(interim(" to call"))
+                }
+            }
+            if (isEnd(it)) {
+                server(interim("Something else"))
+                server(final("Remind me to call."))
+            }
+        }
+        val u = r.stt.begin() as StreamingGeminiStt.Utterance
+        runCurrent()
+        say(u, *speech())
+        assertEquals("Remind me to call", u.guess?.text)
+        u.end()
+        assertEquals("Remind me to call.", (u.result(30_000) as SttResult.Text).text)
+        // After the end signal the guess is frozen: a draft never starts on an after-the-end interim.
+        assertEquals("Remind me to call", u.guess?.text)
+        assertTrue(r.logs.none { it.contains("Remind") })
+    }
+
+    @Test
     fun `under 200 ms is empty text with no end signal and no batch`() = runTest {
         val r = rig { if (isSetup(it)) server(SETUP_COMPLETE) }
         val u = r.stt.begin()
