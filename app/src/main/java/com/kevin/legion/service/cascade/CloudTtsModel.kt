@@ -1,7 +1,7 @@
 package com.kevin.legion.service.cascade
 
 /**
- * Which Gemini model speaks the cloud voice (Settings > Voice engine; 2026-12-04, to measure the
+ * Which model speaks the cloud voice (Settings > Voice engine; 2026-12-04, to measure the
  * lighter one against today's on the phone). [STANDARD] is the default, so nothing changes until he
  * picks [LIGHTER]. Read once per conversation ([VoiceEngineSettings.cloudModel]).
  *
@@ -18,7 +18,18 @@ enum class CloudTtsModel(val id: String, val wire: String, private val missing: 
         "gemini-3.8-flash-lite-tts",
         setOf(Character.UnicodeScript.MYANMAR, Character.UnicodeScript.THAI),
     ),
+
+    /**
+     * Cartesia Sonic (2026-12-07, Kevin: "i wanna try cartesia's free plan"), on his own Cartesia key
+     * ([VoiceEngineSettings.cartesiaKey]), with Gemini on Standard as its fallback ([CartesiaTts]). Not a
+     * Gemini model: [gemini] is what a Gemini request uses in its place. Which clips it speaks is
+     * [CartesiaWire.speaks], not [lacks].
+     */
+    CARTESIA("cartesia", CartesiaWire.MODEL, emptySet()),
     ;
+
+    /** The Gemini model a Gemini request uses for this choice: Standard for Cartesia, itself otherwise. */
+    val gemini: CloudTtsModel get() = if (this == CARTESIA) STANDARD else this
 
     /** True when [text] has a letter in a script this model does not speak. */
     fun lacks(text: String): Boolean =

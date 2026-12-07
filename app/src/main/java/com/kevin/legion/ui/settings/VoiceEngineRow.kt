@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.kevin.legion.service.cascade.CartesiaWire
 import com.kevin.legion.service.cascade.CascadeSession
 import com.kevin.legion.service.cascade.CascadeTimings
 import com.kevin.legion.service.cascade.CloudSpeechWire
@@ -71,6 +72,12 @@ fun VoiceEngineRow() {
     var voiceField by remember { mutableStateOf("") }
     var voiceNote by remember { mutableStateOf<String?>(null) }
     var cloudModel by remember { mutableStateOf(VoiceEngineSettings.cloudModel(context)) }
+    var cartesiaKey by remember { mutableStateOf("") }
+    var cartesiaKeySaved by remember { mutableStateOf(VoiceEngineSettings.hasCartesiaKey(context)) }
+    var cartesiaVoice by remember { mutableStateOf(VoiceEngineSettings.cartesiaVoice(context)) }
+    var cartesiaVoiceField by remember { mutableStateOf("") }
+    var cartesiaNote by remember { mutableStateOf<String?>(null) }
+    var cartesiaTesting by remember { mutableStateOf(false) }
     var spoken by remember { mutableStateOf(SpokenLanguages.load(context).map { it.name }.toSet()) }
 
     Surface(Modifier.fillMaxWidth(), tonalElevation = 1.dp) {
@@ -142,7 +149,7 @@ fun VoiceEngineRow() {
                                 voiceField = ""
                                 voiceNote = "Now using $wanted from the next conversation."
                             } else {
-                                voiceNote = "$wanted did not work with the ${cloudModel.id} model, " +
+                                voiceNote = "$wanted did not work with the ${cloudModel.gemini.id} model, " +
                                     "so the voice stays $voice."
                             }
                         }
@@ -187,6 +194,83 @@ fun VoiceEngineRow() {
                     },
                     label = cloudModelLabel(option),
                 )
+            }
+            // 2026-12-07: Cartesia Sonic, on his own Cartesia key, typed here and kept sealed on the phone.
+            if (cloudModel == CloudTtsModel.CARTESIA) {
+                Text(CARTESIA_NOTE, style = LegionType.stamp, color = sem.faint)
+                OutlinedTextField(
+                    value = cartesiaKey,
+                    onValueChange = { cartesiaKey = it },
+                    label = {
+                        Text(if (cartesiaKeySaved) "Cartesia API key (saved; type to replace)" else "Cartesia API key")
+                    },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = cartesiaVoiceField,
+                    onValueChange = { cartesiaVoiceField = it },
+                    label = { Text("Cartesia voice id (now ${cartesiaVoiceName(cartesiaVoice)})") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row {
+                    DeckButton(
+                        text = if (cartesiaTesting) "Testing..." else "Save and test",
+                        enabled = !cartesiaTesting && (cartesiaKeySaved || cartesiaKey.isNotBlank()),
+                        onClick = {
+                            val typedKey = cartesiaKey.trim()
+                            val typedVoice = cartesiaVoiceField.trim()
+                            if (typedKey.isNotEmpty() && !CartesiaWire.validKey(typedKey)) {
+                                cartesiaNote = CartesiaWire.failedWords("bad_key")
+                                return@DeckButton
+                            }
+                            if (typedVoice.isNotEmpty() && !CartesiaWire.validVoice(typedVoice)) {
+                                cartesiaNote = CartesiaWire.failedWords("bad_voice")
+                                return@DeckButton
+                            }
+                            if (typedKey.isNotEmpty()) {
+                                VoiceEngineSettings.setCartesiaKey(context, typedKey)
+                                cartesiaKeySaved = true
+                                cartesiaKey = ""
+                            }
+                            if (typedVoice.isNotEmpty()) {
+                                VoiceEngineSettings.setCartesiaVoice(context, typedVoice)
+                                cartesiaVoice = VoiceEngineSettings.cartesiaVoice(context)
+                                cartesiaVoiceField = ""
+                            }
+                            cartesiaTesting = true
+                            cartesiaNote = "Saved. Asking Cartesia for a test line..."
+                            scope.launch {
+                                val r = VoiceEngineSettings.testCartesia(
+                                    VoiceEngineSettings.cartesiaKey(context),
+                                    cartesiaVoice,
+                                )
+                                cartesiaNote = when (r) {
+                                    is VoiceEngineSettings.CartesiaTest.Spoke ->
+                                        "Cartesia works: first audio in ${r.firstAudioMs} ms. " +
+                                            "Used from the next conversation."
+                                    is VoiceEngineSettings.CartesiaTest.Failed ->
+                                        CartesiaWire.failedWords(r.token) + " Gemini speaks until it works."
+                                }
+                                cartesiaTesting = false
+                            }
+                        },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    DeckButton(
+                        text = "Remove key",
+                        enabled = cartesiaKeySaved,
+                        onClick = {
+                            VoiceEngineSettings.setCartesiaKey(context, "")
+                            cartesiaKeySaved = false
+                            cartesiaNote = "Key removed. Gemini speaks until you add one."
+                        },
+                    )
+                }
+                cartesiaNote?.let { Text(it, style = LegionType.stamp, color = sem.faint) }
             }
             // 2026-11-17: the languages he speaks. English always; each conversation starts in English
             // and switches when he asks ("speak Burmese"). Cloud voice only.
@@ -300,7 +384,20 @@ internal const val CLOUD_MODEL_NOTE =
 internal fun cloudModelLabel(model: CloudTtsModel): String = when (model) {
     CloudTtsModel.STANDARD -> "Standard"
     CloudTtsModel.LIGHTER -> "Lighter (cheaper, may answer sooner)"
+    CloudTtsModel.CARTESIA -> "Cartesia Sonic (trial, needs your Cartesia key)"
 }
+
+/** What Cartesia changes and what stays Gemini's (2026-12-07). */
+internal const val CARTESIA_NOTE =
+    "Cartesia speaks; Gemini still hears you and answers. Paste your Cartesia API key below; it stays " +
+        "on this phone, sealed, and is never shown again. Each character spoken uses one Cartesia credit " +
+        "(the free plan has 20,000 a month). If Cartesia fails, or a reply is not in plain English, Gemini " +
+        "speaks it in your Gemini voice. The short lines are made again in Cartesia's voice the first time. " +
+        "Applies from the next conversation."
+
+/** The default voice by its library name; any other by its id. */
+internal fun cartesiaVoiceName(voice: String): String =
+    if (voice == CartesiaWire.VOICE) "Archie" else voice
 
 /** What Settings calls each engine. */
 internal fun engineLabel(engine: VoiceEngine): String = when (engine) {

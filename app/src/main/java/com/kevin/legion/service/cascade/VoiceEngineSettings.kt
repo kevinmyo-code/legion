@@ -197,7 +197,8 @@ object VoiceEngineSettings {
         if (!VOICE_ID.matches(voice.trim())) return false
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         return try {
-            val tts = GeminiTts(transport, scope, voice = voice.trim(), allowFallback = false, model = model)
+            // The Gemini voice field is Gemini's: with Cartesia picked it is tried on Standard, its fallback.
+            val tts = GeminiTts(transport, scope, voice = voice.trim(), allowFallback = false, model = model.gemini)
             val outcome = withTimeoutOrNull(VOICE_TEST_MS) { tts.speak("Testing this voice.").outcome() }
             outcome is TtsOutcome.Done
         } finally {
@@ -365,16 +366,82 @@ object VoiceEngineSettings {
     fun setCloudModel(context: Context, model: CloudTtsModel) =
         prefs(context).edit().putString(KEY_CLOUD_MODEL, model.id).apply()
 
+    private const val KEY_CARTESIA_KEY = "cartesia_key"
+    private const val KEY_CARTESIA_VOICE = "cartesia_voice"
+
+    /**
+     * His Cartesia API key (Settings > Voice engine, under Cartesia; 2026-12-07), sealed with [KeyVault]
+     * as the laptop token is, plain app-private only where the Keystore fails. Never shown back, never
+     * logged, never baked into the APK. Blank when none: Cartesia then gives way to Gemini ([CartesiaTts]).
+     */
+    fun cartesiaKey(context: Context): String = secret(prefs(context).getString(KEY_CARTESIA_KEY, null))
+
+    /** The key the next conversation needs: his, when Cartesia is the model picked; blank otherwise. */
+    fun cartesiaKeyFor(context: Context): String =
+        if (cloudModel(context) == CloudTtsModel.CARTESIA) cartesiaKey(context) else ""
+
+    fun hasCartesiaKey(context: Context): Boolean = cartesiaKey(context).isNotBlank()
+
+    /** Saves [key] sealed; blank removes it. */
+    fun setCartesiaKey(context: Context, key: String) {
+        val e = prefs(context).edit()
+        if (key.isBlank()) e.remove(KEY_CARTESIA_KEY) else e.putString(KEY_CARTESIA_KEY, seal(key.trim()))
+        e.apply()
+    }
+
+    /** The Cartesia voice id: [CartesiaWire.VOICE] ("Archie") unless another was saved. */
+    fun cartesiaVoice(context: Context): String =
+        prefs(context).getString(KEY_CARTESIA_VOICE, null)?.trim()?.takeIf(CartesiaWire::validVoice)
+            ?: CartesiaWire.VOICE
+
+    fun setCartesiaVoice(context: Context, voice: String) =
+        prefs(context).edit().putString(KEY_CARTESIA_VOICE, voice.trim()).apply()
+
+    /** What Settings' Cartesia test came to: the first audio's time, or why not ([CartesiaWire.failedWords]). */
+    sealed interface CartesiaTest {
+        data class Spoke(val firstAudioMs: Long) : CartesiaTest
+        data class Failed(val token: String) : CartesiaTest
+    }
+
+    /**
+     * One short line on [key] in [voice], straight to Cartesia (no Gemini behind it): Spoke with the time
+     * to its first audio, or Failed with why. About 20 characters of his credits. Settings saves nothing
+     * on the strength of this; it only tells him whether the key and voice work.
+     */
+    suspend fun testCartesia(
+        key: String,
+        voice: String,
+        transport: CartesiaTransport = OkHttpCartesia(),
+        now: () -> Long = System::currentTimeMillis,
+    ): CartesiaTest {
+        if (!CartesiaWire.validKey(key)) return CartesiaTest.Failed("bad_key")
+        if (!CartesiaWire.validVoice(voice)) return CartesiaTest.Failed("bad_voice")
+        transport.prewarm()
+        val asked = now()
+        var first: Long? = null
+        val o = withTimeoutOrNull(VOICE_TEST_MS) {
+            transport.stream(key.trim(), CartesiaWire.body("Testing this voice.", voice.trim())) {
+                if (first == null && it.isNotEmpty()) first = now() - asked
+            }
+        } ?: StreamOutcome.Network("first_audio_timeout")
+        val ms = first
+        return if (o == StreamOutcome.Ok && ms != null) {
+            CartesiaTest.Spoke(ms)
+        } else {
+            CartesiaTest.Failed(CartesiaWire.token(o))
+        }
+    }
+
     /** The adb door's method ([cloudModelFromAdb]). */
     const val CLOUD_MODEL_ADB_METHOD = "tts_model"
 
     /**
      * The adb door's `tts_model` method (shell or root only, `TestTurnProvider`), so a latency run can
-     * switch models without the screen, through the same setter as the Settings row: `standard` or
-     * `lighter` sets it, anything else reads it. Applies from the next conversation.
+     * switch models without the screen, through the same setter as the Settings row: `standard`,
+     * `lighter` or `cartesia` sets it, anything else reads it. Applies from the next conversation.
      *
      * `adb shell content call --uri content://com.kevin.legion.testturn --method tts_model --arg lighter`
-     * (or `standard`, or `status`).
+     * (or `standard`, `cartesia`, or `status`).
      */
     fun cloudModelFromAdb(context: Context, arg: String?): Map<String, Any> {
         val wanted = CloudTtsModel.entries.firstOrNull { it.id == arg?.trim()?.lowercase() }

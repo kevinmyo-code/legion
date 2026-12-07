@@ -163,6 +163,9 @@ internal class CascadeSession(
                 keepAlso = CallPickup.renamedKeep(CompanionProfile.name(context), ALFRED.defaultName),
                 streaming = stream,
                 model = VoiceEngineSettings.cloudModel(context),
+                // Cartesia (2026-12-07): his key only when Cartesia is picked; blank leaves Gemini speaking.
+                cartesiaKey = VoiceEngineSettings.cartesiaKeyFor(context),
+                cartesiaVoice = VoiceEngineSettings.cartesiaVoice(context),
             )
         },
     /** Whether the cloud voice can start at all: it runs on the key Kevin pasted in Settings. */
@@ -1682,7 +1685,7 @@ internal class CascadeSession(
         turnEndsConversation = false
         // The last turn's first-sound line if it ended with nothing heard, then this turn's tracker.
         turnGap?.silentLine()?.let { LiveLatency.log(LiveLatency.TAG, it) }
-        val timing = timingFeed?.start(eotAtMs, lastLocalSpeechAtMs, backend?.kind?.token)
+        val timing = timingFeed?.start(eotAtMs, lastLocalSpeechAtMs, backend?.let(::timingVoice))
         turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs, timing)
         val seq = backchannelSeq.incrementAndGet()
         val skip = Backchannel.decide(
@@ -5549,6 +5552,8 @@ internal class CascadeSession(
             keepAlso: Set<String> = emptySet(),
             streaming: Boolean = false,
             model: CloudTtsModel = CloudTtsModel.STANDARD,
+            cartesiaKey: String = "",
+            cartesiaVoice: String = CartesiaWire.VOICE,
         ): SpeechBackend =
             CloudSpeech.create(
                 parent = parent,
@@ -5570,6 +5575,8 @@ internal class CascadeSession(
                 // One for the process: a service that hangs costs one wait, not one per conversation.
                 breaker = SttStreamBreaker.PROCESS,
                 model = model,
+                cartesiaKey = cartesiaKey,
+                cartesiaVoice = cartesiaVoice,
             )
 
         /** One cache store for the process: the cache outlives any one conversation. */

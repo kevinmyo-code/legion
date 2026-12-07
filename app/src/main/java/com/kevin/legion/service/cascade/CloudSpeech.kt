@@ -39,7 +39,8 @@ internal class CloudSpeech(
      * use this one, never [stt]: a stream is only ever fed live by the mic.
      */
     val batch: GeminiStt,
-    override val tts: GeminiTts,
+    /** Gemini TTS, or Cartesia with Gemini behind it ([CartesiaTts]) when Settings picked Cartesia. */
+    override val tts: TextToSpeech,
     private val ownScope: CoroutineScope,
 ) : SpeechBackend {
     override val kind = SpeechBackend.Kind.CLOUD
@@ -81,6 +82,11 @@ internal class CloudSpeech(
             key: () -> String = { "" },
             /** Whether streaming is off, across conversations: production passes [SttStreamBreaker.PROCESS]. */
             breaker: SttStreamBreaker = SttStreamBreaker(),
+            /** His Cartesia key ([VoiceEngineSettings.cartesiaKey]); read only when [model] is Cartesia. */
+            cartesiaKey: String = "",
+            /** The Cartesia voice id ([VoiceEngineSettings.cartesiaVoice]). */
+            cartesiaVoice: String = CartesiaWire.VOICE,
+            cartesia: CartesiaTransport = OkHttpCartesia(),
         ): CloudSpeech {
             val own = CoroutineScope(
                 parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]) + Dispatchers.IO,
@@ -93,10 +99,45 @@ internal class CloudSpeech(
                     batch
                 },
                 batch = batch,
-                tts = GeminiTts(
-                    transport, own, meter, log, keepLines = keepLines, voice = voice, usage = usage, model = model,
+                tts = cloudTts(
+                    GeminiTts(
+                        transport, own, meter, log, keepLines = keepLines, voice = voice, usage = usage,
+                        model = model.gemini,
+                    ),
+                    model, own, log, usage, keepLines, cartesiaKey, cartesiaVoice, cartesia,
                 ),
                 ownScope = own,
+            )
+        }
+
+        /**
+         * [gemini] alone, or Cartesia in front of it when Settings picked Cartesia ([CartesiaTts]). With no
+         * usable key Cartesia starts given way (`no_key`), so the per-reply line says why Gemini spoke.
+         */
+        @Suppress("LongParameterList") // the voice's own pieces, passed on as they came
+        private fun cloudTts(
+            gemini: GeminiTts,
+            model: CloudTtsModel,
+            scope: CoroutineScope,
+            log: (String) -> Unit,
+            usage: (CallUsage) -> Unit,
+            keepLines: Set<String>,
+            key: String,
+            voice: String,
+            transport: CartesiaTransport,
+        ): TextToSpeech {
+            if (model != CloudTtsModel.CARTESIA) return gemini
+            val usable = CartesiaWire.validKey(key)
+            return CartesiaTts(
+                transport = transport,
+                key = key.trim(),
+                voice = voice.trim().takeIf(CartesiaWire::validVoice) ?: CartesiaWire.VOICE,
+                gemini = gemini,
+                scope = scope,
+                log = log,
+                usage = usage,
+                keepLines = keepLines,
+                startGaveWay = if (usable) null else "no_key",
             )
         }
     }
