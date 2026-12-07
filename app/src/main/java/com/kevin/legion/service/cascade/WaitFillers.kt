@@ -28,6 +28,7 @@ internal object WaitFillers {
     // on those turns, 1.8 s / 2.5 s / 6 leaves one gap over 2 s (2.5 s, on the 13.8 s turn) and 14 wait lines.
     // 2026-11-21: the acknowledgement now plays at end of turn ([FillerTiming]); 1.5 s after its end puts
     // the first wait line at about 2.0 s, so nothing doubles up in the first 2 s. 12-04 (#521): the cap is 4.
+    // 2026-12-07 (Kevin): 2.5 s after it, about 3 s from eot, so only a really slow turn gets one.
     const val FIRST_GAP_MS = FillerTiming.FIRST_WAIT_GAP_MS
 
     /** Each further wait line: this long after the one before it ended. */

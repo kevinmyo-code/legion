@@ -41,9 +41,9 @@ class TurnFillerJobsTest {
         val played = mutableListOf<Long>()
         jobs.startWaitLines(played) { testScheduler.currentTime }
         advanceTimeBy(20_000)
-        // Not ended: every wait line of a long wait, 1.5 s then every 2.5 s after each ended (FillerTiming,
-        // 2026-11-21), until the cap: 4 fillers a turn with the acknowledgement (Kevin, 12-04, #521).
-        assertEquals(listOf(1_500L, 4_800L, 8_100L), played)
+        // Not ended: every wait line of a long wait, 2.5 s then every 2.5 s after each ended (FillerTiming,
+        // Kevin 2026-12-07), until the cap: 4 fillers a turn with the acknowledgement (Kevin, 12-04, #521).
+        assertEquals(listOf(2_500L, 5_800L, 9_100L), played)
         jobs.endTurn()
     }
 

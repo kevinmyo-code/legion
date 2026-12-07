@@ -220,15 +220,16 @@ class BackchannelTest {
     }
 
     @Test
-    fun `the acknowledgement is at end of turn, and the first wait line not before 2 s after a usual one`() {
+    fun `the acknowledgement is at end of turn, and the first wait line about 3 s after a usual one`() {
         assertEquals(0L, Backchannel.DELAY_MS)
-        // A usual acknowledgement is 300 to 700 ms: the first wait line 1.5 s after its end lands at 1.8 to 2.2 s.
+        // A usual acknowledgement is 300 to 700 ms: the first wait line 2.5 s after its end lands at 2.8 to 3.2 s
+        // (Kevin, 2026-12-07: only a really slow turn gets one).
         for (ackMs in listOf(300L, 500L, 700L)) {
             val first = WaitFillers.nextAtMs(lastFillerEndAtMs = ackMs, holdingSaid = 0, fillersSaid = 1)!!
-            assertTrue("$ackMs -> $first", first >= 1_800L && first - ackMs >= Backchannel.SPACING_MS)
+            assertTrue("$ackMs -> $first", first >= 2_800L && first - ackMs >= Backchannel.SPACING_MS)
         }
-        // With no acknowledgement (nothing in memory), the first sound is a wait line at 1.5 s, not 1.8 s.
-        assertEquals(1_500L, WaitFillers.nextAtMs(lastFillerEndAtMs = 0, holdingSaid = 0, fillersSaid = 0))
+        // With no acknowledgement (nothing in memory), the first sound is a wait line at 2.5 s.
+        assertEquals(2_500L, WaitFillers.nextAtMs(lastFillerEndAtMs = 0, holdingSaid = 0, fillersSaid = 0))
         // Kevin, 2026-12-04 (#521): 4 fillers a turn, all kinds, down from 6.
         assertEquals(4, FillerTiming.MAX_PER_TURN)
     }
@@ -255,7 +256,7 @@ class BackchannelTest {
     @Test
     fun `a short-noise turn that runs long still gets its wait lines, a normal turn is unchanged`() {
         val eot = 10_000L
-        // Short noise: no acknowledgement, but the wait gate stays open and the first line comes due at 1.5 s.
+        // Short noise: no acknowledgement, but the wait gate stays open and the first line comes due at 2.5 s.
         val short = Backchannel.speechSkip(250, cloud = true)
         assertEquals(Backchannel.Skip.SHORT_NOISE, short)
         assertFalse(Backchannel.silencesWaitLines(short))
