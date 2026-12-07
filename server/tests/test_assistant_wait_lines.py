@@ -243,21 +243,22 @@ def _fresh(now: float = 0.0) -> w.TurnFillers:
     return w.TurnFillers(last_end=now)
 
 
-def test_the_first_wait_line_falls_one_and_a_half_seconds_after_the_words():
-    assert _fresh().due_at() == pytest.approx(1.5)
+def test_the_first_wait_line_falls_two_and_a_half_seconds_after_the_words():
+    # Kevin, 2026-12-07: about 3 s after end of turn on the phone, so only a slow turn gets one.
+    assert _fresh().due_at() == pytest.approx(2.5)
 
 
 def test_each_further_line_falls_two_and_a_half_seconds_after_the_one_before_ended():
     state = _fresh()
-    state.note(w.LINES[0], clip_ms=800, now=1.5, wait=True)
-    # 1.5 s start + 0.8 s of clip + 2.5 s.
-    assert state.due_at() == pytest.approx(4.8)
+    state.note(w.LINES[0], clip_ms=800, now=2.5, wait=True)
+    # 2.5 s start + 0.8 s of clip + 2.5 s.
+    assert state.due_at() == pytest.approx(5.8)
 
 
 def test_a_line_is_due_only_once_its_gap_has_passed():
     state = _fresh()
-    assert not state.due_now(1.49)
-    assert state.due_now(1.5)
+    assert not state.due_now(2.49)
+    assert state.due_now(2.5)
 
 
 def test_the_gap_runs_from_the_end_of_the_last_clip_not_its_start():
@@ -272,7 +273,7 @@ def test_a_task_line_the_engine_already_said_counts_toward_the_cap():
     state.note("Checking the accounts.", clip_ms=900, now=0.7, wait=False)
     assert state.said == 1 and state.wait_said == 0
     # Still the FIRST wait line's gap: a task line is not a wait line.
-    assert state.due_at() == pytest.approx(0.7 + 0.9 + 1.5)
+    assert state.due_at() == pytest.approx(0.7 + 0.9 + 2.5)
 
 
 def test_four_fillers_of_any_kind_is_the_cap():
@@ -333,14 +334,14 @@ def test_a_clip_outside_the_window_is_not_played(ms, fits):
 # ---- the timeline a reader can check -----------------------------------------------------------
 
 
-def test_a_four_second_wait_hears_two_lines():
-    # Nothing said yet, an answer ready 4 s in, each line 0.8 s: 1.5 s and 4.8 s, so one fits.
-    assert w.timeline(0.0, 0, answer_at=4.0, clip_s=0.8) == pytest.approx([1.5])
+def test_a_four_second_wait_hears_one_line():
+    # Nothing said yet, an answer ready 4 s in, each line 0.8 s: 2.5 s and 5.8 s, so one fits.
+    assert w.timeline(0.0, 0, answer_at=4.0, clip_s=0.8) == pytest.approx([2.5])
 
 
 def test_a_ten_second_wait_hears_the_chain_and_never_more_than_the_cap():
     starts = w.timeline(0.0, 0, answer_at=60.0, clip_s=0.8)
-    assert starts == pytest.approx([1.5, 4.8, 8.1, 11.4])
+    assert starts == pytest.approx([2.5, 5.8, 9.1, 12.4])
     # Ten lines exist; the cap of four binds first.
     assert len(starts) == w.MAX_PER_TURN < len(w.LINES)
 

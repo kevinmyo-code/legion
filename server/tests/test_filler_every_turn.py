@@ -532,7 +532,7 @@ def test_a_sentence_whose_speech_has_not_come_back_does_not_end_the_chain(
 
 
 def test_a_fast_round_hears_no_wait_line(member, engine, monkeypatch, household_user):
-    # The phone's own gap, 1.5 s, with the clip floor out of the way so this tests the GAP and not
+    # The phone's own gap, 2.5 s, with the clip floor out of the way so this tests the GAP and not
     # the fake's 20 ms clip. A round that answers at once never reaches it.
     monkeypatch.setattr(wait_lines, "MIN_CLIP_MS", 0)
     conversation = _later(member, engine, monkeypatch, household_user)

@@ -8449,7 +8449,10 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
   keep the "Mm." acknowledgement on every turn.
 - **Change:** `FillerTiming.FIRST_WAIT_GAP_MS` 1,500 to 2,500 ms after the acknowledgement ends
   (about 3 s from end of turn with a usual acknowledgement). Later wait lines, the task line's
-  spacing, the cap of four fillers and the acknowledgement are unchanged.
+  spacing, the cap of four fillers and the acknowledgement are unchanged. The engine's wait lines
+  (`server/agents/voice/wait_lines.py`, the web assistant for members) follow, because they are
+  pinned to the phone's numbers (Kevin, 2026-11-24: same voice behavior everywhere); the /try demo
+  keeps its own shorter gaps.
 - **Recorded by the builder, not ruled:** a phone tool still running at 300 ms now names itself
   before the first wait line more often, since that line comes later. The existing cut of a playing
   wait line when the answer's audio is in with more than 300 ms of the line left (DeadAir,
