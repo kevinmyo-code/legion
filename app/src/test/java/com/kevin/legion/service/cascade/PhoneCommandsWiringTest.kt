@@ -22,7 +22,7 @@ class PhoneCommandsWiringTest {
         val at = answer.indexOf("phoneCommand(record, heard, drafted, seq)")
         assertTrue("the hook is in answerTurn", at >= 0)
         assertTrue("after the read-through carry", answer.indexOf("readThroughCarry.startTurn(") in 0 until at)
-        for (later in listOf("routeTurn(brain", "awaitPrompt()", "routeRead(record", "textLoop!!.answer(")) {
+        for (later in listOf("routeTurn(brain", "awaitPromptFor(record)", "routeRead(record", "textLoop!!.answer(")) {
             assertTrue("$later comes after the command", answer.indexOf(later) > at)
         }
         val local = answer.indexOf("commands.reply(local,")
