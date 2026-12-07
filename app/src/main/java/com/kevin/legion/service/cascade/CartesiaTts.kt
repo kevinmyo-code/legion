@@ -331,27 +331,31 @@ internal class CartesiaTts(
                     if (outcome.isCompleted) return@withPermit
                     if (warmUp && (gaveWay != null || keptAudio(text, take) != null)) return@withPermit
                     if (gaveWay != null) return@withPermit relay()
-                    val o = request(now())
-                    when {
-                        o == StreamOutcome.Ok && bytes > 0 -> {
-                            if (text in keepLines) kept[keyOf(text, take)] = synchronized(whole) { whole.toByteArray() }
-                            finish(TtsOutcome.Done(bytes / BYTES_PER_MS, firstAudioMs))
-                        }
-                        bytes > 0 -> {
-                            // Part of the sentence already played: Gemini cannot pick it up mid-word.
-                            giveWay(CartesiaWire.token(o), warmMark)
-                            finish(TtsOutcome.Failed(CartesiaWire.token(o)))
-                        }
-                        else -> {
-                            giveWay(CartesiaWire.token(o), warmMark)
-                            if (warmUp) finish(TtsOutcome.Failed(CartesiaWire.token(o))) else relay()
-                        }
-                    }
+                    settle(request(now()))
                 }
             }.also { j ->
                 j.invokeOnCompletion {
                     warmKey?.let { warming.remove(it) }
                     finish(TtsOutcome.Cancelled)
+                }
+            }
+        }
+
+        /** Cartesia's answer: done, or Gemini takes over (this clip too, when none of it played). */
+        private suspend fun settle(o: StreamOutcome) {
+            when {
+                o == StreamOutcome.Ok && bytes > 0 -> {
+                    if (text in keepLines) kept[keyOf(text, take)] = synchronized(whole) { whole.toByteArray() }
+                    finish(TtsOutcome.Done(bytes / BYTES_PER_MS, firstAudioMs))
+                }
+                bytes > 0 -> {
+                    // Part of the sentence already played: Gemini cannot pick it up mid-word.
+                    giveWay(CartesiaWire.token(o), warmMark)
+                    finish(TtsOutcome.Failed(CartesiaWire.token(o)))
+                }
+                else -> {
+                    giveWay(CartesiaWire.token(o), warmMark)
+                    if (warmUp) finish(TtsOutcome.Failed(CartesiaWire.token(o))) else relay()
                 }
             }
         }
