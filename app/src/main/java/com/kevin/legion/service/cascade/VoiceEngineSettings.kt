@@ -408,14 +408,18 @@ object VoiceEngineSettings {
      * to its first audio, or Failed with why. About 20 characters of his credits. Settings saves nothing
      * on the strength of this; it only tells him whether the key and voice work.
      */
-    suspend fun testCartesia(
+    internal suspend fun testCartesia(
         key: String,
         voice: String,
         transport: CartesiaTransport = OkHttpCartesia(),
         now: () -> Long = System::currentTimeMillis,
     ): CartesiaTest {
-        if (!CartesiaWire.validKey(key)) return CartesiaTest.Failed("bad_key")
-        if (!CartesiaWire.validVoice(voice)) return CartesiaTest.Failed("bad_voice")
+        val bad = when {
+            !CartesiaWire.validKey(key) -> "bad_key"
+            !CartesiaWire.validVoice(voice) -> "bad_voice"
+            else -> null
+        }
+        if (bad != null) return CartesiaTest.Failed(bad)
         transport.prewarm()
         val asked = now()
         var first: Long? = null
@@ -430,6 +434,7 @@ object VoiceEngineSettings {
         } else {
             CartesiaTest.Failed(CartesiaWire.token(o))
         }
+    }
     }
 
     /** The adb door's method ([cloudModelFromAdb]). */
