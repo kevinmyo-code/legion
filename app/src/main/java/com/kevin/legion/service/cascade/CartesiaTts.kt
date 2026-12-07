@@ -475,6 +475,6 @@ internal class CartesiaTts(
     }
 }
 
-/** The voice the timing screen names for a turn: `cartesia` while Cartesia speaks, else the backend's own. */
+/** The voice the timing screen names for a turn: `cartesia` while Cartesia speaks, else who speaks. */
 internal fun timingVoice(b: SpeechBackend): String =
-    if (b.tts.speakingModel == CartesiaWire.MODEL) "cartesia" else b.kind.token
+    if (b.tts.speakingModel == CartesiaWire.MODEL) "cartesia" else b.speaks.token

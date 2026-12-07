@@ -567,6 +567,10 @@ internal class CascadeSession(
     /** His languages (Settings) and the one this conversation is in; every conversation starts English. */
     private val languages: List<SpokenLanguages.Language> = SpokenLanguages.load(ctx)
 
+    /** Gemini both hears and speaks: only then may the conversation leave English ([SpokenLanguages]). */
+    private val cloudBothWays: Boolean
+        get() = backend?.let { it.hears == SpeechBackend.Kind.CLOUD && it.speaks == SpeechBackend.Kind.CLOUD } == true
+
     /** Whether the cloud voice transcribes while he speaks this conversation ([CascadeRules.streamStt]). */
     private val streamStt: String = streamSttState(ctx)
     @Volatile private var conversationLanguage: SpokenLanguages.Language = SpokenLanguages.ENGLISH
@@ -794,7 +798,9 @@ internal class CascadeSession(
         val probeMs = opened.second
         backend = b
         if (closing.get()) return
-        if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm("open")
+        if (b.hears == SpeechBackend.Kind.CLOUD || b.speaks == SpeechBackend.Kind.CLOUD) {
+            GeminiPrewarm.SHARED.warm("open")
+        }
         requestFocus()
 
         // The prompt and the cache build in the background; nothing he hears waits for them
@@ -1110,7 +1116,7 @@ internal class CascadeSession(
             LaptopTry(null, CLOUD_ENGINE, -1L)
         }
         val probeMs = laptop.probeMs
-        laptop.speech?.let { return it to probeMs }
+        laptop.speech?.let { return mixed(it) to probeMs }
         val refusal = laptop.refusal
         val next = CascadeRules.nextAfter(SpeechBackend.Kind.LAPTOP, cloudCanStart())
         if (refusal != CLOUD_ENGINE) {
@@ -1132,6 +1138,25 @@ internal class CascadeSession(
             if (!quiet) host.notice("Laptop voice: $words")
         }
         return cloudSpeech(scope, ::noteUsage, streamStt == CascadeRules.STREAM_ON) to probeMs
+    }
+
+    /**
+     * The laptop as picked under Laptop pipeline > Parts ([LaptopParts], read per conversation): whole,
+     * or one part of it with the cloud voice doing the other ([MixedSpeech]). With no Gemini key the
+     * cloud cannot take a part, and the laptop does both.
+     */
+    @Suppress("ReturnCount") // whole as before, whole for want of a key, or mixed
+    private fun mixed(laptop: SpeechBackend): SpeechBackend {
+        val parts = VoiceEngineSettings.laptopParts(ctx)
+        if (parts == LaptopParts.BOTH || laptop !is LaptopSpeech) return laptop
+        if (!cloudCanStart()) {
+            LiveLatency.log(LiveLatency.TAG, "voice_parts wanted=${parts.id} used=both reason=no_key")
+            return laptop
+        }
+        val cloud = cloudSpeech(scope, ::noteUsage, streamStt == CascadeRules.STREAM_ON)
+        return MixedSpeech(laptop, cloud, laptopHears = parts == LaptopParts.HEARS).also {
+            LiveLatency.log(LiveLatency.TAG, "voice_parts ${it.token}")
+        }
     }
 
     /** What asking the laptop gave: its backend, or why not (a [statusWords] token); the probe's time. */
@@ -1357,12 +1382,14 @@ internal class CascadeSession(
         override fun sendActivityStart() {
             val b = backend ?: return
             // The cloud voice's host, warm before the reply's first clip ([GeminiPrewarm]).
-            if (b.kind == SpeechBackend.Kind.CLOUD) GeminiPrewarm.SHARED.warm("turn")
+            if (b.hears == SpeechBackend.Kind.CLOUD || b.speaks == SpeechBackend.Kind.CLOUD) {
+                GeminiPrewarm.SHARED.warm("turn")
+            }
             var self: TurnUtterance? = null
             // His answer to a check-in, or to a question a phone tool asked, goes to the engine like any
             // turn (T5): the check-in's window and closer stay on the phone, and a "yes" to a relayed
             // confirm is the engine's own confirm window's.
-            val inner = engineBrain?.utterance(b.kind == SpeechBackend.Kind.CLOUD) ?: b.stt.begin {
+            val inner = engineBrain?.utterance(b.hears == SpeechBackend.Kind.CLOUD) ?: b.stt.begin {
                 val utt = self ?: return@begin
                 scope.launch(loop) { onServiceEnd(utt) }
             }
@@ -1382,7 +1409,7 @@ internal class CascadeSession(
                     // No drafts for a turn the engine hears (plan 1119 row 25). One transcriber per
                     // utterance: a streamed one drafts on the stream's running guess, never on a second
                     // transcription (2026-12-07).
-                    val cloud = b.kind == SpeechBackend.Kind.CLOUD
+                    val cloud = b.hears == SpeechBackend.Kind.CLOUD
                     val engineHears = u.engine != null
                     if (CascadeRules.cloudDrafts(speculate, cloud, engineHears, u.streamed)) watchCloudSilence(u)
                     if (SpeculationRules.streamDrafts(speculate, cloud, engineHears, u.streamed)) watchStreamGuess(u)
@@ -1709,7 +1736,7 @@ internal class CascadeSession(
                 quiet = QuietMode.isOn(ctx),
                 onCall = callOnLine(),
             ),
-        ) ?: Backchannel.speechSkip(turnTaker?.turnSpeechMs, cloud = u.backend.kind == SpeechBackend.Kind.CLOUD)
+        ) ?: Backchannel.speechSkip(turnTaker?.turnSpeechMs, cloud = u.backend.hears == SpeechBackend.Kind.CLOUD)
             ?: ackWordsSkip(u)
         fillerSkip = skip
         if (skip != null) {
@@ -1896,7 +1923,7 @@ internal class CascadeSession(
         answerAudioReady = answerAudioStarted,
         answerAskedAtMs = answerAskedAtMs,
         expectedFirstAudioMs = DeadAir.expectedFirstAudioMs(
-            cloud = backend?.kind == SpeechBackend.Kind.CLOUD,
+            cloud = backend?.speaks == SpeechBackend.Kind.CLOUD,
             measuredMs = lastFirstAudioMs,
         ),
         closing = closing.get(),
@@ -2381,7 +2408,7 @@ internal class CascadeSession(
                     val keptWords = VerbatimSpeech.redact(withWrites(kept, record), record.privateSpoken)
                     recordTurn(heard, keptWords, record.readThrough, record.fromUser)
                 }
-                val again = if (voice.kind == SpeechBackend.Kind.CLOUD) {
+                val again = if (voice.speaks == SpeechBackend.Kind.CLOUD) {
                     null
                 } else {
                     revoice(voice, failed.reason, heardMoment(heard, record), words, unsaid, record.timing) ?: return
@@ -2545,7 +2572,7 @@ internal class CascadeSession(
                 test = test != null,
                 kind = record.kind,
                 // Streamed audio, a merged turn's words, or the laptop voice's words may go to the engine.
-                engineHeard = record.engineHeard || backend?.kind == SpeechBackend.Kind.LAPTOP,
+                engineHeard = record.engineHeard || backend?.hears == SpeechBackend.Kind.LAPTOP,
             ),
         )
     } catch (e: CancellationException) {
@@ -3038,7 +3065,7 @@ internal class CascadeSession(
     /** [runTurn]'s own word checks, before any routing: nothing heard, stop, crisis, the guard, language. */
     private fun phoneOnlyNow(stt: SttResult.Text): Boolean {
         val words = stt.text
-        val cloud = backend?.kind == SpeechBackend.Kind.CLOUD
+        val cloud = cloudBothWays
         val language = SpokenLanguages.decide(words, languages, conversationLanguage, cloud, CompanionProfile.name(ctx))
         return when {
             words.isBlank() || endsConversation(words) || CrisisDetector.detect(words) -> true
@@ -3085,7 +3112,7 @@ internal class CascadeSession(
      * speaks English only: it says so and stays English, and the turn is answered in English.
      */
     private suspend fun followLanguage(heard: String): Boolean {
-        val cloud = backend?.kind == SpeechBackend.Kind.CLOUD
+        val cloud = cloudBothWays
         val name = CompanionProfile.name(ctx)
         return when (val d = SpokenLanguages.decide(heard, languages, conversationLanguage, cloud, name)) {
             SpokenLanguages.Decision.Stay -> true
@@ -3893,7 +3920,7 @@ internal class CascadeSession(
      */
     private fun speakScripted(line: String) {
         val voice = backend!!
-        if (voice.kind == SpeechBackend.Kind.CLOUD) {
+        if (voice.speaks == SpeechBackend.Kind.CLOUD) {
             playCue()
             return
         }
@@ -3976,7 +4003,7 @@ internal class CascadeSession(
     private suspend fun onScriptedFailed(voice: SpeechBackend, line: String, reason: String) {
         val moment = if (history.isEmpty()) Handover.Moment.AtOpen else Handover.Moment.Idle
         when {
-            voice.kind == SpeechBackend.Kind.CLOUD -> sayVoiceLost(reason)
+            voice.speaks == SpeechBackend.Kind.CLOUD -> sayVoiceLost(reason)
             swapToCloud(voice, "tts", reason) -> speakScripted(line)
             else -> handOver(moment, "tts", reason, from = voice.kind)
         }
@@ -4456,7 +4483,8 @@ internal class CascadeSession(
 
     /** The laptop's early signals reach the session (only when the setting is on). */
     private fun wireEarlySignals(b: SpeechBackend) {
-        val c = (b as? LaptopSpeech)?.connection
+        // A mix where Gemini hears him has no laptop transcript to watch.
+        val c = ((b as? MixedSpeech)?.takeIf { it.laptopHears }?.laptop ?: b as? LaptopSpeech)?.connection
         LiveLatency.log(
             LiveLatency.TAG,
             "spec_config on=$speculate backend=${b.kind.token} maybe_end=${c?.sendsMaybeEnd ?: false} " +
@@ -4638,7 +4666,7 @@ internal class CascadeSession(
         val d = draft
         return when {
             !speculate -> "off"
-            u.backend.kind != SpeechBackend.Kind.CLOUD -> "not_cloud"
+            u.backend.hears != SpeechBackend.Kind.CLOUD -> "not_cloud"
             // The stream's final is the transcript; its answer drafts report on `spec_kept`/`spec_discard`.
             u.streamed -> "streamed"
             d == null -> if (u.cloudDraftBudgetLeft) "none_started" else "budget_spent"
@@ -4723,8 +4751,11 @@ internal class CascadeSession(
      * voice; between turns the swap is all there is to do. While the session is still opening the
      * open path sees the failure itself.
      */
-    private fun onBackendDropped(failed: SpeechBackend, reason: String) {
-        if (closing.get() || backend == null) return
+    private fun onBackendDropped(dropped: SpeechBackend, reason: String) {
+        val current = backend
+        if (closing.get() || current == null) return
+        // The laptop under a mix ([MixedSpeech]) reports its own drop: it is the mix that failed.
+        val failed = if (current.holds(dropped)) current else dropped
         if (!swapToCloud(failed, "socket", reason)) {
             scope.launch(loop) { handOver(currentMoment(), "socket", reason, from = failed.kind) }
         }

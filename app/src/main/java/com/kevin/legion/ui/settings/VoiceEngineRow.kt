@@ -31,6 +31,7 @@ import com.kevin.legion.service.cascade.CascadeSession
 import com.kevin.legion.service.cascade.CascadeTimings
 import com.kevin.legion.service.cascade.CloudSpeechWire
 import com.kevin.legion.service.cascade.CloudTtsModel
+import com.kevin.legion.service.cascade.LaptopParts
 import com.kevin.legion.service.cascade.LaptopProbe
 import com.kevin.legion.service.cascade.LaptopVoiceConfig
 import com.kevin.legion.service.cascade.SpokenLanguages
@@ -72,6 +73,7 @@ fun VoiceEngineRow() {
     var voiceField by remember { mutableStateOf("") }
     var voiceNote by remember { mutableStateOf<String?>(null) }
     var cloudModel by remember { mutableStateOf(VoiceEngineSettings.cloudModel(context)) }
+    var laptopParts by remember { mutableStateOf(VoiceEngineSettings.laptopParts(context)) }
     var cartesiaKey by remember { mutableStateOf("") }
     var cartesiaKeySaved by remember { mutableStateOf(VoiceEngineSettings.hasCartesiaKey(context)) }
     var cartesiaVoice by remember { mutableStateOf(VoiceEngineSettings.cartesiaVoice(context)) }
@@ -297,6 +299,24 @@ fun VoiceEngineRow() {
                 }
             }
             if (engine == VoiceEngine.LAPTOP) {
+                // 2026-12-07: which parts the laptop does, the cloud voice doing the other.
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Laptop parts",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(LAPTOP_PARTS_NOTE, style = LegionType.stamp, color = sem.faint)
+                for (option in LaptopParts.entries) {
+                    DeckRadio(
+                        selected = laptopParts == option,
+                        onClick = {
+                            VoiceEngineSettings.setLaptopParts(context, option)
+                            laptopParts = option
+                        },
+                        label = laptopPartsLabel(option),
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 OutlinedTextField(
                     value = address,
@@ -369,6 +389,18 @@ private const val SPEED_STEPS = 7
 internal fun speedLabel(speed: Float): String =
     "Speaking speed: ${"%.2f".format(java.util.Locale.US, speed).trimEnd('0').trimEnd('.')}x " +
         "(applies from the next conversation)"
+
+/** What each laptop mix means (2026-12-07). */
+internal const val LAPTOP_PARTS_NOTE =
+    "Mix the laptop with the cloud: Gemini hears as \"Transcribe while I speak\" says, and the cloud voice " +
+        "speaks with the Cloud voice model above. From the next conversation; if either part fails, the cloud voice " +
+        "takes the whole conversation."
+
+internal fun laptopPartsLabel(parts: LaptopParts): String = when (parts) {
+    LaptopParts.BOTH -> "Laptop hears and speaks"
+    LaptopParts.HEARS -> "Laptop hears, cloud voice speaks"
+    LaptopParts.SPEAKS -> "Gemini hears, laptop speaks"
+}
 
 /** What the cloud voice model choice gives up and gains, from Google's docs (read 2026-12-04). */
 internal const val CLOUD_MODEL_NOTE =

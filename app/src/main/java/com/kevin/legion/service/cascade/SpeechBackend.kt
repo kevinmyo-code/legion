@@ -26,11 +26,54 @@ internal interface SpeechBackend {
     /** Releases the backend; every wait still pending ends at once. Idempotent. */
     fun close(reason: String)
 
+    /**
+     * Who hears him and who speaks the reply. Both are [kind] but on a [MixedSpeech] (Kevin, 2026-12-07:
+     * "let me manually switch the components in the pipeline"), where [kind] stays the laptop's: the
+     * laptop is the part that can drop mid-conversation, and its fallback, the whole cloud voice, is
+     * the right one whichever part fails.
+     */
+    val hears: Kind get() = kind
+    val speaks: Kind get() = kind
+
+    /** True when [other] is this backend or one of its parts: a part's failure is the backend's. */
+    fun holds(other: SpeechBackend): Boolean = other === this
+
     /** [token] is what the logs and `session_start model=` carry. */
     enum class Kind(val token: String) {
         LAPTOP("laptop"),
         CLOUD("cloud"),
     }
+}
+
+/**
+ * The laptop and the cloud voice, one part each (Settings > Voice engine > Laptop pipeline > Parts,
+ * [LaptopParts]): the laptop hears him and the cloud voice speaks ([laptopHears]), or Gemini hears him
+ * and the laptop speaks. [kind] is [SpeechBackend.Kind.LAPTOP], so a failure of either part swaps the
+ * conversation to the whole cloud voice, as a laptop failure always has.
+ */
+internal class MixedSpeech(
+    val laptop: LaptopSpeech,
+    val cloud: SpeechBackend,
+    val laptopHears: Boolean,
+) : SpeechBackend {
+    override val kind = SpeechBackend.Kind.LAPTOP
+    override val hears = if (laptopHears) SpeechBackend.Kind.LAPTOP else SpeechBackend.Kind.CLOUD
+    override val speaks = if (laptopHears) SpeechBackend.Kind.CLOUD else SpeechBackend.Kind.LAPTOP
+    override val stt: SpeechToText get() = if (laptopHears) laptop.stt else cloud.stt
+    override val tts: TextToSpeech get() = if (laptopHears) cloud.tts else laptop.tts
+    override val sttFinalTimeoutMs = if (laptopHears) laptop.sttFinalTimeoutMs else cloud.sttFinalTimeoutMs
+    override val ttsFirstAudioTimeoutMs =
+        if (laptopHears) cloud.ttsFirstAudioTimeoutMs else laptop.ttsFirstAudioTimeoutMs
+
+    override fun holds(other: SpeechBackend): Boolean = other === this || other === laptop || other === cloud
+
+    override fun close(reason: String) {
+        laptop.close(reason)
+        cloud.close(reason)
+    }
+
+    /** The open line's words: `hears=laptop speaks=cloud`. */
+    val token: String get() = "hears=${hears.token} speaks=${speaks.token}"
 }
 
 /** The laptop voice service (Kyutai STT and TTS over Tailscale) as a [SpeechBackend]. */
