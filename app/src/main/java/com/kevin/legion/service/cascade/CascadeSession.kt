@@ -67,6 +67,7 @@ import com.kevin.legion.service.turn.EndOfTurnPolicy
 import com.kevin.legion.service.turn.MicReopen
 import com.kevin.legion.service.turn.TurnModels
 import com.kevin.legion.service.turn.TurnTaker
+import com.kevin.legion.service.turn.TurnWords
 import com.kevin.legion.service.turn.VoiceOutput
 import com.kevin.legion.service.turn.VoiceOutputRule
 import com.kevin.legion.service.turn.VoiceTurnSettings
@@ -1501,6 +1502,12 @@ internal class CascadeSession(
 
         // His "yes" to a question or a confirm ends as fast as before the short start's wait (r1 F3).
         override fun answerExpected(): Boolean = expectsAnswer()
+
+        // The lower early bar's second signal (2026-12-07): the streamed guess, caught up and finished.
+        override fun wordsLookFinished(): Boolean {
+            val g = currentUtt?.guess ?: return false
+            return TurnWords.lookFinished(g.text, g.atMs, lastLocalSpeechAtMs)
+        }
     }
 
     /** He spoke over "Starting the recording": the ask is abandoned, with the dismissal it set. */

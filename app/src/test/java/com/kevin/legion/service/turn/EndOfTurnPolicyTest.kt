@@ -251,8 +251,8 @@ class EndOfTurnPolicyTest {
     }
 
     // --- the early end: a clear "done" ends the turn at about 300 ms (2026-11-21) -------------------
-    // The policy sees no words on any path (cloud STT runs after the end), so the only guard against a
-    // mid-sentence pause is the score itself plus the structure: the FIRST verdict of the silence.
+    // On the score alone the guard against a mid-sentence pause is the score itself plus the structure:
+    // the FIRST verdict of the silence. The lower bar with words agreeing is below (2026-12-07).
 
     /** Silence up to [arriveMs], the first check, its [score] landing there; what the result returned. */
     private fun firstVerdict(p: EndOfTurnPolicy, arriveMs: Int, score: Float): List<Action> {
@@ -437,5 +437,112 @@ class EndOfTurnPolicyTest {
         val end = actions(p, 500).filterIsInstance<Action.EndActivity>().single()
         assertEquals(Reason.FALLBACK, end.reason)
         assertEquals(704, end.silenceMs)
+    }
+
+    // --- the lower bar when his words agree (Kevin 2026-12-07, "drop the 95% bar to around 80%") --------
+
+    /** The cascade with early end on, [windows] windows of speech, words reading [finished]; counts asks. */
+    private class Worded(windows: Int, var finished: Boolean) {
+        var asked = 0
+        val p = EndOfTurnPolicy(
+            true, finishedMs = EndOfTurnPolicy.FINISHED_MS, earlyEnd = true,
+            wordsFinished = { asked++; finished },
+        )
+
+        init {
+            repeat(windows) { p.onWindow(0.9f) }
+        }
+    }
+
+    @Test
+    fun `the lower bar is 0_80 and the score-alone bar stays 0_95`() {
+        assertEquals(0.80f, EndOfTurnPolicy.EARLY_THRESHOLD_WORDS)
+        assertEquals(0.95f, EndOfTurnPolicy.EARLY_THRESHOLD)
+    }
+
+    @Test
+    fun `a 0_85 done with finished words past the short start ends early on the lower bar`() {
+        val w = Worded(20, finished = true)
+        assertTrue(firstVerdict(w.p, 288, 0.85f).isEmpty())
+        val end = actions(w.p, 100).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.EARLY, end.reason)
+        assertEquals(320, end.silenceMs)
+        assertEquals(EndOfTurnPolicy.EARLY_THRESHOLD_WORDS, end.earlyBar)
+        assertEquals(1, w.asked)
+    }
+
+    @Test
+    fun `the same 0_85 with words that do not read finished keeps the 500 ms rule`() {
+        val w = Worded(20, finished = false)
+        assertTrue(firstVerdict(w.p, 288, 0.85f).isEmpty())
+        val end = actions(w.p, 400).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.FINISHED, end.reason)
+        assertEquals(512, end.silenceMs)
+        assertEquals(null, end.earlyBar)
+    }
+
+    @Test
+    fun `the 0_94 fragments of 12-04 still wait, whatever the words say`() {
+        // 0.2-0.4 s of speech: under the short-start floor the lower bar never applies.
+        for (windows in listOf(7, 12)) {
+            val w = Worded(windows, finished = true)
+            assertTrue(firstVerdict(w.p, 288, 0.94f).isEmpty())
+            assertTrue(actions(w.p, 1_400).none { it is Action.EndActivity })
+            val end = actions(w.p, 600).filterIsInstance<Action.EndActivity>().single()
+            assertEquals(Reason.SHORT, end.reason)
+            assertEquals(0, w.asked)
+        }
+    }
+
+    @Test
+    fun `under 0_80 the words are not asked and the 500 ms rule holds`() {
+        val w = Worded(20, finished = true)
+        assertTrue(firstVerdict(w.p, 288, 0.79f).isEmpty())
+        val end = actions(w.p, 400).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.FINISHED, end.reason)
+        assertEquals(0, w.asked)
+    }
+
+    @Test
+    fun `a score-alone clear done says 0_95 and never asks the words`() {
+        val w = Worded(20, finished = false)
+        assertTrue(firstVerdict(w.p, 288, 0.97f).isEmpty())
+        val end = actions(w.p, 100).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.EARLY, end.reason)
+        assertEquals(EndOfTurnPolicy.EARLY_THRESHOLD, end.earlyBar)
+        assertEquals(0, w.asked)
+    }
+
+    @Test
+    fun `done after not done never takes the lower bar`() {
+        val w = Worded(20, finished = true)
+        val again = firstVerdict(w.p, 288, 0.3f).filterIsInstance<Action.RequestCheck>().single()
+        assertTrue(w.p.onCheckResult(again.checkId, 0.85f).isEmpty())
+        val end = actions(w.p, 400).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.FINISHED, end.reason)
+        assertEquals(512, end.silenceMs)
+        assertEquals(0, w.asked)
+    }
+
+    @Test
+    fun `speech resuming after a lower-bar done cancels the early end`() {
+        val w = Worded(20, finished = true)
+        assertTrue(firstVerdict(w.p, 288, 0.85f).isEmpty())
+        assertTrue(w.p.onWindow(speech).single() is Action.SpeechResumed)
+        val end = actions(w.p, 800).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.BASE, end.reason)
+        assertEquals(null, end.earlyBar)
+    }
+
+    @Test
+    fun `with the early end switched off the words change nothing`() {
+        val p = EndOfTurnPolicy(
+            true, finishedMs = EndOfTurnPolicy.FINISHED_MS, earlyEnd = false, wordsFinished = { true },
+        )
+        repeat(20) { p.onWindow(speech) }
+        assertTrue(firstVerdict(p, 288, 0.85f).isEmpty())
+        val end = actions(p, 400).filterIsInstance<Action.EndActivity>().single()
+        assertEquals(Reason.FINISHED, end.reason)
+        assertEquals(512, end.silenceMs)
     }
 }
