@@ -1122,9 +1122,12 @@ internal const val CHAT_FIRST_CLAUSE =
 internal val SHARED_TOOL_RULES =
     // 12-04: "anything current or specific" sent a chat question (an octopus fact) to Google Search on
     // every run; a fact that does not change is the model's own to answer.
+    // 12-07: "when is my programming class" ran Google Search four times (about 0.8 s each, 3.2 s
+    // of a 4.2 s round 1) before it called `day`. His own life is never on the web.
     "Use your search tool only for what changes - news, scores, prices, weather " +
     "and forecasts - and whenever the user asks you to look something up, " +
     "and base your answer on what it finds. General knowledge needs no search. " +
+    "Nor does his own life: his classes, plans and people are in his tools, never on the web. " +
     CHAT_FIRST_CLAUSE +
     // 2026-10-27 (Kevin): tool results are written as plain facts, and read out word for word
     // they break the register. The facts, including "nothing was written", must still arrive.

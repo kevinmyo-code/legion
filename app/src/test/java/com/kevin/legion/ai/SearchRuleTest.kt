@@ -20,4 +20,14 @@ class SearchRuleTest {
         assertTrue(SHARED_INSTRUCTIONS.contains("news, scores, prices, weather and forecasts"))
         assertTrue(SHARED_INSTRUCTIONS.contains("whenever the user asks you to look something up"))
     }
+
+    /**
+     * 12-07 phone run: "when is my programming class" ran Google Search four times in round 1
+     * (`llm_round parts=toolCall,toolResponse x4,call`, first part at 4209 ms against about 0.9 s for
+     * a round with no search) before it called `day`. Presence only, as above.
+     */
+    @Test
+    fun `his own life is read from his tools, never searched on the web`() {
+        assertTrue(SHARED_INSTRUCTIONS.contains("Nor does his own life: his classes, plans and people are in his tools"))
+    }
 }
