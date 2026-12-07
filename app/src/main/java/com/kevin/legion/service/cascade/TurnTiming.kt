@@ -25,8 +25,9 @@ data class TurnTiming(
     /** The voice the reply is spoken in (`laptop`, `cloud`) when the turn started; a later swap is in [fellBack]. */
     val voiceBackend: String?,
     /**
-     * Why the phone decided he had finished ([com.kevin.legion.service.turn.EndOfTurnPolicy.Reason]'s wire: `early`, `finished`, `base`,
-     * `extended`, `cap`, `short`, `fallback`) and the silence it ended on. Null: no detector end marked
+     * Why the phone decided he had finished (the wire of
+     * [com.kevin.legion.service.turn.EndOfTurnPolicy.Reason]: `early`, `finished`, `base`, `extended`,
+     * `cap`, `short`, `fallback`) and the silence it ended on. Null: no detector end marked
      * (the laptop or a service ended the turn, or the mark has not come yet).
      */
     val end: End? = null,

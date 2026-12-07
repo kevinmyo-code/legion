@@ -21,7 +21,8 @@ import java.time.LocalDate
  *
  * Only the CACHEABLE half is prepared here (and the date paragraph, which is checked against today's
  * date). The live context (place, continuity) is built ahead apart, by [LiveContextKeep], and used
- * for a conversation's first turn only while it is fresh; the conversation still builds its own. Free: no network call to Gemini, no cache is created here
+ * for a conversation's first turn only while it is fresh; the conversation still builds its own.
+ * Free: no network call to Gemini, no cache is created here
  * (that stays with a conversation that listens, see [ContextCacheStore]).
  */
 internal object CascadePrep {

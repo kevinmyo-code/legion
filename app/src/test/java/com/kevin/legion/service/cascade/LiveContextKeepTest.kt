@@ -12,7 +12,8 @@ import org.junit.Test
  * dongle as it was and him where it was built, and never once a conversation closed after its build.
  */
 class LiveContextKeepTest {
-    private val built = LiveContextKeep.Kept("context", builtAtMs = AT, obd = false, lat = HOUSTON_LAT, lon = HOUSTON_LON)
+    private val built =
+        LiveContextKeep.Kept("context", builtAtMs = AT, obd = false, lat = HOUSTON_LAT, lon = HOUSTON_LON)
 
     @After
     fun drop() = LiveContextKeep.invalidate()

@@ -19,13 +19,14 @@ import kotlin.math.sqrt
  * The conversation's live context ([AriaBrain.buildLiveContext]: place by reverse geocode, the
  * continuity note and the last chats from the engine, the car notes) built AHEAD of the
  * conversation, so his first turn does not wait for it (2026-12-07: a 9:26 AM first turn spent about
- * 2 s of its 2.9 s "thinking" before round 1 was sent, which is [CascadeTimings.LIVE_CONTEXT_WAIT_MS]).
+ * 2 s of its 2.9 s "thinking" before round 1 was sent: [CascadeTimings.LIVE_CONTEXT_WAIT_MS]).
  *
  * Built on the same beats as the today snapshot ([TodaySnapshot]): app start, the screen coming on
  * or an unlock, the timer while the screen is on, and a wake word's onset. A conversation opening
- * with a copy that may be used (or one being built, [freshOrRunning]) takes it and still builds its own in the background, which
- * replaces it from the next turn: so a kept copy speaks for one turn at most. Dropped when a
- * conversation closes ([invalidate]), because that conversation is the next one's last chat.
+ * with a copy that may be used (or one being built, [freshOrRunning]) takes it at once and still
+ * builds its own in the background, which replaces it from the next turn: so a kept copy speaks for
+ * one turn at most. Dropped when a conversation closes ([invalidate]), because that conversation is
+ * the next one's last chat.
  *
  * May be used ([usable]) only while it is under [FRESH_MS] old, the car dongle is as connected as it
  * was (car context is injected only while the dongle is connected), and he has not moved more than
@@ -59,10 +60,15 @@ internal object LiveContextKeep {
 
     /** Pure: may [k] be used at [nowMs], with the dongle [obd] and his fix at [lat], [lon] (null: none)? */
     fun usable(k: Kept?, nowMs: Long, obd: Boolean, lat: Double?, lon: Double?): Boolean {
-        if (k == null || nowMs < k.builtAtMs || nowMs - k.builtAtMs >= FRESH_MS || k.obd != obd) return false
+        if (k == null) return false
+        val inTime = nowMs >= k.builtAtMs && nowMs - k.builtAtMs < FRESH_MS
         // A fix now and none then (or the other way): the place line differs, so it is not the same context.
-        if ((k.lat == null) != (lat == null)) return false
-        return k.lat == null || metres(k.lat, k.lon ?: 0.0, lat ?: 0.0, lon ?: 0.0) <= MOVED_M
+        val samePlace = when {
+            (k.lat == null) != (lat == null) -> false
+            k.lat == null -> true
+            else -> metres(k.lat, k.lon ?: 0.0, lat ?: 0.0, lon ?: 0.0) <= MOVED_M
+        }
+        return inTime && k.obd == obd && samePlace
     }
 
     /** The kept text if it may be used now, else null. */
@@ -96,7 +102,8 @@ internal object LiveContextKeep {
             runCatching { build(AriaBrain.get(ctx)) }
                 .onSuccess {
                     offer(it, gen)
-                    LiveLatency.log(LiveLatency.TAG, "live_context_refresh_ms=${System.currentTimeMillis() - t} reason=$reason")
+                    val ms = System.currentTimeMillis() - t
+                    LiveLatency.log(LiveLatency.TAG, "live_context_refresh_ms=$ms reason=$reason")
                 }
                 .onFailure {
                     if (it is CancellationException) throw it
