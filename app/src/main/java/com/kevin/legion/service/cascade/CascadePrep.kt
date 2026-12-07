@@ -73,7 +73,7 @@ internal object CascadePrep {
             runCatching {
                 val split = CascadePrompt.split(AriaBrain.get(ctx).buildBaseInstruction())
                 val declarations = CascadeRules.declarations(LiveToolbox.declarations())
-                val prefix = CascadePrefix(CascadeSession.MODEL, split.cacheable, declarations)
+                val prefix = CascadePrefix(CascadeSession.MODEL, split.cacheable, declarations, search = false)
                 val before = ready?.prefix?.key
                 Prepared(split, prefix, System.currentTimeMillis(), RelativeDay.today()).also {
                     ready = it
