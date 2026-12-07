@@ -449,6 +449,24 @@ class TurnTimingTest {
         assertEquals(listOf(300L), feed.turns.value.map { it.speechToDecisionMs })
     }
 
+    @Test
+    fun `the end-of-turn reason - the first only`() {
+        start()
+        marks.mark(TurnMark.Ended("extended", 1_020))
+        marks.mark(TurnMark.Ended("base", 700))
+        assertEquals(TurnTiming.End("extended", 1_020), turn().end)
+    }
+
+    @Test
+    fun `a wait for the prompt is listed before round 1, inside thinking`() {
+        start()
+        transcript(390)
+        marks.mark(TurnMark.Routed(engine = false, draftKept = false))
+        marks.mark(TurnMark.PromptWait(2_010))
+        marks.mark(TurnMark.FirstToken(1, 820))
+        assertEquals(listOf(TurnTiming.PromptWait(2_010), ModelRound(1, 820)), turn().thinking)
+    }
+
     private companion object {
         const val DECISION = 10_000L
     }

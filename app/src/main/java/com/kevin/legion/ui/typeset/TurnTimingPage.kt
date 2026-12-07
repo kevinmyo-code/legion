@@ -314,6 +314,7 @@ private fun DetailRow(d: Detail) {
             name to d.ms
         }
         Detail.EngineRounds -> stringResource(R.string.turn_timing_sub_engine_rounds) to null
+        is Detail.PromptWait -> stringResource(R.string.turn_timing_sub_prompt_wait) to d.ms
     }
     val description = stringResource(R.string.turn_timing_a11y_pair, label, spoken(ms))
     Row(
@@ -406,8 +407,23 @@ private fun pathWords(p: TurnReadout.Path, live: Boolean): String {
     }
     val transcript = speech?.let { stringResource(R.string.turn_timing_path_transcript, it) }
     val voice = (p.voice ?: unknown)?.let { stringResource(R.string.turn_timing_path_voice, it) }
-    return listOfNotNull(path, transcript, voice).joinToString(", ")
+    val ended = p.end?.let { stringResource(R.string.turn_timing_path_ended, endWhy(it.reason), seconds(it.silenceMs)) }
+    return listOfNotNull(path, transcript, voice, ended).joinToString(", ")
 }
+
+/** The end-of-turn reason in words; a reason not in the list is shown as its wire token. */
+@Composable
+private fun endWhy(reason: String): String = END_WHY[reason]?.let { stringResource(it) } ?: reason
+
+private val END_WHY = mapOf(
+    "early" to R.string.turn_timing_end_early,
+    "finished" to R.string.turn_timing_end_finished,
+    "base" to R.string.turn_timing_end_base,
+    "extended" to R.string.turn_timing_end_extended,
+    "cap" to R.string.turn_timing_end_cap,
+    "short" to R.string.turn_timing_end_short,
+    "fallback" to R.string.turn_timing_end_fallback,
+)
 
 @Composable
 private fun withUnit(ms: Long?): String = ms?.let { withUnitText(it) } ?: DASH
