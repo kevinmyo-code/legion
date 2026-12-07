@@ -36,8 +36,9 @@ from dataclasses import dataclass, field
 
 # ---- the phone's `FillerTiming.kt`, value for value -------------------------------------------
 
-# The first wait line: this long after the last filler of any kind ended.
-FIRST_GAP_MS = 1_500
+# The first wait line: this long after the last filler of any kind ended. Kevin, 2026-12-07: about
+# 3 s after end of turn, so only a really slow turn gets one.
+FIRST_GAP_MS = 2_500
 # Each further wait line: this long after the one before it ended.
 NEXT_GAP_MS = 2_500
 # Never two clips back to back: a task line waits this long after the acknowledgement's end.

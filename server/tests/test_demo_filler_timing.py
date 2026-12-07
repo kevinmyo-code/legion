@@ -107,7 +107,7 @@ def test_a_demo_turns_first_holding_line_comes_at_the_demos_gap_not_the_phones(
     visitor, visitor_user, engine, monkeypatch
 ):
     _warm(monkeypatch, engine, visitor_user)
-    # The demo's gap is shortened so the margin to the phone's 1.5 s is a full second: a loaded
+    # The demo's gap is shortened so the margin to the phone's 2.5 s is two seconds: a loaded
     # runner cannot push the line across it. The rule under test is which gap a door uses.
     monkeypatch.setattr(filler_timing, "DEMO_FIRST_GAP_MS", 300)
     at = _first_wait_s(visitor, engine, SlowModel([say("It is clear.")], [2.4]))
@@ -118,8 +118,9 @@ def test_a_member_turns_holding_line_keeps_the_phones_gap(
     member, household_user, engine, monkeypatch
 ):
     _warm(monkeypatch, engine, household_user)
-    at = _first_wait_s(member, engine, SlowModel([say("It is clear.")], [1.9]))
-    assert at is not None and at >= 1.45, at
+    # Kevin, 2026-12-07: the phone's first gap is 2.5 s, so the answer comes later than that.
+    at = _first_wait_s(member, engine, SlowModel([say("It is clear.")], [3.0]))
+    assert at is not None and at >= 2.45, at
 
 
 def test_a_lookup_answered_before_the_gap_goes_dead_gets_no_task_line_on_the_demo(
