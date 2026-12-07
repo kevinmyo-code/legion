@@ -125,14 +125,14 @@ class TurnGapTest {
     }
 
     @Test
-    fun `the first sound is the acknowledgement at end of turn, then the first wait line about 2 s later`() {
+    fun `the first sound is the acknowledgement at end of turn, then the first wait line about 3 s later`() {
         val g = TurnGap(eotAtMs = 0)
         g.ended(g.started(TurnGap.BACKCHANNEL, 40), 500)
-        g.ended(g.started(TurnGap.WAIT, 500 + FillerTiming.FIRST_WAIT_GAP_MS), 2_800)
+        g.ended(g.started(TurnGap.WAIT, 500 + FillerTiming.FIRST_WAIT_GAP_MS), 3_800)
         assertEquals(
-            "gap_max_ms=1500 gap_after=backchannel fillers=backchannel+wait answer_ms=3000 " +
+            "gap_max_ms=2500 gap_after=backchannel fillers=backchannel+wait answer_ms=4000 " +
                 "first_sound_ms=40 tts_first_ms=none",
-            gap(g.line(3_000)),
+            gap(g.line(4_000)),
         )
     }
 

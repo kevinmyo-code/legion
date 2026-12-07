@@ -18,11 +18,11 @@ class WaitFillersTest {
     private val clip = 800L
 
     @Test
-    fun `a 10 s wait gets the backchannel and three wait lines at their offsets, and no more`() {
-        val starts = WaitFillers.timeline(backchannelEnd, fillersBefore = 1, answerAtMs = 10_000, clipMs = clip)
-        // 2026-11-21 (the acknowledgement now at end of turn, FillerTiming): 1,000 + 1,500 = 2,500; it ends at
-        // 3,300; 3,300 + 2,500 = 5,800; it ends at 6,600; 6,600 + 2,500 = 9,100.
-        assertEquals(listOf(2_500L, 5_800L, 9_100L), starts)
+    fun `an 11 s wait gets the backchannel and three wait lines at their offsets, and no more`() {
+        val starts = WaitFillers.timeline(backchannelEnd, fillersBefore = 1, answerAtMs = 11_000, clipMs = clip)
+        // 2026-12-07 (Kevin, the first wait line about 3 s from eot, FillerTiming): 1,000 + 2,500 = 3,500; it
+        // ends at 4,300; 4,300 + 2,500 = 6,800; it ends at 7,600; 7,600 + 2,500 = 10,100.
+        assertEquals(listOf(3_500L, 6_800L, 10_100L), starts)
         val forever = WaitFillers.timeline(backchannelEnd, fillersBefore = 1, answerAtMs = 60_000, clipMs = clip)
         // Every wait line once at most in a turn, and never more than the hard cap of fillers.
         assertEquals(minOf(WaitFillers.LINES.size, WaitFillers.MAX_PER_TURN - 1), forever.size)
@@ -32,11 +32,11 @@ class WaitFillersTest {
     }
 
     @Test
-    fun `an answer during the first wait line cancels the second, a 2 s wait gets none`() {
-        // The answer is ready at 3,000, while the first line (2,500 to 3,300) plays: no second line;
+    fun `an answer during the first wait line cancels the second, a 3 s wait gets none`() {
+        // The answer is ready at 4,000, while the first line (3,500 to 4,300) plays: no second line;
         // the answer waits for the line to end (the session's play gate).
-        assertEquals(listOf(2_500L), WaitFillers.timeline(backchannelEnd, 1, answerAtMs = 3_000, clipMs = clip))
-        assertTrue(WaitFillers.timeline(backchannelEnd, 1, answerAtMs = 2_000, clipMs = clip).isEmpty())
+        assertEquals(listOf(3_500L), WaitFillers.timeline(backchannelEnd, 1, answerAtMs = 4_000, clipMs = clip))
+        assertTrue(WaitFillers.timeline(backchannelEnd, 1, answerAtMs = 3_000, clipMs = clip).isEmpty())
     }
 
     // Review of 546cce67 (F5): a wait line due while a task line was queued played right after it.

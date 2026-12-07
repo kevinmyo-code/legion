@@ -27,22 +27,25 @@ class FillerTimingTest {
     fun `a 4 s turn with an instant tool gets one wait line and no task line`() {
         // "what's on tomorrow": the calendar read started at 2,398 and took 77 ms; the answer at 4,023.
         // Before: acknowledgement, "Still on it." at 2,228, then a task line at 2,410: three clips.
+        // 2026-12-07 (Kevin): the wait line 2.5 s after the acknowledgement, at 3,137.
         val heard = FillerTiming.turn(ackMs = 637, tool = ToolRun(2_398, 2_475), answerAtMs = 4_023, clipMs = clip)
-        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 2_137)), heard)
+        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 3_137)), heard)
     }
 
     @Test
-    fun `an 8 s turn gets a line at about 2 s and one at about 5 s, the second naming the tool still running`() {
-        val slowTool = FillerTiming.turn(ackMs = 600, tool = ToolRun(2_000, 7_000), answerAtMs = 8_000, clipMs = clip)
-        // 600 + 1,500 = 2,100; it ends at 2,900; 2,900 + 2,500 = 5,400, the tool still running; 6,200 + 2,500 > 8,000.
-        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 2_100), Heard(TASK, 5_400)), slowTool)
+    fun `an 8 s turn gets a line at about 3 s and one at about 6 s, a running tool naming itself first`() {
+        // 2026-12-07 (Kevin): the first wait line 2.5 s after the acknowledgement, about 3 s from eot.
         val noTool = FillerTiming.turn(ackMs = 600, tool = null, answerAtMs = 8_000, clipMs = clip)
-        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 2_100), Heard(WAIT, 5_400)), noTool)
+        // 600 + 2,500 = 3,100; it ends at 3,900; 3,900 + 2,500 = 6,400; 7,200 + 2,500 > 8,000.
+        assertEquals(listOf(Heard(ACK, 0), Heard(WAIT, 3_100), Heard(WAIT, 6_400)), noTool)
+        // A tool from 2,000 to 7,000: its line at 2,300, before the wait line's 3,100; then 3,100 + 2,500 = 5,600.
+        val slowTool = FillerTiming.turn(ackMs = 600, tool = ToolRun(2_000, 7_000), answerAtMs = 8_000, clipMs = clip)
+        assertEquals(listOf(Heard(ACK, 0), Heard(TASK, 2_300), Heard(WAIT, 5_600)), slowTool)
     }
 
     @Test
     fun `a tool already running when the first line is due names itself instead of the wait line`() {
-        // A specialist started at 1,200: still running at 1,500, before the wait line's 2,100.
+        // A specialist started at 1,200: still running at 1,500, before the wait line's 3,100.
         val heard = FillerTiming.turn(ackMs = 600, tool = ToolRun(1_200, 6_000), answerAtMs = 6_500, clipMs = clip)
         assertEquals(listOf(Heard(ACK, 0), Heard(TASK, 1_500), Heard(WAIT, 4_800)), heard)
     }
@@ -50,7 +53,7 @@ class FillerTimingTest {
     @Test
     fun `a call of 300 to 900 ms names itself, an instant one never does`() {
         // Review finding 1: at 700 ms a 300 to 900 ms call never named itself, though a round followed.
-        // The call starts at 1,000; its line is due at 1,300, before the wait line at 2,100 (600 + 1,500).
+        // The call starts at 1,000; its line is due at 1,300, before the wait line at 3,100 (600 + 2,500).
         for (runs in listOf(350L, 600L, 900L)) {
             val heard = FillerTiming.turn(600, ToolRun(1_000, 1_000 + runs), answerAtMs = 5_000, clipMs = clip)
             assertEquals("runs $runs", listOf(Heard(ACK, 0), Heard(TASK, 1_300)), heard.take(2))

@@ -8441,3 +8441,16 @@ doomscroll should stay."* Decided by interview, 2026-10-24.
 - **Cost:** up to three extra text-model calls an utterance when a guess changes; no extra
   transcription.
 
+
+## 2026-12-07 - Voice: the first wait line about 3 s after he stops, not about 2 (Kevin)
+
+- **Ruling (Kevin):** *"can u add that to the work as well"*, replying to the proposal to raise the
+  first wait line to about 3 seconds after end of turn so it plays only on a really slow turn, and to
+  keep the "Mm." acknowledgement on every turn.
+- **Change:** `FillerTiming.FIRST_WAIT_GAP_MS` 1,500 to 2,500 ms after the acknowledgement ends
+  (about 3 s from end of turn with a usual acknowledgement). Later wait lines, the task line's
+  spacing, the cap of four fillers and the acknowledgement are unchanged.
+- **Recorded by the builder, not ruled:** a phone tool still running at 300 ms now names itself
+  before the first wait line more often, since that line comes later. The existing cut of a playing
+  wait line when the answer's audio is in with more than 300 ms of the line left (DeadAir,
+  2026-11-21) is unchanged; put to Kevin.

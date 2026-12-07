@@ -7,7 +7,7 @@ package com.kevin.legion.service.cascade
  * | What | When |
  * |---|---|
  * | Acknowledgement ([Backchannel]) | at eot ([ACK_DELAY_MS]), from memory only |
- * | First holding line | wait line: [FIRST_WAIT_GAP_MS] after the acknowledgement ended (~2.0 s from eot) |
+ * | First holding line | wait line: [FIRST_WAIT_GAP_MS] after the acknowledgement ended (~3.0 s from eot) |
  * | | task line: its call still running after [ToolFillers.FAST_DELAY_MS] ([taskStep]) |
  * | Each further holding line | [NEXT_WAIT_GAP_MS] after the one before ended, a wait line or a task line alike |
  * | Cap, all kinds | [MAX_PER_TURN] a turn |
@@ -34,8 +34,13 @@ internal object FillerTiming {
      */
     const val ACK_MAX_START_MS = 150L
 
-    /** The first wait line: this long after the last filler ended (or eot, with none). */
-    const val FIRST_WAIT_GAP_MS = 1_500L
+    /**
+     * The first wait line: this long after the last filler ended (or eot, with none). Kevin 2026-12-07
+     * (*"can u add that to the work as well"*): 2.5 s, up from 1.5 s, so it starts about 3 s after eot
+     * and plays only on a really slow turn. The answer waits under the play gate for a playing line,
+     * so a line at about 2 s would often start just before a 2.5 s answer and hold it back.
+     */
+    const val FIRST_WAIT_GAP_MS = 2_500L
 
     /** Each holding line after the first: this long after the one before ended. */
     const val NEXT_WAIT_GAP_MS = 2_500L
