@@ -27,8 +27,6 @@ import com.kevin.legion.voice.VoiceNoteController
 import com.kevin.legion.service.ChatTurn
 import com.kevin.legion.service.CompanionPhase
 import com.kevin.legion.greeting.GreetingBudget
-import com.kevin.legion.backend.EventKind
-import com.kevin.legion.calendar.CalendarWindowRead
 import com.kevin.legion.greeting.GreetingOpening
 import com.kevin.legion.greeting.GreetingPlan
 import com.kevin.legion.service.FollowUpWindow
@@ -295,6 +293,12 @@ internal class CascadeSession(
 
     /** When this conversation first called a write: the agenda read before it is withdrawn. */
     @Volatile private var agendaChangedAt: LocalTime? = null
+
+    /** What [agendaRead] was rendered from ([TodaySnapshot]); null when none was read. */
+    @Volatile private var agendaFacts: TodaySnapshot.Read? = null
+
+    /** Bumped by each write's re-read ([rereadAfterWrite]): an older one stops. */
+    private val agendaGen = AtomicLong(0)
     private var plan: CascadeRules.TurnPlan? = null
     @Volatile private var turnTaker: TurnTaker? = null
 
@@ -983,8 +987,10 @@ internal class CascadeSession(
     }
 
     /**
-     * Today's agenda for his turns (voice quick wins C, ADR 0093): the phone's own read of today,
-     * the same one `day read_calendar` makes ([CalendarWindowRead.today]), no network. Runs beside
+     * The today snapshot for his turns (#572, ADR 0093 amended 2026-12-07): today's agenda as `day
+     * read_calendar` reads it, the next days' events and due work, reminders, the to-do and grocery
+     * lists, all phone data, no network. Taken from the copy kept warm in the background
+     * ([TodaySnapshot.fresh]) when there is one, so the open waits for nothing; else read here beside
      * the live context inside `preambleReady`, bounded by [AGENDA_WAIT_MS]; the greeting never waits
      * for it. "" for a test conversation or one with an opener (a proactive line or a check-in
      * states only its own facts).
@@ -994,14 +1000,16 @@ internal class CascadeSession(
         if (test != null || opener != null) return ""
         val t = System.currentTimeMillis()
         val zone = RelativeDay.clock().zone
+        val nowMs = RelativeDay.clock().millis()
+        val kept = TodaySnapshot.fresh(nowMs, zone)
         val block = try {
-            val nowMs = RelativeDay.clock().millis()
-            val read = withTimeoutOrNull(AGENDA_WAIT_MS) { CalendarWindowRead.today(ctx, zone, nowMs) }
+            val read = kept ?: withTimeoutOrNull(AGENDA_WAIT_MS) { TodaySnapshot.read(ctx, zone, nowMs) }
             if (read == null) {
                 AgendaBlock.unavailable(AgendaBlock.NOT_READ_IN_TIME)
             } else {
                 agendaReadAtMs = read.readAtMs
-                AgendaBlock.render(agendaSnapshot(read), zone)
+                agendaFacts = read
+                SnapshotBlock.render(read, zone)
             }
         } catch (e: CancellationException) {
             throw e
@@ -1009,19 +1017,49 @@ internal class CascadeSession(
             LiveLatency.log(LiveLatency.TAG, "agenda_unavailable reason=${e.javaClass.simpleName}")
             AgendaBlock.unavailable(AgendaBlock.READ_FAILED)
         }
-        LiveLatency.log(LiveLatency.TAG, "open_agenda_ms=${System.currentTimeMillis() - t} chars=${block.length}")
+        val ms = System.currentTimeMillis() - t
+        LiveLatency.log(LiveLatency.TAG, "open_agenda_ms=$ms chars=${block.length} kept=${kept != null}")
         return block
     }
 
-    /** The tool's read as the block takes it: events only (tasks are in its due summary). */
-    private fun agendaSnapshot(read: CalendarWindowRead) = AgendaBlock.Snapshot(
-        events = read.events.filter { it.kind == EventKind.EVENT && it.startsAt != null }.map {
-            val start = it.startsAt ?: 0L
-            AgendaBlock.AgendaEvent(it.title, start, it.endsAt ?: start, it.allDay, it.location)
-        },
-        due = read.due,
-        readAtMs = read.readAtMs,
-    )
+    /**
+     * Kevin, 2026-12-07 (#572): after a write the snapshot is read again rather than left withdrawn, so
+     * his next read question is still answered from it. The re-read is used only once it differs from
+     * the copy read before the write, which means the change has reached the phone's data; until then,
+     * and if it never does (a write outside the snapshot, or one not on the phone yet), the block stays
+     * withdrawn. A later write starts its own re-read and this one stops.
+     */
+    private fun rereadAfterWrite(before: TodaySnapshot.Read) {
+        val gen = agendaGen.incrementAndGet()
+        scope.launch(Dispatchers.IO) {
+            for (wait in REREAD_WAITS_MS) {
+                delay(wait)
+                if (agendaGen.get() != gen) return@launch
+                val zone = RelativeDay.clock().zone
+                val read = readSnapshot(zone) ?: continue
+                if (agendaGen.get() != gen) return@launch
+                if (!read.sameFacts(before)) {
+                    agendaRead = SnapshotBlock.render(read, zone)
+                    agendaFacts = read
+                    agendaReadAtMs = read.readAtMs
+                    agendaChangedAt = null
+                    LiveLatency.log(LiveLatency.TAG, "agenda_reread wait_ms=$wait")
+                    return@launch
+                }
+            }
+            LiveLatency.log(LiveLatency.TAG, "agenda_reread unchanged")
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException") // a failed re-read leaves the block withdrawn
+    private suspend fun readSnapshot(zone: ZoneId): TodaySnapshot.Read? = try {
+        TodaySnapshot.read(ctx, zone, RelativeDay.clock().millis())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        LiveLatency.log(LiveLatency.TAG, "agenda_reread failed reason=${e.javaClass.simpleName}")
+        null
+    }
 
     /** The agenda as his next turn sees it: as read, withdrawn after a write, or aged out. */
     private fun agendaNow(): String = AgendaBlock.current(
@@ -1085,10 +1123,15 @@ internal class CascadeSession(
         CascadePrompt.withAgenda(preamble, agendaNow()) + SpokenLanguages.turnNote(conversationLanguage) +
             MoodTag.promptNote(backend?.tts?.moods.orEmpty())
 
-    /** A write was called: the agenda read at open is withdrawn, and this turn's result says so. */
+    /**
+     * A write was called: the snapshot read before it is withdrawn, this turn's result says so, the
+     * copy kept warm is dropped, and a re-read starts ([rereadAfterWrite]).
+     */
     private fun noteChange(response: JSONObject) {
         if (agendaChangedAt == null) agendaChangedAt = LocalTime.now()
         if (agendaRead.isNotEmpty()) response.put("agenda_note", AgendaBlock.TOOL_NOTE)
+        TodaySnapshot.invalidate()
+        agendaFacts?.let { rereadAfterWrite(it) }
     }
 
     /**
@@ -5151,6 +5194,7 @@ internal class CascadeSession(
             CascadeWarmup.conversationOpen = false
             // The next conversation finds its prompt ready ([CascadePrep]), and its greeting's pack.
             CascadePrep.prepare(ctx, "close")
+            TodaySnapshot.refresh(ctx, "close")
             com.kevin.legion.greeting.GreetingFactory.prefetch(ctx, "close")
         }
         LiveLatency.log("LIVE_TURN", "cascade closed reason=$reason backend=${engineToken()}")
@@ -5612,6 +5656,9 @@ internal class CascadeSession(
 
         /** How long the phone's own read of today may take at open (normally well under 100 ms). */
         private const val AGENDA_WAIT_MS = 1_000L
+
+        /** When a write's re-read of the snapshot looks, after the write's result ([rereadAfterWrite]). */
+        private val REREAD_WAITS_MS = longArrayOf(300L, 2_000L, 6_000L)
 
         /** The longest a tap's open waits for its chime before the listening window starts anyway. */
         private const val CHIME_WAIT_MS = 3_000L

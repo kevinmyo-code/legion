@@ -381,9 +381,12 @@ here.
 - **The reconciliation gate (§4) applies to every new ingestion path.** No exceptions per-feature.
 - **Estimates are labelled as estimates**, in the tool description and in any user-facing string.
 - **Pull-based tools always.** New domains default to tools/sub-agents, not pre-injected context.
-  **One bounded exception (Kevin, 2026-11-16, ADR 0093):** the voice cascade carries today's
-  agenda (events, work due today, overdue work: the phone's own read `day read_calendar` makes) in
-  his turns, withdrawn on the first write. No other domain may cite it.
+  **One bounded exception (Kevin, 2026-11-16, ADR 0093; widened 2026-12-07, #572):** the voice
+  cascade carries Alfred's today snapshot in his turns: today's agenda (the phone's own read `day
+  read_calendar` makes), the next six days' events and due work, reminders, the to-do and grocery
+  lists and the checklist names, kept warm on a schedule, re-read after a write. Reads in it are
+  answered with no tool call; writes, amends and deletes always call their tool (*"Only write and
+  amend and delete should tool right after this"*). No domain outside the snapshot may cite it.
   **Router-run reads count as pulled (Kevin, 2026-11-17, ADR 0097):** on
   the engine and on the phone's own loop (Kevin, 2026-12-04, ADR 0097 amended), code may run the
   one read a question plainly asks for before the model's first round, recorded as a tool call of
