@@ -435,7 +435,6 @@ object VoiceEngineSettings {
             CartesiaTest.Failed(CartesiaWire.token(o))
         }
     }
-    }
 
     /** The adb door's method ([cloudModelFromAdb]). */
     const val CLOUD_MODEL_ADB_METHOD = "tts_model"
