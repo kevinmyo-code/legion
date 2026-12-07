@@ -278,7 +278,8 @@ class CascadeWiringTest {
         assertTrue("the prompt starts building before the mic and the line", build < openNow.indexOf("startMic()"))
         assertTrue(openNow.indexOf("speakScripted(") > openNow.indexOf("startMic()"))
         val prompt = bodyOf(s, "buildPrompt")
-        val phases = listOf("open_base_ms=", "open_declarations_ms=", "open_live_context kept=", "open_prefix_ready_ms=")
+        val phases =
+            listOf("open_base_ms=", "open_declarations_ms=", "open_live_context kept=", "open_prefix_ready_ms=")
         for (phase in phases) {
             assertTrue("buildPrompt no longer logs $phase", prompt.contains(phase))
         }
