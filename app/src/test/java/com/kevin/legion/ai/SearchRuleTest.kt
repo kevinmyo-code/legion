@@ -28,6 +28,8 @@ class SearchRuleTest {
      */
     @Test
     fun `his own life is read from his tools, never searched on the web`() {
-        assertTrue(SHARED_INSTRUCTIONS.contains("Nor does his own life: his classes, plans and people are in his tools"))
+        assertTrue(
+            SHARED_INSTRUCTIONS.contains("Nor does his own life: his classes, plans and people are in his tools"),
+        )
     }
 }
