@@ -175,7 +175,8 @@ def test_a_member_turn_is_unchanged_over_a_streaming_model(
     member, household_user, engine, monkeypatch
 ):
     _warm(monkeypatch, engine, household_user)
-    events = _ask(member, engine, Streaming(run=2.2))
+    # Past the phone's 2.5 s first gap (Kevin, 2026-12-07), so a member's turn still gets its line.
+    events = _ask(member, engine, Streaming(run=3.2))
     assert len(_waits(events)) >= 1
 
 
