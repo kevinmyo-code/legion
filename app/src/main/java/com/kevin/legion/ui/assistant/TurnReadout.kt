@@ -89,14 +89,21 @@ data class TurnReadout(
 
         /** The engine ran the model rounds; the phone does not see them. */
         data object EngineRounds : Detail
+
+        /** Round 1 waited [ms] for the prompt and live context before it was sent. */
+        data class PromptWait(val ms: Long?) : Detail
     }
 
-    /** Who answered, who transcribed, which voice; null where the record does not say. */
+    /**
+     * Who answered, who transcribed, which voice, and why the phone decided he had finished ([end]);
+     * null where the record does not say.
+     */
     data class Path(
         val answeredBy: TurnTiming.AnswerPath?,
         val draftKept: Boolean,
         val speech: String?,
         val voice: String?,
+        val end: TurnTiming.End? = null,
     )
 
     /** Something went other than planned, said in words and flagged with the accent. */
@@ -208,6 +215,7 @@ object TurnReadouts {
                         TurnReadout.Detail.Round(it.round, sane(it.firstTokenMs), drafted = it.firstTokenMs == null),
                     )
                     is TurnTiming.ToolTime -> add(TurnReadout.Detail.Tool(it.name, sane(it.ms), it.used))
+                    is TurnTiming.PromptWait -> add(TurnReadout.Detail.PromptWait(sane(it.ms)))
                 }
             }
         }
@@ -222,7 +230,7 @@ object TurnReadouts {
                 sane(between(t.firstTextAfterDecisionMs, t.answerHeardAfterDecisionMs)?.minus(v))
             },
             answerMs = answer,
-            path = TurnReadout.Path(t.path, t.draftKept, t.speechBackend, t.voiceBackend),
+            path = TurnReadout.Path(t.path, t.draftKept, t.speechBackend, t.voiceBackend, t.end),
         )
     }
 

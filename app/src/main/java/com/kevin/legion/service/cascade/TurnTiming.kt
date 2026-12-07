@@ -25,6 +25,12 @@ data class TurnTiming(
     /** The voice the reply is spoken in (`laptop`, `cloud`) when the turn started; a later swap is in [fellBack]. */
     val voiceBackend: String?,
     /**
+     * Why the phone decided he had finished ([com.kevin.legion.service.turn.EndOfTurnPolicy.Reason]'s wire: `early`, `finished`, `base`,
+     * `extended`, `cap`, `short`, `fallback`) and the silence it ended on. Null: no detector end marked
+     * (the laptop or a service ended the turn, or the mark has not come yet).
+     */
+    val end: End? = null,
+    /**
      * Decision to his final transcript in hand. Null for a turn queued behind the one before it: its
      * words were read only when that turn finished, so when they came in is not known.
      */
@@ -87,6 +93,15 @@ data class TurnTiming(
 
     /** A model round or a tool, under "thinking". */
     sealed interface Step
+
+    /** The end-of-turn decision: its reason's wire and the silence it ended on, in ms. */
+    data class End(val reason: String, val silenceMs: Long)
+
+    /**
+     * Round 1 waited [ms] for the conversation's prompt and live context (place, last chats), built at
+     * open: time inside "thinking" before any request was sent (2026-12-07, the 9:26 turn's 2 s).
+     */
+    data class PromptWait(val ms: Long) : Step
 
     /**
      * One model round: its first token, from that round's request sent (`llm_first_ms`). Null for a

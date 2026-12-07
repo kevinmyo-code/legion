@@ -296,6 +296,17 @@ class TurnReadoutsTest {
         assertTrue(ui.earlier.isEmpty())
     }
 
+    @Test
+    fun `the 9-26 turn - the prompt wait and the end reason are shown, not read as the model's`() {
+        val t = chat.copy(
+            end = TurnTiming.End("extended", 1_020),
+            thinking = listOf(TurnTiming.PromptWait(2_050), TurnTiming.ModelRound(1, 820)),
+        )
+        val s = TurnReadouts.readout(t).split
+        assertEquals(listOf(Detail.PromptWait(2_050), Detail.Round(1, 820)), s.thinkingDetail)
+        assertEquals(TurnTiming.End("extended", 1_020), s.path.end)
+    }
+
     private companion object {
         const val DECIDED = 100_000L
     }

@@ -20,8 +20,8 @@ import java.time.LocalDate
  * the next one); dropped when the base instruction is invalidated (a car switch, a new Alfred pack).
  *
  * Only the CACHEABLE half is prepared here (and the date paragraph, which is checked against today's
- * date): the live context (clock, place, continuity) stays per conversation, because it must be
- * current when the conversation opens. Free: no network call to Gemini, no cache is created here
+ * date). The live context (place, continuity) is built ahead apart, by [LiveContextKeep], and used
+ * for a conversation's first turn only while it is fresh; the conversation still builds its own. Free: no network call to Gemini, no cache is created here
  * (that stays with a conversation that listens, see [ContextCacheStore]).
  */
 internal object CascadePrep {

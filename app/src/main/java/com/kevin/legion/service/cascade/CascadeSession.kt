@@ -285,6 +285,12 @@ internal class CascadeSession(
     private var firstAudioLogged = false
     @Volatile private var preamble = ""
 
+    /** When the phone's detector last ended a turn of his ([sendActivityEnd]): that turn's start instant. */
+    @Volatile private var activityEndAtMs = 0L
+
+    /** The newest timed turn and the instant it was decided, for its end-of-turn reason ([TurnMark.Ended]). */
+    @Volatile private var timed: Pair<Long, TurnTimingMarks>? = null
+
     /** Today's agenda as read at open ([AgendaBlock]), for his turns only; "" when none is given. */
     @Volatile private var agendaRead = ""
 
@@ -935,7 +941,8 @@ internal class CascadeSession(
      * - the tool declarations (the cache is made at his second turn, not here),
      * - the live context for the first turn's preamble (clock, place by reverse geocode, continuity
      *   from the engine's memory list): the slowest and the least needed, so it never holds the
-     *   cache, and the first turn waits for it only [CascadeTimings.LIVE_CONTEXT_WAIT_MS].
+     *   cache, and the first turn waits for it only [CascadeTimings.LIVE_CONTEXT_WAIT_MS]. Taken from
+     *   the copy built ahead ([LiveContextKeep]) when there is one, so the first turn waits for none.
      * The opening line needs none of it; the greeting and the first turn await [prefixReady].
      */
     private fun buildPrompt(brain: AriaBrain, cache: ContextCacheStore, started: Long) {
@@ -977,13 +984,31 @@ internal class CascadeSession(
             // Today's agenda, beside the live context: the phone's own read, bounded by AGENDA_WAIT_MS.
             val agenda = async { loadAgenda() }
             val split = base.await()
-            val t = System.currentTimeMillis()
-            // No clock note: every turn of his carries its own stamp ([CascadePrompt.contents]).
-            val live = runCatching { withoutClockNote(brain.buildLiveContext()) }.getOrDefault("")
-            LiveLatency.log(LiveLatency.TAG, "open_live_context_ms=${System.currentTimeMillis() - t}")
-            preamble = CascadePrompt.preamble(split.volatile, live)
+            // Built ahead ([LiveContextKeep]): the first turn waits for none of it. This conversation's
+            // own build still runs, and its context is the one from the next turn on.
+            val kept = if (test == null) LiveContextKeep.freshOrRunning() else null
+            LiveLatency.log(LiveLatency.TAG, "open_live_context kept=${kept != null}")
+            if (kept != null) {
+                preamble = CascadePrompt.preamble(split.volatile, withoutClockNote(kept))
+                scope.launch(Dispatchers.IO) { buildLiveContext(brain, split, keepOnFail = true) }
+            } else {
+                buildLiveContext(brain, split, keepOnFail = false)
+            }
             agendaRead = agenda.await()
         }
+    }
+
+    /**
+     * This conversation's live context, built now and put in his turns' preamble. [keepOnFail]: a kept
+     * copy is in the preamble already, and a failed build leaves it there.
+     */
+    private suspend fun buildLiveContext(brain: AriaBrain, split: CascadePrompt.Split, keepOnFail: Boolean) {
+        val t = System.currentTimeMillis()
+        val built = runCatching { LiveContextKeep.build(brain) }.getOrNull()
+        LiveLatency.log(LiveLatency.TAG, "open_live_context_ms=${System.currentTimeMillis() - t} ok=${built != null}")
+        if (built == null && keepOnFail) return
+        // No clock note: every turn of his carries its own stamp ([CascadePrompt.contents]).
+        preamble = CascadePrompt.preamble(split.volatile, built?.let { withoutClockNote(it.text) }.orEmpty())
     }
 
     /**
@@ -1132,6 +1157,22 @@ internal class CascadeSession(
         if (agendaRead.isNotEmpty()) response.put("agenda_note", AgendaBlock.TOOL_NOTE)
         TodaySnapshot.invalidate()
         agendaFacts?.let { rereadAfterWrite(it) }
+    }
+
+    /**
+     * [awaitPrompt] for his turn: a wait of [PROMPT_WAIT_SHOWN_MS] or more is logged
+     * (`turn_prompt_wait_ms`) and put on the readout, so time spent before round 1 is sent is not
+     * read as the model's (2026-12-07: a first turn's 2.9 s "thinking" was 0.8 s of model).
+     */
+    private suspend fun awaitPromptFor(record: TurnRecord): CascadePrefix? {
+        val t = System.currentTimeMillis()
+        return awaitPrompt().also {
+            val ms = System.currentTimeMillis() - t
+            if (ms >= PROMPT_WAIT_SHOWN_MS) {
+                LiveLatency.log(LiveLatency.TAG, "turn_prompt_wait_ms=$ms")
+                record.timing?.mark(TurnMark.PromptWait(ms))
+            }
+        }
     }
 
     /**
@@ -1516,6 +1557,7 @@ internal class CascadeSession(
             // Queued on the loop ahead of the turn's own end, so the turn finds it.
             if (u.draftsOnGuess) scope.launch(loop) { draftOnGuess(u, atEnd = true) }
             val at = System.currentTimeMillis()
+            activityEndAtMs = at
             val source = plan?.phoneEnd ?: CascadeRules.EotSource.PHONE_DETECTOR
             scope.launch(loop) { onTurnEnd(u, at, source, null) }
         }
@@ -1527,6 +1569,13 @@ internal class CascadeSession(
         override fun onEndOfTurn(end: EndOfTurnPolicy.Action.EndActivity) {
             // Smart Turn scores too (2026-11-20), so drive logs show how often one lands near 0.5.
             LiveLatency.log(LiveLatency.TAG, com.kevin.legion.service.turn.EndOfTurnLine.of(end))
+            // Why it ended, on the readout: queued behind this end's own turn start on the one-at-a-time
+            // loop, so the turn it marks is the one [sendActivityEnd] just started (timed at the same instant).
+            val at = activityEndAtMs
+            scope.launch(loop) {
+                timed?.takeIf { it.first == at }?.second
+                    ?.mark(TurnMark.Ended(end.reason.wire, end.silenceMs.toLong()))
+            }
         }
 
         override fun onBargeIn(fire: BargeInGate.Event.Fire) {
@@ -1788,6 +1837,7 @@ internal class CascadeSession(
         // The last turn's first-sound line if it ended with nothing heard, then this turn's tracker.
         turnGap?.silentLine()?.let { LiveLatency.log(LiveLatency.TAG, it) }
         val timing = timingFeed?.start(eotAtMs, lastLocalSpeechAtMs, backend?.let(::timingVoice))
+        timed = timing?.let { eotAtMs to it }
         turnGap = TurnGap(eotAtMs, lastLocalSpeechAtMs, timing)
         val seq = backchannelSeq.incrementAndGet()
         val skip = Backchannel.decide(
@@ -2324,7 +2374,7 @@ internal class CascadeSession(
         if (engineStart != null && drafted != null) drafted.discard()
         // The engine answers without the phone's prompt; only the phone loop waits for it.
         val pfx = if (engineStart != null || local != null) null else try {
-            awaitPrompt()
+            awaitPromptFor(record)
         } catch (e: CancellationException) {
             // Interrupted or merged while the prompt was still building: no stale turn, and his
             // words reach the record unless they carry into the next turn.
@@ -5193,14 +5243,25 @@ internal class CascadeSession(
         step("warmup") {
             CascadeWarmup.conversationOpen = false
             // The next conversation finds its prompt ready ([CascadePrep]), and its greeting's pack.
-            CascadePrep.prepare(ctx, "close"); TodaySnapshot.refresh(ctx, "close")
-            com.kevin.legion.greeting.GreetingFactory.prefetch(ctx, "close")
+            warmForNext()
         }
         LiveLatency.log("LIVE_TURN", "cascade closed reason=$reason backend=${engineToken()}")
         scope.launch {
             delay(SCOPE_GRACE_MS)
             scope.cancel()
         }
+    }
+
+    /**
+     * At close: the next conversation finds its prompt ready ([CascadePrep]), its snapshot and its
+     * greeting's pack. The live context kept ahead is dropped, because this conversation is the next
+     * one's last chat ([LiveContextKeep.invalidate]); the next refresh builds it again.
+     */
+    private fun warmForNext() {
+        CascadePrep.prepare(ctx, "close")
+        TodaySnapshot.refresh(ctx, "close")
+        LiveContextKeep.invalidate()
+        com.kevin.legion.greeting.GreetingFactory.prefetch(ctx, "close")
     }
 
     // --- microphone ([CascadeMic], a trimmed copy of Live's micLoop) ---------------------------------
@@ -5655,6 +5716,9 @@ internal class CascadeSession(
 
         /** How long the phone's own read of today may take at open (normally well under 100 ms). */
         private const val AGENDA_WAIT_MS = 1_000L
+
+        /** A wait for the prompt shorter than this is not put on the readout (it is not a wait). */
+        private const val PROMPT_WAIT_SHOWN_MS = 20L
 
         /** When a write's re-read of the snapshot looks, after the write's result ([rereadAfterWrite]). */
         private val REREAD_WAITS_MS = longArrayOf(300L, 2_000L, 6_000L)

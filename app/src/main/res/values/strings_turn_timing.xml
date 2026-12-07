@@ -36,10 +36,19 @@
     <string name="turn_timing_sub_round_drafted">model round %1$d, early draft</string>
     <string name="turn_timing_sub_engine_rounds">model rounds, on the engine</string>
     <string name="turn_timing_sub_tool_unused">%1$s, not used</string>
+    <string name="turn_timing_sub_prompt_wait">waiting for the prompt and live context</string>
     <string name="turn_timing_rows_left_out">Rows left out for room: not the whole sum.</string>
 
     <string name="turn_timing_path_transcript">%1$s transcript</string>
     <string name="turn_timing_path_voice">%1$s voice</string>
+    <string name="turn_timing_path_ended">ended %1$s at %2$s s of silence</string>
+    <string name="turn_timing_end_early">early on a clear Smart Turn done</string>
+    <string name="turn_timing_end_finished">on Smart Turn done</string>
+    <string name="turn_timing_end_base">on the silence limit, Smart Turn not in time</string>
+    <string name="turn_timing_end_extended">after Smart Turn held it</string>
+    <string name="turn_timing_end_cap">at the hold cap</string>
+    <string name="turn_timing_end_short">on the short start wait</string>
+    <string name="turn_timing_end_fallback">on silence alone, no Smart Turn</string>
     <string name="turn_timing_path_phone">phone loop</string>
     <string name="turn_timing_path_phone_draft">phone loop, early draft kept</string>
     <string name="turn_timing_path_engine">engine</string>

@@ -60,6 +60,16 @@ internal sealed interface TurnMark {
         }
     }
 
+    /** The end-of-turn decision's reason ([TurnTiming.end]); the first only. */
+    data class Ended(val reason: String, val silenceMs: Long) : TurnMark {
+        override fun applyTo(t: TurnTiming) = if (t.end != null) t else t.copy(end = TurnTiming.End(reason, silenceMs))
+    }
+
+    /** Round 1 waited [ms] for the prompt and live context ([TurnTiming.PromptWait]). */
+    data class PromptWait(val ms: Long) : TurnMark {
+        override fun applyTo(t: TurnTiming) = t.copy(thinking = t.thinking + TurnTiming.PromptWait(ms))
+    }
+
     /** A tool finished; [ms] null for one the engine ran (the phone did not time it). */
     data class Tool(val name: String, val ms: Long?) : TurnMark {
         override fun applyTo(t: TurnTiming) = t.copy(thinking = t.thinking + TurnTiming.ToolTime(name, ms))
