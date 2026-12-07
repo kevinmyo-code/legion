@@ -24,6 +24,24 @@ import kotlinx.coroutines.withTimeoutOrNull
 enum class VoiceEngine { LIVE, LAPTOP, CLOUD }
 
 /**
+ * Which parts of the laptop pipeline the laptop does (Kevin, 2026-12-07: "let me manually switch the
+ * components in the pipeline too so i can try out different ones"). [BOTH] is the laptop pipeline as
+ * before; [HEARS] keeps the laptop's speech-to-text and speaks with the cloud voice (its model picked
+ * under Cloud voice model); [SPEAKS] has Gemini hear him (streaming as its own switch says) and the
+ * laptop speak. Only the laptop engine reads it.
+ */
+enum class LaptopParts(val id: String) {
+    BOTH("both"),
+    HEARS("hears"),
+    SPEAKS("speaks"),
+    ;
+
+    companion object {
+        fun parse(id: String?): LaptopParts = entries.firstOrNull { it.id == id?.trim()?.lowercase() } ?: BOTH
+    }
+}
+
+/**
  * How the phone reaches the laptop voice service (wire contract protocol 1,
  * `.legion/reports/laptop-voice-contract.md`, not in the repo). Entered at runtime in
  * Settings > Assistant and kept app-private; never baked into the APK, never logged.
@@ -356,6 +374,15 @@ object VoiceEngineSettings {
         stored.startsWith(ENC_PREFIX) -> KeyVault.decrypt(stored.removePrefix(ENC_PREFIX)).orEmpty()
         else -> stored
     }
+
+    private const val KEY_LAPTOP_PARTS = "laptop_parts"
+
+    /** What the laptop does on the laptop engine ([LaptopParts]): both, unless a mix was picked. Per conversation. */
+    fun laptopParts(context: Context): LaptopParts =
+        LaptopParts.parse(prefs(context).getString(KEY_LAPTOP_PARTS, null))
+
+    fun setLaptopParts(context: Context, parts: LaptopParts) =
+        prefs(context).edit().putString(KEY_LAPTOP_PARTS, parts.id).apply()
 
     private const val KEY_CLOUD_MODEL = "cloud_tts_model"
 
