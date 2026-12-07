@@ -97,7 +97,7 @@ internal class TurnUtterance(
     /** Transcribed while he speaks ([StreamingGeminiStt]): no cloud draft may race it ([CascadeRules.cloudDrafts]). */
     val streamed: Boolean get() = (inner as? StreamingGeminiStt.Utterance)?.streaming == true
 
-    /** Answers may be drafted on this utterance's running guess ([CascadeRules.streamDrafts]); set at its start. */
+    /** Answers may be drafted on this utterance's running guess ([SpeculationRules.streamDrafts]); set at its start. */
     @Volatile var draftsOnGuess = false
 
     /** The streaming transcriber's running guess ([StreamGuess], never a transcript), or null. */

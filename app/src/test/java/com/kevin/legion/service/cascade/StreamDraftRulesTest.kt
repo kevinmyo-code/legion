@@ -17,14 +17,14 @@ class StreamDraftRulesTest {
         for (speculate in listOf(true, false)) {
             for (cloud in listOf(true, false)) {
                 for (engine in listOf(true, false)) {
-                    assertFalse(CascadeRules.streamDrafts(speculate, cloud, engine, streamed = false))
+                    assertFalse(SpeculationRules.streamDrafts(speculate, cloud, engine, streamed = false))
                     assertEquals(
                         speculate && cloud && !engine,
-                        CascadeRules.streamDrafts(speculate, cloud, engine, streamed = true),
+                        SpeculationRules.streamDrafts(speculate, cloud, engine, streamed = true),
                     )
                     // Never both on one utterance.
                     assertFalse(
-                        CascadeRules.streamDrafts(speculate, cloud, engine, streamed = true) &&
+                        SpeculationRules.streamDrafts(speculate, cloud, engine, streamed = true) &&
                             CascadeRules.cloudDrafts(speculate, cloud, engine, streamed = true),
                     )
                 }

@@ -318,7 +318,8 @@ class StreamingGeminiSttTest {
             }
             if (isEnd(it)) {
                 server(interim("Something else"))
-                server(final("Remind me to call."))
+                // Final segments are appended: the end's final carries only the words after "Remind me".
+                server(final(" to call."))
             }
         }
         val u = r.stt.begin() as StreamingGeminiStt.Utterance
