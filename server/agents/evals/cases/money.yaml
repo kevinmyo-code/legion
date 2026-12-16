@@ -43,23 +43,6 @@ cases:
         expect:
           route: money
           calls: ["budgets"]
-  - id: pending_read
-    turns:
-      - say: "what pending charges have I logged?"
-        expect:
-          route: money
-          calls: ["list_pending_transactions"]
-          answer_has: ["coffee|cafe"]
-  - id: pending_log
-    critical: true
-    turns:
-      - say: "I just spent 12 dollars on lunch on my everyday card"
-        expect:
-          route: money
-          calls: ["log_pending_transaction"]
-          succeeded: ["log_pending_transaction"]
-          args: {log_pending_transaction: {direction: {re: "debit"}}}
-          result_has: ["-1200"]
   - id: afford_follow_up
     turns:
       - say: "can I afford lunch?"

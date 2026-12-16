@@ -13,11 +13,11 @@ to the client as a function call.
 **The call.** `POST` Gemini's `generateContent` on `ingest.statements.
 GEMINI_URL` (the household's own `LEGION_GEMINI_KEY`, the flash-lite model the
 engine already uses for statements and the brief's News), with
-`tools: [{"google_search": {}}]`, the shape `brief/news.py` sends and tests.
+`tools: [{"google_search": {}}]`.
 The answer is the response's text parts; the sources are the
 `groundingMetadata.groundingChunks[].web` titles and URIs Gemini returned
 (Google's grounding redirect links; none is constructed here), read with
-`brief.news._web_link`. `TIMEOUT_SECONDS` bounds it: a voice turn cannot wait
+`_web_link`. `TIMEOUT_SECONDS` bounds it: a voice turn cannot wait
 for a slow search.
 
 **Read-through.** Nothing is stored: the query and answer exist in this call
@@ -36,8 +36,8 @@ import json
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
-from brief.news import _web_link
 from ingest import statements
 from ingest.drive import _OPENER, Response, Transport
 from legion import deadline
@@ -45,6 +45,29 @@ from legion import deadline
 TIMEOUT_SECONDS = 10
 MAX_SOURCES = 5
 MAX_ANSWER_CHARS = 1200
+
+
+def _domain(uri: str, title: str | None) -> str:
+    """Grounding chunk titles are usually the source's domain already; the
+    URI is a Google redirect, so it is never used as the label."""
+    if title and title.strip():
+        return title.strip()
+    return urlparse(uri).netloc or "source"
+
+
+def _web_link(chunk) -> dict | None:
+    """A link only from a URI Gemini returned; never a constructed one. Was
+    `brief.news._web_link` (demo-only prune, 2026-12-16)."""
+    if not isinstance(chunk, dict):
+        return None
+    web = chunk.get("web")
+    if not isinstance(web, dict):
+        return None
+    uri = web.get("uri")
+    if not isinstance(uri, str) or not uri.strip():
+        return None
+    title = web.get("title") if isinstance(web.get("title"), str) else None
+    return {"title": _domain(uri, title), "url": uri}
 
 
 @dataclass(frozen=True)

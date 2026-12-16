@@ -254,7 +254,6 @@ def test_as_heard_keeps_calls_and_ends_on_the_said_words():
 # ---- through run_turn ------------------------------------------------------------------------
 
 
-
 @pytest.fixture
 def seeded(household_user, household_a, monkeypatch):
     monkeypatch.setattr("engine_mcp.tools._now", lambda: NOW)
@@ -580,20 +579,13 @@ WRITE_RESULTS = {
         "remove_checklist_item", "skip_event_occurrence", "tick_checklist_item",
         "update_event", "write_record",
     },
-    "memory": {"remember"},
-    "goal": {"set_goal"},
-    "pending": {"log_pending_transaction"},
-    "saved_meal": {"save_meal"},
-    None: {
-        "accept_energy_proposal", "accept_programme_change", "add_backlog_idea", "claude_answer",
-        "claude_assign", "claude_send", "clear_pending_transaction", "close_goal",
-        "delete_saved_meal", "discard_body_plan", "dismiss_energy_proposal",
-        "dismiss_programme_change", "draft_body_plan", "draft_mail", "finish_workout",
-        "forget_memory", "lock_body_plan", "log_meal_option", "log_saved_meal", "log_waist",
-        "pause_watch", "propose_programme_change", "remove_watch", "rename_place", "send_mail",
-        "set_body_profile", "set_watch", "start_workout", "swap_exercise", "tick_workout_set",
-        "untick_checklist_item",
-    },
+    # The memory, goal, pending and saved-meal writes left with their apps (demo-only prune,
+    # 2026-12-16); `gateway._WRAPPED_ROWS` still knows their wrappers.
+    "memory": set(),
+    "goal": set(),
+    "pending": set(),
+    "saved_meal": set(),
+    None: {"draft_mail", "rename_place", "send_mail", "untick_checklist_item"},
 }
 
 
@@ -624,29 +616,6 @@ def test_a_relayed_write_that_never_came_back_is_said_as_not_confirmed():
 BLANK_LINE = chr(10) * 2
 PHONE_FIGURES = "Write numbers, money, times and units the way you would say them."
 WEB_FIGURES = "Write every number, amount, time and unit exactly, in digits."
-
-
-def test_the_generalist_prompt_carries_the_phones_voice_clause_with_the_web_doors_figure_rule():
-    """Both brains get the phone's clause, except its figure sentence: the model writes figures
-    in digits (the web door's rule), so the money and torque guards can check them, and code
-    decides how they are said (review 1121 F1)."""
-    import re
-    from pathlib import Path
-
-    from assistant import cascade
-
-    root = Path(__file__).resolve().parents[2]
-    rules = root / "app/src/main/java/com/kevin/legion/service/cascade/CascadeRules.kt"
-    kotlin = rules.read_text(encoding="utf-8")
-    block = kotlin.split("const val VOICE_CLAUSE =", 1)[1].split(BLANK_LINE, 1)[0]
-    # The Kotlin string's pieces: its clause holds no quote or backslash.
-    clause = " ".join("".join(re.findall(r'"([^"]*)"', block)).split())
-    assert PHONE_FIGURES in clause
-    assert WEB_FIGURES in " ".join(cascade.VOICE_CLAUSE.split())
-    prompt_file = root / "server/agents/specs/generalist.md"
-    prompt = " ".join(prompt_file.read_text(encoding="utf-8").split())
-    assert clause.replace(PHONE_FIGURES, WEB_FIGURES) in prompt
-    assert PHONE_FIGURES not in prompt
 
 
 def test_a_spelled_out_money_amount_is_checked_like_a_figure_once_a_money_tool_ran():

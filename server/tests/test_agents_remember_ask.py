@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from agents.legion import flags, remember_ask, router
+from agents.legion import remember_ask, router
 from agents.legion.lines import CHANGE_NOT_MADE
 from agents.runtime import model as m
 from tests.test_agents_router import _turn, seeded  # noqa: F401 - fixture
@@ -133,32 +133,6 @@ ASKED = [
 ]
 
 
-@pytest.mark.parametrize("words", ASKED)
-def test_every_wording_of_an_ask_goes_to_the_concierge(words):
-    got = router.decide(words, router.GENERALIST, False, False, "2026-03-10")
-    # By the trigger, or by the lexicon's own phrase ("forget my", "remember that") as before;
-    # one domain the fact names may join ("wifi" is the phone's).
-    assert router.CONCIERGE in got.domains and _saves(got), got
-    assert got.reason in (router.SAVE_ASK, router.LEXICON)
-
-
-@pytest.mark.parametrize(
-    "words, want, reason",
-    [
-        # One other domain joins the concierge, as the lexicon already did (routing.yaml).
-        ("remember that my budget is two hundred a week", "money+concierge", router.LEXICON),
-        ("remember my meeting moved to Friday", "day+concierge", router.LEXICON),
-        # No "remember that" for the lexicon: the trigger brings the concierge in beside money.
-        ("keep in mind my budget is two hundred a week", "money+concierge", router.SAVE_ASK),
-        ("don't forget the oil change is due in March", "fleet+concierge", router.SAVE_ASK),
-    ],
-)
-def test_an_ask_keeps_one_other_domain_beside_the_concierge(words, want, reason):
-    got = router.decide(words, router.GENERALIST, False, False, "2026-03-10")
-    assert (got.name, got.reason) == (want, reason)
-    assert _saves(got)
-
-
 @pytest.mark.parametrize(
     "words, want",
     [
@@ -180,27 +154,9 @@ def test_a_question_or_a_reminder_is_never_a_save(words, want):
     assert got.name == want
 
 
-def test_an_ask_beats_the_mail_words(monkeypatch):
-    monkeypatch.setattr(flags, "mail_enabled", lambda: True)
-    got = router.decide("remember that Sam's email is sam at example dot com")
-    assert got.name == router.CONCIERGE and _saves(got)
-    # A mail ask with no fact to keep is still the mail specialist's.
-    assert router.decide("read my newest email and remember what it says").name == router.MAIL
-
-
 def test_distress_and_a_waiting_yes_still_come_first():
     assert router.decide("remember that I can't go on").reason == router.DISTRESS
     assert router.decide("remember that I like tea", "day", True).reason == router.PENDING_CONFIRM
-
-
-def test_an_asked_save_is_saved_and_said(seeded):
-    model = m.FakeModel([m.call("remember", {"text": "I'm allergic to peanuts"}), m.say("Okay.")])
-    events, state, _c = _turn(seeded, "keep in mind I'm allergic to peanuts", model)
-    assert state.route["agents"] == ["concierge"] and state.route["reason"] == router.SAVE_ASK
-    assert [a["name"] for a in state.actions if a["ok"] and a["writes"]] == ["remember"]
-    spoken = [e.data["text"] for e in events if e.type == "sentence"]
-    assert spoken == ["Okay.", "Done: saved I'm allergic to peanuts."], spoken
-    assert CHANGE_NOT_MADE not in spoken
 
 
 def test_a_slipped_ask_is_never_said_as_a_failed_change_of_something_the_phone_saved(seeded):

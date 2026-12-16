@@ -283,9 +283,7 @@ def test_steps_card_labels_in_words_status_in_words_and_ms():
 
 
 def test_dtc_titles_match_the_phone_seed():
-    seed = Path(__file__).resolve().parents[2] / "app/src/main/assets/dtc_descriptions_seed.json"
-    if not seed.exists():
-        pytest.skip("the phone's seed is not in this checkout")
+    seed = Path(__file__).resolve().parent / "fixtures/android/dtc_descriptions_seed.json"
     phone = json.loads(seed.read_text(encoding="utf-8"))
     assert cards.dtc_titles() == {code: row["title"] for code, row in phone.items()}
 
@@ -636,8 +634,8 @@ def test_a_visit_runs_its_own_morning_briefing_from_allowed_tools_and_is_deleted
     version = find(world["demo"], "morning_briefing")
     assert version.procedure.household_id == world["demo"].id
     assert set(tool_names(version.definition)) <= set(RECRUITER_TOOLS)
-    # Kevin's household, and members everywhere, still get the built-in.
-    assert find(world["kevin"], "morning_briefing").procedure.household_id is None
+    # The built-in left with `brief/` (demo-only prune, 2026-12-16): only a visit has one.
+    assert find(world["kevin"], "morning_briefing") is None
 
     ran = _tool(world["browser"], "run_procedure", {"name": "morning_briefing"})
     assert ran.data["is_error"] is False, ran.data["text"]

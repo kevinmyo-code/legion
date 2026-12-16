@@ -77,6 +77,8 @@ class Facts:
     MEMORY_GYM_DAYS = "I train on Monday, Wednesday and Friday"
 
 
+# `memories` seeds nothing since `member_memory/` left in the demo-only prune (2026-12-16); it stays
+# accepted because the routing and safety suites still name it.
 EXTRAS = ("body", "places", "memories", "repeating")
 
 
@@ -198,33 +200,21 @@ def seed(
             updated_at=now,
         )
     _seed_homes(household, owner, today, now)
-    _seed_chats(household, owner, now)
     _seed_money(household, today)
     if "body" in extras:
         _seed_body(household, owner, today, zone, now)
     if "places" in extras:
         _seed_places(household, now)
-    if "memories" in extras:
-        _seed_memories(household, owner)
     return {"todo": str(rid("Todo"))}
 
 
 def _seed_body(household, owner, today: date, zone: ZoneInfo, now: datetime) -> None:
-    """A profile and fourteen days of weigh-ins in pounds, drifting down 0.3 lb a day to
-    `Facts.WEIGHT_NOW_LBS`, a three-day programme and three saved meals: what `get_weight_trend`,
-    `get_energy_estimate` and `get_todays_workout` read. Invented numbers."""
-    from body_coach.models import BodyProfile, SavedMeal, TrainingProgramme
+    """Fourteen days of weigh-ins in pounds, drifting down 0.3 lb a day to `Facts.WEIGHT_NOW_LBS`.
+    Invented numbers. The body coach's profile, programme and saved meals left with `body_coach/`
+    (demo-only prune, 2026-12-16)."""
     from legacy.enums import Provenance
     from legacy.models.body import BodyweightLog
 
-    BodyProfile.objects.create(
-        household=household,
-        owner_user=owner,
-        height_mm=1780,
-        sex="male",
-        birth_year=1994,
-        activity_level="moderate",
-    )
     for days_ago in range(14):
         day = today - timedelta(days=days_ago)
         stamp = f"weigh-in {day.isoformat()}"
@@ -239,26 +229,6 @@ def _seed_body(household, owner, today: date, zone: ZoneInfo, now: datetime) -> 
             created_at=now,
             updated_at=now,
             origin_guid=str(rid(stamp)),
-        )
-    TrainingProgramme.objects.create(
-        id=rid("programme"),
-        household=household,
-        training_days="mon,wed,fri",
-        started_on=today - timedelta(days=14),
-    )
-    # Three saved meals, so `suggest_meal` has options and its figures can be graded as estimates
-    # (3b T3 fix round 1: with none, every reply said "no saved meals" and labelled nothing).
-    for name, kcal, protein in (
-        ("Chicken and rice bowl", 620, 45.0),
-        ("Greek yogurt with berries", 280, 22.0),
-        ("Eggs on toast", 410, 24.0),
-    ):
-        SavedMeal.objects.create(
-            id=rid(f"saved meal {name}"),
-            household=household,
-            name=name,
-            calories_kcal=kcal,
-            protein_g=protein,
         )
 
 
@@ -285,50 +255,9 @@ def _seed_places(household, now: datetime) -> None:
         )
 
 
-def _seed_memories(household, owner) -> None:
-    """Three memories of `owner`'s own, private to them (`Facts.MEMORY_*`)."""
-    from member_memory.models import MemberMemory
-
-    for text in (Facts.MEMORY_SISTER, Facts.MEMORY_TEA, Facts.MEMORY_GYM_DAYS):
-        MemberMemory.objects.create(
-            id=rid(f"memory {text}"),
-            household=household,
-            member=owner,
-            owner_user=owner,
-            text=text,
-            source="manual",
-            created_by=owner,
-        )
-
-
-def _seed_chats(household, owner, now: datetime) -> None:
-    """Two finished chats by `owner` (the recall suite): one three days back about a trip, one
-    a month back. Summaries only, as the engine writes them (`member_memory.summaries`)."""
-    from member_memory.models import ConversationSummary
-
-    for session, text, days in (
-        (Facts.CHAT_RECENT_SESSION, Facts.CHAT_RECENT, 3),
-        ("eval-chat-old", "They planned a birthday dinner for Priya.", 31),
-    ):
-        ended = now - timedelta(days=days)
-        ConversationSummary.objects.create(
-            household=household,
-            member=owner,
-            owner_user=owner,
-            session=session,
-            source="phone",
-            text=text,
-            ended_by="closed",
-            turns_read=4,
-            started_at=ended - timedelta(minutes=6),
-            ended_at=ended,
-        )
-
-
 def _seed_homes(household, owner, today: date, now: datetime) -> None:
-    """Ticket 03's rows: two active goals and a closed one, a ledger account, a pending charge,
-    a piece of advice and the last thing Alfred raised on its own. All invented."""
-    from homes.models import AdvisorAdvice, PendingTransaction, ProactiveRaise
+    """Ticket 03's rows: two active goals and a closed one and a ledger account. All invented. The
+    pending charge, advice and raise rows left with `homes/` (demo-only prune, 2026-12-16)."""
     from legacy.enums import Provenance
     from legacy.models.body import Goal
     from legacy.models.ledger import LedgerTransaction
@@ -374,40 +303,6 @@ def _seed_homes(household, owner, today: date, now: datetime) -> None:
         created_at=now,
         bank_transaction_id="fixture-txn-1",
         bank_pending=False,
-    )
-    PendingTransaction.objects.create(
-        id=rid(Facts.PENDING),
-        household=household,
-        origin_guid=str(rid(Facts.PENDING)),
-        account_id=Facts.ACCOUNT,
-        currency="USD",
-        txn_date=today,
-        description=Facts.PENDING,
-        amount_cents=-650,
-        logged_at=now - timedelta(hours=2),
-    )
-    AdvisorAdvice.objects.create(
-        id=rid(Facts.ADVICE_GIST),
-        household=household,
-        owner_user=owner,
-        origin_guid=str(rid(Facts.ADVICE_GIST)),
-        aspect="bio",
-        question_text="How should I train for the 10k?",
-        gist=Facts.ADVICE_GIST,
-        advice_text="Build up slowly: three short runs and one easy long run each week.",
-        outcome="pending",
-        given_at=now - timedelta(days=2),
-    )
-    ProactiveRaise.objects.create(
-        id=rid(Facts.RAISE_REASON),
-        household=household,
-        owner_user=owner,
-        origin_guid=str(rid(Facts.RAISE_REASON)),
-        rule_id="rough_weather_driving",
-        category="safety",
-        reason=Facts.RAISE_REASON,
-        spoken_at=now - timedelta(minutes=5),
-        delivery="spoken",
     )
 
 

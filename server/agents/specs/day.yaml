@@ -1,5 +1,5 @@
 name: day
-version: 2
+version: 3
 # Sprint 3b T2 (ADR 0096): the day specialist. The code router (`agents/legion/router.py`) picks it
 # for a plainly calendar, due-work, reminder or checklist question, and may run the one read the
 # question asks for before the model's first round (`router_reads.py`). Every tool is one the
@@ -15,9 +15,6 @@ tools:
     - list_events
     - list_checklists
     - last_ticked
-    - canvas_grades
-    - what_i_need
-    - why_did_you_say_that
     - add_event
     - update_event
     - delete_event

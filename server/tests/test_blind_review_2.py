@@ -93,20 +93,23 @@ def test_the_robotic_tap_works_in_autocommit_as_in_production(visitor, visitor_u
 # ---- finding 5: remember refused after a web read is said, not passed over --------------------
 
 
-def test_remember_refused_after_a_web_search_says_why(member, engine):
+def test_a_write_refused_after_a_web_search_says_why(member, engine):
+    # Was `remember` until `member_memory/` left in the demo-only prune (2026-12-16).
     from agents.runtime.model import FakeModel, call, say
     from assistant import cascade
 
     engine.model = FakeModel(
         [
             call("web_search", {"query": "oat milk"}),
-            call("remember", {"text": "Oat milk is the best."}),
+            call(
+                "add_event", {"fields": {"title": "Oat milk", "starts_at": "2026-12-01T09:00:00Z"}}
+            ),
             say("Noted."),
         ]
     )
-    events = _events(_post(member, text="Look up oat milk and remember I like it."))
-    remember = [t for t in _of(events, "tool") if t["name"] == "remember"][0]
-    assert remember["ok"] is False
+    events = _events(_post(member, text="Look up oat milk and put it on my calendar."))
+    added = [t for t in _of(events, "tool") if t["name"] == "add_event"][0]
+    assert added["ok"] is False
     said = [s["text"] for s in _of(events, "sentence")]
     assert said[-1] == cascade.READ_THROUGH_WAIT
 

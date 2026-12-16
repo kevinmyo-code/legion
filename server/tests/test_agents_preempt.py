@@ -20,9 +20,6 @@ from agents.legion.turn import open_conversation, run_turn
 from agents.models import AgentConversation, AgentModelCall, AgentToolCall, AgentTurn
 from agents.runtime import model as m
 from llm.models import LlmUsage
-from tests.test_engine_voice_live_stt import DONE, FakeSocket, _final, _interim
-from tests.test_engine_voice_stream import _events, _post, stream, utterance  # noqa: F401
-from tests.test_engine_voice_turn import engine  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
@@ -260,41 +257,6 @@ def test_words_match_whatever_their_case_and_punctuation():
 
 
 # ---- through the streamed door ----------------------------------------------------------------
-
-
-def _guessing(stream, guess, final=ASKED):
-    stream.socket = FakeSocket(before_end=[_interim(guess)], after_end=[_final(final), DONE])
-
-
-def test_the_streamed_door_answers_from_a_matching_draft(auth_client, stream, engine, on):
-    engine.rounds = [m.say("Nothing is on today.")]
-    _guessing(stream, "Anything I should know about today")
-    events = _events(_post(auth_client, utterance()))
-    sentences = [d["text"] for k, d in events if k == "sentence"]
-    assert sentences[0] == "Nothing is on today."
-    drafted, turned = engine.models
-    assert len(drafted.requests) == 1 and turned.requests == []
-    assert not AgentModelCall.objects.filter(node=preempt.NODE).exists()
-
-
-def test_the_streamed_door_drops_a_draft_on_other_words(auth_client, stream, engine, on):
-    engine.rounds = [m.say("Here is the answer.")]
-    _guessing(stream, "Anything I should know about tomorrow")
-    events = _events(_post(auth_client, utterance()))
-    assert events[-1][0] == "done"
-    drafted, turned = engine.models
-    assert len(drafted.requests) == 1 and len(turned.requests) == 1
-    assert AgentModelCall.objects.filter(node=preempt.NODE).count() == 1
-
-
-def test_the_streamed_door_drafts_nothing_with_the_switch_off(
-    auth_client, stream, engine, monkeypatch
-):
-    monkeypatch.delenv(PREEMPT_ENV, raising=False)
-    engine.rounds = [m.say("Nothing is on today.")]
-    _guessing(stream, "Anything I should know about today")
-    _events(_post(auth_client, utterance()))
-    assert len(engine.models) == 1
 
 
 # ---- review 1121 P1: closing never waits on a draft ----

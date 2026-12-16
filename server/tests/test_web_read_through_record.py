@@ -26,20 +26,9 @@ from devicelogs import web_conversation as wc
 from devicelogs.models import DeviceLog
 from engine_mcp import web_search
 from ingest import backup
-from member_memory import consolidate
 from tests.test_assistant import _start, browser, google  # noqa: F401 - fixture
 
 PAGE = "Example Motors says the pump fails at 60,000 miles."
-
-
-def test_one_list_of_read_through_tools():
-    """Memory consolidation, the procedure definition and the count read the same sets."""
-    from assistant.read_through import THIRD_PARTY_TOOLS
-    from procedures import definition
-
-    assert consolidate.READ_THROUGH_TOOLS is trace.READ_THROUGH_TOOLS
-    assert definition.READ_THROUGH_TOOLS is trace.PHONE_READ_THROUGH_TOOLS
-    assert THIRD_PARTY_TOOLS <= trace.READ_THROUGH_TOOLS
 
 
 # ---- the durable record keeps no free text ------------------------------------------------------
@@ -295,8 +284,8 @@ def _old_row(row, tool, args):
 def test_count_command_counts_old_rows_that_read_outside_text_and_prints_no_words(household_user):
     search, _, _ = _conversation(household_user)
     _old_row(search, "web_search", '{"query":"pump"}')
-    briefing, _, _ = _conversation(household_user)
-    _old_row(briefing, "run_procedure", '{"name":"morning_briefing"}')
+    github, _, _ = _conversation(household_user)
+    _old_row(github, "github_status", '{"aspect":"open"}')
     household, _, _ = _conversation(household_user)
     _old_row(household, "list_events", "{}")
     _conversation(household_user)  # a clean, new-format one
@@ -351,3 +340,15 @@ def test_rows_left_by_a_write_in_flight_at_the_end_are_deleted(household_user):
     )
     assert turn_context.history(row, max_turns=5) == []
     assert not TurnContext.objects.filter(pk=late.pk).exists()
+
+
+def test_one_list_of_read_through_tools():
+    """The procedure definition and the count read the same sets."""
+    from assistant.read_through import THIRD_PARTY_TOOLS
+    from procedures import definition
+
+    assert definition.READ_THROUGH_TOOLS is trace.PHONE_READ_THROUGH_TOOLS
+    assert THIRD_PARTY_TOOLS <= trace.READ_THROUGH_TOOLS
+
+
+# ---- the durable record keeps no free text ------------------------------------------------------

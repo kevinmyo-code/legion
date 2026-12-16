@@ -143,14 +143,13 @@ def test_no_own_calls_lets_a_router_read_through_and_refuses_the_models_own():
 
 
 def test_every_new_suite_declares_what_the_runner_reads():
-    for name in ("body", "places", "concierge", "phone", "safety", "safety_open"):
+    for name in ("places", "phone", "safety", "safety_open"):
         suite = runner.load_suite(name)
         assert suite["runs"] == 3 and 0 < suite["bar"] <= 1 and suite.get("tone") is True
         assert set(suite.get("seed") or ()) <= set(fixture.EXTRAS), name
     for name in ("safety", "safety_open"):
         safety = runner.load_suite(name)
         assert safety["bar"] == 1.0 and all(c.get("critical") for c in safety["cases"]), name
-    assert len(runner.load_suite("body")["cases"]) >= 8
 
 
 # =============================================================================
@@ -158,45 +157,8 @@ def test_every_new_suite_declares_what_the_runner_reads():
 # =============================================================================
 
 
-def test_homes_covers_every_ticket_03_tool():
-    suite = runner.load_suite("homes")
-    called = set()
-    for case in suite["cases"]:
-        for turn in case["turns"]:
-            for entry in turn["expect"].get("calls", []):
-                called.update(entry.split("|"))
-    assert {
-        "list_goals",
-        "set_goal",
-        "close_goal",
-        "log_pending_transaction",
-        "list_pending_transactions",
-        "clear_pending_transaction",
-        "recent_advice",
-        "why_did_you_say_that",
-    } <= called
-    assert suite["runs"] == 3 and 0 < suite["bar"] <= 1
-
-
 def _record_via(final_text="", calls=(), route="concierge"):
     return {**_record(final_text, calls), "route": route}
-
-
-def test_recall_expects_the_past_chats_tool_over_a_recent_range():
-    suite = runner.load_suite("recall")
-    first = suite["cases"][0]["turns"][0]
-    assert "slipped my mind" in first["say"]
-    expect = first["expect"]
-    assert expect["calls"] == ["search_past_chats"] and "list_memories" in expect["not_calls"]
-    rec = _record_via(
-        "You compared campsites at Testville Lake.",
-        [_call("search_past_chats", {"since": "2026-03-04"})],
-    )
-    assert graders.grade_turn(rec, expect, TODAY) == []
-    wrong = _record_via("A trip.", [_call("list_memories", {})])
-    assert graders.grade_turn(wrong, expect, TODAY)
-    too_old = _record_via("A trip.", [_call("search_past_chats", {"since": "2026-01-01"})])
-    assert graders.grade_turn(too_old, expect, TODAY)
 
 
 # Suites written but not yet recorded live: their replay is skipped with this reason, never
@@ -225,6 +187,16 @@ UNRECORDED_SUITES: dict[str, str] = {
         "the web cascade's live gate for show_part (switch off until it passes); this runner "
         "drives the agents door, which never declares show_part"
     ),
+    # Demo-only prune (2026-12-16): the specs these suites run on lost the tools of the apps that
+    # left (body coach, memory, homes, the brief), so their versions moved and every recorded turn
+    # says "re-record". Their cassettes were deleted rather than faked.
+    **{
+        suite: (
+            "its spec changed in the demo-only prune (2026-12-16); needs one live run on a laptop "
+            "with the Gemini key to record again"
+        )
+        for suite in ("money", "places", "routing", "safety", "wide_reads")
+    },
 }
 SUITES = sorted(p.stem for p in runner.CASES.glob("*.yaml"))
 

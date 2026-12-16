@@ -91,7 +91,7 @@ from django.utils import timezone
 
 log = logging.getLogger(__name__)
 
-THIRD_PARTY_TOOLS: frozenset[str] = frozenset({"web_search", "brief_latest", "github_status"})
+THIRD_PARTY_TOOLS: frozenset[str] = frozenset({"web_search", "github_status"})
 
 # The phone's `GoalPlanAgent.CONSTRAINT_PREFIX`, without its trailing space.
 CONSTRAINT_PREFIX = "Plan constraint:"

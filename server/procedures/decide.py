@@ -9,8 +9,8 @@ the step's `on_fail` branch, chosen by code, and says so.
 **The call.** `POST` Gemini's `generateContent` on `ingest.statements.GEMINI_URL`: the household's
 own key (`LEGION_GEMINI_KEY`) and the small model the engine already uses
 (`statements.GEMINI_MODEL`). No key, a refusal, a timeout or an unreadable answer each fail in
-words. Token counts and the ESTIMATED cost come from `brief.news.usage_of`, whose rate constants
-are named and labelled an estimate there; the runner stores them on the step row.
+words. Token counts and the ESTIMATED cost come from `usage_of` below, whose rate constants
+(`llm.client`) are named and labelled an estimate there; the runner stores them on the step row.
 
 **The labels** (ruling 02) are the runner's: `chosen_by = model` with the model's name on the
 trace, and "(a model chose ...)" in the result.
@@ -26,10 +26,47 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from brief.news import usage_of
 from ingest import statements
 from ingest.drive import _OPENER, Response, Transport
 from legion import deadline
+from llm.client import (
+    INPUT_MICRO_USD_PER_TOKEN_X100,
+    OUTPUT_MICRO_USD_PER_TOKEN_X100,
+    SEARCH_MICRO_USD,
+)
+
+
+def usage_of(payload: dict) -> dict:
+    """Google's `usageMetadata`, and an ESTIMATED cost in micro-dollars, rounded up. Was
+    `brief.news.usage_of` (demo-only prune, 2026-12-16); `output_tokens` is the candidates'
+    count alone, as the step rows have always stored it."""
+    usage = payload.get("usageMetadata") or {}
+    candidate = (payload.get("candidates") or [None])[0] or {}
+    queries = (candidate.get("groundingMetadata") or {}).get("webSearchQueries") or []
+    prompt_tokens = usage.get("promptTokenCount")
+    output_tokens = usage.get("candidatesTokenCount")
+    thinking = usage.get("thoughtsTokenCount")
+    tool_prompt = usage.get("toolUsePromptTokenCount")
+    total = usage.get("totalTokenCount")
+    input_tokens = (prompt_tokens or 0) + (tool_prompt or 0)
+    out_tokens = (output_tokens or 0) + (thinking or 0)
+    cost = None
+    if usage:
+        cost = (
+            -(-input_tokens * INPUT_MICRO_USD_PER_TOKEN_X100 // 100)
+            + -(-out_tokens * OUTPUT_MICRO_USD_PER_TOKEN_X100 // 100)
+            + len(queries) * SEARCH_MICRO_USD
+        )
+    return {
+        "prompt_tokens": prompt_tokens,
+        "output_tokens": output_tokens,
+        "thinking_tokens": thinking,
+        "tool_prompt_tokens": tool_prompt,
+        "total_tokens": total,
+        "search_queries": len(queries),
+        "cost_estimate_micro_usd": cost,
+    }
+
 
 # Ruling 04's budget is 4 s for a whole run with a decide step; the call gets most of it.
 TIMEOUT_SECONDS = 3

@@ -280,16 +280,12 @@ def run_turn(
         prune()
     seq = (conversation.turns.aggregate(m=Max("seq"))["m"] or 0) + 1
     facts = dict(client_facts or {})
-    # His turn, for a tool that saves only on his yes in a LATER turn (`board.ideas`).
-    from board import ideas as board_ideas
-
     if not prompting:
         # A turn of this conversation still paused on a limb is over now: his next turn began. And
         # any of his relayed turns elsewhere that went stale (`relay_turn.close_stale`). A prompt
-        # turn is not his turn: it closes nothing and is not the turn a board idea waits on.
+        # turn is not his turn: it closes nothing.
         relay_turn.close_paused(conversation, seq)
         relay_turn.close_stale(conversation.household_id, conversation.owner_user_id)
-        board_ideas.set_turn(request, conversation.id, seq, transcript)
     # What he heard of an earlier answer: this turn reads that history cut (below), and the cut is
     # stored once the turn is the engine's (`client_facts.heard_until`).
     heard = facts_of.heard_cut(conversation, facts)
@@ -436,7 +432,6 @@ def run_turn(
         # the checkpoints' `transcript` and the held write at the go all carry the bare question
         # instead. A crisis turn leaves no row at all; this leaves one, minus the words.
         state.transcript = gentle.question
-        board_ideas.set_turn(request, conversation.id, seq, gentle.question)
         store.transcript = gentle.question
         AgentTurn.objects.filter(pk=turn.pk).update(transcript=gentle.question)
         yield from _code_answer(

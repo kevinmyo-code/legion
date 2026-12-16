@@ -408,16 +408,6 @@ _SERVICE = (
 )
 
 
-_WORKOUT = (
-    r"what('s| is) my workout( today)?|(what('s| is) )?(today's|todays) workout"
-    r"|what am i training today"
-)
-_WEIGHT = (
-    r"how('s| is) my weight|((what|how)('s| is) )?(my |the )?weight trend"
-    r"|am i (losing|gaining) weight"
-)
-_MEMORIES = r"what do you (remember|know) about me"
-
 # ---- the wide reads (module docstring) ------------------------------------------------------
 _LIST = (
     r"what reminders do i have|do i have any reminders|"
@@ -428,12 +418,9 @@ _BUDGETS = (
     r"how am i doing (against|on|with) my budgets?|how('s| is) my budget( doing| looking)?|"
     r"what('s| is) my budget looking like"
 )
-_PENDING = r"(what|which|any|list|show me)( are)?( my)? pending charges( have i logged| do i have)?"
 _NET_WORTH = r"what('s| is) my net worth"
 _RUNWAY = r"what('s| is) my runway"
 _CASH_FLOW = r"(what('s| is) )?my cash flow( this month)?"
-_GOALS = r"what are my goals|what goals do i have|how am i doing on my goals"
-_MEMORY = r"what('s| is) in (your|my) memory"
 
 _DAY = _calendar(
     (_CALENDAR, _HAVE, _DUE, _OVERDUE, *_SCHOOL_NARROW, _HOMEWORK_OVERDUE), _TODAY_OR_TOMORROW
@@ -446,11 +433,6 @@ READS: dict[str, tuple[ReadRule, ...]] = {
     "day": (ReadRule("read_calendar", _DAY),),
     "money": (ReadRule("safe_to_spend", _money, today=True),),
     "fleet": (ReadRule("next_service", _whole(_SERVICE)),),
-    "body": (
-        ReadRule("get_todays_workout", _whole(_WORKOUT), where=LAST, today=True, closes=False),
-        ReadRule("get_weight_trend", _whole(_WEIGHT), where=LAST, today=True, closes=False),
-    ),
-    "concierge": (ReadRule("list_memories", _whole(_MEMORIES)),),
 }
 
 
@@ -481,20 +463,11 @@ WIDE_READS: dict[str, tuple[ReadRule, ...]] = {
         *READS["money"],
         ReadRule("monthly_spend", _whole(_MONTH_SPEND), **_SOLE),
         ReadRule("budgets", _whole(_BUDGETS), **_SOLE),
-        ReadRule("list_pending_transactions", _whole(_PENDING), **_SOLE),
         ReadRule("net_worth", _whole(_NET_WORTH), **_SOLE),
         ReadRule("runway", _whole(_RUNWAY), **_SOLE),
         ReadRule("cash_flow", _whole(_CASH_FLOW), **_SOLE),
     ),
     "fleet": READS["fleet"],
-    "body": (
-        *READS["body"],
-        ReadRule("list_goals", _whole(_GOALS), **_SOLE),
-    ),
-    "concierge": (
-        *READS["concierge"],
-        ReadRule("list_memories", _whole(_MEMORY), **_SOLE),
-    ),
 }
 
 

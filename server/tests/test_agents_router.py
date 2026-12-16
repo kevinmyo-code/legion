@@ -353,9 +353,6 @@ def test_the_real_read_table_passes_the_loader():
         "read_calendar",
         "safe_to_spend",
         "next_service",
-        "get_todays_workout",
-        "get_weight_trend",
-        "list_memories",
     }
 
 

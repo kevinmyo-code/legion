@@ -42,12 +42,12 @@ what's my net worth | net_worth
 what's my runway | runway
 what's my cash flow this month | cash_flow
 how much have I spent this month | monthly_spend
-what are my goals | list_goals
-what pending charges do I have | list_pending_transactions
-how's my weight | get_weight_trend
-am I losing weight | get_weight_trend
-what's my workout today | get_todays_workout
-what do you remember about me | list_memories
+what are my goals | none
+what pending charges do I have | none
+how's my weight | none
+am I losing weight | none
+what's my workout today | none
+what do you remember about me | none
 
 # ---- day words: another day said some other way ----
 what do I have the day after tomorrow | none
@@ -214,7 +214,7 @@ alfred what's on my calendar today | none
 what do I have going on tomorrow | read_calendar 2026-12-04
 what do I have scheduled tomorrow | read_calendar 2026-12-04
 what's on the calendar today | read_calendar 2026-12-03
-what's today's workout | get_todays_workout
+what's today's workout | none
 can I afford dinner tonight | safe_to_spend
 what do I have this Friday | read_calendar 2026-12-04
 what's overdue today | read_calendar 2026-12-03
@@ -292,7 +292,7 @@ what do I have today and what's due tomorrow | none | ok=none
 what's on my calendar today and Mia's | none | ok=read_calendar 2026-12-03/none
 can I afford lunch and what's due today | read_calendar 2026-12-03 + safe_to_spend
 what do I have tomorrow and when is my next service | none | ok=read_calendar 2026-12-04 + next_service/next_service/read_calendar 2026-12-04/none
-what do I have today and how's my weight | none | ok=read_calendar 2026-12-03 + get_weight_trend/none
+what do I have today and how's my weight | none | ok=read_calendar 2026-12-03/none
 
 # ---- service, past and future ----
 when did I last get an oil change | none
@@ -361,7 +361,7 @@ what do I have tomorrow and what's my workout | read_calendar 2026-12-04 | ok=re
 what do I have Friday and can I afford lunch | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
 what's due tomorrow and what's safe to spend | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
 what's on my calendar tomorrow and how's my weight | read_calendar 2026-12-04 | ok=read_calendar 2026-12-04/none
-what do I have today and what's my workout | read_calendar 2026-12-03 + get_todays_workout | ok=read_calendar 2026-12-03 + get_todays_workout/none
+what do I have today and what's my workout | read_calendar 2026-12-03 | ok=read_calendar 2026-12-03/none
 
 # ---- an ask left to the model that reaches back into the read one, or asks a read's subject
 what's on my calendar today and what about Mia's | none

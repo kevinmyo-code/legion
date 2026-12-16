@@ -221,7 +221,7 @@ def test_github_then_delete_event_in_one_turn_is_refused_and_nothing_is_deleted(
     assert "name=delete_event success=false" in record
 
 
-@pytest.mark.parametrize("source", ["github_status", "web_search", "brief_latest"])
+@pytest.mark.parametrize("source", ["github_status", "web_search"])
 def test_every_third_party_tool_bars_a_change_in_its_turn(household_user, source):
     args = {"github_status": {"aspect": "open"}, "web_search": {"query": "pump"}}.get(source, {})
     web = browser(household_user)
@@ -305,7 +305,7 @@ def test_a_write_after_a_third_party_read_in_the_same_request_is_refused(househo
     web = browser(household_user)
     event_id = _event(web, _mint(web), turn=0)
     request = SimpleNamespace(user=household_user, path="/mcp", auth=None)
-    engine_tools.run_tool(request, "brief_latest", {})
+    engine_tools.run_tool(request, "web_search", {"query": "pump"})
     result = engine_tools.run_tool(request, "delete_event", {"id": event_id})
     assert result.is_error and result.text == _guard_sentence("delete_event", destructive=True)
     assert _live(event_id)

@@ -94,18 +94,9 @@ def prepare(
     UTC offset in minutes, the one clock of the whole prompt (the context line's too)."""
     through = bool(payload.get("read_through"))
     if kind == "greeting":
-        from greeting import facts
-
-        try:
-            pack = facts.pack(request, now, device_offset)
-            if payload.get("place"):
-                pack["sources"]["place"] = prompt_kinds.place_source(payload["place"])
-            at = datetime.fromisoformat(pack["generated_at"])
-            picked = prompt_kinds.hello_or_lead(pack, at, payload)
-        except Exception:  # noqa: BLE001 - no pack: the client says its scripted line
-            log.warning("prompt turn: greeting facts failed", exc_info=True)
-            return None
-        return Prepared(picked[1], router.RouteDecision(reason=kind), lead=picked[0])
+        # The facts a greeting was grounded on (`greeting/`) left with the demo-only prune
+        # (2026-12-16): the engine cannot ground one, so the client says its own line.
+        return None
     if kind == "check_in":
         return Prepared(
             prompt_kinds.check_in_prompt(payload),

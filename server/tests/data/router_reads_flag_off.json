@@ -731,12 +731,7 @@
    "domains": [
     "body"
    ],
-   "reads": [
-    {
-     "name": "get_todays_workout",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -764,12 +759,7 @@
    "domains": [
     "body"
    ],
-   "reads": [
-    {
-     "name": "get_weight_trend",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -783,12 +773,7 @@
    "domains": [
     "body"
    ],
-   "reads": [
-    {
-     "name": "get_weight_trend",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -802,12 +787,7 @@
    "domains": [
     "body"
    ],
-   "reads": [
-    {
-     "name": "get_weight_trend",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -1003,12 +983,7 @@
    "domains": [
     "concierge"
    ],
-   "reads": [
-    {
-     "name": "list_memories",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
@@ -1022,12 +997,7 @@
    "domains": [
     "concierge"
    ],
-   "reads": [
-    {
-     "name": "list_memories",
-     "args": {}
-    }
-   ]
+   "reads": []
   }
  ],
  [
