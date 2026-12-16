@@ -25,48 +25,12 @@
 # `tools/tests/test_ship.py` checks every name here is read by the server (settings.py, the module
 # that owns it, or entrypoint.sh) and passed to Cloud Run by `_common.py`.
 flags:
-  # engine-mcp ticket 10: the /mcp endpoint.
-  LEGION_MCP: "on"
-  # memory-review (2026-11-09): the nightly review applies gated changes.
-  LEGION_MEMORY_REVIEW: "on"
-  # open loops (ADR 0085), Kevin 2026-11-10: on at ship.
-  LEGION_OPEN_LOOPS: "on"
-  # Worker workflows: no unattended run on the work laptop. Must stay unset (off).
-  LEGION_WORKFLOW_SCHEDULES_LISTED: null
-  # Round 5, read-only GitHub status. Mounts LEGION_GITHUB_TOKEN. On from milestone M2, the same
-  # value and mount as ship_checks.py SWITCHED_ON and SWITCHED_ON_SECRETS.
-  LEGION_GITHUB_REPOS:
-    value: "kevinmyo-code/legion"
-    secret: LEGION_GITHUB_TOKEN
-    readme: "GitHub status"
-  # Round 5 conditions. Each mounts its key.
-  LEGION_FIRMS:
-    value: "on"
-    secret: LEGION_FIRMS_MAP_KEY
-    readme: "Conditions keys"
-  LEGION_DRIVETEXAS:
-    value: "on"
-    secret: LEGION_DRIVETEXAS_KEY
-    readme: "Conditions keys"
+  # engine-mcp ticket 10: the /mcp endpoint. Demo-only prune (2026-12-16): must stay unset (off).
+  # The recruiter page never calls it; the tool registry it served stays, for the web assistant.
+  LEGION_MCP: null
   # Upgrade #3: skip `migrate` on service boot. ship.py migrates as a job step before the service
   # deploy, so this is safe to turn on ("1") once the engine change lands. Unset (null) keeps the
   # boot-time migrate, which is a no-op after ship.py's step.
   LEGION_SKIP_MIGRATE: null
-  # The factory board's off-laptop copy and backlog intake (`server/board/`). On from milestone M2
-  # (Kevin, 2026-12-03), as ship_checks.py SWITCHED_ON. It used to say: must stay unset (off) until
-  # the laptop's push is proven, switching it on a one-line change here in its own reviewed commit.
-  # The action records stay off: LEGION_BOARD_ACTIONS below.
-  LEGION_BOARD: "on"
-  # Control room C3: the laptop's action records (deploy, publish, flag, spend) and his
-  # biometric-confirmed tap (`server/board/actions.py`). Needs LEGION_BOARD on as well. Must stay
-  # unset (off) until Kevin rules on the deploy path's settings rule; switching it on is its own
-  # reviewed change here.
-  LEGION_BOARD_ACTIONS: null
-  # Mail on the engine (ADR 0099, sprint 3b T4): Alfred reads, drafts and sends the member's Gmail,
-  # the mail routes answer, the router picks the mail specialist and the phone's attach says
-  # `mail: engine`. On from milestone M2 (Kevin, 2026-12-03), as ship_checks.py SWITCHED_ON: the
-  # Google client and its secret exist (deploy/cloudrun/README.md, "Mail"); until a member
-  # connects, mail says it is not connected. It used to say: must stay unset (off) until the client
-  # existed and Kevin had connected. Deliberately not `{secret: ...}`: that would MOUNT the OAuth
-  # client as an environment variable, and the engine reads it from Secret Manager at use instead.
-  LEGION_MAIL: "on"
+  # The memory review, open loops, worker workflows, conditions keys, the factory board, mail and
+  # GitHub status switches left with their features in the demo-only prune (2026-12-16).

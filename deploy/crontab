@@ -8,73 +8,15 @@
 # as written from /app, so a bare `manage.py` (no interpreter) would not run.
 # Times are UTC (the container clock and Cloud Scheduler's default).
 #
-# Tickets 03-07 add their own lines below this one.
-
-# Ticket 01: records that the scheduler fires. Nothing else.
-*/30 * * * * python manage.py heartbeat
-
-# Ticket 03: pg_dump of the database to the operator household's Drive
-# (LEGION backups/<date>/), 12 kept. Monthly, on the 1st at 03:00 UTC (Kevin,
-# 2026-11-30: a nightly dump spent most of the free egress cap). The command
-# keeps its old name because the Cloud Scheduler job's args name it.
-0 3 1 * * python manage.py backup_nightly
-
-# Ticket 04: Canvas coursework into events (kind=task), for every household
-# that has handed over a Canvas session. Every half hour.
-*/30 * * * * python manage.py canvas_poll
-
-# Ticket 06: bank statements dropped in the household's Drive statements folder,
-# read and committed through the section 4 gate. Every six hours.
-0 */6 * * * python manage.py drive_statements
-
-# ADR 0057: the bank's own transaction feed (Plaid) into the ledger, for every
-# household with a bank connected. Every three hours, at :30, so it never lands on
-# drive_statements' hour (that one runs every six, on the hour).
-30 */3 * * * python manage.py plaid_sync
-
-# ai-upgrade ticket 02: the daily brief at 05:00 HOUSEHOLD-LOCAL time. This file
-# is UTC (install_schedule.py passes no --time-zone), so it runs every hour and
-# the command builds only for a household whose local clock has reached 05:00
-# and has no brief yet today: right through DST and for every household's zone.
-0 * * * * python manage.py morning_brief
-
-# web-revamp ticket 15: Web Push - list changes, event reminders and the
-# morning list, deduped in public.push_sent. Every five minutes. With the
-# VAPID_* keys unset it says push is off and sends nothing.
-*/5 * * * * python manage.py push_dispatch
-
+# Demo-only prune (2026-12-16): the engine serves the recruiter page (/try) and
+# nothing else, so the one scheduled task is the visit cleanup. The other
+# fourteen lines (heartbeat, Canvas, Drive statements, Plaid, the brief, push,
+# Claude sessions, finance snapshots, FX, memory, watches, ticked items and the
+# monthly Drive backup) went with the features they served: the backup reads a
+# Drive login sealed with LEGION_VAULT_KEY, which a demo-only engine does not
+# carry. Their commands that still exist can be run by hand.
+#
 # recruiter-demo ticket 13: each recruiter visit has its own copy of the demo
 # household; delete the copies (and their visitors and tokens) whose visit has
-# ended. Hourly at :20, clear of push_dispatch's and morning_brief's minutes.
+# ended. Hourly at :20.
 20 * * * * python manage.py prune_demo_visitors
-
-# claude-session ticket 03 (ADR 0067): Claude session tasks, their files and
-# session rows older than 30 days deleted. Daily, 03:30 UTC (after the backup).
-30 3 * * * python manage.py claude_session_prune
-
-# household-finance ticket 01 (ADR 0073): one balance snapshot a day for each
-# Plaid-linked household account, from the balances plaid_sync stored. 21:45
-# UTC, fifteen minutes after that hour's plaid_sync (30 */3).
-45 21 * * * python manage.py finance_snapshots
-
-# household-finance ticket 03 (ADR 0073): the day's USD/SGD rate, stored as
-# int micros. 17:00 UTC, after the ECB publishes its daily reference rates.
-0 17 * * * python manage.py fx_rates
-
-# memory-and-vault ticket 03 (ADR 0075): finished conversation records (phone, web) distilled
-# into each member's private memories on the household's Gemini key. Hourly at :40, clear of
-# the other jobs' minutes. With LEGION_GEMINI_KEY unset it says so and marks nothing.
-40 * * * * python manage.py consolidate_memories
-
-# Files to phone (ADR 0080): a Claude task's delivered files are deleted from the engine once the
-# phone has them, and 24 hours after upload at the latest. Hourly at :50, clear of the others.
-50 * * * * python manage.py claude_files_prune
-
-# watches map (ADR 0083): every household's standing watches and engine signals, evaluated against
-# the rows the jobs above keep; firings wait for the phone's own engine poll. Every fifteen minutes
-# at :07, :22, :37, :52, so one lands seven minutes after each plaid_sync (30 */3) and canvas_poll.
-7,22,37,52 * * * * python manage.py evaluate_watches
-
-# Groceries lines ticked more than a day ago leave the list (Kevin, 2026-11-10; the window is
-# checklists/ticked_prune.py's TICKED_ITEM_TTL). Ticks are kept for the bought log. Hourly at :15.
-15 * * * * python manage.py prune_ticked_items
