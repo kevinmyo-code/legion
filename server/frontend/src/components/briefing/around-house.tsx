@@ -1,9 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
-import { BookOpen, HeartPulse, MapPin, Mic, ShoppingBasket, type LucideIcon } from 'lucide-react'
+import { HeartPulse, MapPin, Mic, ShoppingBasket, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { mealLogs, places, receiptLineItems, receipts, sleepLogs, voiceNotes } from '@/api/aspects'
-import { listPositions } from '@/api/books'
 import { useRows } from '@/api/synced'
 import { BriefingSection, RowIcon, TrustChip } from '@/components/briefing/parts'
 import { money } from '@/lib/briefing'
@@ -160,38 +158,6 @@ function Places() {
   )
 }
 
-function Books() {
-  const positions = useQuery({ queryKey: ['books', 'positions', 'home'], queryFn: () => listPositions(), retry: false })
-  const label = 'Books'
-  if (positions.isPending) return <HouseRow icon={BookOpen} tone="unverified" label={label} title="Books: still reading." />
-  if (!positions.data) return <HouseRow icon={BookOpen} tone="unverified" label={label} title="Could not reach the server, so reading progress is not known." />
-  if (positions.data.length === 0) return <HouseRow icon={BookOpen} tone="unverified" label={label} title="No book has been opened in the reader yet." />
-  const newest = [...positions.data].sort((a, b) => b.recorded_at.localeCompare(a.recorded_at))[0]
-  const percent = Math.round(Math.min(1, Math.max(0, newest.total_progression)) * 100)
-  return (
-    <HouseRow
-      icon={BookOpen}
-      tone="unverified"
-      label={label}
-      title={`The book open last is ${percent} percent read`}
-      detail={newest.chapter_label ? <span>At "{newest.chapter_label}"</span> : undefined}
-      trailing={
-        <span
-          role="meter"
-          aria-label="Progress through the book"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          aria-valuetext={`${percent} percent`}
-          className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-surface-3 sm:block"
-        >
-          <span className="block h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
-        </span>
-      }
-    />
-  )
-}
-
 function Body() {
   const sleep = useRows(sleepLogs)
   const meals = useRows(mealLogs)
@@ -231,7 +197,6 @@ export function AroundHouseSection() {
           <Groceries />
           <VoiceNotes />
           <Places />
-          <Books />
           <Body />
         </ul>
       </div>

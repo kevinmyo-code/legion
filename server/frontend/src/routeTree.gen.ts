@@ -15,9 +15,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TryRouteImport } from './routes/try'
 import { Route as AuthedIndexRouteImport } from './routes/_authed.index'
 import { Route as AuthedBodyRouteImport } from './routes/_authed.body'
-import { Route as AuthedBooksRouteImport } from './routes/_authed.books'
 import { Route as AuthedCalendarRouteImport } from './routes/_authed.calendar'
-import { Route as AuthedClaudeRouteImport } from './routes/_authed.claude'
 import { Route as AuthedFleetRouteImport } from './routes/_authed.fleet'
 import { Route as AuthedListsRouteImport } from './routes/_authed.lists'
 import { Route as AuthedMoneyRouteImport } from './routes/_authed.money'
@@ -28,8 +26,6 @@ import { Route as AuthedSettingsRouteImport } from './routes/_authed.settings'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as AuthedBoughtIndexRouteImport } from './routes/_authed.bought.index'
 import { Route as AuthedBoughtLogRouteImport } from './routes/_authed.bought.log'
-import { Route as AuthedGamesIndexRouteImport } from './routes/_authed.games.index'
-import { Route as AuthedGamesSoloRouteImport } from './routes/_authed.games.solo'
 import { Route as AuthedRunsIndexRouteImport } from './routes/_authed.runs.index'
 import { Route as AuthedRunsIdRouteImport } from './routes/_authed.runs.$id'
 import { Route as AuthedSettingsIndexRouteImport } from './routes/_authed.settings.index'
@@ -37,10 +33,7 @@ import { Route as AuthedSettingsAccountRouteImport } from './routes/_authed.sett
 import { Route as AuthedSettingsAppearanceRouteImport } from './routes/_authed.settings.appearance'
 import { Route as AuthedSettingsBankRouteImport } from './routes/_authed.settings.bank'
 import { Route as AuthedSettingsDevicesRouteImport } from './routes/_authed.settings.devices'
-import { Route as AuthedSettingsGoogleRouteImport } from './routes/_authed.settings.google'
 import { Route as AuthedSettingsHouseholdRouteImport } from './routes/_authed.settings.household'
-import { Route as AuthedSettingsNotificationsRouteImport } from './routes/_authed.settings.notifications'
-import { Route as AuthedGamesMatchIdRouteImport } from './routes/_authed.games.match.$id'
 import { Route as AuthedRunsReportNameRouteImport } from './routes/_authed.runs.report.$name'
 
 const AuthedRoute = AuthedRouteImport.update({
@@ -72,19 +65,9 @@ const AuthedBodyRoute = AuthedBodyRouteImport.update({
   path: '/body',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedBooksRoute = AuthedBooksRouteImport.update({
-  id: '/books',
-  path: '/books',
-  getParentRoute: () => AuthedRoute,
-} as any)
 const AuthedCalendarRoute = AuthedCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
-  getParentRoute: () => AuthedRoute,
-} as any)
-const AuthedClaudeRoute = AuthedClaudeRouteImport.update({
-  id: '/claude',
-  path: '/claude',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedFleetRoute = AuthedFleetRouteImport.update({
@@ -137,16 +120,6 @@ const AuthedBoughtLogRoute = AuthedBoughtLogRouteImport.update({
   path: '/bought/log',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedGamesIndexRoute = AuthedGamesIndexRouteImport.update({
-  id: '/games/',
-  path: '/games/',
-  getParentRoute: () => AuthedRoute,
-} as any)
-const AuthedGamesSoloRoute = AuthedGamesSoloRouteImport.update({
-  id: '/games/solo',
-  path: '/games/solo',
-  getParentRoute: () => AuthedRoute,
-} as any)
 const AuthedRunsIndexRoute = AuthedRunsIndexRouteImport.update({
   id: '/runs/',
   path: '/runs/',
@@ -183,26 +156,10 @@ const AuthedSettingsDevicesRoute = AuthedSettingsDevicesRouteImport.update({
   path: '/devices',
   getParentRoute: () => AuthedSettingsRoute,
 } as any)
-const AuthedSettingsGoogleRoute = AuthedSettingsGoogleRouteImport.update({
-  id: '/google',
-  path: '/google',
-  getParentRoute: () => AuthedSettingsRoute,
-} as any)
 const AuthedSettingsHouseholdRoute = AuthedSettingsHouseholdRouteImport.update({
   id: '/household',
   path: '/household',
   getParentRoute: () => AuthedSettingsRoute,
-} as any)
-const AuthedSettingsNotificationsRoute =
-  AuthedSettingsNotificationsRouteImport.update({
-    id: '/notifications',
-    path: '/notifications',
-    getParentRoute: () => AuthedSettingsRoute,
-  } as any)
-const AuthedGamesMatchIdRoute = AuthedGamesMatchIdRouteImport.update({
-  id: '/games/match/$id',
-  path: '/games/match/$id',
-  getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedRunsReportNameRoute = AuthedRunsReportNameRouteImport.update({
   id: '/runs/report/$name',
@@ -216,9 +173,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/try': typeof TryRoute
   '/body': typeof AuthedBodyRoute
-  '/books': typeof AuthedBooksRoute
   '/calendar': typeof AuthedCalendarRoute
-  '/claude': typeof AuthedClaudeRoute
   '/fleet': typeof AuthedFleetRoute
   '/lists': typeof AuthedListsRoute
   '/money': typeof AuthedMoneyRoute
@@ -228,20 +183,15 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthedSettingsRouteWithChildren
   '/join/$code': typeof JoinCodeRoute
   '/bought/log': typeof AuthedBoughtLogRoute
-  '/games/solo': typeof AuthedGamesSoloRoute
   '/runs/$id': typeof AuthedRunsIdRoute
   '/settings/account': typeof AuthedSettingsAccountRoute
   '/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/settings/bank': typeof AuthedSettingsBankRoute
   '/settings/devices': typeof AuthedSettingsDevicesRoute
-  '/settings/google': typeof AuthedSettingsGoogleRoute
   '/settings/household': typeof AuthedSettingsHouseholdRoute
-  '/settings/notifications': typeof AuthedSettingsNotificationsRoute
   '/bought/': typeof AuthedBoughtIndexRoute
-  '/games/': typeof AuthedGamesIndexRoute
   '/runs/': typeof AuthedRunsIndexRoute
   '/settings/': typeof AuthedSettingsIndexRoute
-  '/games/match/$id': typeof AuthedGamesMatchIdRoute
   '/runs/report/$name': typeof AuthedRunsReportNameRoute
 }
 export interface FileRoutesByTo {
@@ -249,9 +199,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/try': typeof TryRoute
   '/body': typeof AuthedBodyRoute
-  '/books': typeof AuthedBooksRoute
   '/calendar': typeof AuthedCalendarRoute
-  '/claude': typeof AuthedClaudeRoute
   '/fleet': typeof AuthedFleetRoute
   '/lists': typeof AuthedListsRoute
   '/money': typeof AuthedMoneyRoute
@@ -261,20 +209,15 @@ export interface FileRoutesByTo {
   '/join/$code': typeof JoinCodeRoute
   '/': typeof AuthedIndexRoute
   '/bought/log': typeof AuthedBoughtLogRoute
-  '/games/solo': typeof AuthedGamesSoloRoute
   '/runs/$id': typeof AuthedRunsIdRoute
   '/settings/account': typeof AuthedSettingsAccountRoute
   '/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/settings/bank': typeof AuthedSettingsBankRoute
   '/settings/devices': typeof AuthedSettingsDevicesRoute
-  '/settings/google': typeof AuthedSettingsGoogleRoute
   '/settings/household': typeof AuthedSettingsHouseholdRoute
-  '/settings/notifications': typeof AuthedSettingsNotificationsRoute
   '/bought': typeof AuthedBoughtIndexRoute
-  '/games': typeof AuthedGamesIndexRoute
   '/runs': typeof AuthedRunsIndexRoute
   '/settings': typeof AuthedSettingsIndexRoute
-  '/games/match/$id': typeof AuthedGamesMatchIdRoute
   '/runs/report/$name': typeof AuthedRunsReportNameRoute
 }
 export interface FileRoutesById {
@@ -284,9 +227,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/try': typeof TryRoute
   '/_authed/body': typeof AuthedBodyRoute
-  '/_authed/books': typeof AuthedBooksRoute
   '/_authed/calendar': typeof AuthedCalendarRoute
-  '/_authed/claude': typeof AuthedClaudeRoute
   '/_authed/fleet': typeof AuthedFleetRoute
   '/_authed/lists': typeof AuthedListsRoute
   '/_authed/money': typeof AuthedMoneyRoute
@@ -297,20 +238,15 @@ export interface FileRoutesById {
   '/join/$code': typeof JoinCodeRoute
   '/_authed/': typeof AuthedIndexRoute
   '/_authed/bought/log': typeof AuthedBoughtLogRoute
-  '/_authed/games/solo': typeof AuthedGamesSoloRoute
   '/_authed/runs/$id': typeof AuthedRunsIdRoute
   '/_authed/settings/account': typeof AuthedSettingsAccountRoute
   '/_authed/settings/appearance': typeof AuthedSettingsAppearanceRoute
   '/_authed/settings/bank': typeof AuthedSettingsBankRoute
   '/_authed/settings/devices': typeof AuthedSettingsDevicesRoute
-  '/_authed/settings/google': typeof AuthedSettingsGoogleRoute
   '/_authed/settings/household': typeof AuthedSettingsHouseholdRoute
-  '/_authed/settings/notifications': typeof AuthedSettingsNotificationsRoute
   '/_authed/bought/': typeof AuthedBoughtIndexRoute
-  '/_authed/games/': typeof AuthedGamesIndexRoute
   '/_authed/runs/': typeof AuthedRunsIndexRoute
   '/_authed/settings/': typeof AuthedSettingsIndexRoute
-  '/_authed/games/match/$id': typeof AuthedGamesMatchIdRoute
   '/_authed/runs/report/$name': typeof AuthedRunsReportNameRoute
 }
 export interface FileRouteTypes {
@@ -321,9 +257,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/try'
     | '/body'
-    | '/books'
     | '/calendar'
-    | '/claude'
     | '/fleet'
     | '/lists'
     | '/money'
@@ -333,20 +267,15 @@ export interface FileRouteTypes {
     | '/settings'
     | '/join/$code'
     | '/bought/log'
-    | '/games/solo'
     | '/runs/$id'
     | '/settings/account'
     | '/settings/appearance'
     | '/settings/bank'
     | '/settings/devices'
-    | '/settings/google'
     | '/settings/household'
-    | '/settings/notifications'
     | '/bought/'
-    | '/games/'
     | '/runs/'
     | '/settings/'
-    | '/games/match/$id'
     | '/runs/report/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -354,9 +283,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/try'
     | '/body'
-    | '/books'
     | '/calendar'
-    | '/claude'
     | '/fleet'
     | '/lists'
     | '/money'
@@ -366,20 +293,15 @@ export interface FileRouteTypes {
     | '/join/$code'
     | '/'
     | '/bought/log'
-    | '/games/solo'
     | '/runs/$id'
     | '/settings/account'
     | '/settings/appearance'
     | '/settings/bank'
     | '/settings/devices'
-    | '/settings/google'
     | '/settings/household'
-    | '/settings/notifications'
     | '/bought'
-    | '/games'
     | '/runs'
     | '/settings'
-    | '/games/match/$id'
     | '/runs/report/$name'
   id:
     | '__root__'
@@ -388,9 +310,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/try'
     | '/_authed/body'
-    | '/_authed/books'
     | '/_authed/calendar'
-    | '/_authed/claude'
     | '/_authed/fleet'
     | '/_authed/lists'
     | '/_authed/money'
@@ -401,20 +321,15 @@ export interface FileRouteTypes {
     | '/join/$code'
     | '/_authed/'
     | '/_authed/bought/log'
-    | '/_authed/games/solo'
     | '/_authed/runs/$id'
     | '/_authed/settings/account'
     | '/_authed/settings/appearance'
     | '/_authed/settings/bank'
     | '/_authed/settings/devices'
-    | '/_authed/settings/google'
     | '/_authed/settings/household'
-    | '/_authed/settings/notifications'
     | '/_authed/bought/'
-    | '/_authed/games/'
     | '/_authed/runs/'
     | '/_authed/settings/'
-    | '/_authed/games/match/$id'
     | '/_authed/runs/report/$name'
   fileRoutesById: FileRoutesById
 }
@@ -470,25 +385,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedBodyRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/books': {
-      id: '/_authed/books'
-      path: '/books'
-      fullPath: '/books'
-      preLoaderRoute: typeof AuthedBooksRouteImport
-      parentRoute: typeof AuthedRoute
-    }
     '/_authed/calendar': {
       id: '/_authed/calendar'
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof AuthedCalendarRouteImport
-      parentRoute: typeof AuthedRoute
-    }
-    '/_authed/claude': {
-      id: '/_authed/claude'
-      path: '/claude'
-      fullPath: '/claude'
-      preLoaderRoute: typeof AuthedClaudeRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/fleet': {
@@ -561,20 +462,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedBoughtLogRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/games/': {
-      id: '/_authed/games/'
-      path: '/games'
-      fullPath: '/games/'
-      preLoaderRoute: typeof AuthedGamesIndexRouteImport
-      parentRoute: typeof AuthedRoute
-    }
-    '/_authed/games/solo': {
-      id: '/_authed/games/solo'
-      path: '/games/solo'
-      fullPath: '/games/solo'
-      preLoaderRoute: typeof AuthedGamesSoloRouteImport
-      parentRoute: typeof AuthedRoute
-    }
     '/_authed/runs/': {
       id: '/_authed/runs/'
       path: '/runs'
@@ -624,33 +511,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSettingsDevicesRouteImport
       parentRoute: typeof AuthedSettingsRoute
     }
-    '/_authed/settings/google': {
-      id: '/_authed/settings/google'
-      path: '/google'
-      fullPath: '/settings/google'
-      preLoaderRoute: typeof AuthedSettingsGoogleRouteImport
-      parentRoute: typeof AuthedSettingsRoute
-    }
     '/_authed/settings/household': {
       id: '/_authed/settings/household'
       path: '/household'
       fullPath: '/settings/household'
       preLoaderRoute: typeof AuthedSettingsHouseholdRouteImport
       parentRoute: typeof AuthedSettingsRoute
-    }
-    '/_authed/settings/notifications': {
-      id: '/_authed/settings/notifications'
-      path: '/notifications'
-      fullPath: '/settings/notifications'
-      preLoaderRoute: typeof AuthedSettingsNotificationsRouteImport
-      parentRoute: typeof AuthedSettingsRoute
-    }
-    '/_authed/games/match/$id': {
-      id: '/_authed/games/match/$id'
-      path: '/games/match/$id'
-      fullPath: '/games/match/$id'
-      preLoaderRoute: typeof AuthedGamesMatchIdRouteImport
-      parentRoute: typeof AuthedRoute
     }
     '/_authed/runs/report/$name': {
       id: '/_authed/runs/report/$name'
@@ -667,9 +533,7 @@ interface AuthedSettingsRouteChildren {
   AuthedSettingsAppearanceRoute: typeof AuthedSettingsAppearanceRoute
   AuthedSettingsBankRoute: typeof AuthedSettingsBankRoute
   AuthedSettingsDevicesRoute: typeof AuthedSettingsDevicesRoute
-  AuthedSettingsGoogleRoute: typeof AuthedSettingsGoogleRoute
   AuthedSettingsHouseholdRoute: typeof AuthedSettingsHouseholdRoute
-  AuthedSettingsNotificationsRoute: typeof AuthedSettingsNotificationsRoute
   AuthedSettingsIndexRoute: typeof AuthedSettingsIndexRoute
 }
 
@@ -678,9 +542,7 @@ const AuthedSettingsRouteChildren: AuthedSettingsRouteChildren = {
   AuthedSettingsAppearanceRoute: AuthedSettingsAppearanceRoute,
   AuthedSettingsBankRoute: AuthedSettingsBankRoute,
   AuthedSettingsDevicesRoute: AuthedSettingsDevicesRoute,
-  AuthedSettingsGoogleRoute: AuthedSettingsGoogleRoute,
   AuthedSettingsHouseholdRoute: AuthedSettingsHouseholdRoute,
-  AuthedSettingsNotificationsRoute: AuthedSettingsNotificationsRoute,
   AuthedSettingsIndexRoute: AuthedSettingsIndexRoute,
 }
 
@@ -690,9 +552,7 @@ const AuthedSettingsRouteWithChildren = AuthedSettingsRoute._addFileChildren(
 
 interface AuthedRouteChildren {
   AuthedBodyRoute: typeof AuthedBodyRoute
-  AuthedBooksRoute: typeof AuthedBooksRoute
   AuthedCalendarRoute: typeof AuthedCalendarRoute
-  AuthedClaudeRoute: typeof AuthedClaudeRoute
   AuthedFleetRoute: typeof AuthedFleetRoute
   AuthedListsRoute: typeof AuthedListsRoute
   AuthedMoneyRoute: typeof AuthedMoneyRoute
@@ -702,20 +562,15 @@ interface AuthedRouteChildren {
   AuthedSettingsRoute: typeof AuthedSettingsRouteWithChildren
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedBoughtLogRoute: typeof AuthedBoughtLogRoute
-  AuthedGamesSoloRoute: typeof AuthedGamesSoloRoute
   AuthedRunsIdRoute: typeof AuthedRunsIdRoute
   AuthedBoughtIndexRoute: typeof AuthedBoughtIndexRoute
-  AuthedGamesIndexRoute: typeof AuthedGamesIndexRoute
   AuthedRunsIndexRoute: typeof AuthedRunsIndexRoute
-  AuthedGamesMatchIdRoute: typeof AuthedGamesMatchIdRoute
   AuthedRunsReportNameRoute: typeof AuthedRunsReportNameRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedBodyRoute: AuthedBodyRoute,
-  AuthedBooksRoute: AuthedBooksRoute,
   AuthedCalendarRoute: AuthedCalendarRoute,
-  AuthedClaudeRoute: AuthedClaudeRoute,
   AuthedFleetRoute: AuthedFleetRoute,
   AuthedListsRoute: AuthedListsRoute,
   AuthedMoneyRoute: AuthedMoneyRoute,
@@ -725,12 +580,9 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedSettingsRoute: AuthedSettingsRouteWithChildren,
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedBoughtLogRoute: AuthedBoughtLogRoute,
-  AuthedGamesSoloRoute: AuthedGamesSoloRoute,
   AuthedRunsIdRoute: AuthedRunsIdRoute,
   AuthedBoughtIndexRoute: AuthedBoughtIndexRoute,
-  AuthedGamesIndexRoute: AuthedGamesIndexRoute,
   AuthedRunsIndexRoute: AuthedRunsIndexRoute,
-  AuthedGamesMatchIdRoute: AuthedGamesMatchIdRoute,
   AuthedRunsReportNameRoute: AuthedRunsReportNameRoute,
 }
 
