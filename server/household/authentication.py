@@ -34,11 +34,10 @@ class DeviceTokenAuthentication(authentication.BaseAuthentication):
         user, token = self._authenticate_key(raw_key)
         # Architecture upgrade 2 (2026-11-10): a `claude_worker` token is refused everywhere but
         # the worker's routes, here at the one door every token comes through (REST and `/mcp`).
+        # Those routes left with `claude_session/` (demo-only prune, 2026-12-16), so it is refused
+        # everywhere.
         if token.scope == DeviceToken.SCOPE_CLAUDE_WORKER:
-            from claude_session.tokens import worker_route_allowed
-
-            if not worker_route_allowed(request.path, request.method):
-                raise exceptions.PermissionDenied(WORKER_ROUTE_REFUSAL)
+            raise exceptions.PermissionDenied(WORKER_ROUTE_REFUSAL)
         return user, token
 
     def _authenticate_key(self, raw_key: str):

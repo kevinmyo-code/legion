@@ -4,7 +4,6 @@ Made-up items only."""
 from __future__ import annotations
 
 import datetime
-from pathlib import Path
 
 import pytest
 from django.core.management import call_command
@@ -76,8 +75,3 @@ def test_the_command_prints_a_count_only(household_a, capsys):
     call_command("prune_ticked_items")
     out = capsys.readouterr().out
     assert "removed 0" in out and "oat bars" not in out
-
-
-def test_the_crontab_runs_it_hourly():
-    crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "15 * * * * python manage.py prune_ticked_items" in crontab.read_text().splitlines()

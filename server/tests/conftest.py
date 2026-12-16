@@ -530,39 +530,6 @@ def auth_client(household_user):
     return _client_for(household_user)
 
 
-def worker_client(client, name="claude-session-Alienware"):
-    """A SECOND device token for the member `client` speaks for: the Claude laptop's own.
-
-    `claude_session.views._touch_machine` binds the heartbeating token to its `ClaudeMachine`,
-    and a token the engine can tie to a Claude machine may not create a task, assign, cancel or
-    ask for a file (`claude_session.views._not_the_worker`, 2026-11-24: a helper session that
-    read the token off the laptop must not be able to author Kevin's requests or forge his yes).
-    The real world has two tokens here, so a test that both heartbeats as a machine and writes as
-    Kevin needs two as well. **Since 2026-11-24 every worker verb goes through this client**
-    (`claude_session.fences`): claim, finish, upload and the session hooks are refused for
-    anything but the token bound to that machine, so the modules here route them through
-    their own `_wk` wrapper over this function rather than sending them as Kevin's app token.
-
-    Cached on the client per machine name, so a module that does route a claim here keeps one
-    identity across the heartbeat and the claim, which `maybe_mint_workflow` and the memory review
-    both require of the claiming token.
-    """
-    from household.models import DeviceToken, hash_device_key
-
-    cache = getattr(client, "_legion_worker_clients", None)
-    if cache is None:
-        cache = {}
-        client._legion_worker_clients = cache
-    if name not in cache:
-        raw = client._credentials["HTTP_AUTHORIZATION"].split()[1]
-        user = DeviceToken.objects.get(key_hash=hash_device_key(raw)).user
-        _token, worker_raw = DeviceToken.issue(user, name)
-        worker = APIClient()
-        worker.credentials(HTTP_AUTHORIZATION=f"Token {worker_raw}")
-        cache[name] = worker
-    return cache[name]
-
-
 @pytest.fixture(autouse=True)
 def _web_voice_on_live(monkeypatch):
     """ADR 0102: the web assistant's default engine is the cascade for every role. The suite
@@ -616,21 +583,6 @@ def _no_spare_pool(settings):
 
 
 @pytest.fixture(autouse=True)
-def _no_conditions_network(monkeypatch):
-    """No test reaches NWS, USGS, NHC, DriveTexas or FIRMS: `check_conditions`' one fetch fails
-    in words unless a test hands it answers (`tests/test_conditions.py`), and no ambient key
-    configures DriveTexas or FIRMS."""
-    from conditions import sources
-
-    def _offline(url, headers=None):
-        raise sources.SourceFailed("could not be reached (the network is off in tests)")
-
-    monkeypatch.setattr(sources, "_fetch", _offline)
-    monkeypatch.delenv(sources.DRIVETEXAS_KEY_ENV, raising=False)
-    monkeypatch.delenv(sources.FIRMS_KEY_ENV, raising=False)
-
-
-@pytest.fixture(autouse=True)
 def _no_github(monkeypatch):
     """No test reaches GitHub: `github_status`'s one GET fails in words unless a test hands it
     answers (`tests/test_github_status.py`), and no ambient token configures it."""
@@ -654,47 +606,6 @@ def _no_decide_model(monkeypatch):
         raise OSError("tests do not reach Google")
 
     monkeypatch.setattr(decide, "_transport", _offline)
-
-
-@pytest.fixture(autouse=True)
-def _no_idea_scoring_model(monkeypatch):
-    """No test reaches Google from backlog intake's scoring call: it fails as unreachable (the
-    idea is kept, unscored) unless a test hands it a transport (`tests/test_board_ideas.py`)."""
-    from board import rubric
-
-    def _offline(method, url, headers, body):
-        raise OSError("tests do not reach Google")
-
-    monkeypatch.setattr(rubric, "_transport", _offline)
-
-
-@pytest.fixture(autouse=True)
-def _no_consolidation_model(monkeypatch):
-    """No test reaches Google from the memory consolidation job: its call fails as unreachable
-    unless a test hands it a transport (`tests/test_member_memory_consolidate.py`)."""
-    from member_memory import consolidate
-
-    def _offline(method, url, headers, body):
-        raise OSError("tests do not reach Google")
-
-    monkeypatch.setattr(consolidate, "_transport", _offline)
-
-
-@pytest.fixture(autouse=True)
-def _no_memory_embeddings(monkeypatch):
-    """No test reaches Google from hybrid recall (#272): every embedding call fails as
-    unreachable, so recall is lexical, unless a test hands in a fake embedder
-    (`tests/test_memory_embeddings.py`)."""
-    from member_memory import embeddings
-
-    def _offline(method, url, headers, body, **kwargs):
-        raise OSError("tests do not reach Google")
-
-    monkeypatch.setattr(embeddings, "_transport", _offline)
-    # A failure trips the cooldown; one test's failure must not change the next test's recall.
-    embeddings.reset_cooldown()
-    yield
-    embeddings.reset_cooldown()
 
 
 @pytest.fixture(autouse=True)

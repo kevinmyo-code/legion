@@ -100,26 +100,9 @@ RECRUITER_READ_ONLY: dict[str, str] = {
 
 _BANK = "linking or syncing a bank (Plaid) reaches an outside account"
 _BODY = "the body aspect (health, food, sleep, workouts) is not part of the demo"
-_PHONE_HOMES = "what Alfred said and was told on the household's own phone is not part of the demo"
 _MEMORY = "the assistant's memory of a household member is not part of the demo"
 _UPLOAD = "uploading documents (Drive, ingestion) is not part of the demo"
 _DEVICE = "it reaches a device or an account outside the household's own rows"
-_CLAUDE = "the Claude session runs on a household member's own laptop"
-_VAULT = "the ID vault holds a member's own identity numbers and opens only on their phone"
-_WATCHES = "standing watches make Alfred speak to a member later; not part of the demo"
-_OPEN_LOOPS = "proposed to-dos come from a member's own words to Alfred; not part of the demo"
-_GRADES = "Canvas grades are one member's own coursework; not part of the demo"
-_GREETING = (
-    "the greeting facts are one member's own day, coursework and budgets; not part of the demo"
-)
-_AGENTS = (
-    "the engine's agent turn is the household's own voice brain (ADR 0095); the demo's assistant "
-    "has its own door"
-)
-_MAIL = (
-    "mail is one member's own Gmail, read and sent only on their own phone (ADR 0099); never part "
-    "of the demo"
-)
 
 RECRUITER_DENIED: dict[str, str] = {
     # #530: the app shell's household read and the run inspector (procedures ticket 14 opened
@@ -160,45 +143,9 @@ RECRUITER_DENIED: dict[str, str] = {
     "household.views.PasswordChangeView": "a visitor has no password to change",
     "household.views.DeviceListView": "device tokens are household settings",
     "household.views.DeviceDetailView": "device tokens are household settings",
-    # T3b: a head unit's sign-in is a credential of a real member's car.
-    "headunit_signin.views.HeadUnitListView": "a demo visit has no head unit to sign in",
-    "headunit_signin.views.HeadUnitDetailView": "a demo visit has no head unit to sign in",
-    "headunit_signin.views.HeadUnitRevokeAllView": "a demo visit has no head unit to sign in",
-    "headunit_signin.views.HeadUnitRotateView": "a demo visit has no head unit to sign in",
-    # The factory board is a real member's laptop status.
-    "board.views.BoardView": "a demo visit has no laptop board",
-    "board.views.BoardWriterView": "a demo visit has no laptop board",
-    "board.idea_views.IdeaListView": "a demo visit has no laptop backlog",
-    "board.idea_views.IdeaConfirmView": "a demo visit has no laptop backlog",
-    "board.idea_views.IdeaDetailView": "a demo visit has no laptop backlog",
-    "board.idea_views.PendingIdeasView": "a demo visit has no laptop backlog",
-    "board.idea_views.DeliveredIdeaView": "a demo visit has no laptop backlog",
-    "board.answer_views.AnswerListView": "a demo visit has no laptop board",
-    "board.answer_views.VoteListView": "a demo visit has no laptop backlog",
-    "board.answer_views.QueueView": "a demo visit has no laptop board",
-    "board.answer_views.InboxView": "a demo visit has no laptop board",
-    "board.answer_views.InboxDeliveredView": "a demo visit has no laptop board",
-    "board.action_views.ActionListView": "a demo visit has no laptop board",
-    "board.action_views.ActionRequestView": "a demo visit has no laptop board",
-    "board.action_views.ApprovedActionsView": "a demo visit has no laptop board",
-    "board.action_views.ActionAllowView": "a demo visit has no laptop board",
-    "board.action_views.ActionDeclineView": "a demo visit has no laptop board",
-    "board.action_views.PulledActionView": "a demo visit has no laptop board",
-    # LAB-517 T2: the lab is that board, a member's Claude machines and the owner's GitHub.
-    "board.lab_views.LabView": "a demo visit has no lab",
     "household.households.InviteListCreateView": _SETTINGS,
     "household.households.InviteDetailView": _SETTINGS,
     "household.households.MemberDetailView": _SETTINGS,
-    # engine-brain ticket 03: the phone's homes. Goals are body (ruling 3); advice and raises are
-    # what Alfred said to a member on a phone, and pending transactions are spoken from one.
-    "homes.views.GoalViewSet": _BODY,
-    "homes.views.GoalBatchView": _BODY,
-    "homes.views.AdvisorAdviceViewSet": _PHONE_HOMES,
-    "homes.views.AdvisorAdviceBatchView": _PHONE_HOMES,
-    "homes.views.PendingTransactionViewSet": _PHONE_HOMES,
-    "homes.views.PendingTransactionBatchView": _PHONE_HOMES,
-    "homes.views.ProactiveRaiseViewSet": _PHONE_HOMES,
-    "homes.views.ProactiveRaiseBatchView": _PHONE_HOMES,
     # body (ruling 3) and memory
     "api.body.BodyweightLogViewSet": _BODY,
     "api.body.MealLogViewSet": _BODY,
@@ -208,98 +155,9 @@ RECRUITER_DENIED: dict[str, str] = {
     "api.body.WorkoutPlanViewSet": _BODY,
     "api.body.WorkoutPlanItemViewSet": _BODY,
     "api.body.WorkoutSetLogViewSet": _BODY,
-    # fat-loss map: the body coach (profile, energy, trend, waist, saved meals, proposals).
-    "body_coach.views.ProfileView": _BODY,
-    "body_coach.views.EnergyView": _BODY,
-    "body_coach.views.TrendView": _BODY,
-    "body_coach.views.WaistListCreateView": _BODY,
-    "body_coach.views.WaistDetailView": _BODY,
-    "body_coach.views.SavedMealListCreateView": _BODY,
-    "body_coach.views.SavedMealDetailView": _BODY,
-    "body_coach.views.SavedMealLogView": _BODY,
-    "body_coach.views.ProposalAcceptView": _BODY,
-    "body_coach.views.ProposalDismissView": _BODY,
-    "body_coach.views.WeeklyLineView": _BODY,
-    "body_coach.workout_views.WorkoutTodayView": _BODY,
-    "body_coach.workout_views.WorkoutProgrammeView": _BODY,
-    "body_coach.workout_views.WorkoutStartView": _BODY,
-    "body_coach.workout_views.WorkoutSetsView": _BODY,
-    "body_coach.workout_views.WorkoutLogView": _BODY,
-    "body_coach.workout_views.WorkoutSwapView": _BODY,
-    "body_coach.workout_views.WorkoutFinishView": _BODY,
-    "body_coach.workout_views.WorkoutCancelView": _BODY,
-    # body coach 2 (2026-11-06)
-    "body_coach.workout_views.ProgrammeProposalsView": _BODY,
-    "body_coach.workout_views.ProgrammeProposalAcceptView": _BODY,
-    "body_coach.workout_views.ProgrammeProposalDismissView": _BODY,
-    "body_coach.workout_views.WorkoutAlternativesView": _BODY,
-    "body_coach.meal_option_views.MealOptionsView": _BODY,
-    "body_coach.meal_option_views.MealOptionLogView": _BODY,
-    "body_coach.plan_views.PlanView": _BODY,
-    "body_coach.plan_views.PlanDraftView": _BODY,
-    "body_coach.plan_views.PlanLockView": _BODY,
-    "body_coach.plan_views.PlanDiscardView": _BODY,
     "api.memory.MemoryViewSet": _MEMORY,
     "api.memory.CompanionMemoryViewSet": _MEMORY,
     "api.memory.MemoryAuditViewSet": _MEMORY,
-    # memory v2 (ADR 0075) and the ID vault (ADR 0076)
-    "member_memory.views.MemoryListCreateView": _MEMORY,
-    "member_memory.views.MemoryDetailView": _MEMORY,
-    "member_memory.views.MemoryRecallView": _MEMORY,
-    "member_memory.views.MemoryImportView": _MEMORY,
-    # memory-review tickets 06, 08 and 15: the daily review of a member's memory.
-    "member_memory.review_views.ReviewContextView": _MEMORY,
-    "member_memory.review_views.ReviewChangesView": _MEMORY,
-    "member_memory.review_views.ReviewAcceptView": _MEMORY,
-    "member_memory.review_views.ReviewDismissView": _MEMORY,
-    "member_memory.review_views.ReviewRevertView": _MEMORY,
-    "member_memory.review_views.ReviewClusterAcceptView": _MEMORY,
-    "member_memory.review_views.ReviewRunView": _MEMORY,
-    # issue #450: each spoken turn, saved as it happens.
-    "member_memory.turn_views.ConversationTurnsView": _MEMORY,
-    # issue #451: a conversation's end, and the summaries written then.
-    "member_memory.turn_views.SessionEndView": _MEMORY,
-    "member_memory.turn_views.ConversationSummariesView": _MEMORY,
-    "id_vault.views.VaultListCreateView": _VAULT,
-    "id_vault.views.VaultDetailView": _VAULT,
-    "id_vault.views.VaultRevealView": _VAULT,
-    # watches map (ADR 0083). `watches.service.refusal` refuses a recruiter a second time.
-    "watches.views.WatchListCreateView": _WATCHES,
-    "watches.views.WatchDetailView": _WATCHES,
-    "watches.views.FiringListView": _WATCHES,
-    "watches.views.FiringAckView": _WATCHES,
-    # open-loops map (ADR 0085). `open_loops.service.door` refuses a recruiter a second time.
-    "open_loops.views.OpenLoopListView": _OPEN_LOOPS,
-    "open_loops.views.OpenLoopOfferView": _OPEN_LOOPS,
-    "open_loops.views.OpenLoopTrackView": _OPEN_LOOPS,
-    "open_loops.views.OpenLoopDismissView": _OPEN_LOOPS,
-    "open_loops.views.OpenLoopSettingsView": _OPEN_LOOPS,
-    # Kevin, 2026-11-12. `grades.service.refusal` refuses a recruiter a second time.
-    "grades.views.GradeListView": _GRADES,
-    "grades.views.GradeDetailView": _GRADES,
-    "grades.views.WhatINeedView": _GRADES,
-    # alfred-greets ticket 01 (ADR 0091). `greeting.service.refusal` refuses a recruiter a second
-    # time.
-    "greeting.views.GreetingFactsView": _GREETING,
-    "greeting.views.GreetingTopicView": _GREETING,
-    # engine-brain ticket 02 (ADR 0095): dark, and never a recruiter's in v1 (plan section 5).
-    "agents.views.AgentTurnView": _AGENTS,
-    "agents.views.AgentTurnStreamView": _AGENTS,
-    "agents.views.AgentCancelView": _AGENTS,
-    "agents.conversation_views.AgentConversationCloseView": _AGENTS,
-    "agents.relay_views.AgentToolResultView": _AGENTS,
-    "agents.relay_views.AgentTurnStatusView": _AGENTS,
-    "agents.relay_views.AgentTurnGoView": _AGENTS,
-    "agents.relay_views.AgentTurnTakeView": _AGENTS,
-    "agents.views.AgentLimbView": _AGENTS,
-    "agents.views.AgentBrainView": _AGENTS,
-    "agents.views.AgentWarmView": _AGENTS,
-    "agents.views.AgentProbeSseView": _AGENTS,
-    # sprint 3b T4 (ADR 0099): connecting a member's Gmail to the engine.
-    "agents.mail_views.MailConnectView": _MAIL,
-    "agents.mail_views.MailCallbackView": _MAIL,
-    "agents.mail_views.MailStatusView": _MAIL,
-    "agents.mail_views.MailDisconnectView": _MAIL,
     # ingestion: uploads, feed logins, the bank link, the files ledger
     "api.ingest_files.IngestedFileViewSet": (
         "the document-ingestion ledger is not part of the demo"
@@ -313,63 +171,14 @@ RECRUITER_DENIED: dict[str, str] = {
     "ingest.plaid_views.BankExchangeView": _BANK,
     "ingest.plaid_views.BankSyncView": _BANK,
     "ingest.freshness.FreshnessView": "the feeds' freshness reports outside accounts",
-    # Claude session (ADR 0067): tasks for Claude Code on a member's laptops
-    "claude_session.views.TaskListCreateView": _CLAUDE,
-    "claude_session.views.TaskDetailView": _CLAUDE,
-    "claude_session.views.TaskCancelView": _CLAUDE,
-    "claude_session.views.TaskAssignView": _CLAUDE,
-    "claude_session.views.TaskSendFileView": _CLAUDE,
-    "claude_session.views.StatusView": _CLAUDE,
-    "claude_session.views.HeartbeatView": _CLAUDE,
-    "claude_session.views.ClaimView": _CLAUDE,
-    "claude_session.views.FinishView": _CLAUDE,
-    "claude_session.views.FileUploadView": _CLAUDE,
-    "claude_session.views.FileDownloadView": _CLAUDE,
-    "claude_session.views.FileReceivedView": _CLAUDE,
-    "claude_session.views.SessionReportView": _CLAUDE,
-    # worker-workflows (ADR 0067 amended 2026-11-10): a member's laptop workflows
-    "claude_session.views.WorkflowListView": _CLAUDE,
-    "claude_session.views.WorkflowRunView": _CLAUDE,
-    # devices, notifications, laptops
-    "push.views.VapidKeyView": "notifications are sent to a member's own devices",
-    "push.views.SubscriptionListCreateView": "notifications are sent to a member's own devices",
-    "push.views.SubscriptionDetailView": "notifications are sent to a member's own devices",
-    "push.views.PreferenceView": "notifications are sent to a member's own devices",
-    "push.views.PreferenceOffView": "notifications are sent to a member's own devices",
+    # devices
     "devicelogs.views.DeviceLogUploadView": "device logs come from a member's phone",
     # alfred-builds ticket 02: a member's conversation records, read by the Claude worker.
     "devicelogs.records.DeviceLogRenderView": "device logs come from a member's phone",
-    "games.views.OpponentsView": "games are played between household members",
-    "games.views.MatchCreateView": "games are played between household members",
-    "games.views.PendingView": "games are played between household members",
-    "games.views.MatchDetailView": "games are played between household members",
-    "games.views.AcceptView": "games are played between household members",
-    "games.views.DeclineView": "games are played between household members",
-    "games.views.CancelView": "games are played between household members",
-    "games.views.ProgressView": "games are played between household members",
-    "brief.views.BriefLatestView": (
-        "the daily brief is built from outside feeds on the household's own key"
-    ),
-    "brief.views.BriefRefreshView": (
-        "the daily brief is built from outside feeds on the household's own key"
-    ),
-    "books.views.BookConvertView": "books live in a folder on a member's laptop",
-    "books.reading.BookPositionListView": "books live in a folder on a member's laptop",
-    "books.reading.BookPositionDetailView": "books live in a folder on a member's laptop",
-    "books.reading.BookBookmarkListView": "books live in a folder on a member's laptop",
-    "books.reading.BookBookmarkDetailView": "books live in a folder on a member's laptop",
     # alfred-ota tickets 01 and 04: what a member's own phone reads and installs.
     "assistant.pack_views.AssistantPackView": (
         "the Alfred pack is for a member's own phone; a visit's prompt is built on the engine"
     ),
-    "releases.views.ReleaseLatestView": "app updates are for a member's own phone",
-    "releases.views.ReleaseHistoryView": "app updates are for a member's own phone",
-    "releases.views.ReleaseDownloadView": "app updates are for a member's own phone",
-    "releases.views.ReleasePublishView": "app updates are for a member's own phone",
-    # alfred-builds ticket 06: the household's legal book library.
-    "books.library.LibraryListView": "the household's book library is not part of the demo",
-    "books.library.LibraryDetailView": "the household's book library is not part of the demo",
-    "books.library.LibraryDownloadView": "the household's book library is not part of the demo",
     # The engine's MCP door is for Claude Code on Kevin's machines.
     "engine_mcp.views.McpView": _DEVICE,
 }

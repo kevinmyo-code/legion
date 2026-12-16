@@ -62,6 +62,7 @@ from django.db import connection
 from api.registry import SYNCED_VIEWSETS
 from household.models import Household
 from household.tenancy import (
+    ARCHIVED_TABLES,
     BOOTSTRAP_ID_ENV,
     DJANGO_MANAGED_TENANT_TABLES,
     ENGINE_WIDE_TABLES,
@@ -528,49 +529,6 @@ def test_spend_never_counts_another_households_rows(token_a, token_b):
     assert "bravo" not in str(a_only) and "alpha" not in str(b_only)
 
 
-def test_push_rows_are_scoped_by_household(token_a, token_b, household_a, monkeypatch):
-    """web-revamp ticket 15. A subscription id from another household cannot
-    be deleted, preferences are per person per household, and a dispatch for
-    one household never reaches another's browser."""
-    import datetime as dt
-
-    from push.dispatch import dispatch_household
-    from push.models import PushSubscription
-
-    for name, value in (("VAPID_PUBLIC_KEY", "k"), ("VAPID_PRIVATE_KEY", "p"),
-                        ("VAPID_SUBJECT", "mailto:a@example.com")):
-        monkeypatch.setenv(name, value)
-    subs = {}
-    for client, tag in ((token_a, "alpha"), (token_b, "bravo")):
-        made = client.post(
-            "/api/push/subscriptions",
-            {"endpoint": f"https://push.example.com/{tag}", "keys": {"p256dh": "p", "auth": "a"}},
-            format="json",
-        )
-        assert made.status_code == 201, made.data
-        subs[tag] = made.data["id"]
-    assert token_a.delete(f"/api/push/subscriptions/{subs['bravo']}").status_code == 404
-    assert PushSubscription.objects.filter(pk=subs["bravo"]).exists()
-
-    assert token_b.post(
-        "/api/push/preferences/off", {"kind": "list_changes"}, format="json"
-    ).status_code == 200
-    assert token_a.get("/api/push/preferences").data["list_changes"] is True
-
-    reached = []
-    token_a.post(
-        "/api/events",
-        {"title": "alpha-dentist", "starts_at": "2026-10-05T15:30:00Z",
-         "remind_minutes_before": 30},
-        format="json",
-    )
-    dispatch_household(
-        household_a, dt.datetime(2026, 10, 5, 15, 0, tzinfo=dt.UTC),
-        lambda sub, payload: reached.append(sub.endpoint) or 201,
-    )
-    assert reached == ["https://push.example.com/alpha"]
-
-
 def test_device_logs_are_scoped_by_household(token_a, token_b, household_a, household_b, capsys):
     """Kevin 2026-10-15. An upload lands in the caller's household; the same
     batch_id from another household is its OWN row (the idempotency key is
@@ -632,59 +590,6 @@ def test_turn_context_is_scoped_by_household(household_a, household_b, household
     assert not TurnContext.objects.filter(text__startswith="bravo").exists()
     # B cannot reach A's row, so B's turn never reads A's context.
     assert web_conversation.owned(b, row.batch_id) is None
-
-
-def test_game_matches_are_scoped_by_household(
-    token_a, token_b, household_a, household_b, household_user, user_b, monkeypatch
-):
-    """retro-games ticket 05 (ADR 0060). `game_matches` has no synced route, so
-    this is its leak test: B cannot invite a member of A, and B's detail,
-    pending, accept, decline, cancel and progress never reach A's match. A 404,
-    never a 403, so B learns nothing about whether the match exists."""
-    from games.models import GameMatch
-    from tests.conftest import _client_for, _member
-
-    for name in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"):
-        monkeypatch.delenv(name, raising=False)
-    mia = _member(household_a, "mia-tenancy@example.com")
-    b_partner = _member(household_b, "b-partner@example.com")
-
-    across = token_b.post(
-        "/api/games/matches/", {"opponent_user_id": str(household_user.pk)}, format="json"
-    )
-    assert across.status_code == 400
-    assert not GameMatch.objects.exists()
-
-    a_match = token_a.post(
-        "/api/games/matches/", {"opponent_user_id": str(mia.pk)}, format="json"
-    ).data["match"]["id"]
-    b_match = token_b.post(
-        "/api/games/matches/", {"opponent_user_id": str(b_partner.pk)}, format="json"
-    ).data["match"]["id"]
-    assert GameMatch.objects.get(pk=a_match).household_id == household_a.id
-    assert GameMatch.objects.get(pk=b_match).household_id == household_b.id
-
-    b_partner_client = _client_for(b_partner)
-    for client in (token_b, b_partner_client):
-        assert client.get(f"/api/games/matches/{a_match}/").status_code == 404
-        for verb in ("accept", "decline", "cancel"):
-            assert client.post(f"/api/games/matches/{a_match}/{verb}/").status_code == 404
-        assert (
-            client.post(
-                f"/api/games/matches/{a_match}/progress/",
-                {"score": 1, "lines": 0, "level": 1},
-                format="json",
-            ).status_code
-            == 404
-        )
-    assert [m["id"] for m in b_partner_client.get("/api/games/matches/pending/").json()] == [
-        b_match
-    ]
-    assert [o["user_id"] for o in token_b.get("/api/games/opponents/").json()] == [
-        str(b_partner.pk)
-    ]
-    assert GameMatch.objects.get(pk=a_match).status == "invited"
-    assert "household" not in str(token_a.get(f"/api/games/matches/{a_match}/").json())
 
 
 def test_purchases_are_scoped_by_household(token_a, token_b):
@@ -766,138 +671,6 @@ def test_freshness_never_shows_another_households_runs(token_a, token_b, househo
     assert b_body["canvas"]["last_outcome"] == Outcome.OK
     assert b_body["canvas"]["last_ok_at"] is not None
     assert b_body["webassign"]["last_error"] == "RuntimeError: household B's WebAssign is down"
-
-
-def test_briefs_are_scoped_by_household(token_a, token_b, household_a, household_b, monkeypatch):
-    """ai-upgrade ticket 02. `briefs` has no synced route, so this is its leak
-    test: B's refresh is composed from B's rows only, B never reads A's brief,
-    and A's brief is untouched by B's."""
-    import datetime
-
-    from brief.models import Brief
-    from ingest.statements import GEMINI_KEY_ENV
-    from tests.test_spend_api import line, statement
-
-    monkeypatch.delenv(GEMINI_KEY_ENV, raising=False)
-    today = datetime.datetime.now(datetime.UTC)
-    due = (today + datetime.timedelta(days=2)).isoformat()
-    made = token_a.post(
-        "/api/events", {"title": "A's homework", "kind": "task", "starts_at": due}, format="json"
-    )
-    assert made.status_code == 201, made.data
-    statement(
-        household_a,
-        "4242",
-        "A's bank",
-        [line((today - datetime.timedelta(days=1)).date().isoformat(), "A's MERCHANT", -1_234)],
-        start=(today - datetime.timedelta(days=3)).date().isoformat(),
-        end=today.date().isoformat(),
-    )
-    assert token_a.put(
-        "/api/fleet/vehicles/a-car/",
-        {"name": "A's car", "make": "BMW", "model": "M3", "year": 2003, "confirmed": True,
-         "archived": False},
-        format="json",
-    ).status_code == 200
-
-    a_made = token_a.post("/api/brief/refresh")
-    assert a_made.status_code == 201, a_made.data
-    assert "A's homework" in str(a_made.data) and "A's car" in str(a_made.data)
-    assert "A's MERCHANT" in str(a_made.data)
-
-    assert token_b.get("/api/brief/latest").status_code == 404
-    b_made = token_b.post("/api/brief/refresh")
-    assert b_made.status_code == 201, b_made.data
-    body = str(b_made.data)
-    for of_a in ("A's homework", "A's car", "A's MERCHANT", "A's bank"):
-        assert of_a not in body, of_a
-    assert token_b.get("/api/brief/latest").data["id"] == b_made.data["id"]
-    assert token_a.get("/api/brief/latest").data["id"] == a_made.data["id"]
-    assert Brief.objects.filter(household=household_a).count() == 1
-    assert Brief.objects.filter(household=household_b).count() == 1
-
-
-def test_book_positions_and_bookmarks_are_scoped_by_household(
-    token_a, token_b, household_a, household_b
-):
-    """books ticket 08. `book_positions` and `book_bookmarks` have no synced
-    route, so this is their leak test: B never reads A's place in a book or
-    A's bookmarks, B reading the same file is B's own row, and B can neither
-    take over nor delete A's bookmark by its id. Isolation between two
-    members of ONE household is `tests/test_books_sync.py`'s."""
-    import uuid
-
-    from books.models import BookBookmark, BookPosition
-
-    book = "ef" * 32
-    position = {
-        "locator": {"href": "a.xhtml", "locations": {"totalProgression": 0.4}},
-        "total_progression": 0.4,
-        "chapter_label": "A's chapter",
-        "recorded_at": "2026-10-23T10:00:00Z",
-        "device": "A25",
-    }
-    bookmark_id = uuid.uuid4()
-    bookmark = {
-        "book_sha256": book,
-        "variant": "original",
-        "locator": {"page": 3},
-        "total_progression": 0.1,
-        "label": "A's label",
-        "note": "A's note",
-    }
-    _put(token_a, f"/api/books/positions/{book}/original", position)
-    _put(token_a, f"/api/books/bookmarks/{bookmark_id}", bookmark)
-
-    assert token_b.get(f"/api/books/positions?since={EPOCH}").data == []
-    assert token_b.get(f"/api/books/bookmarks?since={EPOCH}").data == []
-
-    # B reading the same file with a NEWER clock writes B's own row, and
-    # newest-wins never reaches across the household line.
-    b_position = _put(
-        token_b,
-        f"/api/books/positions/{book}/original",
-        {**position, "total_progression": 0.9, "recorded_at": "2026-10-23T12:00:00Z",
-         "chapter_label": "B's chapter"},
-    )
-    assert "kept" not in b_position
-    assert BookPosition.objects.filter(household=household_a).get().total_progression == 0.4
-    assert BookPosition.objects.filter(household=household_b).get().total_progression == 0.9
-    assert "B's chapter" not in str(token_a.get("/api/books/positions").data)
-
-    taken = token_b.put(
-        f"/api/books/bookmarks/{bookmark_id}", {**bookmark, "note": "B's note"}, format="json"
-    )
-    assert taken.status_code == 409, taken.data
-    assert "A's" not in str(taken.data)
-    assert token_b.delete(f"/api/books/bookmarks/{bookmark_id}").status_code == 404
-    stored = BookBookmark.objects.get(pk=bookmark_id)
-    assert stored.household_id == household_a.id
-    assert stored.note == "A's note"
-    assert stored.deleted_at is None
-
-    for row in token_a.get("/api/books/positions").data + token_a.get("/api/books/bookmarks").data:
-        assert not SERVER_ONLY_FIELDS & set(row), row
-        assert "user" not in row and "user_id" not in row, row
-
-
-def test_book_library_is_scoped_by_household(token_a, token_b, household_a, household_b):
-    """alfred-builds ticket 06. `book_library` has no synced route, so this is its leak test: B
-    never lists, downloads or deletes A's book, and the same file in B is B's own row. The rest
-    of the library's behaviour is `tests/test_books_library.py`'s."""
-    from books.models import LibraryBook
-    from tests.test_books_library import URL, body
-
-    a_id = token_a.post(URL, body(), format="multipart").data["id"]
-    assert token_b.get(URL).data["results"] == []
-    assert token_b.get(f"{URL}/{a_id}/download").status_code == 404
-    assert token_b.delete(f"{URL}/{a_id}").status_code == 404
-    assert token_b.post(URL, body(title="B's copy"), format="multipart").status_code == 201
-    assert LibraryBook.objects.get(household=household_a).title == "Dracula"
-    assert LibraryBook.objects.get(household=household_b).title == "B's copy"
-    for row in token_a.get(URL).data["results"]:
-        assert not SERVER_ONLY_FIELDS & set(row), row
-        assert "B's copy" != row["title"]
 
 
 def test_sessions_are_scoped_by_household(token_a, token_b, household_a, household_b, monkeypatch):
@@ -1087,38 +860,12 @@ def test_agent_traces_are_scoped_by_household(household_a, household_b, househol
     assert "alpha-agent" not in json.dumps(model_b.requests[0].contents)
 
 
-
 _LIMB = {
     "contract_version": 1,
     "kind": "phone",
     "app_version": "alpha-version",
     "tools": [{"name": "set_timer", "writes": True, "read_through": False, "actuates": False}],
 }
-
-
-def test_agent_limbs_are_scoped_by_household(
-    token_a, token_b, household_a, household_b, monkeypatch
-):
-    """engine-brain ticket 04 (E1): each household's device attaches its own `agents_limb` row,
-    keyed by its own token; B's request scopes to B's row only, and B uploading again never moves
-    A's. Invented devices."""
-    from agents.evals.runner import member_request
-    from agents.legion.flags import TURN_ENV
-    from agents.models import Limb
-    from household.tenancy import scoped
-
-    monkeypatch.setenv(TURN_ENV, "on")
-    a = token_a.post("/api/agents/limb", _LIMB, format="json")
-    b = token_b.post("/api/agents/limb", {**_LIMB, "kind": "headunit"}, format="json")
-    assert a.status_code == b.status_code == 200, (a.data, b.data)
-    limb_a = Limb.objects.get(pk=a.data["limb_id"])
-    limb_b = Limb.objects.get(pk=b.data["limb_id"])
-    assert limb_a.household_id == household_a.id and limb_b.household_id == household_b.id
-    assert list(scoped(Limb, member_request(limb_b.owner_user))) == [limb_b]
-    again = {**_LIMB, "kind": "headunit", "app_version": "beta-version"}
-    assert token_b.post("/api/agents/limb", again, format="json").status_code == 200
-    limb_a.refresh_from_db()
-    assert (limb_a.app_version, limb_a.kind) == ("alpha-version", "phone")
 
 
 def test_headunit_credentials_are_scoped_by_household(
@@ -1136,56 +883,6 @@ def test_headunit_credentials_are_scoped_by_household(
     b, _raw_b = HeadUnitCredential.mint(household=household_b, owner_user=user_b, label="beta-unit")
     assert list(scoped(HeadUnitCredential, member_request(user_b))) == [b]
     assert list(scoped(HeadUnitCredential, member_request(household_user))) == [a]
-
-_HOME_ROWS = {
-    "/api/body/goals/": {
-        "lineage_id": 7,
-        "aspect": "body",
-        "statement": "alpha-goal",
-        "created_at_client": "2026-01-02T03:04:05Z",
-    },
-    "/api/advisor/advice/": {
-        "aspect": "body",
-        "question_text": "alpha-q",
-        "gist": "alpha-gist",
-        "advice_text": "alpha-advice",
-        "given_at": "2026-01-02T03:04:05Z",
-    },
-    "/api/ledger/pending/": {
-        "account_id": "alpha-card",
-        "currency": "USD",
-        "txn_date": "2026-01-02",
-        "description": "alpha-coffee",
-        "amount_cents": -650,
-        "logged_at": "2026-01-02T03:04:05Z",
-    },
-    "/api/proactive/raises/": {
-        "rule_id": "alpha-rule",
-        "category": "timing",
-        "reason": "alpha-reason",
-        "spoken_at": "2026-01-02T03:04:05Z",
-        "delivery": "spoken",
-    },
-}
-
-
-@pytest.mark.parametrize("prefix", list(_HOME_ROWS))
-def test_engine_homes_are_scoped_by_household(token_a, token_b, prefix):
-    """engine-brain ticket 03: goals, advice, pending transactions and raises. B never sees A's
-    row, in the list or through the batch door; B's PUT on A's identity makes B's own row; B's
-    DELETE of A's identity is a 404 and A's row stays."""
-    body = _HOME_ROWS[prefix]
-    assert token_a.put(f"{prefix}shared-guid/", body, format="json").status_code == 200
-    assert token_b.get(prefix).data["results"] == []
-    batch = token_b.post(f"{prefix}batch/", {"rows": []}, format="json")
-    assert batch.status_code == 200 and batch.data["engine_count"] == 0
-    mine = token_b.put(f"{prefix}shared-guid/", body, format="json")
-    assert mine.status_code == 200
-    assert len(token_a.get(prefix).data["results"]) == 1
-    assert len(token_b.get(prefix).data["results"]) == 1
-    if prefix != "/api/proactive/raises/":
-        token_b.delete(f"{prefix}shared-guid/")
-        assert token_a.get(f"{prefix}?active=1").data["results"][0]["deleted_at"] is None
 
 
 def test_every_registered_table_has_a_leak_test():
@@ -1248,9 +945,11 @@ def test_every_tenant_table_that_exists_here_has_the_column():
     expected = {table for table in TENANT_TABLES if table in present}
     assert _public_tables_with_household_id() - RETIRED_TABLES_STILL_IN_THE_TEST_DB == expected
 
-    # And the four that are absent are absent for the stated reason, not
-    # because the migration missed them.
-    assert set(TENANT_TABLES) - present == TABLES_ABSENT_FROM_THE_TEST_MIRROR
+    # And the ones that are absent are absent for the stated reason, not
+    # because the migration missed them: the two the mirror leaves out, and the tables of the apps
+    # the demo-only prune archived (still listed so a visit's rows in them are deleted).
+    assert set(TENANT_TABLES) - present == TABLES_ABSENT_FROM_THE_TEST_MIRROR | ARCHIVED_TABLES
+    assert ARCHIVED_TABLES <= set(TENANT_TABLES) and not ARCHIVED_TABLES & present
 
 
 def test_no_public_table_outside_the_list_carries_the_column():
@@ -1700,17 +1399,6 @@ def test_every_mcp_tool_is_scoped_by_household(
     b_reads("cash_flow", {})
     b_reads("runway", {})
     assert "alpha-checking" in str(call(mcp_a, "net_worth", {})[2])
-    # brief_latest (procedures ticket 15): the member's own brief, never another household's.
-    from brief.models import Brief, Trigger
-
-    Brief.objects.create(
-        household=household_user.household, user=household_user, brief_date="2026-10-05",
-        trigger=Trigger.SCHEDULED,
-        sections=[{"key": "canvas", "title": "Canvas", "status": "ok",
-                   "lines": [{"text": "ALPHA BRIEF LINE"}]}],
-    )
-    assert "No daily brief has been built for you yet" in b_reads("brief_latest", {})
-    assert "ALPHA BRIEF LINE" in call(mcp_a, "brief_latest", {})[1]
     # legion_docs reads the committed docs corpus, never a household row: every
     # household sees the same docs.
     assert "ADR 0045" in b_reads("legion_docs", {"query": "households are tenants"})
@@ -1719,32 +1407,10 @@ def test_every_mcp_tool_is_scoped_by_household(
     covered.add("show_diagram")
     is_error, text, _ = call(mcp_b, "show_diagram", {"project": "legion", "view": "data_model"})
     assert is_error and "Nothing was shown" in text, text
-    # check_conditions (round 5) resolves a place label through B's own places only: A's place
-    # is not a point B can check, and B's own place is (offline here, so it fails in words).
-    covered.add("check_conditions")
-    is_error, text, _ = call(mcp_b, "check_conditions", {"place": "alpha-place"})
-    assert is_error and "No saved place is labelled 'alpha-place'" in text, text
-    is_error, text, _ = call(mcp_b, "check_conditions", {"place": "bravo-place"})
-    assert is_error and "the saved place 'bravo-place'" in text, text
     # github_status (round 5) reads no household row; with no token it is not set up.
     covered.add("github_status")
     is_error, text, _ = call(mcp_b, "github_status", {"aspect": "builds"})
     assert is_error and text.startswith("Nothing was read."), text
-    # board_status (the factory board) is never run over /mcp: its result carries card text only
-    # LEGION's own voice speaks (test_board.py covers member privacy on the web door).
-    covered.add("board_status")
-    is_error, text, _ = call(mcp_b, "board_status", {})
-    assert is_error and text.startswith("Nothing was read."), text
-    # lab_status (LAB-517 T2) is never run over /mcp either: its result carries card titles and
-    # session names only LEGION's own voice speaks (test_lab.py covers member privacy).
-    covered.add("lab_status")
-    is_error, text, _ = call(mcp_b, "lab_status", {})
-    assert is_error and text.startswith("Nothing was read."), text
-    # add_backlog_idea (backlog intake) is never run over /mcp: it saves only on a yes in a later
-    # turn, which /mcp cannot tell apart (test_board_ideas.py covers member privacy).
-    covered.add("add_backlog_idea")
-    is_error, text, _ = call(mcp_b, "add_backlog_idea", {"text": "alpha"})
-    assert is_error and text.startswith("Nothing was written."), text
     # web_search reads no row at all; offline here, it fails in words.
     covered.add("web_search")
     is_error, text, _ = call(mcp_b, "web_search", {"query": "alpha"})
@@ -1778,7 +1444,6 @@ def test_every_mcp_tool_is_scoped_by_household(
     # The repo's built-ins (ticket 15) read B's own rows: B's one car, B's empty ledger.
     assert "The car: bravo car." in b_reads("run_procedure", {"name": "car_check"})
     assert "real empty result" in b_reads("run_procedure", {"name": "money_check"})
-    assert "No daily brief" in b_reads("run_procedure", {"name": "morning_briefing"})
     is_error, text, _ = call(mcp_b, "run_procedure", {"name": "alpha_only"})
     assert is_error and "no procedure called 'alpha_only'" in text, text
     assert call(mcp_b, "next_service", {"vehicle": "alpha"})[0] is True
@@ -1835,131 +1500,6 @@ def test_every_mcp_tool_is_scoped_by_household(
     b_writes("skip_event_occurrence", {"id": a["event"], "date": "2026-10-05"}, lands_in_b=False)
     b_writes("rename_place", {"from": "bravo-place", "to": "bravo-home"}, lands_in_b=True)
     b_writes("create_checklist", {"name": "b-only list"}, lands_in_b=True)
-    # Memory v2 (ADR 0075): A's memory, shared inside A's household, is invisible to B.
-    alpha_memory = token_a.post(
-        "/api/member-memories/", {"text": "alpha-memory gym", "shared": True}, format="json"
-    )
-    assert alpha_memory.status_code == 201, alpha_memory.data
-    alpha_memory_id = alpha_memory.data["id"]
-    a_marks = (*a_marks, alpha_memory_id)
-    assert "real empty result" in b_reads("recall_memory", {"query": "gym"})
-    assert "Nothing is remembered" in b_reads("list_memories", {})
-    b_writes("forget_memory", {"id": alpha_memory_id}, lands_in_b=False)
-    b_writes("remember", {"text": "bravo gym is on Elm"}, lands_in_b=True)
-    assert "alpha-memory gym" in call(mcp_a, "recall_memory", {"query": "gym"})[1]
-    # Issue #489: A's past chat, searched or opened by its session, is invisible to B.
-    assert token_a.post(
-        "/api/member-memories/turns",
-        {
-            "session": "alpha-chat",
-            "turn": 0,
-            "user_text": "alpha-chat gym",
-            "member": str(household_user.id),
-        },
-        format="json",
-    ).status_code in (200, 201)
-    from member_memory.models import ConversationSummary
-
-    ConversationSummary.objects.create(
-        household=household_user.household,
-        member=household_user,
-        owner_user=household_user,
-        session="alpha-chat",
-        source="phone",
-        text="alpha-chat gym talk",
-        ended_by="closed",
-        turns_read=1,
-        started_at=timezone.now(),
-        ended_at=timezone.now(),
-    )
-    assert "real empty result" in b_reads("search_past_chats", {"query": "gym"})
-    assert "Nothing was read" in b_reads("search_past_chats", {"session": "alpha-chat"})
-    assert "alpha-chat gym" in call(mcp_a, "search_past_chats", {"session": "alpha-chat"})[1]
-    # The body coach (fat-loss ticket 08): A's saved meal, waist and profile are not B's.
-    alpha_meal = token_a.post(
-        "/api/body/coach/saved-meals/",
-        {"name": "alpha-meal", "calories_kcal": 500, "protein_g": 30},
-        format="json",
-    )
-    assert alpha_meal.status_code == 201, alpha_meal.data
-    assert token_a.post(
-        "/api/body/coach/waist/", {"waist_cm": 91.7}, format="json"
-    ).status_code == 201
-    a_marks = (*a_marks, alpha_meal.data["id"], "91.7")
-    assert "No saved meals" in b_reads("list_saved_meals", {})
-    assert "a weigh-in" in b_reads("get_energy_estimate", {})
-    assert "No weigh-ins yet" in b_reads("get_weight_trend", {})
-    b_writes("delete_saved_meal", {"name": "alpha-meal"}, lands_in_b=False)
-    b_writes("log_saved_meal", {"name": "alpha-meal"}, lands_in_b=False)
-    b_writes("accept_energy_proposal", {}, lands_in_b=False)
-    b_writes("dismiss_energy_proposal", {}, lands_in_b=False)
-    b_writes("save_meal", {"name": "bravo meal", "calories_kcal": 400, "protein_g": 20},
-             lands_in_b=True)
-    b_writes("log_waist", {"waist_cm": 88}, lands_in_b=True)
-    b_writes("set_body_profile", {"weekly_line_on": False}, lands_in_b=True)
-    assert "alpha-meal" in call(mcp_a, "list_saved_meals", {})[1]
-    from body_coach.models import BodyProfile, SavedMeal
-
-    assert SavedMeal.objects.filter(household=household_user.household).count() == 1
-    assert BodyProfile.objects.get().household_id == user_b.household.id
-    # Workouts (2026-11-06): A's running workout is not B's to read, tick or finish.
-    alpha_workout = token_a.post(
-        "/api/body/coach/workout/start/", {}, format="json"
-    )
-    assert alpha_workout.status_code == 201, alpha_workout.data
-    a_marks = (*a_marks, alpha_workout.data["session"]["id"])
-    assert "in progress" not in b_reads("get_todays_workout", {})
-    b_writes("finish_workout", {}, lands_in_b=False)
-    b_writes(
-        "tick_workout_set", {"exercise": "bench", "reps": 8, "weight_lbs": 135}, lands_in_b=True
-    )
-    b_writes("start_workout", {}, lands_in_b=True)
-    b_writes("swap_exercise", {"exercise": "squats"}, lands_in_b=True)
-    from body_coach.models import TrainingProgramme, WorkoutSession, WorkoutSet
-
-    alpha_sets = WorkoutSet.objects.filter(session_id=alpha_workout.data["session"]["id"])
-    assert not alpha_sets.filter(done=True).exists()
-    assert alpha_sets.filter(exercise_key="split_squat").exists()
-    assert TrainingProgramme.objects.get(household=household_user.household).swaps == {}
-    assert WorkoutSession.objects.filter(household=user_b.household).count() == 1
-    # Body coach 2 (2026-11-06): A's programme proposal is not B's to accept or dismiss, and
-    # B's meal options never list A's saved meal.
-    alpha_proposal = token_a.post(
-        "/api/body/coach/workout/proposals/", {"sessions_per_week": 4}, format="json"
-    )
-    assert alpha_proposal.status_code == 201, alpha_proposal.data
-    alpha_proposal_id = alpha_proposal.data["proposal"]["id"]
-    b_writes("accept_programme_change", {"id": alpha_proposal_id}, lands_in_b=False)
-    b_writes("dismiss_programme_change", {"id": alpha_proposal_id}, lands_in_b=False)
-    b_writes("propose_programme_change", {"sessions_per_week": 2}, lands_in_b=True)
-    b_reads("get_exercise_alternatives", {"exercise": "bench"})
-    b_reads("suggest_meal", {})
-    b_writes(
-        "log_meal_option", {"option_id": f"saved_meal:{alpha_meal.data['id']}"}, lands_in_b=False
-    )
-    from body_coach.models import BodyPlan, ProgrammeProposal
-
-    assert ProgrammeProposal.objects.get(pk=alpha_proposal_id).status == "pending"
-    # The plan is private to its member: B cannot read, lock or discard A's draft.
-    alpha_plan = BodyPlan.objects.create(
-        household=household_user.household,
-        owner_user=household_user,
-        kcal_target=2100,
-        protein_g=150,
-        programme={},
-        reason="alpha-plan",
-    )
-    a_marks = (*a_marks, str(alpha_plan.id), "alpha-plan")
-    b_reads("get_body_plan", {})
-    b_writes("lock_body_plan", {"id": str(alpha_plan.id)}, lands_in_b=False)
-    b_writes("discard_body_plan", {"id": str(alpha_plan.id)}, lands_in_b=False)
-    b_writes(
-        "draft_body_plan", {"sessions_per_week": 2}, lands_in_b=False
-    )  # B's profile is not complete
-    assert BodyPlan.objects.get(pk=alpha_plan.pk).status == "draft"
-    assert TrainingProgramme.objects.get(household=household_user.household).template == (
-        "full_body_ab"
-    )
     assert _feed(token_a) == a_before
     from purchases.models import Purchase
 
@@ -1968,40 +1508,6 @@ def test_every_mcp_tool_is_scoped_by_household(
     assert Purchase.objects.get(item="b-only").household_id == user_b.household.id
     b_places = {row["label"]: row for row in token_b.get("/api/places/").data["results"]}
     assert b_places["alpha-place"]["latitude"] == 9.0
-
-    # Canvas grades (2026-11-12): A's member holds a course; B sees none of it, by route or tool.
-    from grades.models import CourseGrade
-
-    alpha_course = CourseGrade.objects.create(
-        household=household_user.household, owner_user=household_user, canvas_course_id=9101,
-        course_label="ALPHA 1001 alpha course", current_score=91, current_grade="A-",
-        read_at=timezone.now(),
-    )
-    # Marks are plain substrings of every tool text: a bare course id ("9101") matched digits in
-    # UUIDs and times of unrelated rows (flaky since 1b1dbdd56), so the mark is label text that
-    # only this row can produce.
-    a_marks = (*a_marks, "alpha course", "ALPHA 1001")
-    assert "real empty result" in b_reads("canvas_grades", {})
-    assert "No Canvas grades are on file for you" in b_reads("canvas_grades", {"course": "9101"})
-    covered.add("what_i_need")
-    is_error, text, _ = call(mcp_b, "what_i_need", {"course": "alpha", "target": "B"})
-    assert is_error and text.startswith("Nothing was") and "alpha" not in text.lower(), text
-    assert token_b.get("/api/grades/").data == {"results": []}
-    assert token_b.get(f"/api/grades/{alpha_course.canvas_course_id}").status_code == 404
-    assert "alpha course" in call(mcp_a, "canvas_grades", {})[1]
-
-    # Greeting facts (alfred-greets ticket 01): A's events, Canvas rows and topics stay A's.
-    from greeting.models import GreetingTopic
-
-    GreetingTopic.objects.create(
-        household=household_user.household, owner_user=household_user,
-        topic_key="event:alpha-topic", state="raised",
-    )
-    a_marks = (*a_marks, "alpha-topic")
-    b_reads("greeting_facts", {})
-    b_pack = token_b.get("/api/greeting/facts").data
-    assert b_pack["said"] == [] and b_pack["closed"] == []
-    assert not [mark for mark in a_marks if mark in str(b_pack)]
 
     assert covered == set(TOOLS_BY_NAME), sorted(set(TOOLS_BY_NAME) - covered)
 

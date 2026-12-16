@@ -6,11 +6,10 @@ from the demo and the form route refuses; nothing is stored or sent. Read at cal
 import. Deliberately NOT in `deploy/cloudrun/flags.yaml` or the deploy pass-through list (the
 `LEGION_JEEP_ASSISTANT` precedent): turning it on is a reviewed commit, on Kevin's word.
 
-**The channel is the engine's existing Web Push** (`push.dispatch.send_now`, the path laptop-health
-alerts take), to every owner of the engine's own household, kind `demo_callback`, which they can
-turn off like any other kind. It reaches a browser that subscribed to the household app's
-notifications; the LEGION phone app has no engine-to-phone notification path yet. What happened
-is stored (`CallbackRequest.delivery`) and said in words: "Kevin has been told" only on `sent`.
+**No channel since the demo-only prune (2026-12-16).** The engine's Web Push (`push/`) was the
+channel; it left with the family app, so a request is stored (`CallbackRequest`, read with the
+Django admin or SQL) and `delivery` says `push_off`. What happened is said in words: "Kevin has
+been told" only on `sent`, which nothing answers today.
 
 **Strict caps.** One request per visit; one per address per UTC day (a keyed hash of the address,
 never the address); `DAILY_CAP` across every visitor per UTC day, held by one conditional UPDATE
@@ -153,64 +152,28 @@ class Outcome:
     http: int
 
 
-def _owners():
-    from household.models import HouseholdMember
-    from household.tenancy import resolve_default_household
-
-    household = resolve_default_household()
-    if household is None:
-        return None, []
-    users = [
-        m.user
-        for m in HouseholdMember.objects.filter(
-            household=household, role=HouseholdMember.OWNER
-        ).select_related("user")
-    ]
-    return household, users
+PUSH_OFF = "push_off"
 
 
 def default_sender():
-    from push.sender import webpush_sender
-    from push.vapid import vapid_config
-
-    config = vapid_config()
-    return webpush_sender(config) if config is not None else None
+    """The channel a callback is told on: none since the engine's Web Push (`push/`) left with the
+    demo-only prune (2026-12-16). Kept as the one seam a future channel plugs into."""
+    return None
 
 
 def notify(row: CallbackRequest, send=None) -> str:
-    """Tells the engine's owners by Web Push. Returns what happened, never raises."""
-    from push.dispatch import SENT as PUSH_SENT
-    from push.dispatch import send_now
-    from push.models import DEMO_CALLBACK
+    """Tells the engine's owners, or says why not. Returns what happened, never raises.
 
+    With no channel (`default_sender` answers None) nothing is sent: the request is stored either
+    way, and the visitor is told it was saved, not that Kevin was told. A `send` is a callable
+    taking the row and answering `sent` or anything else."""
     send = send or default_sender()
     if send is None:
-        return "push_off"
-    household, owners = _owners()
-    if household is None or not owners:
-        return "no_owner"
-    body = f"{row.name}, {row.contact}. {row.summary}"
-    if row.note:
-        body += f' They wrote: "{row.note}"'
-    results = []
-    for user in owners:
-        try:
-            results.append(
-                send_now(
-                    household,
-                    user,
-                    kind=DEMO_CALLBACK,
-                    key=f"demo_callback:{row.pk}",
-                    title="Demo visitor asked for a callback",
-                    body=body,
-                    url="/",
-                    now=timezone.now(),
-                    send=send,
-                )
-            )
-        except Exception:  # noqa: BLE001 - the request is stored; the words say what happened
-            results.append("failed")
-    return PUSH_SENT if PUSH_SENT in results else (results[0] if results else "no_owner")
+        return PUSH_OFF
+    try:
+        return send(row)
+    except Exception:  # noqa: BLE001 - the request is stored; the words say what happened
+        return "failed"
 
 
 def address_key(ip: str) -> str:

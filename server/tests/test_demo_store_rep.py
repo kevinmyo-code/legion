@@ -1245,39 +1245,6 @@ def test_no_guide_chips_after_a_reps_answer(visitor, shop_visit, engine):
     assert "offer" not in _of(events, "done")[-1]
 
 
-def test_notify_reaches_the_engine_owners_subscription(
-    visitor, shop_visit, household_user, monkeypatch
-):
-    from household.models import HouseholdMember
-    from push.models import PushSent, PushSubscription
-
-    member = HouseholdMember.objects.get(user=household_user)
-    member.role = HouseholdMember.OWNER
-    member.save(update_fields=["role"])
-    PushSubscription.objects.create(
-        household=member.household,
-        user=household_user,
-        endpoint="https://push.invalid/x",
-        p256dh="k",
-        auth="a",
-    )
-    payloads = []
-    monkeypatch.setenv(callback.ENV, "on")
-    monkeypatch.setattr(
-        callback, "default_sender", lambda: (lambda sub, payload: payloads.append(payload) or 201)
-    )
-    response = visitor.post(
-        "/api/demo/shop/callback",
-        {"name": "Pat Doe", "contact": "pat@example.com", "note": "About a tent"},
-        format="json",
-    )
-    assert response.status_code == 201 and response.data["status"] == "sent", response.data
-    assert payloads[0]["kind"] == "demo_callback"
-    assert "Pat Doe, pat@example.com." in payloads[0]["body"]
-    assert PushSent.objects.filter(kind="demo_callback").count() == 1
-    assert CallbackRequest.objects.get().delivery == "sent"
-
-
 def test_one_callback_per_address_per_day(visit, shop_visit, handoff_on, db):
     from household.models import Household, HouseholdMember, User
 

@@ -139,15 +139,10 @@ INSTALLED_APPS = [
     # The web client is a limb like the phone is - it talks to the same API over
     # the same contract - so Django's only job for it is to serve the bundle.
     "web",
-    # engine-mcp ticket 10: the `/mcp` endpoint, and `public.mcp_calls`, its
-    # audit trail. Named `engine_mcp` so it cannot shadow the `mcp` SDK.
+    # engine-mcp ticket 10: the tool registry every assistant door reads, the `/mcp` endpoint
+    # (off unless LEGION_MCP=on) and `public.mcp_calls`, its audit trail. Named `engine_mcp` so
+    # it cannot shadow the `mcp` SDK.
     "engine_mcp",
-    # web-revamp ticket 15: Web Push subscriptions, preferences and the
-    # dedupe ledger (`public.push_*`), and `manage.py push_dispatch`.
-    "push",
-    # ai-upgrade ticket 02: the daily brief (`public.briefs`),
-    # `manage.py morning_brief` and `/api/brief/*`.
-    "brief",
     # purchase-log ticket 06: the household bought log (`public.purchases`) and
     # the Groceries tick hook (ADR 0055).
     "purchases",
@@ -158,24 +153,12 @@ INSTALLED_APPS = [
     # Kevin 2026-10-15: the head unit uploads its own logs (`public.device_logs`)
     # after every drive, so they can be read without ADB.
     "devicelogs",
-    # retro-games ticket 05 (ADR 0060): a Tetris score race held only while it
-    # lives (`public.game_matches`), and the invite's Web Push.
-    "games",
-    # books ticket 04: `POST /api/books/convert`, PDF in, EPUB out, nothing
-    # kept (ticket 03 ruling 1). No models, so no migrations and no tenancy.
-    "books",
     # recruiter-demo ticket 02 (ADR 0068): the shared invite code, hashed, and
     # one `DemoVisit` per recruiter who enters it (`/api/demo/enter`).
     "demo",
     # procedures ticket 11 (ADR 0070): versioned procedure definitions
     # (`public.procedures`, `public.procedure_versions`) and the built-in loader.
     "procedures",
-    # claude-session ticket 03 (ADR 0067): Alfred's tasks for Claude Code on
-    # Kevin's laptops, the machines' heartbeats and their interactive sessions.
-    "claude_session",
-    # alfred-ota ticket 04: published APKs (`releases.AppRelease`, engine-wide, not tenanted)
-    # and the signed links a phone downloads them through.
-    "releases",
     # household-finance map (ADR 0073): the household's accounts across two
     # countries, dated balances, the day's FX rate, the income plan and the
     # limits Kevin set (`public.finance_*`, `django.fx_rates`).
@@ -186,94 +169,26 @@ INSTALLED_APPS = [
     # Garage assistant (option B, 2026-11-20): `show_part`'s checked fastener specs
     # (`public.garage_fastener_specs`), loaded from the owner's private sheet, never in the repo.
     "garage",
-    # memory-and-vault map (ADR 0075): memory v2, one store on the engine for every member's
-    # memories (`public.member_memories`), and the consolidation job's ledger.
-    "member_memory",
-    # memory-and-vault map (ADR 0076): the ID vault, sealed under LEGION_VAULT_KEY, opened only
-    # on a member's phone behind the fingerprint (`public.vault_items`, `public.vault_reveals`).
-    "id_vault",
-    # fat-loss map (tickets 03 to 07): the body profile (private to its member), the waist log,
-    # saved meals and the two-weekly energy proposals (`public.body_profiles`, `waist_logs`,
-    # `saved_meals`, `energy_proposals`), and the pure estimate/trend math beside them.
-    "body_coach",
-    # watches map (ADR 0083): standing watches and the engine signals, private to the member who
-    # set each (`public.watches`, `public.watch_firings`).
-    "watches",
-    # open-loops map (ADR 0085): proposed to-dos from the member's own words, private to him
-    # (`public.open_loops`, `open_loop_runs`, `open_loop_settings`).
-    "open_loops",
-    # Kevin, 2026-11-12 ("Canvas grades + what-I-need"): each course's totals as Canvas stated
-    # them, private to the member whose Canvas login was read (`public.canvas_course_grades`),
-    # and the what-I-need calculator over them.
-    "grades",
-    # alfred-greets ticket 01 (ADR 0091): the facts a greeting may mention, and the topics
-    # already raised, answered or silenced, private to the member (`public.greeting_topics`).
-    "greeting",
     # Architecture review 2026-11-10, item 15: the engine's model-call helper (retry and
     # backoff), the model config route, and `llm_usage`, per-member token accounting.
     "llm",
     # engine-brain ticket 02 (ADR 0100): the agent runtime (`agents/runtime`, `agents/graph`, no
     # LEGION imports), LEGION's specs, guards and tool gateway (`agents/legion`), the turn traces
-    # (`public.agents_*`, private to their member) and the eval runner. The turn endpoint refuses
-    # unless LEGION_AGENTS_TURN=on; the ship sets it on from 3b T0 (`deploy/ship_checks.py`
-    # SWITCHED_ON).
+    # (`public.agents_*`, private to their member) and the eval runner. The web assistant's cascade
+    # runs on it; the phone's `/api/agents/*` doors left with the phone (demo-only prune,
+    # 2026-12-16).
     "agents",
-    # engine-brain ticket 03 (ADR 0095): engine homes for what lived only on the phone - goals'
-    # REST door, advisor advice and proactive raises (private to their member) and voice-logged
-    # pending transactions (`public.advisor_advice`, `pending_transactions`, `proactive_raises`).
-    "homes",
-    # T3b: a head unit's own engine sign-in, minted by the member's phone while it pairs
-    # (`public.headunit_credentials`, private to that member, hashes only). Live on every engine
-    # since 2026-11-24; a unit's token is fenced by `headunit_signin.scope`, not by a switch.
+    # T3b: a head unit's engine sign-in (`public.headunit_credentials`). The head unit is
+    # archived (demo-only prune, 2026-12-16): no route mints or accepts its token. Installed
+    # only for its model, which `devicelogs.DeviceLog.headunit` still references, and its
+    # migrations; the table stays as it is.
     "headunit_signin",
-    # The factory board's off-laptop copy (`public.board_snapshots`, one row per member, private).
-    # DARK: every route refuses unless LEGION_BOARD=on (`board/views.py`).
-    "board",
+    # Archived by the demo-only prune (2026-12-16), not installed: board, releases,
+    # claude_session, push, brief, watches, body_coach, books, games, grades, greeting,
+    # conditions, homes, member_memory, open_loops, id_vault. Their tables stay in the database
+    # untouched (no migration drops them), and their `migrations/` folders stay in the repo as
+    # shipped (CLAUDE.md section 5), so reinstalling one resumes where its history stopped.
 ]
-
-# alfred-ota ticket 04: the private bucket the APKs live in (`deploy/release/setup_bucket.sh`).
-# Optional: unset, `GET /api/releases/<id>/download` refuses in words and nothing loads Cloud
-# Storage. A bucket name, not a secret; the bucket is private and each link is signed.
-LEGION_APK_BUCKET = os.environ.get("LEGION_APK_BUCKET", "").strip()
-
-# open-loops (ADR 0085): the nightly review also proposes to-dos from what the member said he
-# would do. `off` (the default): no words are offered and no proposal is written. `on`: offered
-# and written (still nothing without the review itself on); each is a question until his yes.
-LEGION_OPEN_LOOPS = os.environ.get("LEGION_OPEN_LOOPS", "").strip().lower() or "off"
-# Proposals a night (default 5) and days an unanswered one waits (default 14); read in
-# `open_loops.service`, which falls back to the defaults on a bad value.
-LEGION_OPEN_LOOPS_CAP = os.environ.get("LEGION_OPEN_LOOPS_CAP", "").strip() or 5
-LEGION_OPEN_LOOPS_EXPIRE_DAYS = os.environ.get("LEGION_OPEN_LOOPS_EXPIRE_DAYS", "").strip() or 14
-
-# memory-review (Kevin, 2026-11-09): the daily memory review on the Claude worker. `off` (the
-# default): no review task is minted and the review endpoints refuse in words. `shadow`: tasks are
-# minted on the member's idle Alienware, exact duplicates merge by code, and everything Claude
-# judges waits on the Memory screen. `on` ("Everything auto", Kevin 2026-11-09): every change that
-# passes the code checks applies on the night, up to LEGION_MEMORY_REVIEW_CAP; each one is undone
-# from the Retired screen (`member_memory.review.effective_mode`).
-LEGION_MEMORY_REVIEW = os.environ.get("LEGION_MEMORY_REVIEW", "").strip().lower() or "off"
-# The most changes one night's review applies; the rest wait for the next night. Default 25.
-try:
-    LEGION_MEMORY_REVIEW_CAP = max(0, int(os.environ.get("LEGION_MEMORY_REVIEW_CAP", "") or 25))
-except ValueError:
-    LEGION_MEMORY_REVIEW_CAP = 25
-
-# Worker workflows (ADR 0067 amended 2026-11-10): scheduled runs of a laptop's workflows, minted
-# at claim when due (catch-up, not a clock). `off` stops every schedule; a run Kevin asks for still
-# runs. LEGION_WORKFLOW_SCHEDULES_OFF is a comma list of workflow names whose schedule is off.
-# On by default: a schedule exists only once Kevin installed a workflow.json that declares one.
-LEGION_WORKFLOW_SCHEDULES = os.environ.get("LEGION_WORKFLOW_SCHEDULES", "").strip().lower() or "on"
-LEGION_WORKFLOW_SCHEDULES_OFF = os.environ.get("LEGION_WORKFLOW_SCHEDULES_OFF", "").strip()
-# Unattended runs on a `listed` machine (the work laptop). Off: a schedule there is refused in
-# words and the workflow runs only when Kevin asks. Kevin has not ruled; `on` is his one-line yes.
-LEGION_WORKFLOW_SCHEDULES_LISTED = (
-    os.environ.get("LEGION_WORKFLOW_SCHEDULES_LISTED", "").strip().lower() or "off"
-)
-
-# Files to phone (ADR 0080): the private bucket a Claude task's delivered files wait in until the
-# phone has them (`deploy/claude_files/setup_bucket.sh`, `claude_session.storage`). Optional:
-# unset, the bytes wait in the task file row's own column instead, deleted on the same triggers.
-LEGION_CLAUDE_FILES_BUCKET = os.environ.get("LEGION_CLAUDE_FILES_BUCKET", "").strip()
 
 # Supabase egress cut 4 (2026-11-23): the private bucket the recruiter page's media files live in
 # (`demo.media_store`). Optional: unset, their bytes are read out of Postgres as before, which
@@ -658,46 +573,17 @@ REST_FRAMEWORK = {
         "assistant_turn_ip": (
             os.environ.get("LEGION_ASSISTANT_TURN_IP_RATE", "").strip() or "120/hour"
         ),
-        # ADR 0076: ID vault reveals per MEMBER (`id_vault.views.VaultRevealThrottle`). Same
-        # per-process LocMemCache caveat as `mcp` above.
-        "vault_reveal": os.environ.get("LEGION_VAULT_REVEAL_RATE", "").strip() or "10/hour",
-        # engine-brain ticket 02: agent turns per MEMBER (`agents.views.AgentTurnThrottle`). Each
-        # one spends the household key, so it is bounded like the assistant's mint. Same
-        # per-process LocMemCache caveat as `mcp` above.
-        "agents_turn": "30/min",
-        # `kind=say` on the agents door: a client's own line spoken, no model (review C4).
-        "agents_say": "10/min",
-        # A limb's results on a paused agent turn (`agents.relay_views`): one post per relayed
-        # call, a few per turn at most, plus a re-post to recover a dropped stream.
-        "agents_tool_result": "60/min",
         # The browser's half of a conversation record (`POST /api/assistant/conversation`):
         # about one upload per turn and one at the end, per member.
         "assistant_conversation": (
             os.environ.get("LEGION_ASSISTANT_CONVERSATION_RATE", "").strip() or "600/hour"
         ),
-        # ai-upgrade ticket 02, per signed-in MEMBER (`brief/views.py`). Each
-        # refresh is one grounded Gemini call on the household's key. Same
-        # per-process LocMemCache caveat as `mcp` above.
-        "brief_refresh": os.environ.get("LEGION_BRIEF_REFRESH_RATE", "").strip() or "10/hour",
         # recruiter-demo ticket 02: `/api/demo/enter`, per IP (the caller has no
         # identity yet). Every recruiter shares one code, so this is what stops
         # one address guessing at it. Same per-process LocMemCache caveat.
         "demo_enter": os.environ.get("LEGION_DEMO_ENTER_RATE", "").strip() or "10/hour",
         # The demo's funnel counts (`demo.funnel`): anonymous, so per IP; a page sends a handful.
         "demo_funnel": "120/hour",
-        # T3b (`headunit_signin/views.py`): a head unit's sign-in minted by the phone, per MEMBER
-        # (the protocol's 5 an hour), and the phone's rotation of one unit's token, per
-        # CREDENTIAL. Same per-process LocMemCache caveat as `mcp` above.
-        "headunit_mint": "5/hour",
-        "headunit_rotate": "6/hour",
-        # A head unit's own log uploads, per CREDENTIAL (review B2): periodic every few minutes.
-        "headunit_upload": "60/hour",
-        # The factory board (`board/views.py`): the laptop's pushes per WRITER (debounced to about
-        # three a minute on the laptop), and minting its token per MEMBER.
-        "board_push": "10/min",
-        "board_mint": "5/hour",
-        # Backlog intake drafts per MEMBER (`board/idea_views.py`): each is one scoring model call.
-        "board_idea": "20/day",
     },
 }
 
@@ -724,16 +610,6 @@ LEGION_OPEN_SIGNUP = os.environ.get("LEGION_OPEN_SIGNUP", "").strip().lower() in
 # not thought about exposing the household to a model gets the closed
 # behaviour. Off, `/mcp` answers 404 in words and does nothing else.
 LEGION_MCP = os.environ.get("LEGION_MCP", "").strip().lower() in {
-    "1",
-    "true",
-    "yes",
-    "on",
-}
-
-# Hybrid recall (#272): OFF by default (blind review 2026-12-01: the 0.65 semantic floor is not
-# calibrated). Only an explicit on turns on every memory embedding call; unset leaves recall
-# word-only, and consolidation and summaries keep the key.
-LEGION_MEMORY_EMBEDDINGS = os.environ.get("LEGION_MEMORY_EMBEDDINGS", "").strip().lower() in {
     "1",
     "true",
     "yes",
@@ -788,60 +664,14 @@ SPECTACULAR_SETTINGS = {
         "SourceEnum": "ingest.models.Source",
         "SessionSourceEnum": "ingest.models.SessionSource",
         "CredentialKindEnum": "ingest.models.CredentialKind",
-        # ai-upgrade ticket 02 put a second `status` choice field in the schema
-        # (a brief section's), and the collision renamed the games' match
-        # status under a client that already codes against `StatusEnum`.
-        # Pinned, and the brief's own three named for what they are.
-        "StatusEnum": "games.models.STATUSES",
-        "BriefSectionStatusEnum": "brief.models.SECTION_STATUSES",
-        "BriefSectionKeyEnum": "brief.models.SECTION_KEYS",
-        "BriefTriggerEnum": "brief.models.Trigger",
-        # procedures ticket 14: a run's `status` would collide with the games' and the
-        # brief's; the inspector's other choice sets named for what they are before they can.
-        # The tool door's `outcome` was `OutcomeEnum` before a step's `outcome` collided with it.
+        # procedures ticket 14: the inspector's choice sets named for what they are before a bare
+        # name can collide. The tool door's `outcome` was `OutcomeEnum` before a step's `outcome`
+        # collided with it.
         "OutcomeEnum": "engine_mcp.models.Outcome",
         "ProcedureRunStatusEnum": "procedures.models.RunStatus",
         "ProcedureCallerKindEnum": "procedures.models.CallerKind",
         "ProcedureStepOutcomeEnum": "procedures.models.StepOutcome",
         "ProcedureChosenByEnum": "procedures.models.ChosenBy",
-        # books ticket 04: a refusal's `code`. Named before a generic `CodeEnum`
-        # can collide with the next `code` field and get renamed under ticket
-        # 05's client.
-        "BookConvertCodeEnum": "books.views.CONVERT_CODES",
-        # books ticket 08: named for the same reason, before a bare `variant`
-        # or `kept` anywhere else turns either into `VariantEnum` collisions.
-        "BookVariantEnum": "books.models.VARIANTS",
-        "BookPositionKeptEnum": "books.reading.KEPT_CHOICES",
-        # claude-session ticket 03: every `status`, `state` and `scope` there
-        # named before the bare names collide with the ones pinned above.
-        "ClaudeTaskStatusEnum": "claude_session.models.TASK_STATUSES",
-        "ClaudeFinishStatusEnum": "claude_session.models.FINISH_STATUSES",
-        "ClaudeTaskOriginEnum": "claude_session.models.ORIGINS",
-        "ClaudeTaskDeliverEnum": "claude_session.models.DELIVERIES",
-        "ClaudeMachineScopeEnum": "claude_session.models.SCOPES",
-        "ClaudeReportedStateEnum": "claude_session.models.REPORTED_MACHINE_STATES",
-        # engine-brain ticket 04 (E1): the limb manifest's choice sets, named before a bare name
-        # collides. A limb's `kind` is the same two apps a release names, so it shares `AppEnum`,
-        # pinned here so the web client's existing name never moves.
-        "AppEnum": "releases.models.APPS",
-        "AgentBrainEnum": "agents.models.BRAINS",
-        "AgentBrainReasonEnum": "agents.legion.limbs.BRAIN_REASONS",
-        "AgentLimbNeedEnum": "agents.legion.limbs.NEEDS",
-        "AgentLimbConfirmEnum": "agents.legion.limbs.CONFIRMS",
-        "ClaudeMachineStateEnum": "claude_session.models.SHOWN_MACHINE_STATES",
-        # memory-and-vault map: memory v2's and the ID vault's `kind` and `source`, named for
-        # what they are rather than left to collide with the bare names.
-        "MemberMemoryKindEnum": "member_memory.models.KINDS",
-        "MemberMemorySourceEnum": "member_memory.models.SOURCES",
-        "MemberMemoryClientSourceEnum": "member_memory.models.CLIENT_SOURCES",
-        "MemberMemoryDecayClassEnum": "member_memory.models.DECAY_CLASSES",
-        "MemberMemoryImportStoreEnum": "member_memory.importer.STORES",
-        "WatchKindEnum": "watches.models.KINDS",
-        "VaultItemKindEnum": "id_vault.models.KINDS",
-        # alfred-greets ticket 01: three `state` choice sets, named for what they are the state of.
-        "GreetingSourceStateEnum": "greeting.facts.STATES",
-        "GreetingTopicStateEnum": "greeting.models.STATES",
-        "GreetingTopicsReadStateEnum": "greeting.facts.TOPICS_READ_STATES",
     },
 }
 

@@ -905,20 +905,13 @@ def tombstones(household, plan: Plan, read_at: datetime.datetime) -> list[dict]:
 def apply_plan(
     household, plan: Plan, read_at: datetime.datetime, owner_user_id=None
 ) -> list[dict]:
-    """Every write, in one transaction: a run lands whole or not at all."""
-    from grades.store import write_course_grades
-
+    """Every write, in one transaction: a run lands whole or not at all. Course grades are read
+    but not stored: their table's app (`grades/`) left with the demo-only prune (2026-12-16)."""
     with transaction.atomic():
         results = [upsert(household, task, read_at, owner_user_id) for task in plan.tasks]
         results.extend(tombstones(household, plan, read_at))
-        if plan.grades and owner_user_id is None:
-            plan.notes.append(
-                "Grades were not stored: this Canvas login is not recorded as any member's, and "
-                "grades are private to one member. Hand the session over again from the "
-                "member's own account."
-            )
-        elif plan.grades:
-            results.extend(write_course_grades(household, owner_user_id, plan.grades, read_at))
+        if plan.grades:
+            plan.notes.append("Grades were not stored: this engine keeps no Canvas grades.")
     return results
 
 

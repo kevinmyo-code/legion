@@ -589,13 +589,6 @@ def apply_changes(
     if to_delete:
         LedgerTransaction.objects.filter(household=household, id__in=list(to_delete)).delete()
     LedgerTransaction.objects.bulk_create(new_rows)
-    if posted_links:
-        # ADR 0083: a posted row is the same real-world transaction as the pending one it
-        # names, so a money watch that said the pending one never says it again
-        # (`watches/links.py`).
-        from watches.links import carry_pending_firings
-
-        carry_pending_firings(household, posted_links)
 
     new_by_bank_id = {row.bank_transaction_id: row for row in new_rows}
     for replaced_id, bank_id in carry:

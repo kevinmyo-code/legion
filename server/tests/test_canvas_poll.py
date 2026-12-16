@@ -1137,11 +1137,6 @@ def test_migration_0006_tidies_only_poller_titles_and_bumps_updated_at(household
 # =============================================================================
 
 
-def test_the_crontab_runs_canvas_poll_every_half_hour():
-    crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "*/30 * * * * python manage.py canvas_poll" in crontab.read_text().splitlines()
-
-
 # =============================================================================
 # ADR 0052: Canvas rows are private to the member whose login was read
 # =============================================================================

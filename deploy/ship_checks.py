@@ -49,9 +49,11 @@ FROZEN = (
     "server/frontend/vite.config.ts",
 )
 # The dark switches: absent from the .env, the deploy plan, the live service and job, before and after.
-# Fixed here; the workflow input can only ADD names (review S5). LEGION_BOARD_ACTIONS left with the
-# factory board (demo-only prune, 2026-12-16).
+# Fixed here; the workflow input can only ADD names (review S5). LEGION_BOARD sat here until
+# milestone M2 (2026-12-03) moved it to SWITCHED_ON; its action records stay dark (the board itself
+# left in the demo-only prune, 2026-12-16, and the list still only grows).
 SWITCHES = (
+    "LEGION_BOARD_ACTIONS",
     "LEGION_JEEP_ASSISTANT",
     # Wide router reads (ADR 0097 amended 2026-12-03): dark until its eval suite is recorded live.
     "LEGION_AGENTS_WIDE_READS",
