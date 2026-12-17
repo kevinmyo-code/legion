@@ -335,7 +335,6 @@ def test_a_members_search_is_never_counted(household_user, google):
     assert DemoBudgetDay.objects.count() == 0
 
 
-
 def test_a_members_search_is_recorded_in_llm_usage(household_user, google):
     """Architecture review 2026-11-10, item 15: a member's search is one `llm_usage` row,
     charged to that member; a recruiter's never is (the demo budget counts it)."""

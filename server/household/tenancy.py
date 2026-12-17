@@ -392,14 +392,70 @@ DJANGO_MANAGED_TENANT_TABLES: frozenset[str] = frozenset(
 # record of which household a visit, or a waiting spare, is; `demo.visit_cleanup` deletes the
 # households they name.
 #
-# `releases_apprelease` (alfred-ota ticket 04, `releases/models.py`): a published build of the
-# app is engine-wide. Every member of every household on this engine reads the same newest
-# release, and the APK it names holds no household data. Owners publish; members read.
+# `releases_apprelease` (alfred-ota ticket 04) was engine-wide too; it left the list with
+# `releases/` in the demo-only prune (2026-12-16). Its table stays in production, unread.
 # `agents_late_heartbeat` (late-answer path): when the engine's runner last ran, one row for the
 # whole engine; it holds no household's data.
 # `egress_day` (#505): the engine's estimate of its own database egress, per day and source.
-ENGINE_WIDE_TABLES: frozenset[str] = frozenset(
-    {"releases_apprelease", "agents_late_heartbeat", "egress_day"}
+ENGINE_WIDE_TABLES: frozenset[str] = frozenset({"agents_late_heartbeat", "egress_day"})
+
+# Tables whose Django app left in the demo-only prune (2026-12-16). Archived, never dropped: the
+# rows stay in the production database, no code reads or writes them, and no migration of this
+# repo creates them any more, so a fresh database (the test suite's) does not have them. They stay
+# in TENANT_TABLES and DJANGO_MANAGED_TENANT_TABLES on purpose: `demo.visit_cleanup` reads the
+# Postgres catalog for every TENANT_TABLES name the database has, so a demo visit's rows in one of
+# these (a brief built for a spare household, say) are still deleted with the visit, and their
+# foreign keys to `household_household` never block a prune.
+ARCHIVED_TABLES: frozenset[str] = frozenset(
+    {
+        "board_snapshots",
+        "board_ideas",
+        "board_answers",
+        "board_votes",
+        "board_actions",
+        "board_action_taps",
+        "claude_machines",
+        "claude_tasks",
+        "claude_task_files",
+        "claude_code_sessions",
+        "push_subscriptions",
+        "push_preferences",
+        "push_sent",
+        "briefs",
+        "watches",
+        "watch_firings",
+        "body_profiles",
+        "waist_logs",
+        "saved_meals",
+        "energy_proposals",
+        "training_programmes",
+        "workout_sessions",
+        "workout_sets",
+        "programme_proposals",
+        "body_plans",
+        "book_positions",
+        "book_bookmarks",
+        "book_library",
+        "game_matches",
+        "canvas_course_grades",
+        "greeting_topics",
+        "advisor_advice",
+        "pending_transactions",
+        "proactive_raises",
+        "member_memories",
+        "memory_consolidations",
+        "memory_reviews",
+        "memory_review_changes",
+        "member_conversation_turns",
+        "member_conversation_summaries",
+        "member_forget_cutoffs",
+        "member_conversation_marks",
+        "open_loops",
+        "open_loop_runs",
+        "open_loop_settings",
+        "vault_items",
+        "vault_reveals",
+    }
 )
 
 BOOTSTRAP_ID_ENV = "LEGION_BOOTSTRAP_HOUSEHOLD_ID"

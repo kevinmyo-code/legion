@@ -37,8 +37,6 @@ _CAR = ("Checking the car's records.", "Looking at the car's records.")
 _LISTS = ("Checking the lists.", "Looking at the lists.")
 _PURCHASES = ("Checking what's been bought.", "Looking through the purchases.")
 _RECORDS = ("Checking the records.", "Looking through the records.")
-_BODY = ("Checking the training log.", "Looking at the body records.")
-_MEMORY = ("Checking what I remember.", "Looking through my notes.")
 
 # tool -> (said at its start: a network lookup, never quick; lines)
 FILLERS: dict[str, tuple[bool, tuple[str, ...]]] = {
@@ -53,7 +51,6 @@ FILLERS: dict[str, tuple[bool, tuple[str, ...]]] = {
     "grocery_spend": (False, _ACCOUNTS),
     # calendar and lists
     "list_events": (False, _CALENDAR),
-    "greeting_facts": (False, ("Checking your day.", "Looking at today.")),
     "list_checklists": (False, _LISTS),
     "last_ticked": (False, _LISTS),
     "last_bought": (False, _PURCHASES),
@@ -65,32 +62,13 @@ FILLERS: dict[str, tuple[bool, tuple[str, ...]]] = {
     "vehicle_recalls": (True, ("Checking the recall list.", "Looking up recalls for the car.")),
     # outside
     "web_search": (True, ("Looking that up online.", "Searching the web.", "Checking online.")),
-    "brief_latest": (False, ("Pulling up the brief.", "Checking the brief.")),
-    "check_conditions": (True, ("Checking the conditions.", "Looking at the weather feeds.")),
     "github_status": (True, ("Checking GitHub.", "Looking at the builds.")),
-    "board_status": (False, ("Checking the board.", "Looking at what's in flight.")),
-    "lab_status": (True, ("Checking the lab.", "Looking at the projects.")),
-    "add_backlog_idea": (False, ("Scoring the idea.", "Weighing that one up.")),
     # LEGION itself and the demo
     "legion_docs": (False, ("Looking through the design docs.", "Checking the docs.")),
     "show_diagram": (False, ("Bringing up the diagram.", "Pulling up the diagram.")),
     "about_kevin": (False, ("Pulling up Kevin's profile.", "Checking Kevin's profile.")),
     "show_resume": (False, ("Bringing up the resume.", "Pulling up the resume.")),
     "run_procedure": (False, ("Working through the steps.", "Running that now.")),
-    # school and body
-    "canvas_grades": (False, ("Checking the grades.", "Looking at the grades.")),
-    "what_i_need": (False, ("Checking the grades.", "Working out the numbers.")),
-    "get_energy_estimate": (False, _BODY),
-    "get_weight_trend": (False, _BODY),
-    "list_saved_meals": (False, _BODY),
-    "get_todays_workout": (False, _BODY),
-    "get_exercise_alternatives": (False, _BODY),
-    "get_body_plan": (False, _BODY),
-    "suggest_meal": (False, ("Thinking about meals.", "Looking at meal options.")),
-    # memory
-    "recall_memory": (False, _MEMORY),
-    "list_memories": (False, _MEMORY),
-    "search_past_chats": (False, _MEMORY),
 }
 
 # Deliberately silent: writes (quick, and a line before the result would read as a claim) and the
@@ -113,26 +91,6 @@ SILENT: frozenset[str] = frozenset(
         "skip_event_occurrence",
         "log_purchase",
         "delete_purchase",
-        "remember",
-        "forget_memory",
-        "set_body_profile",
-        "log_waist",
-        "save_meal",
-        "delete_saved_meal",
-        "log_saved_meal",
-        "accept_energy_proposal",
-        "dismiss_energy_proposal",
-        "start_workout",
-        "tick_workout_set",
-        "swap_exercise",
-        "finish_workout",
-        "propose_programme_change",
-        "accept_programme_change",
-        "dismiss_programme_change",
-        "log_meal_option",
-        "draft_body_plan",
-        "lock_body_plan",
-        "discard_body_plan",
     }
 )
 

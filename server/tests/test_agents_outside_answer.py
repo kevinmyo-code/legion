@@ -6,7 +6,6 @@ place and figures."""
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 from agents.legion import redact
@@ -77,14 +76,6 @@ def test_a_reply_in_several_parts_leaves_one_note():
     assert stored[-1]["parts"] == [{"text": ANSWERED}]
 
 
-def test_the_phone_and_the_engine_use_the_same_note():
-    rules = ROOT / "app/src/main/java/com/kevin/legion/service/cascade/CascadeRules.kt"
-    block = rules.read_text(encoding="utf-8").split("const val OUTSIDE_ANSWER_NOTE =", 1)[1]
-    block = block.split("\n\n", 1)[0]
-    phone = "".join(re.findall(r'"([^"]*)"', block))
-    assert phone == ANSWERED == redact.OUTSIDE_ANSWER_NOTE
-
-
 def test_the_engine_prompt_carries_the_instruction_line():
     prompt = " ".join((ROOT / "server/agents/specs/generalist.md").read_text("utf-8").split())
     assert INSTRUCTION in prompt
@@ -142,14 +133,6 @@ def test_the_engine_prompt_keeps_the_chat_first_rule():
         assert words in CHAT_FIRST_CLAUSE and words in LOCKED, words
     for name, spec in load_specs().items():
         assert CHAT_FIRST_CLAUSE in system_for(spec, None), name
-
-
-def test_the_chat_first_rule_is_the_phones_word_for_word():
-    from assistant.prompt import CHAT_FIRST_CLAUSE
-    from tests.kotlin_strings import ANDROID_SRC, read_constant
-
-    phone = read_constant(ANDROID_SRC / "ai" / "AriaBrain.kt", "CHAT_FIRST_CLAUSE")
-    assert phone == CHAT_FIRST_CLAUSE, "the engine's chat-first rule drifted from the phone's"
 
 
 def test_a_plain_news_ask_always_searches():

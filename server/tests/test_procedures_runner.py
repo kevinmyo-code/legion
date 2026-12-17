@@ -521,7 +521,6 @@ def test_tools_list_names_the_callers_procedures_only(settings, household_user, 
         "car_check",
         "checklist_check",
         "money_check",
-        "morning_briefing",
     ]
     assert "theirs" not in tools["run_procedure"]["description"]
     assert tools["run_procedure"]["annotations"]["readOnlyHint"] is False
@@ -695,7 +694,13 @@ def _reading(monkeypatch, tool_name: str, text: str) -> None:
 
 def _briefing() -> dict:
     d = three_steps("outside_briefing")
-    d["steps"][0] = {"id": "lists", "kind": "tool", "tool": "brief_latest", "next": "count"}
+    d["steps"][0] = {
+        "id": "lists",
+        "kind": "tool",
+        "tool": "github_status",
+        "args": {"aspect": "open"},
+        "next": "count",
+    }
     return d
 
 
@@ -704,7 +709,7 @@ def _stored_text(trace) -> str:
 
 
 def test_a_step_that_read_the_web_stores_no_outside_text_but_says_it_ran(member_web, monkeypatch):
-    _reading(monkeypatch, "brief_latest", WEB_TEXT)
+    _reading(monkeypatch, "github_status", WEB_TEXT)
     install(_briefing())
     response = run(member_web, "outside_briefing")
     assert "WEBWORDS" in response.data["text"]  # the person is still told
@@ -733,11 +738,17 @@ def test_a_run_that_read_nothing_outside_is_stored_as_before(member_web, monkeyp
 
 
 def test_an_own_data_step_next_to_an_outside_one_keeps_its_result(member_web, monkeypatch):
-    _reading(monkeypatch, "brief_latest", WEB_TEXT)
+    _reading(monkeypatch, "github_status", WEB_TEXT)
     _reading(monkeypatch, "list_checklists", "OWNDATA groceries")
     d = three_steps("mixed")
     d["steps"] = [
-        {"id": "web", "kind": "tool", "tool": "brief_latest", "next": "lists"},
+        {
+            "id": "web",
+            "kind": "tool",
+            "tool": "github_status",
+            "args": {"aspect": "open"},
+            "next": "lists",
+        },
         {"id": "lists", "kind": "tool", "tool": "list_checklists", "next": "answer"},
         {"id": "answer", "kind": "say", "template": "Lists: {$steps.lists}"},
     ]
@@ -751,13 +762,19 @@ def test_an_own_data_step_next_to_an_outside_one_keeps_its_result(member_web, mo
 
 
 def _waiting_after_a_web_read(member_web, monkeypatch) -> str:
-    _reading(monkeypatch, "brief_latest", WEB_TEXT)
+    _reading(monkeypatch, "github_status", WEB_TEXT)
     install(
         {
             "name": "web_then_ask",
-            "description": "Reads the brief, then asks.",
+            "description": "Reads GitHub, then asks.",
             "steps": [
-                {"id": "web", "kind": "tool", "tool": "brief_latest", "next": "confirm"},
+                {
+                    "id": "web",
+                    "kind": "tool",
+                    "tool": "github_status",
+                    "args": {"aspect": "open"},
+                    "next": "confirm",
+                },
                 {
                     "id": "confirm",
                     "kind": "ask",

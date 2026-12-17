@@ -1,5 +1,5 @@
 name: concierge
-version: 2
+version: 3
 # Sprint 3b T3 (ADR 0096): the memory specialist. `forget_memory` is destructive, so it always
 # needs his yes (`EngineTool.destructive`). The web, the brief, GitHub, the docs, the board and the
 # procedures stay the generalist's (Kevin's ruling, 2026-12-02), so a turn here never reads outside
@@ -10,11 +10,6 @@ model: gemini-3.5-flash-lite
 prompt: concierge.md
 tools:
   engine:
-    - recall_memory
-    - search_past_chats
-    - list_memories
-    - remember
-    - forget_memory
     - read_records
   relay: []
 writes: allowed

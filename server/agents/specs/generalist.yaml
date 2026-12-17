@@ -1,8 +1,8 @@
 name: generalist
-version: 16
+version: 17
 # Every registry tool the web assistant has today (assistant.surface.WEB_TOOL_NAMES), plus the
-# engine twins of the phone's day reads and (ticket 03) of its goal, pending-transaction, advice
-# and why-did-you-say-that tools. The aspect-engine records twins retired 2026-11-24.
+# engine twins of the phone's day reads. The aspect-engine records twins retired 2026-11-24; the
+# goal, memory, body, watch and Claude tools left in the demo-only prune (2026-12-16).
 # tests/test_agents_legion.py (test_the_generalist_carries_todays_engine_surface_and_the_twins)
 # fails when the registry gains a tool this list does not classify.
 aspects: []
@@ -22,13 +22,9 @@ tools:
     - runway
     - budgets
     - next_service
-    - canvas_grades
-    - greeting_facts
-    - what_i_need
     - account_balances
     - grocery_spend
     - vehicle_recalls
-    - brief_latest
     - write_record
     - delete_record
     - add_event
@@ -49,71 +45,16 @@ tools:
     - legion_docs
     - show_diagram
     - web_search
-    - check_conditions
     - github_status
-    # The factory board: offered only while LEGION_BOARD=on (the gateway reads `tools_for`).
-    - board_status
-    # The lab (LAB-517 T2): per project, Claude machines, GitHub counts; dark with the board.
-    - lab_status
-    # Backlog intake: read back by code, saved only on a yes in a later turn (`guards`).
-    - add_backlog_idea
-    - recall_memory
-    - search_past_chats
-    - list_memories
-    # `remember` is not offered here (Kevin, 2026-12-04): a save never adds a round before an
-    # answer. Saving is automatic (ADR 0075, #454); a "remember that" routes to `concierge`.
-    - forget_memory
-    - get_energy_estimate
-    - get_weight_trend
-    - list_saved_meals
-    - set_body_profile
-    - log_waist
-    - save_meal
-    - delete_saved_meal
-    - log_saved_meal
-    - accept_energy_proposal
-    - dismiss_energy_proposal
-    - get_todays_workout
-    - start_workout
-    - tick_workout_set
-    - swap_exercise
-    - finish_workout
-    - get_exercise_alternatives
-    - propose_programme_change
-    - accept_programme_change
-    - dismiss_programme_change
-    - suggest_meal
-    - log_meal_option
-    - get_body_plan
-    - draft_body_plan
-    - lock_body_plan
-    - discard_body_plan
     - run_procedure
     - read_calendar
     - read_list
-    - list_goals
-    - set_goal
-    - close_goal
-    - list_pending_transactions
-    - log_pending_transaction
-    - clear_pending_transaction
-    - recent_advice
-    - why_did_you_say_that
-    # Sprint 3b T7 prerequisites: the car's stored history (the fleet spec holds them too) and the
-    # Claude session (`agents/legion/car_twins.py`, `claude_twins.py`).
+    # Sprint 3b T7 prerequisite: the car's stored history (the fleet spec holds them too,
+    # `agents/legion/car_twins.py`).
     - get_code_history
     - get_trend
     - get_mpg
     - check_cold_start
-    - claude_check
-    - claude_send
-    - claude_answer
-    - claude_assign
-    # Sprint 3b T7: the phone's `watch` voice tool, split read/write (agents/legion/watch_twins.py).
-    - list_watches
-    - set_watch
-    - pause_watch
-    - remove_watch
   relay: []
 writes: allowed
 # Destructive tools (EngineTool.destructive) always need a yes; nothing extra here.

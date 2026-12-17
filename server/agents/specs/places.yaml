@@ -1,5 +1,5 @@
 name: places
-version: 1
+version: 2
 # Sprint 3b T3 (ADR 0096): the places specialist. Narrow phrases only: the broad words (nearby,
 # near me, hours, address, traffic, weather) stay in tool-less guard families (`router_guard`), so
 # a question that needs the web or the forecast never lands here. Navigation is the phone's limb
@@ -10,7 +10,6 @@ prompt: places.md
 tools:
   engine:
     - rename_place
-    - check_conditions
     - read_records
   relay: []
 writes: allowed

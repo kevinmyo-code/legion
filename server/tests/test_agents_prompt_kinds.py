@@ -134,22 +134,6 @@ def test_a_prompt_turn_after_a_clean_turn_carries_nothing(seeded):
     assert tool["ok"] is True
 
 
-def test_the_brief_opener_reads_third_party_text_so_his_next_write_waits(seeded):
-    conversation = open_conversation(member_request(seeded), None, "test")
-    events, state = _prompt(
-        seeded, conversation, "opener", {"name": "brief"}, m.FakeModel([m.say("A quiz on Friday.")])
-    )
-    assert _done(events)["status"] == "done"
-    # The three reads were run by code through the gateway, in order, as tool events.
-    tools = [e.data["name"] for e in events if e.type == "tool"]
-    assert tools == list(prompt_kinds.BRIEF_READS)
-    assert "brief_latest" in state.taint  # marked before the read ran (ADR 0090)
-    row = AgentTurn.objects.get(conversation=conversation)
-    assert row.tainted and row.route_reason == "opener"
-    tool, _state = _add(seeded, conversation)
-    assert tool["ok"] is False and tool["guard"] == "tainted"
-
-
 def test_a_prompt_row_is_marked_when_it_is_made_not_when_it_finishes(seeded):
     conversation = open_conversation(member_request(seeded), None, "test")
     gen = run_turn(
@@ -397,74 +381,6 @@ def test_a_model_that_failed_is_dropped_not_spoken_as_an_apology(seeded):
     done = _done(events)
     assert done["status"] == "dropped" and done["reason"] == "failed"
     assert _said(events) == []
-
-
-def test_a_greeting_that_states_a_figure_is_dropped_and_a_clean_one_is_said(seeded):
-    conversation = open_conversation(member_request(seeded), None, "test")
-    bad, _s = _prompt(
-        seeded, conversation, "greeting", {}, m.FakeModel([m.say("You have 3 things due.")])
-    )
-    assert _done(bad)["reason"] == "greeting_not_honest" and _said(bad) == []
-    model = m.FakeModel([m.say("Morning, the quiz is the one to watch.")])
-    good, _s = _prompt(seeded, conversation, "greeting", {}, model)
-    assert _done(good)["status"] == "done" and _done(good)["kind"] == "greeting"
-    assert _said(good) == ["Morning, the quiz is the one to watch."]
-
-
-def test_a_greeting_prompt_carries_the_avoid_list_and_no_elapsed_time(seeded):
-    conversation = open_conversation(member_request(seeded), None, "test")
-    model = m.FakeModel([m.say("Well, hello.")])
-    payload = {
-        "hellos": ["Hey there, quiet day."],
-        "today": ["due", "calendar", "body", "money"],
-        "last": "due",
-    }
-    _prompt(seeded, conversation, "greeting", payload, model)
-    sent = json.dumps(model.requests[0].contents)
-    assert "greeting" in sent.lower()
-    if "nothing in particular" in sent:  # the hello (no lead): the avoid list is handed over
-        assert "Hey there, quiet day." in sent
-    # No elapsed time is handed over: the payload cannot carry one (`test_a_greeting_takes_no_...`).
-    assert "last_talked" not in sent
-
-
-def test_a_greeting_done_names_the_lead_and_only_a_greeting_does(seeded):
-    """T5 PR3: the client keeps its own lead history, so a passing greeting says what it led
-    with (`hello` when nothing); a dropped one and every other kind carry no `lead`."""
-    conversation = open_conversation(member_request(seeded), None, "test")
-    good, _s = _prompt(
-        seeded,
-        conversation,
-        "greeting",
-        {},
-        m.FakeModel([m.say("Morning, the quiz is the one to watch.")]),
-    )
-    lead = _done(good).get("lead")
-    assert lead in prompt_kinds.LEAD_KINDS
-    bad, _s = _prompt(
-        seeded, conversation, "greeting", {}, m.FakeModel([m.say("You have 3 things due.")])
-    )
-    assert _done(bad)["status"] == "dropped" and "lead" not in _done(bad)
-    plain, _s = _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))
-    assert "lead" not in _done(plain)
-
-
-def test_the_lead_set_is_the_web_doors_kinds_and_a_stray_lead_is_never_sent(seeded, monkeypatch):
-    assert {"hello", "calendar", "due", "place", "body", "money"} <= prompt_kinds.LEAD_KINDS
-    assert "today_events" not in prompt_kinds.LEAD_KINDS  # mapped to `calendar` first
-    real = prompt_kinds.hello_or_lead
-    monkeypatch.setattr(
-        prompt_kinds, "hello_or_lead", lambda *a, **k: ("not_a_kind!", real(*a, **k)[1])
-    )
-    conversation = open_conversation(member_request(seeded), None, "test")
-    events, _s = _prompt(
-        seeded,
-        conversation,
-        "greeting",
-        {},
-        m.FakeModel([m.say("Morning, the quiz is the one to watch.")]),
-    )
-    assert _done(events)["status"] == "done" and "lead" not in _done(events)
 
 
 def test_a_check_in_done_says_whether_it_asked(seeded):

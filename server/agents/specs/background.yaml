@@ -1,5 +1,5 @@
 name: background
-version: 1
+version: 2
 # The late-answer path (design 2026-11-20, `agents/legion/late.py`): a question he asked to be told
 # about later, run by `manage.py late_tasks` in its own conversation. Research only and READ ONLY:
 # `writes: none` makes the guard refuse every write (`agents/legion/guards.py`), so a background
@@ -11,7 +11,6 @@ prompt: background.md
 tools:
   engine:
     - web_search
-    - check_conditions
     - github_status
     - legion_docs
   relay: []

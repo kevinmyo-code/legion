@@ -1,4 +1,4 @@
-"""A service logged with NO mileage, read by the brief and by `next_service`.
+"""A service logged with NO mileage, read by `next_service` and `schedule_status`.
 
 Blocker 3 of the RED review on PR #5. The phone stopped filing its own odometer
 ESTIMATE on a logged service (the car plan's slice 0), so `service_history` rows
@@ -19,14 +19,22 @@ pinned by `VehicleControllerNeedsMileageTest`).
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import dataclass
 
 import pytest
 from django.utils import timezone
 
-from brief.compose import Viewer, _maintenance_lines
 from tests.test_engine_mcp import call, client_with
 
 pytestmark = pytest.mark.django_db
+
+
+@dataclass
+class Viewer:
+    """What `household.tenancy.scoped()` reads off a request: `.user`. The brief's own `Viewer`
+    left with `brief/` (demo-only prune, 2026-12-16); the brief half of each case went with it."""
+
+    user: object
 
 VEHICLES = "/api/fleet/vehicles/"
 TODAY = dt.date(2026, 10, 15)
@@ -89,13 +97,6 @@ def _write_day() -> dt.date:
     return timezone.localdate()
 
 
-def _lines(household, member):
-    from legacy.models.fleet import Vehicle
-
-    vehicle = Vehicle.objects.get(household=household)
-    return _maintenance_lines(Viewer(user=member), vehicle, TODAY)
-
-
 def _entry(mcp_client):
     is_error, text, structured = call(mcp_client, "next_service", {"date": TODAY.isoformat()})
     assert not is_error, text
@@ -150,7 +151,7 @@ def _history_with_a_mileage_less_newest(client):
 def test_the_anchor_is_the_newest_row_both_axes_not_the_highest_mileage(
     auth_client, household_a, household_user
 ):
-    from brief.maintenance import schedule_status
+    from api.maintenance import schedule_status
     from legacy.models.fleet import Vehicle
 
     _history_with_a_mileage_less_newest(auth_client)
@@ -175,12 +176,10 @@ def test_neither_surface_calls_the_just_logged_service_overdue(
 ):
     _history_with_a_mileage_less_newest(auth_client)
 
-    lines = _lines(household_a, household_user)
     entry, text = _entry(mcp_client)
 
-    assert not any("oil change overdue" in line.lower() for line in lines), lines
     assert "oil change" not in [row["service_name"] for row in entry["overdue"]], entry
-    assert "232,000" not in " ".join(lines) and "232,000" not in text, (
+    assert "232,000" not in text, (
         "227,000 + 5,000 is an anchor the phone has already dropped"
     )
 
@@ -190,12 +189,8 @@ def test_a_miles_only_item_with_no_reading_is_named_by_both_surfaces(
 ):
     _history_with_a_mileage_less_newest(auth_client)
 
-    lines = _lines(household_a, household_user)
     entry, text = _entry(mcp_client)
 
-    # Not dropped: a `continue` left it out of the brief entirely, which reads as "nothing to
-    # report about it".
-    assert any("spark plugs" in line for line in lines), lines
     assert entry["needs_mileage"] == ["spark plugs"], entry
     assert "spark plugs" in text
     # And not overdue either - the 71,200 reading is two services old.
@@ -209,15 +204,11 @@ def test_a_stated_reading_times_the_item_again_on_both_surfaces(
     # He gives the reading: the same row, now carrying it.
     _service(auth_client, "s4", vehicle, "spark plugs", TODAY, 235_000)
 
-    lines = _lines(household_a, household_user)
     entry, _text = _entry(mcp_client)
 
     assert entry["needs_mileage"] == [], entry
     assert entry["next_by_miles"]["service_name"] == "spark plugs"
     assert entry["next_by_miles"]["due_at_miles"] == 265_000
-    assert not any("spark plugs" in line for line in lines), (
-        "265,000 is well past the brief's horizon, so it is simply not due"
-    )
 
 
 # The three days a backfill's stated date can land on, relative to the day the
@@ -254,7 +245,7 @@ def test_a_miles_ago_backfill_leaves_the_asserted_anchor_standing(
     The write order is the real one and is not a race: `logPastServiceDirect`
     awaits `setAnchor`'s PUT before `insertObserved`'s, so the OBSERVED row's
     `created_at` is always the later of the two."""
-    from brief.maintenance import schedule_status
+    from api.maintenance import schedule_status
     from legacy.models.fleet import Vehicle
 
     vehicle = _car(auth_client)
@@ -287,7 +278,7 @@ def test_an_undated_asserted_anchor_outranks_an_older_dated_log(
     here made this side keep an older dated row's mileage and call the service
     overdue by name, in the spoken brief and in `next_service`, for a service the
     phone times as fine. The phone's half is `FleetAnchorParityTest`."""
-    from brief.maintenance import schedule_status
+    from api.maintenance import schedule_status
     from legacy.models.fleet import Vehicle
 
     vehicle = _car(auth_client)
@@ -313,15 +304,13 @@ def test_an_undated_asserted_anchor_outranks_an_older_dated_log(
     item = schedule_status(
         Viewer(user=household_user), Vehicle.objects.get(household=household_a)
     )[0]
-    lines = _lines(household_a, household_user)
     entry, text = _entry(mcp_client)
 
     assert item.last_done_miles == 232_000, "the phone's anchor, so this side's anchor"
     assert item.due_at_miles == 237_000
     assert not item.needs_mileage, "a stated anchor times it"
-    assert not any("oil change overdue" in line.lower() for line in lines), lines
     assert "oil change" not in [row["service_name"] for row in entry["overdue"]], entry
-    assert "76,200" not in " ".join(lines) and "76,200" not in text, (
+    assert "76,200" not in text, (
         "71,200 + 5,000 is an anchor the phone has already dropped"
     )
 
@@ -334,7 +323,7 @@ def test_a_dated_log_today_outranks_an_asserted_anchor_stated_earlier_today(
     by a voice log that carries one. The phone takes the later write; so does
     this side, because a service logged on the day it happened ranks by when it
     was written, exactly as the assertion does."""
-    from brief.maintenance import schedule_status
+    from api.maintenance import schedule_status
     from legacy.models.fleet import Vehicle
 
     today = _write_day()
@@ -369,7 +358,7 @@ def test_a_re_stated_anchor_is_the_newest_row_even_though_its_row_is_old(
     because the point is real timestamps: inside one test transaction the
     `touch_updated_at` trigger stamps the transaction's start for every row.
     The phone's half is `OdometerAnswersTheMileageAskTest`."""
-    from brief.maintenance import schedule_status
+    from api.maintenance import schedule_status
     from legacy.models.fleet import Vehicle
 
     vehicle = _car(auth_client)
@@ -412,7 +401,7 @@ def test_logging_the_service_again_with_a_reading_supersedes_a_pinned_one(
     assertion - the same on the phone and here, which is the point.)
     `transaction=True` for real timestamps. The phone's half is
     `FleetAnchorParityTest.a fresh log with a reading supersedes a pinned one`."""
-    from brief.maintenance import schedule_status
+    from api.maintenance import schedule_status
     from legacy.models.fleet import Vehicle
 
     vehicle = _car(auth_client)
@@ -456,7 +445,7 @@ def test_an_unchanged_re_put_of_an_old_anchor_does_not_take_the_anchor_back(
     `transaction=True` because the point is real timestamps: the
     `touch_updated_at` trigger stamps the transaction's start, so inside one test
     transaction every row would share it."""
-    from brief.maintenance import schedule_status
+    from api.maintenance import schedule_status
     from legacy.models.fleet import Vehicle
 
     vehicle = _car(auth_client)

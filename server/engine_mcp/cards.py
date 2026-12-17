@@ -25,10 +25,6 @@ transcript. The format is shared with the phone, so its field names are fixed:
 - resume: `image` (the page as a PNG, `/api/demo/asset/resume_image`, or null), `pdf`
   (`/api/demo/asset/resume`), `alt`. Links, never bytes; built by `demo.tools.resume_card` for
   `show_resume`, recruiters only. The phone draws none, like `diagram`.
-- lab (LAB-517 T2): `at`, `board` ("ok" or "never_sent"), `note` (the board's freshness line),
-  `projects`, `places` and `github`, built by `board.lab` for `lab_status` and `GET /api/lab`
-  (`lab_card` below; `shared/cards/lab.json` holds one made-up example). Not a recruiter kind,
-  and the web draws none until it learns the kind (its `asCard` drops one it does not know).
 
 Three general kinds (2026-11-15), drawn by the web and the phone alike. Their field names are
 single words, so the engine's snake_case and the phone's camelCase spell them the same, and
@@ -935,7 +931,7 @@ def steps_card(procedure: str, done: list[dict], not_run: list[str], status: str
 
 
 # =============================================================================
-# School: canvas_grades (readings)
+# Times on the household's clock
 # =============================================================================
 
 
@@ -950,67 +946,6 @@ def local_at(moment, zone) -> str | None:
         if moment is None:
             return None
     return moment.astimezone(zone).strftime("%Y-%m-%dT%H:%M")
-
-
-def _grade_note(course: dict) -> str | None:
-    """The letter Canvas gives beside the percent, or why no percent is shown."""
-    if course.get("canvas_current_score") is None:
-        return None
-    letter = course.get("canvas_current_grade")
-    return f"Canvas says {letter}." if letter else None
-
-
-def _assignment_reading(a: dict) -> dict:
-    if a.get("excused"):
-        return reading(a["name"], None, "", text="Excused")
-    if a.get("missing"):
-        return reading(a["name"], None, "", text="Missing")
-    if a.get("score") is None:
-        return reading(a["name"], None, "", text="Not graded")
-    possible = a.get("points_possible")
-    unit = f"of {possible:g}" if possible is not None else "points"
-    scale = (0, max(possible, a["score"])) if possible else None
-    return reading(
-        a["name"], a["score"], unit, note="Late." if a.get("late") else None, scale=scale
-    )
-
-
-def grades_card(results: list[dict], zone) -> dict | None:
-    """`canvas_grades`: Canvas's current percent per course, as Canvas states it, and for one
-    course asked by name its assignments' scores. A course whose total Canvas hides says so in
-    words, never a figure; nothing here is worked out (that is `what_i_need`'s, an estimate)."""
-    if not results:
-        return None
-    items = []
-    for course in results:
-        if course.get("canvas_current_score") is None:
-            items.append(reading(course["course"], None, "", text="No total shown"))
-        else:
-            score = course["canvas_current_score"]
-            # A percent on 0 to 100, stretched only for extra credit past 100.
-            items.append(
-                reading(
-                    course["course"],
-                    score,
-                    "%",
-                    note=_grade_note(course),
-                    scale=(0, max(100, score)),
-                )
-            )
-    # The headline is the lowest course Canvas gives a percent for: the one to look at.
-    scored = [i for i, item in enumerate(items) if item["value"] is not None]
-    lead = min(scored, key=lambda i: items[i]["value"]) if scored else None
-    detail = len(results) == 1 and "assignments" in results[0]
-    if detail:
-        items += [_assignment_reading(a) for a in results[0]["assignments"]]
-    reads = [c.get("read_at") for c in results if c.get("read_at")]
-    return readings_card(
-        results[0]["course"] if detail else "Grades",
-        items,
-        at=local_at(min(reads), zone) if reads else None,
-        note="Canvas's own current grades: work not yet graded does not count.",
-        lead=lead,
-    )
 
 
 # =============================================================================
@@ -1079,126 +1014,6 @@ def budget_pace_card(body: dict) -> dict | None:
         f"{body.get('days_in_month')}",
         note=" ".join(notes) or None,
         key="budget",
-    )
-
-
-# =============================================================================
-# Weather: check_conditions alerts (status_list)
-# =============================================================================
-
-
-# The National Weather Service's own severity scale, lowest first. "Unknown" has no rank.
-NWS_SEVERITY = ("Minor", "Moderate", "Severe", "Extreme")
-
-
-def _alert_row(alert: dict) -> dict:
-    from conditions.report import _clock
-
-    until = _clock(alert.get("ends") or alert.get("expires") or "")
-    bits = [alert.get("severity") or "Severity not given"]
-    if until:
-        bits.append(f"until {until}")
-    if alert.get("sender"):
-        bits.append(f"from {alert['sender']}")
-    severity = alert.get("severity")
-    level = (
-        (NWS_SEVERITY.index(severity) + 1, len(NWS_SEVERITY))
-        if severity in NWS_SEVERITY
-        else None
-    )
-    return status(alert.get("event") or "Alert", "attention", ", ".join(bits) + ".", level=level)
-
-
-def conditions_card(structured: dict) -> dict | None:
-    """`check_conditions`' weather alerts for the point, as the National Weather Service lists
-    them. None listed is one OK row; a read that failed is Unknown, never all clear. No card
-    when the call did not ask for alerts. There is no forecast: no tool reads one."""
-    section = next(
-        (s for s in (structured or {}).get("sections") or [] if s.get("kind") == "alerts"), None
-    )
-    if section is None:
-        return None
-    state = section.get("status")
-    if state == "found":
-        found = section.get("rows") or []
-        # Most severe first, so the top of the card is the one that matters.
-        ranked = sorted(
-            found,
-            key=lambda a: -(NWS_SEVERITY.index(a["severity"]) + 1)
-            if a.get("severity") in NWS_SEVERITY
-            else 0,
-        )
-        rows = [_alert_row(a) for a in ranked]
-    elif state == "empty":
-        rows = [status("NWS alerts", "ok", "None active for this point right now.")]
-    elif state == "not_configured":
-        rows = [status("NWS alerts", "unknown", "Not set up, so nothing was read.")]
-    else:
-        rows = [
-            status(
-                "NWS alerts",
-                "unknown",
-                "Could not be read, so whether any alert is active here is not known.",
-            )
-        ]
-    return status_list_card(
-        "Weather alerts",
-        rows,
-        scope=structured.get("where") or None,
-        note="Read just now from the National Weather Service.",
-    )
-
-
-# =============================================================================
-# Body: get_weight_trend (trend)
-# =============================================================================
-
-
-def weight_trend_card(data: dict) -> dict | None:
-    """`get_weight_trend`'s points, built BEFORE the tool drops them from `structured`: the
-    weighed line, and the trend line flagged an estimate. Days with no weigh-in are absent."""
-    points = data.get("points") or []
-    weighed = [(p["day"], p["weight_lbs"]) for p in points if p.get("weight_lbs") is not None]
-    smoothed = [(p["day"], p["trend_lbs"]) for p in points if p.get("trend_lbs") is not None]
-    if not weighed and not smoothed:
-        return None
-    notes = []
-    rate = data.get("rate_lbs_per_week")
-    if rate is not None:
-        way = "Losing" if rate < 0 else "Gaining"
-        notes.append(f"{way} {abs(rate):g} lb a week (estimate).")
-    notes.append("Days with no weigh-in are left out.")
-    goal = (data.get("milestone") or {}).get("target_lbs")
-    return trend_card(
-        "Weight",
-        "lb",
-        [series("Weighed", weighed), series("Trend", smoothed, flag="estimate")],
-        period=f"Last {len(points)} days",
-        note=" ".join(notes),
-        guide=(goal, f"Goal {goal:g} lb") if _number(goal) else None,
-        key="weight",
-    )
-
-
-# =============================================================================
-# Memory: list_memories (readings, read only on the web)
-# =============================================================================
-
-
-def memories_card(rows: list[dict]) -> dict:
-    """`list_memories`: each memory's text in words under its day and whether it is shared. The
-    web draws no Forget: forgetting stays `forget_memory` and the phone's Memory screen."""
-    from engine_mcp.tools import provenance
-
-    items = []
-    for row in rows:
-        day = (row.get("created_at") or "")[:10]
-        who = "shared" if row.get("shared") else "private"
-        items.append(reading(f"{day}, {who}, {provenance(row)}", None, "", text=row["text"]))
-    return readings_card(
-        "Memories",
-        items,
-        note=None if rows else "Nothing is remembered yet.",
     )
 
 
@@ -1288,18 +1103,3 @@ def drives_card(rows: list[dict], zone, more: bool = False) -> dict | None:
     )
     card["more"] = max(len(ordered) - len(shown), 0)
     return card
-
-
-# =============================================================================
-# The lab: lab_status and GET /api/lab (LAB-517 T2)
-# =============================================================================
-
-
-def lab_card(parts: dict) -> dict:
-    """`board.lab.build`'s parts as the Lab card: the board's freshness line is its `note`, every
-    other part rides as it is. No `check()`: `lab` is not a general kind. Always called through
-    `safe()`, so a bad part is no card, never a failed read."""
-    return {
-        **_common("lab", "Lab", None, None, parts["freshness"], key="lab"),
-        **{k: v for k, v in parts.items() if k != "freshness"},
-    }

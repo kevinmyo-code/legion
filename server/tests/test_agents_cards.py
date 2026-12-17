@@ -13,11 +13,8 @@ import pytest
 
 from agents.evals.runner import member_request
 from agents.legion import guards, specs
-from agents.legion.flags import TURN_ENV
 from agents.legion.gateway import LegionGateway
-from agents.models import AgentCheckpoint
 from agents.runtime import events as ev
-from agents.runtime import model as m
 from agents.runtime.tools import ToolCall
 from engine_mcp.tools import ToolResult
 
@@ -51,33 +48,6 @@ def test_a_tool_event_has_a_card_field_only_when_there_is_a_card():
     assert "card" not in ev.tool_ended("a", True, "ok", None).data
     card = {"card": "bars", "title": "T"}
     assert ev.tool_ended("a", True, "ok", None, card).data["card"] == card
-
-
-def test_a_tool_card_rides_the_event_and_never_the_model_or_a_checkpoint(auth_client, monkeypatch):
-    monkeypatch.setenv(TURN_ENV, "on")
-    monkeypatch.setenv("LEGION_AGENTS_BRAIN_DEFAULT", "engine")
-    monkeypatch.setenv("LEGION_GEMINI_KEY", "test-key-not-real")
-    holder = {}
-
-    def factory(key):
-        holder["model"] = m.FakeModel([m.call("read_list", {}), m.say("You have two reminders.")])
-        return holder["model"]
-
-    monkeypatch.setattr("agents.views.GeminiClient", factory)
-    card = {"card": "bars", "title": "CARDMARK", "key": "k1"}
-    monkeypatch.setattr(
-        "agents.legion.gateway.run_engine_tool",
-        lambda request, tool, args: ToolResult(text="two reminders", card=card),
-    )
-    response = auth_client.post("/api/agents/turn", {"transcript": "my reminders"}, format="json")
-    tool = [d for k, d in _events(response) if k == "tool"]
-    assert tool and tool[0]["card"] == card
-    # Not to the model: no request carries the card.
-    sent = [r.contents for r in holder["model"].requests]
-    assert "CARDMARK" not in json.dumps(sent, default=str)
-    # Not to storage: no checkpoint (state or events) holds it.
-    rows = list(AgentCheckpoint.objects.all())
-    assert rows and "CARDMARK" not in json.dumps([[r.state, r.events] for r in rows], default=str)
 
 
 @pytest.mark.parametrize("kind", ["board", "readings", "status_list", "trend"])

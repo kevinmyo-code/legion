@@ -5,19 +5,14 @@ silent, and the compulsion check keeps its false positives out. Invented data; n
 # ruff: noqa: F811 - a fixture imported from another module is named again as the test's argument
 from __future__ import annotations
 
-import json
-from datetime import UTC, datetime
-
 import pytest
 
-from agents.evals import fixture
 from agents.evals.runner import member_request
-from agents.legion import kinds, prompt_kinds, prompt_turn
-from agents.legion.turn import _taint_before, open_conversation, previous_route
-from agents.models import AgentConversation, AgentTurn
+from agents.legion import kinds, prompt_kinds
+from agents.legion.turn import open_conversation
+from agents.models import AgentTurn
 from agents.runtime import model as m
 from assistant import web_greeting
-from tests.test_agents_legion import _turn
 from tests.test_agents_prompt_kinds import (  # noqa: F401
     CHECK_IN,
     QUESTION,
@@ -33,87 +28,9 @@ from tests.test_agents_prompt_kinds import (  # noqa: F401
 pytestmark = pytest.mark.django_db
 
 
-def _no_pack(monkeypatch):
-    def boom(*_a, **_k):
-        raise RuntimeError("the facts pack failed")
-
-    monkeypatch.setattr("greeting.facts.pack", boom)
-
-
 # Every way a prompt turn ends before, or without, the model's own good line. Each is made to
 # happen by `_early`, and each must leave a row the readers skip.
 EARLY = ("no_facts_pack", "member_cap", "compulsion", "model_failed")
-
-
-def _early(seeded, conversation, how):
-    # The patch is undone on the way out, so the fixture's own patches (the clock, the fake web
-    # search) stay in force for the turn of his that follows.
-    with pytest.MonkeyPatch.context() as patch:
-        return _early_in(seeded, conversation, how, patch)
-
-
-def _early_in(seeded, conversation, how, monkeypatch):
-    if how == "no_facts_pack":
-        _no_pack(monkeypatch)
-        return _prompt(seeded, conversation, "greeting", {}, m.FakeModel([m.say("Hello.")]))
-    if how == "member_cap":
-        monkeypatch.setattr("agents.legion.turn.member_cap.over_cap", lambda _user: True)
-        return _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(QUESTION)]))
-    if how == "compulsion":
-        line = "Welcome back. " + QUESTION
-        return _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([m.say(line)]))
-    return _prompt(seeded, conversation, "check_in", CHECK_IN, m.FakeModel([]))
-
-
-@pytest.mark.parametrize("how", EARLY)
-def test_an_early_finished_prompt_row_keeps_its_kind_and_the_readers_skip_it(seeded, how):
-    # The exact sequence of the review (B1): his web_search turn, then a prompt turn that ends
-    # early, then "add that to my list": the write is still refused with the carry.
-    _e, _s, conversation = _search(seeded)
-    before_route = previous_route(conversation, 99)
-    events, _state = _early(seeded, conversation, how)
-    assert _done(events)["status"] == "dropped"
-    row = AgentTurn.objects.filter(conversation=conversation).order_by("-seq").first()
-    assert row.route_reason in kinds.PROMPT_KINDS and row.status in ("refused", "failed")
-    assert _taint_before(conversation, row.seq + 1) != []  # the search turn is still the one before
-    assert previous_route(conversation, row.seq + 1) == before_route
-    tool, state = _add(seeded, conversation)
-    assert tool["ok"] is False and tool["guard"] == "tainted"
-
-
-def test_a_greeting_with_no_facts_pack_does_not_end_the_carry(seeded):
-    _e, _s, conversation = _search(seeded)
-    events, _state = _early(seeded, conversation, "no_facts_pack")
-    done = _done(events)
-    assert (done["status"], done["reason"]) == ("dropped", "no_facts_pack")
-    row = AgentTurn.objects.filter(conversation=conversation).order_by("-seq").first()
-    assert row.route_reason == "greeting" and row.route_agents == []
-    tool, _state = _add(seeded, conversation)
-    assert tool["ok"] is False and tool["guard"] == "tainted"
-    # ... and it is ONE turn: the next one writes.
-    tool, _state = _add(seeded, conversation)
-    assert tool["ok"] is True
-
-
-@pytest.mark.parametrize("how", EARLY)
-def test_an_early_finished_prompt_turn_does_not_shorten_a_pending_confirm(seeded, how):
-    from legacy.models.dates import Event
-
-    target = str(fixture.rid("Dentist cleaning"))
-    ask = m.FakeModel(
-        [m.call("delete_event", {"id": target}), m.say("Delete the dentist cleaning?")]
-    )
-    _e, _s, conversation = _turn(seeded, "delete the dentist", ask)
-    waiting = AgentConversation.objects.get(pk=conversation.pk).pending_confirm
-    for _ in range(3):  # more than the window's two turns
-        events, _state = _early(seeded, conversation, how)
-        assert _done(events)["status"] == "dropped"
-        assert AgentConversation.objects.get(pk=conversation.pk).pending_confirm == waiting
-    last = AgentTurn.objects.filter(conversation=conversation).order_by("-seq").first()
-    assert prompt_turn.pending_window(conversation, waiting, last.seq + 1) == waiting
-    yes = m.FakeModel([m.call("delete_event", {"id": target}), m.say("Deleted.")])
-    _e, state, _c = _turn(seeded, "yes", yes, conversation)
-    assert Event.objects.get(pk=target).deleted_at is not None and state.writes_ran
 
 
 def test_a_prompt_row_the_door_never_made_is_not_a_row():
@@ -121,65 +38,6 @@ def test_a_prompt_row_the_door_never_made_is_not_a_row():
     # `test_agents_prompt_door` asserts no row. Pure here: the readers key on the kind alone.
     assert all(kinds.is_prompt_row(k) for k in kinds.PROMPT_KINDS)
     assert not kinds.is_prompt_row("") and not kinds.is_prompt_row("single_spec")
-
-
-# ---- one clock ------------------------------------------------------------------------------
-
-
-def test_the_greeting_pack_reads_the_devices_clock_not_the_households(seeded, household_a):
-    from greeting import facts
-
-    household_a.timezone = "America/Chicago"
-    household_a.save(update_fields=["timezone"])
-    now = datetime(2026, 11, 20, 23, 30, tzinfo=UTC)  # 17:30 in Chicago; 07:30 the next day at +08
-    request = member_request(seeded)
-    house = facts.pack(request, now)
-    device = facts.pack(request, now, 8 * 60)
-    assert house["today"] == "2026-11-20" and device["today"] == "2026-11-21"
-    assert device["utc_offset"] == "+08:00" and device["zone_note"] is None
-    # A fixed offset where the readers always had a ZoneInfo: none of them may fail on it.
-    states = {name: block["state"] for name, block in device["sources"].items()}
-    assert "unreadable" not in states.values(), states
-    assert device["generated_at"].startswith("2026-11-21T07:30")
-
-
-def test_the_greeting_prompt_and_the_context_line_agree_on_the_clock(seeded, household_a):
-    household_a.timezone = "America/Chicago"
-    household_a.save(update_fields=["timezone"])
-    conversation = open_conversation(member_request(seeded), None, "test")
-    model = m.FakeModel([m.say("Morning.")])
-    _prompt(seeded, conversation, "greeting", {}, model, facts={"utc_offset_minutes": 480})
-    sent = json.dumps(model.requests[0].contents)
-    assert "+08:00" in sent and "-06:00" not in sent and "-05:00" not in sent
-
-
-# ---- the place lead rides the greeting -------------------------------------------------------
-
-AWAY = {"state": "facts", "topic": "place:made-up-town", "says": "He is in Made-up-town, away."}
-
-
-def _greeting_prompt(seeded, payload):
-    conversation = open_conversation(member_request(seeded), None, "test")
-    model = m.FakeModel([m.say("Made-up-town, then.")])
-    _prompt(seeded, conversation, "greeting", payload, model, facts={"utc_offset_minutes": 0})
-    return json.dumps(model.requests[0].contents)
-
-
-def test_an_arrival_place_leads_the_greeting(seeded):
-    sent = _greeting_prompt(seeded, {"place": AWAY})
-    assert "away from home today" in sent and "Made-up-town, away. [LEAD]" in sent
-
-
-def test_a_place_already_greeted_does_not_lead_again(seeded):
-    sent = _greeting_prompt(
-        seeded, {"place": AWAY, "today": ["calendar"], "last_place": "place:made-up-town"}
-    )
-    assert "Made-up-town, away. [LEAD]" not in sent
-    # ... a different place since the last greeting is an arrival again.
-    sent = _greeting_prompt(
-        seeded, {"place": AWAY, "today": ["calendar"], "last_place": "place:elsewhere"}
-    )
-    assert "Made-up-town, away. [LEAD]" in sent
 
 
 def _block(place: dict | None) -> str:

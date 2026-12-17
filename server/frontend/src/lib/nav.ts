@@ -1,9 +1,6 @@
 import {
-  BookOpen,
-  Bot,
   Car,
   CalendarDays,
-  Gamepad2,
   HeartPulse,
   House,
   ListChecks,
@@ -71,17 +68,9 @@ export const NAV: readonly NavItem[] = [
   { to: '/fleet', label: 'Fleet', icon: Car, surfaces: DESK, built: true },
   { to: '/places', label: 'Places', icon: MapPin, surfaces: DESK, built: true },
   { to: '/notes', label: 'Notes', icon: NotebookText, surfaces: DESK, built: true },
-  // Retro-games 05. A rail item on the desk; on the family surface Home links to
-  // it instead, because spec D1 fixes the family tabs at four.
-  { to: '/games', label: 'Games', icon: Gamepad2, surfaces: DESK, built: true },
-  // Books ticket 10: the laptop reader. Desk only: files live in a folder on the laptop.
-  { to: '/books', label: 'Books', icon: BookOpen, surfaces: DESK, built: true },
   // Procedures ticket 14: the run inspector and branch report. Desk rail only (spec D1 fixes
   // the family tabs at four); the page itself works at phone width.
   { to: '/runs', label: 'Runs', icon: Workflow, surfaces: DESK, built: true },
-  // Claude-session ticket 09: the tasks the assistant sent to Claude on the laptops, and each delivered
-  // page with an Open link. Desk rail only; the page works at phone width by its URL.
-  { to: '/claude', label: 'Claude', icon: Bot, surfaces: DESK, built: true },
   {
     to: '/settings',
     label: 'Settings',

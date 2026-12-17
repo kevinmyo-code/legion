@@ -221,7 +221,7 @@ class CallbackRequest(models.Model):
     note = models.CharField(max_length=280, blank=True, default="")
     # Code-built from the visit's orders (`demo.shop.callback.summary`): never the model's words.
     summary = models.CharField(max_length=400, blank=True, default="")
-    # `push.dispatch.send_now`'s answer per owner, or "push_off".
+    # What `demo.shop.callback.notify` answered: "push_off" since the demo-only prune.
     delivery = models.CharField(max_length=40, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 

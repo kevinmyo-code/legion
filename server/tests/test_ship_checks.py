@@ -421,13 +421,12 @@ def test_switches_can_only_grow():
         sc.switch_names("not-a-name")
 
 
-def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
-    """Sprint 3b T0: LEGION_AGENTS_TURN left SWITCHES (a ship must find those absent) for
-    SWITCHED_ON (a ship carries them). It is in exactly one of the two, and the other switches that
-    stay dark for the hedge work (T1) are untouched; streaming went on as `probe` 2026-12-04."""
+def test_the_engine_brain_switch_is_neither_dark_nor_carried():
+    """Sprint 3b T0 moved LEGION_AGENTS_TURN from SWITCHES to SWITCHED_ON; the demo-only prune
+    (2026-12-16) stopped carrying it with the phone's door it served. It is in neither, and the
+    switches that stay dark are untouched."""
     assert "LEGION_AGENTS_TURN" not in sc.SWITCHES
-    # Exactly {"LEGION_AGENTS_TURN": "on"} until milestone M2 added three names (pinned below).
-    assert sc.SWITCHED_ON["LEGION_AGENTS_TURN"] == "on"
+    assert "LEGION_AGENTS_TURN" not in sc.SWITCHED_ON
     still_dark_names = (
         # The wide router reads, until their eval suite is recorded live (ADR 0097 amended).
         "LEGION_AGENTS_WIDE_READS",
@@ -441,44 +440,38 @@ def test_the_engine_brain_switch_moved_from_dark_to_switched_on():
     assert not set(sc.SWITCHES) & set(sc.SWITCHED_ON)
 
 
-def test_a_ship_cannot_name_a_switched_on_name_as_dark():
+def test_a_ship_cannot_name_a_switched_on_name_as_dark(monkeypatch):
     """`unset:LEGION_AGENTS_TURN` in add_checks would make one ship demand the name absent while the
-    ship script writes it: refused at plan time, in words."""
+    ship script writes it: refused at plan time, in words. (The table is empty since the demo-only
+    prune; the rule is checked on a name put in it.)"""
+    monkeypatch.setattr(sc, "SWITCHED_ON", {"LEGION_AGENTS_TURN": "on"})
+    monkeypatch.setattr(sc, "SWITCHED_ON_SECRETS", {"LEGION_GITHUB_TOKEN": "LEGION_AGENTS_TURN"})
     with pytest.raises(ValueError, match="SWITCHED_ON"):
         sc.switch_names("LEGION_AGENTS_TURN")
+    with pytest.raises(ValueError, match="SWITCHED_ON_SECRETS"):
+        sc.switch_names("LEGION_GITHUB_TOKEN")
 
 
 def test_the_plan_prints_what_is_switched_on_and_what_stays_dark(capsys):
     assert sc.main(["plan"]) == 0
     lines = dict(line.split("=", 1) for line in capsys.readouterr().out.splitlines())
-    assert lines["switch_on"] == (
-        "LEGION_AGENTS_TURN=on LEGION_BOARD=on LEGION_MAIL=on "
-        "LEGION_GITHUB_REPOS=kevinmyo-code/legion LEGION_AGENTS_PROMPT_CACHE=on "
-        "LEGION_AGENTS_STREAM_STT=on"
-    )
-    assert lines["secret_on"] == "LEGION_GITHUB_TOKEN=LEGION_GITHUB_REPOS"
+    # Demo-only prune (2026-12-16): a ship switches nothing on and mounts no extra secret.
+    assert lines["switch_on"] == ""
+    assert lines["secret_on"] == ""
     assert "LEGION_AGENTS_TURN" not in lines["switches"].split()
     assert "LEGION_BOARD" not in lines["switches"].split()
     assert "LEGION_BOARD_ACTIONS" in lines["switches"].split()
     assert "LEGION_AGENTS_STREAM_STT" not in lines["switches"].split()
     assert "LEGION_AGENTS_STT_HEDGE" in lines["switches"].split()
-    assert sc.main(["plan", "--add-checks", "unset:LEGION_AGENTS_TURN"]) == 1
+    assert sc.main(["plan", "--add-checks", "unset:not-a-name"]) == 1
 
 
-def test_milestone_m2_switches_board_mail_and_github_on_and_nothing_else():
-    """Kevin's M2 ruling (2026-12-03): board, mail and GitHub ship on. The board's action records
-    stay dark; the GitHub token is the one mount, by name. The voice prompt cache joined on
-    2026-12-04 (the voice speed-ups), with no mount, and streamed speech-to-text the same day, on
-    with the probe stage skipped."""
-    assert sc.SWITCHED_ON == {
-        "LEGION_AGENTS_TURN": "on",
-        "LEGION_BOARD": "on",
-        "LEGION_MAIL": "on",
-        "LEGION_GITHUB_REPOS": "kevinmyo-code/legion",
-        "LEGION_AGENTS_PROMPT_CACHE": "on",
-        "LEGION_AGENTS_STREAM_STT": "on",
-    }
-    assert sc.SWITCHED_ON_SECRETS == {"LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS"}
+def test_a_demo_only_ship_switches_nothing_on():
+    """Kevin's M2 ruling (2026-12-03) switched board, mail, GitHub, the engine brain, the prompt
+    cache and streamed speech-to-text on; all of them served the phone or the household app, which
+    the demo-only prune (2026-12-16) archived. The board's action records stay dark."""
+    assert sc.SWITCHED_ON == {}
+    assert sc.SWITCHED_ON_SECRETS == {}
     assert "LEGION_BOARD" not in sc.SWITCHES
     assert "LEGION_BOARD_ACTIONS" in sc.SWITCHES
     assert sc.switched_on_problems() == []
@@ -494,7 +487,12 @@ def test_milestone_m2_switches_board_mail_and_github_on_and_nothing_else():
         "LEGION_AGENTS_STREAM_STT",
     ],
 )
-def test_a_ship_cannot_name_an_m2_switch_or_its_mount_as_dark(name):
+def test_a_ship_cannot_name_an_m2_switch_or_its_mount_as_dark(name, monkeypatch):
+    # The M2 table, put back for the rule: it is empty since the demo-only prune (2026-12-16).
+    m2 = ("LEGION_BOARD", "LEGION_MAIL", "LEGION_AGENTS_PROMPT_CACHE", "LEGION_AGENTS_STREAM_STT")
+    on = {**dict.fromkeys(m2, "on"), "LEGION_GITHUB_REPOS": "kevinmyo-code/legion"}
+    monkeypatch.setattr(sc, "SWITCHED_ON", on)
+    monkeypatch.setattr(sc, "SWITCHED_ON_SECRETS", {"LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS"})
     with pytest.raises(ValueError, match="SWITCHED_ON"):
         sc.switch_names(name)
 
@@ -523,33 +521,25 @@ def test_a_slash_is_a_switched_on_value_only_for_the_github_repos(name, value, o
 
 
 def test_a_mounted_secret_rides_only_with_a_switched_on_name():
-    on_without_github = {k: v for k, v in sc.SWITCHED_ON.items() if k != "LEGION_GITHUB_REPOS"}
-    assert any("does not switch on" in p for p in sc.switched_on_problems(on=on_without_github))
-    as_switch = {**sc.SWITCHED_ON, "LEGION_GITHUB_TOKEN": "on"}
-    assert any("never a switch" in p for p in sc.switched_on_problems(on=as_switch))
-    both = {**sc.SWITCHED_ON, "LEGION_LATE_ANSWERS": "on"}
-    assert any("both SWITCHED_ON and SWITCHES" in p for p in sc.switched_on_problems(on=both))
-
-
-def test_add_checks_parse_and_only_add():
-    add = sc.parse_add_checks(
-        "unset:LEGION_NEW frozen:server/board/ probe:POST:/api/board/x:401,403,404"
+    # The committed tables are empty since the demo-only prune (2026-12-16): the rules are checked
+    # on the shape M2 shipped, passed in.
+    m2 = {"LEGION_MAIL": "on", "LEGION_GITHUB_REPOS": "kevinmyo-code/legion"}
+    secrets = {"LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS"}
+    assert sc.switched_on_problems(on=m2, secrets=secrets) == []
+    without_github = {"LEGION_MAIL": "on"}
+    assert any(
+        "does not switch on" in p
+        for p in sc.switched_on_problems(on=without_github, secrets=secrets)
     )
-    assert add == {
-        "unset": ["LEGION_NEW"],
-        "frozen": ["server/board"],
-        "probes": [("POST", "/api/board/x", ["401", "403", "404"])],
-    }
-    for bad in (
-        "probe:GET:/api/x:200",
-        "probe:GET:/health:404",
-        "probe:GET:/api/../x:404",
-        "frozen:app/x.kt",
-        "unset:lower",
-        "remove:server/demo",
-    ):
-        with pytest.raises(ValueError):
-            sc.parse_add_checks(bad)
+    as_switch = {**m2, "LEGION_GITHUB_TOKEN": "on"}
+    assert any(
+        "never a switch" in p for p in sc.switched_on_problems(on=as_switch, secrets=secrets)
+    )
+    both = {**m2, "LEGION_LATE_ANSWERS": "on"}
+    assert any(
+        "both SWITCHED_ON and SWITCHES" in p
+        for p in sc.switched_on_problems(on=both, secrets=secrets)
+    )
 
 
 def test_unfreeze_needs_exact_files_and_reasons():
@@ -802,3 +792,26 @@ def test_scope_without_a_bridge_still_stops_on_a_rerooted_dev(tmp_path, monkeypa
     assert sc.main([*args, "--live-bridge", bridge]) == 0
     assert sc.main(["bridge", "--live-code", live, "--fix", fix, "--live-bridge", bridge]) == 0
     assert sc.main(["bridge", "--live-code", live, "--fix", fix, "--live-bridge", root]) == 1
+
+
+
+
+def test_add_checks_parse_and_only_add():
+    add = sc.parse_add_checks(
+        "unset:LEGION_NEW frozen:server/board/ probe:POST:/api/board/x:401,403,404"
+    )
+    assert add == {
+        "unset": ["LEGION_NEW"],
+        "frozen": ["server/board"],
+        "probes": [("POST", "/api/board/x", ["401", "403", "404"])],
+    }
+    for bad in (
+        "probe:GET:/api/x:200",
+        "probe:GET:/health:404",
+        "probe:GET:/api/../x:404",
+        "frozen:app/x.kt",
+        "unset:lower",
+        "remove:server/demo",
+    ):
+        with pytest.raises(ValueError):
+            sc.parse_add_checks(bad)

@@ -781,25 +781,6 @@ def test_a_dbs_statement_still_ingests_through_the_gate(drive_connected, househo
 # =============================================================================
 
 
-def test_the_crontab_runs_plaid_sync_every_three_hours():
-    crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "30 */3 * * * python manage.py plaid_sync" in crontab.read_text().splitlines()
-
-
-def test_the_plaid_keys_are_cloud_run_secrets_and_the_environment_defaults_to_production():
-    import importlib.util
-
-    path = Path(__file__).resolve().parents[2] / "deploy" / "cloudrun" / "_common.py"
-    spec = importlib.util.spec_from_file_location("cloudrun_common_plaid", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    names = module.secret_names_for({})
-    assert {"PLAID_CLIENT_ID", "PLAID_SECRET", "PLAID_SANDBOX_SECRET"} <= set(names)
-    assert "PLAID_CLIENT_ID=PLAID_CLIENT_ID:latest" in module.secrets_flag_value(names)
-    assert module.plain_env_from({})["PLAID_ENV"] == "production"
-    assert module.plain_env_from({"PLAID_ENV": "sandbox"})["PLAID_ENV"] == "sandbox"
-
-
 # =============================================================================
 # The bank's own balance (Kevin, 2026-11-03: "store them")
 # =============================================================================

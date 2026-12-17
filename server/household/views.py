@@ -56,6 +56,9 @@ from household.serializers import (
 
 AUTH_TAGS = ["auth"]
 
+# The device name the Claude worker signs in with (`claude-session-<Machine>`).
+WORKER_TOKEN_PREFIX = "claude-session-"
+
 
 class LoginView(APIView):
     """`POST /api/auth/login`. Rate-limited 5/min per IP so a leaked email
@@ -111,10 +114,9 @@ class LoginView(APIView):
 
         # Architecture upgrade 2 (2026-11-10): the Claude worker signs in as
         # `claude-session-<Machine>` (`tools/claude_session/install.ps1`), and its token is
-        # minted `claude_worker`: it reaches only the worker's routes. Narrowing only; a token
-        # issued before keeps its scope until the worker is re-installed with -NewToken.
-        from claude_session.tokens import WORKER_TOKEN_PREFIX
-
+        # minted `claude_worker`: it reaches only the worker's routes (none since the demo-only
+        # prune, 2026-12-16). Narrowing only; a token issued before keeps its scope until the
+        # worker is re-installed with -NewToken.
         scope = (
             DeviceToken.SCOPE_CLAUDE_WORKER
             if data["device_name"].startswith(WORKER_TOKEN_PREFIX)

@@ -1,5 +1,5 @@
 name: money
-version: 3
+version: 4
 # Sprint 3b T2 (ADR 0096): the money specialist, for a plainly spending, balance or budget
 # question. `account_balances` is spoken verbatim by code and so is never a router read
 # (`router_reads.check_router_reads`); `safe_to_spend` is the one that may be. Every tool is one the
@@ -19,13 +19,9 @@ tools:
     - grocery_spend
     - last_bought
     - list_purchases
-    - list_pending_transactions
-    - recent_advice
     - read_records
     - log_purchase
     - delete_purchase
-    - log_pending_transaction
-    - clear_pending_transaction
   relay: []
 writes: allowed
 confirm: []

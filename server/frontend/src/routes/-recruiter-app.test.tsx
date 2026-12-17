@@ -47,12 +47,8 @@ const APP_ROUTES = [
   '/notes',
   '/runs',
   '/body',
-  '/books',
-  '/games',
-  '/claude',
   '/settings',
   '/settings/bank',
-  '/settings/google',
 ]
 
 describe('a recruiter who opens the web app', () => {
@@ -83,7 +79,7 @@ describe('a member is untouched', () => {
     expect(router.state.location.pathname).toBe('/money')
     expect(screen.queryByRole('note', { name: 'Demo visit' })).not.toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Sections' })
-    for (const shown of ['Body', 'Settings', 'Games', 'Books']) {
+    for (const shown of ['Body', 'Settings', 'Runs']) {
       expect(within(nav).getByRole('link', { name: shown })).toBeInTheDocument()
     }
   })

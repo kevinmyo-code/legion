@@ -1,7 +1,5 @@
 import {
-  Bell,
   Landmark,
-  Mail,
   Palette,
   Smartphone,
   UserRound,
@@ -21,10 +19,8 @@ export interface SettingsSection {
   to:
     | '/settings/account'
     | '/settings/household'
-    | '/settings/notifications'
     | '/settings/devices'
     | '/settings/bank'
-    | '/settings/google'
     | '/settings/appearance'
   label: string
   blurb: string
@@ -45,12 +41,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     icon: Users,
   },
   {
-    to: '/settings/notifications',
-    label: 'Notifications',
-    blurb: 'What is sent to your devices, and whether this one gets it.',
-    icon: Bell,
-  },
-  {
     to: '/settings/devices',
     label: 'Devices',
     blurb: 'Phones signed in to your account, and cutting one off.',
@@ -61,12 +51,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     label: 'Bank connection',
     blurb: 'The bank feed your ledger reads, and signing in to the bank again.',
     icon: Landmark,
-  },
-  {
-    to: '/settings/google',
-    label: 'Google',
-    blurb: 'Whether Alfred may read your Gmail, draft replies and send on your word.',
-    icon: Mail,
   },
   {
     to: '/settings/appearance',

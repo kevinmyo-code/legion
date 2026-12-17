@@ -46,7 +46,6 @@ from demo.tools import ABOUT_KEVIN, SHOW_RESUME
 from engine_mcp.tools import READABLE, TOOLS, TOOLS_BY_NAME, WRITE_SCOPE_SENTENCE, dark_tools
 from household.models import is_recruiter
 from household.permissions import is_engine_owner
-from household.recruiter_routes import RECRUITER_DENIED
 
 EXCLUDED_FROM_WEB: frozenset[str] = frozenset()
 
@@ -143,91 +142,18 @@ RECRUITER_TOOLS: tuple[str, ...] = (
 RECRUITER_ONLY_TOOLS = {ABOUT_KEVIN.name: ABOUT_KEVIN, SHOW_RESUME.name: SHOW_RESUME}
 
 RECRUITER_EXCLUDED: dict[str, str] = {
-    # Kevin, 2026-11-12: Canvas grades are one member's own coursework. The visit's REST fence's
-    # own reason; `grades.service.refusal` refuses a recruiter a second time.
-    "canvas_grades": RECRUITER_DENIED["grades.views.GradeListView"],
-    "what_i_need": RECRUITER_DENIED["grades.views.GradeListView"],
-    # alfred-greets ticket 01 (ADR 0091): one member's own day, coursework and budgets. The
-    # visit's REST fence's own reason; `greeting.service.refusal` refuses a recruiter again.
-    "greeting_facts": RECRUITER_DENIED["greeting.views.GreetingFactsView"],
-    # Round 5 (2026-11-10): public agency feeds at a point the owner's saved places or GPS name;
-    # a visit's demo places are not a reason to spend the household's NWS/USGS/FIRMS calls.
-    "check_conditions": (
-        "it reaches public agency feeds at the household's own places and keys, outside the "
-        "demo's rows"
-    ),
     # Round 5 (2026-11-10): Kevin's own GitHub repos through his token. Nothing of the demo's;
     # a visitor never reads his builds, issues or commits through the household's credential.
     "github_status": (
         "it reads the owner's GitHub repos through the owner's own token, which is not part of "
         "a demo visit"
     ),
-    # The factory board is a real member's laptop status; a visit has none.
-    "board_status": "it reads a real member's laptop board, which is not part of a demo visit",
-    # The lab (LAB-517 T2): the same board, his Claude machines and the owner's GitHub.
-    "lab_status": (
-        "it reads a real member's laptop board, Claude machines and GitHub, which are not part of "
-        "a demo visit"
-    ),
-    "add_backlog_idea": (
-        "it adds to a real member's laptop backlog, which is not part of a demo visit"
-    ),
     "list_tables": (
         "its answer names every table, body and memory included, as readable and writable; "
         "for a recruiter that is false. The record tools' own table enums, narrowed below, "
         "say what it may touch"
     ),
-    # The visit's REST fence's own reason for `/api/brief/latest`, so the tool
-    # door and the route cannot disagree (procedures ticket 15).
-    "brief_latest": RECRUITER_DENIED["brief.views.BriefLatestView"],
-    # Memory v2 (ADR 0075): the visit's REST fence's own reason, so the tool door and the route
-    # cannot disagree. `member_memory.service.refusal` refuses a recruiter a second time.
-    "recall_memory": RECRUITER_DENIED["member_memory.views.MemoryRecallView"],
-    "list_memories": RECRUITER_DENIED["member_memory.views.MemoryListCreateView"],
-    "remember": RECRUITER_DENIED["member_memory.views.MemoryListCreateView"],
-    "forget_memory": RECRUITER_DENIED["member_memory.views.MemoryDetailView"],
-    "search_past_chats": RECRUITER_DENIED["member_memory.turn_views.ConversationSummariesView"],
-    # The body coach (fat-loss ticket 08): the body aspect is not part of the demo, the visit's
-    # REST fence's own reason, and its routes refuse a recruiter a second time.
-    **{
-        name: RECRUITER_DENIED["body_coach.views.EnergyView"]
-        for name in (
-            "get_energy_estimate",
-            "get_weight_trend",
-            "list_saved_meals",
-            "set_body_profile",
-            "log_waist",
-            "save_meal",
-            "delete_saved_meal",
-            "log_saved_meal",
-            "accept_energy_proposal",
-            "dismiss_energy_proposal",
-            "get_todays_workout",
-            "start_workout",
-            "tick_workout_set",
-            "swap_exercise",
-            "finish_workout",
-            # body coach 2 (2026-11-06)
-            "get_exercise_alternatives",
-            "propose_programme_change",
-            "accept_programme_change",
-            "dismiss_programme_change",
-            "suggest_meal",
-            "log_meal_option",
-            "get_body_plan",
-            "draft_body_plan",
-            "lock_body_plan",
-            "discard_body_plan",
-        )
-    },
 }
-
-# The body coach's engine tools, named once for the tests and for anyone reading the fence.
-BODY_COACH_TOOLS: frozenset[str] = frozenset(
-    name
-    for name, reason in RECRUITER_EXCLUDED.items()
-    if reason == RECRUITER_DENIED["body_coach.views.EnergyView"]
-)
 
 # The aspects whose tables the record tools may read, write or delete for a
 # recruiter: ledger, fleet, pantry, places, and voice notes (Kevin's ruling 4,

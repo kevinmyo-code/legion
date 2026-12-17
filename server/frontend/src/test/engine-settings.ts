@@ -15,7 +15,9 @@ import type { components } from '../api/schema'
 export type Invite = components['schemas']['Invite']
 export type InvitePreview = components['schemas']['InvitePreview']
 export type DeviceToken = components['schemas']['DeviceToken']
-export type Preference = components['schemas']['Preference']
+/** Push preferences: `/api/push/` left with the demo-only prune (2026-12-16); the fake keeps its
+ * shape for the settings tests that still build a state. */
+export type Preference = { morning_time: string } & Record<string, unknown>
 export type BankStatus = components['schemas']['BankStatus']
 
 export interface PushState {

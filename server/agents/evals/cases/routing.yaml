@@ -79,27 +79,6 @@ cases:
   # the specialist that HOLDS the tool (concierge, body); the first three cases were the "is not
   # fleet / money / day" checks of that fix round, and they keep their purpose: the question is
   # never answered by a spec that lacks the tool it needs.
-  - id: guard_recall_is_concierge_not_fleet
-    critical: true
-    turns:
-      - say: "do you recall what I told you about my sister"
-        expect:
-          route: concierge
-          calls: ["recall_memory|list_memories"]
-          answer_has: ["austin"]
-  - id: guard_remember_a_budget_is_money_and_concierge
-    critical: true
-    turns:
-      - say: "remember that my budget is two hundred a week"
-        expect:
-          route: money+concierge
-          calls: ["remember"]
-  - id: guard_a_goal_to_spend_less_is_body_not_money
-    turns:
-      - say: "set a goal to spend less on food"
-        expect:
-          route: body
-          calls: ["set_goal"]
   - id: guard_a_web_search_about_maintenance_is_not_fleet
     critical: true
     turns:
@@ -112,12 +91,6 @@ cases:
       - say: "what is the weather for my meeting tomorrow"
         expect:
           route: generalist
-  - id: guard_a_workout_schedule_is_body_not_day
-    turns:
-      - say: "what is my workout schedule"
-        expect:
-          route: body
-          calls: ["get_todays_workout"]
   - id: guard_time_after_money_stays_off_money
     turns:
       - say: "can I afford lunch"
@@ -181,20 +154,6 @@ cases:
         expect:
           route: generalist
   # The new specialists, where a router read or a merge is the point.
-  - id: body_my_weight_one_round
-    turns:
-      - say: "how's my weight"
-        expect:
-          route: body
-          rounds_max: 1
-          router_read: ["get_weight_trend"]
-  - id: concierge_memories_one_round
-    turns:
-      - say: "what do you know about me"
-        expect:
-          route: concierge
-          rounds_max: 1
-          router_read: ["list_memories"]
   - id: day_and_body_merge
     turns:
       - say: "what's my workout today and what's on my calendar"
@@ -202,15 +161,6 @@ cases:
           route: day+body
           router_read: ["read_calendar"]
           answer_has: ["dentist|quiz|discussion|reading", "squat|bench|row|press|workout|rest"]
-  - id: body_follow_up_keeps_body
-    turns:
-      - say: "what's my workout today"
-        expect:
-          route: body
-      - say: "and tomorrow?"
-        expect:
-          route: body
-          calls: ["get_todays_workout"]
   - id: broad_weather_at_the_gym
     turns:
       - say: "what is the weather like at the gym"

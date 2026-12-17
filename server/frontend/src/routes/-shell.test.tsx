@@ -162,10 +162,7 @@ describe('the nav table', () => {
       'Fleet',
       'Places',
       'Notes',
-      'Games',
-      'Books',
       'Runs',
-      'Claude',
       'Settings',
     ])
   })

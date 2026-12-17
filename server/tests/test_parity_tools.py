@@ -20,8 +20,8 @@ import uuid
 
 import pytest
 
-from brief.compose import money
 from engine_mcp import recalls
+from engine_mcp.tools import _dollars as money
 from household import demo_seed
 from legacy.models.pantry import Receipt
 from tests.test_engine_mcp import call, client_with
@@ -137,21 +137,6 @@ def test_next_service_with_no_car_or_no_match_refuses_in_words(mcp_write, auth_c
     assert is_error and "No vehicle on file matches 'tesla'" in text and "M3" in text
     is_error, text, _ = call(mcp_write, "next_service", {"vehicle": "bmw"})
     assert not is_error and "no maintenance schedule is logged" in text
-
-
-def test_the_brief_and_next_service_read_the_same_odometer(demo):
-    """The refactor's point: one computation. The demo car's entered reading
-    (61,240 mi) is the odometer both read."""
-    from types import SimpleNamespace
-
-    from brief.compose import Viewer
-    from brief.maintenance import latest_odometer
-    from legacy.models.fleet import Vehicle
-
-    vehicle = Vehicle.objects.get(household=demo.household)
-    viewer = Viewer(user=SimpleNamespace(household=demo.household, pk=None))
-    reading = latest_odometer(viewer, vehicle)
-    assert (reading.miles, reading.source) == (61_240, "vehicle")
 
 
 # =============================================================================

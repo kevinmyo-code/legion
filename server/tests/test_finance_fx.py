@@ -8,7 +8,6 @@ never reached: every source here is a fake.
 from __future__ import annotations
 
 import datetime as dt
-from pathlib import Path
 
 import pytest
 from django.core.management import call_command
@@ -118,8 +117,3 @@ def test_each_sources_answer_shape_is_read_and_a_wrong_one_refused():
         fx.parse_frankfurter({"base": "EUR", "rates": {"SGD": 1.4}})
     with pytest.raises(fx.FxUnavailable):
         fx.parse_open_er({"result": "error"})
-
-
-def test_the_crontab_fetches_the_rate_daily():
-    crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "0 17 * * * python manage.py fx_rates" in crontab.read_text().splitlines()

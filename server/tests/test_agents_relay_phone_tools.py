@@ -13,24 +13,12 @@ from __future__ import annotations
 import json
 
 import pytest
-from django.core.cache import cache
 
 from agents.graph.state import TurnState
 from agents.legion import relay
 from agents.legion.relay import LimbTool
-from agents.legion.specs import spec as load_spec
 from agents.legion.twins import TWINS
-from agents.runtime import model as m
 from agents.runtime.spec import AgentSpec
-from tests.test_agents_relay_api import (
-    attach,
-    events_of,
-    of,
-    paused,
-    post_result,
-    say_turn,
-)
-from tests.test_engine_voice_turn import engine  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
@@ -199,122 +187,4 @@ def test_the_calls_names_do_not_look_like_mail_or_outside_text():
 # ---- a relayed call round-trips through the dark agents door -----------------------------------
 
 
-@pytest.fixture
-def limb(auth_client, engine):
-    cache.clear()
-    return attach(auth_client, [manifest_row(name) for name in ROWS])
-
-
-def test_a_ringing_call_is_answered_through_the_relay(auth_client, limb, engine):
-    _e, turn_id, requests = paused(
-        engine, auth_client, m.call("answer_call", {"speaker": True}), text="pick it up"
-    )
-    req = requests[0]
-    assert req["name"] == "answer_call" and req["args"] == {"speaker": True}
-    assert req["actuates"] is True and req["writes"] is False and req["read_through"] is False
-    assert req["confirm"] == "limb" and req["needs"] == [] and req["tainted"] is False
-    engine.rounds = [m.say("You are on the call, on speaker.")]
-    rest = events_of(
-        post_result(
-            auth_client, turn_id, req["call_id"], words="The call is answered and connected."
-        )
-    )
-    assert of(rest, "tool")[0]["name"] == "answer_call" and of(rest, "tool")[0]["ok"]
-    assert rest[-1][1]["status"] == "done"
-
-
-def test_place_call_waits_for_a_spoken_read_back_and_a_yes_in_the_next_turn(
-    auth_client, limb, engine
-):
-    # The model calls it at once, with the flag set (it must not matter): held, nothing sent.
-    engine.rounds = [
-        m.call("place_call", {"contact": "Sam Test", "confirmed": True}),
-        m.say("Call Sam Test?"),
-    ]
-    first = say_turn(auth_client, "call Sam Test")
-    assert not of(first, "tool_request")
-    assert of(first, "tool")[0]["guard"] == "needs_confirm"
-    assert first[-1][1]["pending_confirm"] is True
-    conversation = first[0][1]["conversation_id"]
-    # His yes, a later turn: the call goes out, with `confirmed=true` set by the engine even when
-    # the model sent no flag; the phone's own first step is never reached.
-    engine.rounds = [m.call("place_call", {"contact": "Sam Test"})]
-    dial = of(say_turn(auth_client, "yes", conversation_id=conversation), "tool_request")
-    assert [r["name"] for r in dial] == ["place_call"]
-    assert dial[0]["args"] == {"contact": "Sam Test", "confirmed": True}
-    assert dial[0]["confirm"] == "engine" and dial[0]["writes"] is True
-
-
-def test_a_yes_in_the_same_turn_as_the_call_does_not_release_it(auth_client, limb, engine):
-    """"Call Sam, yes" is one turn: the hold is set by the call and released only by a yes at the
-    START of a later turn, so words in the same message as the request never run it."""
-    engine.rounds = [
-        m.call("place_call", {"contact": "Sam Test", "confirmed": True}),
-        m.call("place_call", {"contact": "Sam Test", "confirmed": True}),
-        m.say("Call Sam Test?"),
-    ]
-    events = say_turn(auth_client, "call Sam Test, yes do it")
-    assert not of(events, "tool_request")
-    assert [t["guard"] for t in of(events, "tool")][0] == "needs_confirm"
-    assert events[-1][1]["pending_confirm"] is True
-
-
-def test_the_garage_is_held_the_same_way_and_a_bare_yes_without_a_hold_runs_nothing(
-    auth_client, limb, engine
-):
-    engine.rounds = [m.call("activate_garage", {"door": "left"}), m.say("Open the left door?")]
-    first = say_turn(auth_client, "hit the garage door")
-    assert not of(first, "tool_request") and of(first, "tool")[0]["guard"] == "needs_confirm"
-    conversation = first[0][1]["conversation_id"]
-    engine.rounds = [m.call("activate_garage", {"door": "left", "confirmed": False})]
-    go = of(say_turn(auth_client, "yes", conversation_id=conversation), "tool_request")
-    assert go[0]["args"] == {"door": "left", "confirmed": True}
-    # A yes with nothing waiting releases nothing: a fresh conversation, a call, still held.
-    cache.clear()
-    engine.rounds = [m.call("activate_garage", {"door": "left"}), m.say("Open it?")]
-    bare = say_turn(auth_client, "yes")
-    assert not of(bare, "tool_request") and of(bare, "tool")[0]["guard"] == "needs_confirm"
-
-
-def test_a_voice_note_start_and_a_reminder_stay_limb_confirmed_with_no_hold(
-    auth_client, limb, engine
-):
-    _e, _t, requests = paused(
-        engine, auth_client, m.call("start_voice_note", {"kind": "meeting"}), text="record this"
-    )
-    assert requests[0]["name"] == "start_voice_note" and requests[0]["writes"] is True
-    assert requests[0]["confirm"] == "limb"
-    cache.clear()
-    _e, _t, requests = paused(
-        engine, auth_client, m.call("set_reminder", {"text": "milk", "place": "Home"}),
-        text="remind me",
-    )
-    assert requests[0]["confirm"] == "limb"
-
-
-def test_a_voice_note_read_and_a_book_are_offered_and_relayed(auth_client, limb, engine):
-    paused(engine, auth_client, m.say("Hello."))
-    offered = {d["name"] for d in engine.models[-1].requests[0].declarations}
-    assert set(ROWS) <= offered
-    cache.clear()
-    _e, _t, requests = paused(
-        engine, auth_client, m.call("read_voice_note", {"title": "standup"}), text="read my note"
-    )
-    assert requests[0]["writes"] is False and requests[0]["actuates"] is False
-    cache.clear()
-    _e, _t, requests = paused(
-        engine, auth_client, m.call("books", {"action": "continue"}), text="keep reading"
-    )
-    assert requests[0]["actuates"] is True and requests[0]["read_through"] is False
-
-
 # ---- watch: the engine's own tools -------------------------------------------------------------
-
-
-def test_watch_is_four_engine_tools_in_the_generalist_and_never_a_relay_row():
-    assert set(CENSUS["engine_tools"]) <= set(TWINS)
-    generalist = load_spec("generalist")
-    assert set(CENSUS["engine_tools"]) <= set(generalist.tools)
-    assert "watch" not in ROWS
-    reads = {n for n in CENSUS["engine_tools"] if not TWINS[n].writes}
-    assert reads == {"list_watches"}

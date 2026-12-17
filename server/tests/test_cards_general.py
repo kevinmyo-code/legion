@@ -54,11 +54,6 @@ def test_safe_drops_a_bad_key_and_keeps_the_card():
     assert bars == {"card": "bars", "title": "t"}
 
 
-def test_builders_name_the_cards_that_have_one_identity():
-    weight = cards.weight_trend_card({"points": [{"day": "2026-11-01", "weight_lbs": 180.0}]})
-    assert weight["key"] == "weight" and cards.check(weight)
-
-
 def test_status_words_are_the_ones_every_screen_says():
     statuses = next(e for e in _fixtures() if e["card"]["card"] == "status_list")
     said = [cards.STATUS_WORDS[i["status"]] for i in statuses["card"]["items"]]
@@ -126,87 +121,6 @@ def test_a_recruiter_gets_only_the_kinds_try_always_had():
 # =============================================================================
 # School
 # =============================================================================
-
-
-def _course(name, score, letter=None, **over):
-    body = {
-        "course": name,
-        "canvas_current_score": score,
-        "canvas_current_grade": letter,
-        "read_at": "2026-11-15T20:20:00+00:00",
-    }
-    body.update(over)
-    return body
-
-
-def test_grades_are_canvas_percents_and_a_hidden_total_is_words_not_a_figure():
-    from zoneinfo import ZoneInfo
-
-    card = cards.grades_card(
-        [_course("Chemistry 101", 91.5, "A-"), _course("History 210", None)],
-        ZoneInfo("America/Chicago"),
-    )
-    assert cards.check(card)
-    assert card["title"] == "Grades"
-    assert card["at"] == "2026-11-15T14:20"
-    chem, hist = card["items"]
-    assert chem == {
-        "label": "Chemistry 101",
-        "value": 91.5,
-        "unit": "%",
-        "note": "Canvas says A-.",
-        "scale": {"min": 0, "max": 100},
-    }
-    assert hist == {"label": "History 210", "value": None, "unit": "", "text": "No total shown"}
-    assert card["lead"] == 0
-    assert cards.grades_card([], ZoneInfo("UTC")) is None
-
-
-def test_the_grades_headline_is_the_lowest_course_with_a_percent():
-    from zoneinfo import ZoneInfo
-
-    card = cards.grades_card(
-        [
-            _course("Chemistry 101", 91.5),
-            _course("History 210", None),
-            _course("Calculus II", 84.25),
-            _course("Studio", 104.0),
-        ],
-        ZoneInfo("UTC"),
-    )
-    assert cards.check(card)
-    assert card["items"][card["lead"]]["label"] == "Calculus II"
-    # Extra credit past 100 stretches the scale; it is never clipped.
-    assert card["items"][3]["scale"] == {"min": 0, "max": 104.0}
-    hidden = cards.grades_card([_course("History 210", None)], ZoneInfo("UTC"))
-    assert "lead" not in hidden
-
-
-def test_one_course_by_name_lists_its_assignments_in_words():
-    from zoneinfo import ZoneInfo
-
-    assignments = [
-        {"name": "Lab 1", "score": 8.5, "points_possible": 10.0, "late": True},
-        {"name": "Lab 2", "score": None, "points_possible": 10.0},
-        {"name": "Quiz", "score": None, "missing": True},
-        {"name": "Essay", "score": None, "excused": True},
-    ]
-    chem = _course("Chemistry 101", 91.5, assignments=assignments)
-    card = cards.grades_card([chem], ZoneInfo("UTC"))
-    assert cards.check(card)
-    assert card["title"] == "Chemistry 101"
-    lab1, lab2, quiz, essay = card["items"][1:]
-    assert lab1 == {
-        "label": "Lab 1",
-        "value": 8.5,
-        "unit": "of 10",
-        "note": "Late.",
-        "scale": {"min": 0, "max": 10.0},
-    }
-    assert "scale" not in lab2
-    assert lab2["text"] == "Not graded"
-    assert quiz["text"] == "Missing"
-    assert essay["text"] == "Excused"
 
 
 def test_coursework_alone_is_titled_due_and_a_mixed_day_whats_on():
@@ -357,105 +271,9 @@ def test_a_member_gets_a_general_card_and_a_recruiter_visit_never_does(
 # =============================================================================
 
 
-def _conditions(state, rows=None):
-    section = {"kind": "alerts", "status": state, "text": "", "rows": rows or []}
-    return {"where": "Home", "sections": [section]}
-
-
-def test_alerts_are_rows_needing_attention_with_severity_and_until_in_words():
-    alert = {
-        "event": "Flood Watch",
-        "severity": "Moderate",
-        "ends": "2026-11-15T18:00:00-06:00",
-        "expires": None,
-        "sender": "NWS Sample Office",
-    }
-    card = cards.conditions_card(_conditions("found", [alert]))
-    assert cards.check(card)
-    assert card["scope"] == "Home"
-    assert card["items"] == [
-        {
-            "name": "Flood Watch",
-            "status": "attention",
-            "note": "Moderate, until Nov 15 6:00 PM, UTC-6, from NWS Sample Office.",
-            "level": {"value": 2, "of": 4},
-        }
-    ]
-
-
-def test_alerts_rank_most_severe_first_and_an_unknown_severity_has_no_level():
-    def alert(event, severity):
-        return {"event": event, "severity": severity, "ends": None, "expires": None}
-
-    card = cards.conditions_card(
-        _conditions(
-            "found",
-            [alert("Fog", "Minor"), alert("Odd", "Unknown"), alert("Tornado Warning", "Extreme")],
-        )
-    )
-    assert cards.check(card)
-    assert [r["name"] for r in card["items"]] == ["Tornado Warning", "Fog", "Odd"]
-    assert card["items"][0]["level"] == {"value": 4, "of": 4}
-    assert "level" not in card["items"][2]
-
-
-def test_no_alert_is_ok_a_failed_read_is_unknown_never_all_clear():
-    assert cards.conditions_card(_conditions("empty"))["items"][0]["status"] == "ok"
-    failed = cards.conditions_card(_conditions("failed"))["items"][0]
-    assert failed["status"] == "unknown" and "not known" in failed["note"]
-    assert cards.conditions_card({"sections": [{"kind": "rivers", "status": "empty"}]}) is None
-
-
 # =============================================================================
 # Body, memory, drives
 # =============================================================================
-
-
-def test_weight_trend_is_the_weighed_line_and_an_estimated_trend_gaps_left_out():
-    data = {
-        "points": [
-            {"day": "2026-11-01", "weight_lbs": 186.2, "trend_lbs": 186.0},
-            {"day": "2026-11-02", "weight_lbs": None, "trend_lbs": 185.8},
-            {"day": "2026-11-03", "weight_lbs": 184.9, "trend_lbs": 185.5},
-        ],
-        "rate_lbs_per_week": -0.8,
-    }
-    card = cards.weight_trend_card(data)
-    assert cards.check(card)
-    weighed, trend = card["series"]
-    assert [p["at"] for p in weighed["points"]] == ["2026-11-01", "2026-11-03"]
-    assert trend["flag"] == "estimate" and len(trend["points"]) == 3
-    assert card["note"] == "Losing 0.8 lb a week (estimate). Days with no weigh-in are left out."
-    assert "guide" not in card
-    assert cards.weight_trend_card({"points": []}) is None
-
-
-def test_a_weight_goal_on_file_is_the_trend_cards_guide_line():
-    data = {
-        "points": [{"day": "2026-11-01", "weight_lbs": 186.2, "trend_lbs": 186.0}],
-        "milestone": {"target_lbs": 175.0, "start_lbs": 190.0},
-    }
-    card = cards.weight_trend_card(data)
-    assert cards.check(card)
-    assert card["guide"] == {"value": 175.0, "label": "Goal 175 lb"}
-
-
-def test_memories_are_words_under_their_day_never_a_forget_on_the_web():
-    rows = [
-        {
-            "id": "m1",
-            "text": "Prefers window seats.",
-            "shared": False,
-            "created_at": "2026-11-02T10:00:00Z",
-            "source": "phone",
-        }
-    ]
-    card = cards.memories_card(rows)
-    assert cards.check(card)
-    item = card["items"][0]
-    assert item["text"] == "Prefers window seats." and item["value"] is None
-    assert item["label"].startswith("2026-11-02, private")
-    assert "forget" not in json.dumps(card).lower()
 
 
 def test_drives_are_miles_per_day_with_the_total_as_headline_and_never_fuel_economy():

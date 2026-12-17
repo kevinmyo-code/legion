@@ -127,10 +127,3 @@ def test_the_daily_command_says_what_it_wrote(fake, item, household_a, capsys): 
     call_command("finance_snapshots")
     out = capsys.readouterr().out
     assert "2 snapshot(s) written" in out
-
-
-def test_the_crontab_snapshots_once_a_day_after_a_plaid_sync():
-    from pathlib import Path
-
-    crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "45 21 * * * python manage.py finance_snapshots" in crontab.read_text().splitlines()

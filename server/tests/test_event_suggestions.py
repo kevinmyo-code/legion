@@ -9,16 +9,12 @@ engine's `list_events` hands it back in its own list, never among the plans.
 
 from __future__ import annotations
 
-import datetime as dt
-
 import pytest
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 
 from api.event_columns import SUGGESTION_CHECK_NAME
 from legacy.models.dates import Event
-from push.dispatch import dispatch_household
 from tests.test_engine_mcp import call, mcp_on, mcp_write  # noqa: F401  (fixtures)
-from tests.test_push import FakeSender, subscribe
 
 pytestmark = pytest.mark.django_db
 
@@ -108,22 +104,6 @@ def test_not_interested_is_a_tombstone(auth_client):
     row = _make(auth_client)
     assert auth_client.delete(f"/api/events/{row['id']}").status_code == 204
     assert Event.objects.get(pk=row["id"]).deleted_at is not None
-
-
-def test_push_never_reminds_for_a_suggestion_even_if_one_had_a_lead_time(
-    auth_client, household_user, household_a
-):
-    """The CHECK keeps a suggestion's reminder null, so the only way to test
-    the reader's own exclusion is to lift the CHECK inside this test's
-    transaction (DDL is transactional in Postgres; the wrapper rolls it back)."""
-    row = _make(auth_client, starts_at="2026-10-05T15:30:00Z", ends_at=None)
-    with connection.cursor() as cursor:
-        cursor.execute(f"alter table public.events drop constraint {SUGGESTION_CHECK_NAME}")
-    Event.objects.filter(pk=row["id"]).update(remind_minutes_before=30)
-    subscribe(household_user, household_a)
-    send = FakeSender()
-    dispatch_household(household_a, dt.datetime(2026, 10, 5, 15, 0, tzinfo=dt.UTC), send)
-    assert send.sent == []
 
 
 def test_list_events_keeps_suggestions_out_of_the_plans(mcp_write):  # noqa: F811

@@ -934,14 +934,15 @@ def test_live_constraints_really_reads_foreign_keys_out_of_the_database():
     kinds = set(found.values())
     assert "foreign key" in kinds and "primary key" in kinds
     assert all(name.count(".") >= 2 for name in found), "schema.table.constraint"
-    # The foreign key the device-log exclusion broke: a consolidation points at
-    # the conversation it was made from.
-    on_consolidations = {
+    # A kept foreign key: a checklist item points at its checklist. (The one the device-log
+    # exclusion broke, on `memory_consolidations`, left with `member_memory/` in the demo-only
+    # prune; its table is archived and a fresh database has none.)
+    on_items = {
         name: kind
         for name, kind in found.items()
-        if name.startswith("public.memory_consolidations.")
+        if name.startswith("public.checklist_items.")
     }
-    assert "foreign key" in on_consolidations.values(), on_consolidations
+    assert "foreign key" in on_items.values(), on_items
 
 
 @pytest.mark.django_db
@@ -968,13 +969,6 @@ def test_restore_without_backups_set_up_says_so(household_a):
 # =============================================================================
 # Wiring, and the real client tools when asked for (opt-in)
 # =============================================================================
-
-
-def test_the_crontab_runs_the_backup_monthly_on_the_first_at_three():
-    # Kevin, 2026-11-30: monthly, to stay inside the free egress cap. The
-    # command keeps its name because the Cloud Scheduler job's args name it.
-    crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "0 3 1 * * python manage.py backup_nightly" in crontab.read_text().splitlines()
 
 
 def test_a_monthly_backup_is_not_stale_for_the_month_between_runs():

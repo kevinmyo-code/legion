@@ -245,19 +245,17 @@ def _capped(node: ast.Call) -> bool:
 # other routes. Each is named with what does call it; they keep their own timeouts unchanged. A
 # new outbound call anywhere else must be capped (or listed here with its reason).
 NOT_IN_A_TURN = {
-    "brief/news.py": "the morning brief job (`morning_brief`); `brief_latest` reads the stored one",
     "finance/fx.py": "the `fx_rates` job; money tools read stored rates (`fx.rate_on`)",
     "ingest/drive.py": "the Drive statements job; web_search borrows only its opener object",
     "ingest/statements.py": "the statements job (PDF extraction)",
-    "member_memory/consolidate.py": "the memory consolidation job",
 }
 # The transports tools DO call in a turn, each capped: web_search, github_status,
-# vehicle_recalls, check_conditions, and run_procedure's decision step.
+# vehicle_recalls, and run_procedure's decision step (check_conditions left with `conditions/` in
+# the demo-only prune, 2026-12-16).
 IN_A_TURN = {
     "engine_mcp/web_search.py",
     "engine_mcp/github_status.py",
     "engine_mcp/recalls.py",
-    "conditions/sources.py",
     "procedures/decide.py",
 }
 

@@ -125,14 +125,22 @@ def test_env_drop():
 # stops a deploy that would drop any live name, and the only names a deploy can carry are the ones
 # _common.py lists. A name live but in no list blocks every ship: LEGION_BOOTSTRAP_HOUSEHOLD_ID did,
 # 2026-12-01. Add a name here when a ship sets a new one.
-LIVE_SERVICE_ENV_NAMES = {
-    "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "DATABASE_URL", "DJANGO_DEBUG", "GOOGLE_CLOUD_PROJECT",
-    "LEGION_APK_BUCKET", "LEGION_CLAUDE_FILES_BUCKET",
-    "LEGION_DEMO_MEDIA_BUCKET", "LEGION_GEMINI_KEY", "LEGION_GUNICORN_THREADS",
-    "LEGION_GUNICORN_WORKERS", "LEGION_MCP", "LEGION_MEMORY_REVIEW", "LEGION_OPEN_LOOPS",
-    "LEGION_VAULT_KEY", "MEDIA_ROOT", "PLAID_CLIENT_ID", "PLAID_ENV", "PLAID_SANDBOX_SECRET",
-    "PLAID_SECRET", "SECRET_KEY", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT",
+#
+# Demo-only prune (2026-12-16): RETIRED_ENV_NAMES are the live names a demo-only deploy no longer
+# carries. A ship to the engine that still carries them stops on the drop guard until each is
+# removed with `--remove-env-vars` on the service and the job; a fresh demo-only service never has
+# them. DEMO_SERVICE_ENV_NAMES is what a demo-only deploy carries.
+RETIRED_ENV_NAMES = {
+    "LEGION_APK_BUCKET", "LEGION_CLAUDE_FILES_BUCKET", "LEGION_MCP", "LEGION_MEMORY_REVIEW",
+    "LEGION_OPEN_LOOPS", "LEGION_VAULT_KEY", "PLAID_CLIENT_ID", "PLAID_ENV", "PLAID_SANDBOX_SECRET",
+    "PLAID_SECRET", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT",
 }
+DEMO_SERVICE_ENV_NAMES = {
+    "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "DATABASE_URL", "DJANGO_DEBUG", "GOOGLE_CLOUD_PROJECT",
+    "LEGION_DEMO_MEDIA_BUCKET", "LEGION_GEMINI_KEY", "LEGION_GUNICORN_THREADS",
+    "LEGION_GUNICORN_WORKERS", "MEDIA_ROOT", "SECRET_KEY",
+}
+LIVE_SERVICE_ENV_NAMES = DEMO_SERVICE_ENV_NAMES
 LIVE_JOB_ENV_NAMES = LIVE_SERVICE_ENV_NAMES | {"LEGION_BOOTSTRAP_HOUSEHOLD_ID"}
 BOOTSTRAP = "LEGION_BOOTSTRAP_HOUSEHOLD_ID"
 
@@ -141,6 +149,15 @@ def _site_env() -> dict[str, str]:
     """A CLOUDRUN_ENV that sets every live plain name."""
     secrets = set(_common.SECRET_ENV_VARS) | set(_common.OPTIONAL_SECRET_ENV_VARS)
     return {name: "x" for name in LIVE_JOB_ENV_NAMES - secrets}
+
+
+def test_a_demo_only_deploy_needs_three_secrets_and_drops_exactly_the_retired_names():
+    assert set(_common.SECRET_ENV_VARS) == {"SECRET_KEY", "DATABASE_URL", "LEGION_GEMINI_KEY"}
+    site = {name: "x" for name in RETIRED_ENV_NAMES | DEMO_SERVICE_ENV_NAMES}
+    plan = set(_common.plain_env_from(site)) | set(_common.secret_names_for(site))
+    # LEGION_MCP is still passed when set (flags.yaml requires it unset); the rest are gone.
+    assert plan & RETIRED_ENV_NAMES == {"LEGION_MCP"}
+    assert ship.load_flags((CLOUD / "flags.yaml").read_text(encoding="utf-8"))["LEGION_MCP"] is None
 
 
 def test_a_deploy_keeps_every_live_env_name_on_each_side():
@@ -212,15 +229,13 @@ def test_refused_window():
 def test_quiet_window_reads_the_real_crontab():
     rows = ship.parse_crontab_text((REPO / "deploy" / "crontab").read_text(encoding="utf-8"))
     tasks = {t for _, _, t in rows}
-    assert "push_dispatch" in tasks and "evaluate_watches" in tasks
-    # push_dispatch is */5: at hh:04:10 it fires at hh:05.
-    due = ship.next_fires(rows, dt.datetime(2026, 11, 10, 9, 4, 10), 150)
-    assert any(t == "push_dispatch" for _, t in due)
-    # hh:00:20 -> next is push_dispatch at :05, 280 s away: quiet for 150 s.
-    assert ship.next_fires(rows, dt.datetime(2026, 11, 10, 9, 0, 20), 150) == []
-    # 03:00 backup_nightly only at hour 3.
-    due = ship.next_fires(rows, dt.datetime(2026, 11, 10, 2, 59, 30), 60)
-    assert {"backup_nightly", "push_dispatch", "heartbeat"} <= {t for _, t in due}
+    # Demo-only prune (2026-12-16): the visit cleanup is the one scheduled task.
+    assert tasks == {"prune_demo_visitors"}
+    # prune_demo_visitors is hourly at :20: at hh:19:10 it fires 50 s later.
+    due = ship.next_fires(rows, dt.datetime(2026, 11, 10, 9, 19, 10), 150)
+    assert [t for _, t in due] == ["prune_demo_visitors"]
+    # hh:20:20 -> the next firing is an hour away: quiet.
+    assert ship.next_fires(rows, dt.datetime(2026, 11, 10, 9, 20, 20), 150) == []
 
 
 def test_cron_field():
@@ -365,14 +380,6 @@ def test_an_empty_switched_on_table_does_not_abort_the_ship(monkeypatch, capsys)
     unset = subprocess.run([bash, "-c", frag], env=no_switches, **run)
     assert unset.returncode != 0
     assert "SWITCHED_ON and put it back in SWITCHES" in src
-
-
-def test_probes_check_the_engine_answers_when_the_ship_switched_it_on():
-    src = (REPO / "deploy" / "post_deploy_probes.sh").read_text(encoding="utf-8")
-    assert "has_switch_on LEGION_AGENTS_TURN" in src
-    assert '/api/agents/brain' in src and 'engine_answering' in src
-    assert "after the ship switched it on" in src
-    assert "has_switch LEGION_AGENTS_TURN" not in src  # the dark check is gone with the dark switch
 
 
 def test_ship_script_runs_probes_even_when_the_schema_check_times_out():
@@ -566,7 +573,8 @@ def test_step_1_writes_the_switched_on_values_and_names_the_mount(tmp_path, caps
     assert r.returncode == 0, r.stdout + r.stderr
     for name, value in checks.SWITCHED_ON.items():
         assert f"{name}={value}\n" in env
-    assert "SECRETS= LEGION_GITHUB_TOKEN" in r.stdout
+    for secret in checks.SWITCHED_ON_SECRETS:
+        assert f" {secret}" in r.stdout
     assert TOKEN not in env  # the mount is a name only; nothing about it goes in the env file
 
 
@@ -610,22 +618,7 @@ def test_flags_yaml_agrees_with_what_the_cloud_ship_switches():
     for name in checks.SWITCHES:
         if name in FLAGS:
             assert FLAGS[name] is None, name
-    for name in ("LEGION_BOARD", "LEGION_MAIL", "LEGION_GITHUB_REPOS"):
-        assert name in FLAGS
+    # Demo-only prune (2026-12-16): nothing is switched on, and /mcp must stay off.
+    assert checks.SWITCHED_ON == {} and FLAGS["LEGION_MCP"] is None
     header = (CLOUD / "flags.yaml").read_text(encoding="utf-8").split("\nflags:")[0]
     assert "does NOT read it" in header and "deploy/ship_checks.py" in header
-
-
-def test_probes_expect_the_board_to_answer_once_the_ship_switched_it_on():
-    src = (REPO / "deploy" / "post_deploy_probes.sh").read_text(encoding="utf-8")
-    no_session = (
-        'want "GET /api/board (no session, LEGION_BOARD on)" '
-        '"$(code "$U/api/board")" "401 403"'
-    )
-    assert no_session in src
-    on = src.index("if has_switch_on LEGION_BOARD; then", src.index("signed-in dark checks"))
-    assert "LEGION_BOARD is not on" in src[on:] and '"spoken": *\\[' in src[on:]
-    assert "has_switch LEGION_BOARD" in src  # the 404 check stays for a rollback to SWITCHES
-    # What the probes rely on in the engine: the switched-off words and the 200 body's key.
-    views = (SERVER / "board" / "views.py").read_text(encoding="utf-8")
-    assert "(LEGION_BOARD is not on)" in views and "spoken = serializers.ListField(" in views

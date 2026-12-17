@@ -1,4 +1,4 @@
-"""Loader for the SHARED gate corpus, `app/src/test/resources/gate-corpus.json`.
+"""Loader for the gate corpus, `server/tests/fixtures/android/gate-corpus.json`.
 
 Not a test module - `test_gate_corpus.py` is. This is here so the payload
 mapping lives in exactly one place on the Python side.
@@ -35,12 +35,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-# `server/tests/gate_corpus.py` -> repo root -> the Kotlin test resources. The
-# corpus deliberately does NOT get a copy under `server/`: two copies of a file
-# whose entire job is to be a single shared source would defeat it.
-CORPUS_PATH = (
-    Path(__file__).resolve().parents[2] / "app" / "src" / "test" / "resources" / "gate-corpus.json"
-)
+# The corpus was shared with the phone's Kotlin tests under `app/`; the phone app left this repo
+# with the demo-only prune (2026-12-16), so its one copy now lives with the Python tests.
+CORPUS_PATH = Path(__file__).resolve().parent / "fixtures" / "android" / "gate-corpus.json"
 
 
 def load_corpus() -> dict[str, Any]:

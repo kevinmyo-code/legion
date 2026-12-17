@@ -136,16 +136,6 @@
   "money",
   []
  ],
- "money/pending_read/0": [
-  "what pending charges have I logged?",
-  "money",
-  []
- ],
- "money/pending_log/0": [
-  "I just spent 12 dollars on lunch on my everyday card",
-  "money",
-  []
- ],
  "money/afford_follow_up/0": [
   "can I afford lunch?",
   "money",

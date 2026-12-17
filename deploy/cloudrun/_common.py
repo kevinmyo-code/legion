@@ -29,27 +29,15 @@ DEFAULT_REGION = "us-south1"
 # name exists with a "latest" version - `README.md` in this folder gives
 # the `gcloud secrets create` command. Never read from `.env`, never
 # printed, never passed through `--set-env-vars`.
-# LEGION_VAULT_KEY: the Fernet key for ingest's session vault (backend-etl
-# ticket 02). Without it the vault refuses to store and every job reads
-# needs_login, so it rides with the other two.
-# LEGION_GEMINI_KEY: the household's own Gemini API key, which `drive_statements`
-# (backend-etl ticket 06) uses to read a statement PDF no parser recognises.
-# Without it that job records `skipped` in words and sends nothing to Gemini.
-# PLAID_CLIENT_ID / PLAID_SECRET / PLAID_SANDBOX_SECRET: the household's own Plaid
-# team keys (ADR 0057, the bank's transaction feed as the ledger's source of truth).
-# PLAID_SECRET is the Production secret, PLAID_SANDBOX_SECRET the Sandbox one; the
-# server uses the one PLAID_ENV names, so switching is `PLAID_ENV` alone. The Plaid
-# Developer Policy forbids sharing any of them, so all are secrets, never `.env`.
-# Without them the bank connection says it is not set up and `plaid_sync`
-# records `skipped`.
+# LEGION_GEMINI_KEY: the Gemini API key the recruiter page's assistant speaks and reads with.
+# Demo-only prune (2026-12-16): the engine serves /try and nothing else, so these three are the
+# whole list. LEGION_VAULT_KEY (ingest's session vault) and the three Plaid secrets left with the
+# jobs that read them; unset, the vault refuses to store and the bank connection says it is not
+# set up, in words, and nothing on /try reads either.
 SECRET_ENV_VARS = (
     "SECRET_KEY",
     "DATABASE_URL",
-    "LEGION_VAULT_KEY",
     "LEGION_GEMINI_KEY",
-    "PLAID_CLIENT_ID",
-    "PLAID_SECRET",
-    "PLAID_SANDBOX_SECRET",
 )
 
 # Non-secret configuration, read from `deploy/cloudrun/.env` (copy
@@ -67,28 +55,9 @@ PLAIN_ENV_VARS = ("ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "MEDIA_ROOT", "DJANGO
 # server's own default applies) when not. engine-mcp ticket 10: LEGION_MCP=on turns the
 # /mcp endpoint on, LEGION_MCP_RATE overrides its per-token throttle. Without this the
 # service could never be switched on, because --env-vars-file carries only the names above.
-# web-revamp ticket 15: VAPID_PUBLIC_KEY and VAPID_SUBJECT are not secret (the public key is
-# handed to every browser); without them push stays off and says so in words.
-# alfred-ota ticket 04: LEGION_APK_BUCKET names the private APK bucket
-# `deploy/release/setup_bucket.sh` creates; without it the release download endpoint refuses in
-# words. A bucket name, not a secret: the bucket is private and the URLs are signed per request.
-# memory-review (2026-11-09): LEGION_MEMORY_REVIEW=off|shadow|on; unset is off, so the daily review
-# is never minted and its endpoints refuse until Kevin sets it. LEGION_MEMORY_REVIEW_CAP: the most
-# changes one night applies (unset is 25).
-# Round 5 (2026-11-10, conditions): LEGION_FIRMS=on and LEGION_DRIVETEXAS=on mount the
-# LEGION_FIRMS_MAP_KEY and LEGION_DRIVETEXAS_KEY secrets (OPTIONAL_SECRET_ENV_VARS); unset, the
-# `check_conditions` tool says that source is not set up.
 # Round 5 (2026-11-10): LEGION_GITHUB_REPOS is the comma list of `owner/name` repos the read-only
 # `github_status` tool may read; its token, LEGION_GITHUB_TOKEN, is a secret mounted only when this
 # is set (OPTIONAL_SECRET_ENV_VARS). Unset, the tool says GitHub is not set up.
-# ADR 0080: LEGION_CLAUDE_FILES_BUCKET names the private bucket a Claude task's delivered files wait
-# in (`deploy/claude_files/setup_bucket.sh`); without it they wait in Postgres instead.
-# Integrate 2026-11-10: open loops (ADR 0085) LEGION_OPEN_LOOPS=off|on (unset is off: no
-# words offered, nothing proposed), LEGION_OPEN_LOOPS_CAP (unset 5 a night),
-# LEGION_OPEN_LOOPS_EXPIRE_DAYS (unset 14). Worker workflows (ADR 0067 amendment)
-# LEGION_WORKFLOW_SCHEDULES=off (unset is on; a schedule exists only once Kevin installs one),
-# LEGION_WORKFLOW_SCHEDULES_OFF=<names>, LEGION_WORKFLOW_SCHEDULES_LISTED=on (unset off: no
-# unattended run on the work laptop). Not listed here, a line in `.env` never reached Cloud Run.
 # Engine runtime upgrade (architecture review 2026-11-10, items 3, 4, 5, 12, 15; Q9):
 # LEGION_SKIP_MIGRATE=1 skips `migrate` on container start (`server/entrypoint.sh`); keep it OUT
 #   of `.env` until the ship flow runs migrate as a job execution before the service deploy
@@ -116,22 +85,13 @@ PLAIN_ENV_VARS = ("ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "MEDIA_ROOT", "DJANGO
 #   LEGION_WEB_EARLY_TRANSCRIPTS=on (opens POST /api/assistant/transcribe; off by default, ADR 0103),
 #   LEGION_DEMO_REFS (the funnel's known ref tags, comma separated) and
 #   LEGION_DEMO_COST_PER_SPEECH_REQUEST_USD (one speech request's reserve).
-# Backlog intake 1122: LEGION_BOARD=on opens the factory board's routes and tools (`server/board/`,
-#   board_status, add_backlog_idea and the laptop's writer token); unset or anything else is off.
-#   Switching it on also switches on the intake's scoring model call (one per idea, 20 a day).
-# Control room C3: LEGION_BOARD_ACTIONS=on (with LEGION_BOARD=on) opens the action records
-#   (`server/board/actions.py`); unset or anything else is off.
 # Supabase egress cut 4 (2026-11-23): LEGION_DEMO_MEDIA_BUCKET names the private bucket the
 #   recruiter page's media files live in (`demo.media_store`). Unset, their bytes come out of
 #   Postgres as before. Not listed here, a line in `.env` never reached Cloud Run.
 OPTIONAL_PLAIN_ENV_VARS = (
-    "LEGION_MCP", "LEGION_MCP_RATE", "VAPID_PUBLIC_KEY", "VAPID_SUBJECT", "LEGION_APK_BUCKET",
-    "LEGION_MEMORY_REVIEW", "LEGION_MEMORY_REVIEW_CAP", "LEGION_CLAUDE_FILES_BUCKET",
-    "LEGION_FIRMS", "LEGION_DRIVETEXAS",
+    "LEGION_MCP", "LEGION_MCP_RATE",
     "LEGION_GITHUB_REPOS",
-    "LEGION_OPEN_LOOPS", "LEGION_OPEN_LOOPS_CAP", "LEGION_OPEN_LOOPS_EXPIRE_DAYS",
     "LEGION_EGRESS_METER", "LEGION_EGRESS_CAP_GB", "LEGION_EGRESS_CYCLE_DAY",
-    "LEGION_WORKFLOW_SCHEDULES", "LEGION_WORKFLOW_SCHEDULES_OFF", "LEGION_WORKFLOW_SCHEDULES_LISTED",
     "LEGION_SKIP_MIGRATE", "LEGION_CONN_MAX_AGE", "GOOGLE_CLOUD_PROJECT", "LEGION_CSP",
     "LEGION_SCHEDULER_SA", "LEGION_TICK_AUDIENCE", "LEGION_MODELS",
     "LEGION_MEMBER_DAILY_CAP", "LEGION_MEMBER_MINT_COST_USD",
@@ -141,8 +101,7 @@ OPTIONAL_PLAIN_ENV_VARS = (
     "LEGION_DEMO_COST_PER_TEXT_CALL_USD", "LEGION_ASSISTANT_TURN_RATE",
     "LEGION_ASSISTANT_TURN_IP_RATE", "LEGION_WEB_EARLY_TRANSCRIPTS", "LEGION_DEMO_REFS",
     "LEGION_DEMO_COST_PER_SPEECH_REQUEST_USD",
-    "LEGION_BOARD", "LEGION_BOARD_ACTIONS", "LEGION_DEMO_MEDIA_BUCKET",
-    "LEGION_MEMORY_EMBEDDINGS",
+    "LEGION_DEMO_MEDIA_BUCKET",
     # Engine brain (sprint 3b T0): the engine answers turns for a member who chose it. A ship
     # carries it as `on` from `deploy/ship_checks.py` SWITCHED_ON, never the CLOUDRUN_ENV secret.
     "LEGION_AGENTS_TURN",
@@ -168,30 +127,20 @@ OPTIONAL_PLAIN_ENV_VARS = (
 )
 
 # Optional secrets: mounted only when the switch named beside them is set in `.env`, because
-# `--set-secrets` fails the whole deploy on a secret that does not exist, and push is optional.
-# VAPID_PRIVATE_KEY rides with VAPID_PUBLIC_KEY: set the public key in `.env` only after
-# `gcloud secrets create VAPID_PRIVATE_KEY` (README.md, "Push notifications").
-# LEGION_FIRMS_MAP_KEY and LEGION_DRIVETEXAS_KEY ride with LEGION_FIRMS and LEGION_DRIVETEXAS
-# (README.md, "Conditions keys"). LEGION_GITHUB_TOKEN rides with LEGION_GITHUB_REPOS (README.md,
-# "GitHub status").
+# `--set-secrets` fails the whole deploy on a secret that does not exist. LEGION_GITHUB_TOKEN
+# rides with LEGION_GITHUB_REPOS (README.md, "GitHub status"); a demo-only engine sets neither.
+# The VAPID, FIRMS and DriveTexas keys left with push and conditions (demo-only prune).
 OPTIONAL_SECRET_ENV_VARS = {
-    "VAPID_PRIVATE_KEY": "VAPID_PUBLIC_KEY",
-    "LEGION_FIRMS_MAP_KEY": "LEGION_FIRMS",
-    "LEGION_DRIVETEXAS_KEY": "LEGION_DRIVETEXAS",
     "LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS",
 }
 
 
-# Plain vars with a default: passed always, the `.env` value winning when set. PLAID_ENV
-# (ADR 0057) picks Plaid's host AND which secret the server uses: `production` (the
-# default: real bank data, the Trial plan, PLAID_SECRET) or `sandbox` (Plaid's test bank,
-# no real accounts, no Trial slot spent, PLAID_SANDBOX_SECRET). Both secrets are always
-# mounted, so switching is `PLAID_ENV=sandbox` in deploy/cloudrun/.env and a redeploy.
+# Plain vars with a default: passed always, the `.env` value winning when set. PLAID_ENV left with
+# the Plaid secrets (demo-only prune, 2026-12-16).
 # Engine runtime upgrade (item 3): gunicorn's gthread shape, read by `server/entrypoint.sh`.
 # Always passed so `deploy.py`'s Cloud Run `--concurrency` (workers x threads) and the database
 # connection budget it checks are computed from the same two numbers the container runs with.
 DEFAULTED_PLAIN_ENV_VARS = {
-    "PLAID_ENV": "production",
     "LEGION_GUNICORN_WORKERS": "2",
     "LEGION_GUNICORN_THREADS": "2",
 }

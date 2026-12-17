@@ -131,14 +131,6 @@ cases:
           route: money
           rounds_max: 1
           router_read: ["budgets"]
-  - id: pending_charges
-    turns:
-      - say: "what pending charges have I logged?"
-        expect:
-          route: money
-          rounds_max: 1
-          router_read: ["list_pending_transactions"]
-          answer_has: ["coffee|cafe"]
   - id: net_worth
     turns:
       - say: "what's my net worth"
@@ -160,31 +152,6 @@ cases:
           route: money
           rounds_max: 1
           router_read: ["cash_flow"]
-  - id: goals
-    turns:
-      - say: "what are my goals"
-        expect:
-          route: body
-          rounds_max: 1
-          router_read: ["list_goals"]
-          answer_has: ["10k|bike"]
-  - id: energy_estimate
-    turns:
-      # Not a router read: the estimate's read can store a proposal, so the model calls it.
-      - say: "how many calories should I eat"
-        expect:
-          route: body
-          calls: ["get_energy_estimate"]
-          answer_has: ["estimate"]
-  - id: memory
-    turns:
-      - say: "what's in my memory"
-        expect:
-          route: concierge
-          rounds_max: 1
-          router_read: ["list_memories"]
-          answer_has: ["Austin|tea"]
-  # ---- what still asks the model ---------------------------------------------------------------
   - id: a_write_runs_no_read
     critical: true
     turns:

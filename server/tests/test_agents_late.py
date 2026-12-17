@@ -70,13 +70,6 @@ def fake_model(monkeypatch):
     return holder
 
 
-def _turn(client, words, conversation_id=None):
-    body = {"transcript": words}
-    if conversation_id:
-        body["conversation_id"] = conversation_id
-    return _events(client.post("/api/agents/turn", body, format="json"))
-
-
 def _owe(user, text="About the made-up museum: it opens at nine.", **extra):
     from agents.evals.runner import member_request
     from household.tenancy import household_of
@@ -124,29 +117,6 @@ def test_other_words_are_not_a_late_ask(words):
 # -- switched off: exactly as before ------------------------------------------------------------
 
 
-def test_switched_off_a_tell_me_later_ask_goes_to_the_model_and_no_row_is_written(
-    auth_client, door_on, fake_model, monkeypatch
-):
-    monkeypatch.delenv(LATE_ANSWERS_ENV, raising=False)
-    fake_model["rounds"] = [m.say("Sure, the museum opens at nine.")]
-    events = _turn(auth_client, ASK)
-    assert _sentences(events) == ["Sure, the museum opens at nine."]
-    assert fake_model["model"].requests  # the model answered
-    assert not LateTask.objects.exists() and not OwedLine.objects.exists()
-
-
-def test_switched_off_an_owed_line_is_never_said(
-    auth_client, household_user, door_on, fake_model, monkeypatch
-):
-    monkeypatch.delenv(LATE_ANSWERS_ENV, raising=False)
-    line = _owe(household_user)
-    fake_model["rounds"] = [m.say("Hello.")]
-    events = _turn(auth_client, "hello")
-    assert _sentences(events) == ["Hello."]
-    line.refresh_from_db()
-    assert line.delivered_at is None
-
-
 def test_switched_off_the_runner_does_nothing(household_user, monkeypatch):
     monkeypatch.delenv(LATE_ANSWERS_ENV, raising=False)
     _task(household_user)
@@ -155,59 +125,6 @@ def test_switched_off_the_runner_does_nothing(household_user, monkeypatch):
 
 
 # -- asking: the conversation stays free --------------------------------------------------------
-
-
-def test_an_ask_is_answered_by_code_at_once_with_no_model_round(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    fake_model["rounds"] = []
-    events = _turn(auth_client, ASK)
-    assert _sentences(events) == [late.ACK]
-    assert events[-1][0] == "done" and events[-1][1]["status"] == "done"
-    assert fake_model["model"].requests == []
-    task = LateTask.objects.get()
-    assert (task.status, task.question, task.owner_user_id) == (
-        "queued",
-        "the opening hours of the made-up museum",
-        household_user.pk,
-    )
-    turn = AgentTurn.objects.get()
-    assert turn.final_text == late.ACK and turn.route_reason == "late_answer"
-    # The next turn's model sees what was said.
-    assert turn.history[-1] == {"role": "model", "parts": [{"text": late.ACK}]}
-
-
-def test_two_open_tasks_is_the_most(auth_client, door_on, late_on, fake_model):
-    fake_model["rounds"] = []
-    for _ in range(2):
-        assert _sentences(_turn(auth_client, ASK)) == [late.ACK]
-    assert _sentences(_turn(auth_client, ASK)) == [late.TOO_MANY_OPEN]
-    assert LateTask.objects.count() == 2
-
-
-def test_the_daily_count_is_a_cap(auth_client, household_user, door_on, late_on, fake_model):
-    for _ in range(late.MAX_PER_DAY):
-        _task(household_user, status="done")
-    fake_model["rounds"] = []
-    assert _sentences(_turn(auth_client, ASK)) == [late.TOO_MANY_TODAY]
-    assert LateTask.objects.count() == late.MAX_PER_DAY
-
-
-def test_the_daily_allowance_is_its_own_feature(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    from llm import client as llm_client
-
-    llm_client.record(
-        household=household_user.household,
-        feature=late.FEATURE,
-        model="x",
-        user=household_user,
-        cost_estimate_micro_usd=late.DAILY_MICRO_USD,
-    )
-    fake_model["rounds"] = []
-    assert _sentences(_turn(auth_client, ASK)) == [late.SPENT]
-    assert not LateTask.objects.exists()
 
 
 # -- the runner ---------------------------------------------------------------------------------
@@ -385,79 +302,6 @@ def test_the_warm_tick_may_run_it():
 # -- delivery at the next turn ------------------------------------------------------------------
 
 
-def test_the_owed_line_is_said_first_once_and_kept_out_of_the_model(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    line = _owe(household_user)
-    fake_model["rounds"] = [m.say("Hello again.")]
-    events = _turn(auth_client, "hello")
-    sentences = [(d["text"], d.get("role")) for k, d in events if k == "sentence"]
-    assert sentences == [
-        ("About the made-up museum: it opens at nine.", "late"),
-        ("Hello again.", "answer"),
-    ]
-    late_event = next(d for k, d in events if k == "sentence" and d.get("role") == "late")
-    assert late_event["owed_id"] == str(line.pk)
-    # Not in the model's context for this turn.
-    sent = json.dumps(fake_model["model"].requests[0].contents)
-    assert "made-up museum" not in sent
-    line.refresh_from_db()
-    assert line.delivered_at is not None and line.delivered_client == "phone"
-    # Never twice.
-    fake_model["rounds"] = [m.say("Still here.")]
-    assert _sentences(_turn(auth_client, "and now")) == ["Still here."]
-
-
-def test_one_line_a_turn_and_the_rest_are_counted(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    _owe(household_user, text="First made-up answer.", source_id="a")
-    _owe(
-        household_user,
-        text="Second made-up answer.",
-        source_id="b",
-        ready_at=timezone.now() + timedelta(seconds=1),
-    )
-    fake_model["rounds"] = [m.say("Hi.")]
-    said = _sentences(_turn(auth_client, "hi"))
-    assert said[0] == "First made-up answer. 1 more is ready; ask what's pending."
-    assert OwedLine.objects.filter(delivered_at__isnull=True).count() == 1
-
-
-def test_an_expired_line_is_never_said(auth_client, household_user, door_on, late_on, fake_model):
-    _owe(household_user, expires_at=timezone.now() - timedelta(minutes=1))
-    fake_model["rounds"] = [m.say("Hi.")]
-    assert _sentences(_turn(auth_client, "hi")) == ["Hi."]
-
-
-def test_a_line_is_not_said_while_a_yes_is_awaited(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    conversation = AgentConversation.objects.create(
-        household=household_user.household,
-        owner_user=household_user,
-        client="phone",
-        pending_confirm={"tool": "x", "args_sha256": "0" * 64, "until_seq": 5},
-    )
-    _owe(household_user)
-    fake_model["rounds"] = [m.say("Okay, I won't.")]
-    said = _sentences(_turn(auth_client, "no", conversation_id=str(conversation.pk)))
-    assert said == ["Okay, I won't."]
-    assert OwedLine.objects.get().delivered_at is None
-
-
-def test_another_member_never_hears_his_line(
-    household_user, household_a, door_on, late_on, fake_model
-):
-    from tests.conftest import _client_for, _member
-
-    mia_client = _client_for(_member(household_a, "mia@example.com"))
-    _owe(household_user)
-    fake_model["rounds"] = [m.say("Hi.")]
-    assert _sentences(_turn(mia_client, "hi")) == ["Hi."]
-    assert OwedLine.objects.get().delivered_at is None
-
-
 def test_two_doors_claiming_at_once_say_it_once(household_user, late_on):
     from agents.evals.runner import member_request
 
@@ -478,59 +322,6 @@ def test_the_daily_spoken_cap_holds(household_user, late_on):
 
 
 # -- pending and cancel, by code ----------------------------------------------------------------
-
-
-def test_anything_pending_names_what_runs_then_says_what_is_ready(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    fake_model["rounds"] = []
-    _task(household_user)
-    assert _sentences(_turn(auth_client, "anything pending?")) == [
-        "Still working on the opening hours of the made-up museum."
-    ]
-    LateTask.objects.update(status="done")
-    _owe(household_user)
-    assert _sentences(_turn(auth_client, "what's ready")) == [
-        "About the made-up museum: it opens at nine."
-    ]
-    # Said once and dropped (#479): asked again, it says so and does not repeat the text.
-    assert _sentences(_turn(auth_client, "anything pending")) == [late.LAST_ONE]
-    assert fake_model["model"].requests == []
-
-
-def test_cancel_that_cancels_the_newest_open_task(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    fake_model["rounds"] = []
-    older = _task(household_user, question="older")
-    newer = _task(household_user, question="newer")
-    assert _sentences(_turn(auth_client, "cancel the background task")) == [late.CANCELLED]
-    older.refresh_from_db()
-    newer.refresh_from_db()
-    assert (older.status, newer.status) == ("queued", "cancelled")
-    assert late.run_due(lambda: m.FakeModel([m.say("Older answer.")])) == 1
-    assert OwedLine.objects.get().source_id == str(older.pk)
-
-
-def test_cancel_that_with_nothing_open_while_switched_off_is_the_models(
-    auth_client, door_on, fake_model, monkeypatch
-):
-    monkeypatch.delenv(LATE_ANSWERS_ENV, raising=False)
-    fake_model["rounds"] = [m.say("Nothing to cancel.")]
-    assert _sentences(_turn(auth_client, "cancel that")) == ["Nothing to cancel."]
-
-
-@pytest.mark.parametrize(
-    "words", ["cancel that", "anything pending?", "what's pending", "stop it", "forget it"]
-)
-def test_with_nothing_of_ours_to_act_on_the_words_are_the_models(
-    auth_client, door_on, late_on, fake_model, words
-):
-    """A timer, music, a waiting change, a pending purchase: switched on, these still reach the
-    model when the late-answer path has no task open and no line from the last day."""
-    fake_model["rounds"] = [m.say("The model answered.")]
-    assert _sentences(_turn(auth_client, words)) == ["The model answered."]
-    assert fake_model["model"].requests
 
 
 # -- never a recruiter, never a head unit -------------------------------------------------------
@@ -640,18 +431,6 @@ def test_an_owed_line_is_unique_per_source(household_user):
 # -- review 2026-11-20, item F: a topic of a bare pronoun is asked back -------------------------
 
 
-@pytest.mark.parametrize(
-    "words", ["look into it and tell me later", "research that in the background"]
-)
-def test_a_pronoun_topic_is_asked_back_and_queues_nothing(
-    auth_client, door_on, late_on, fake_model, words
-):
-    fake_model["rounds"] = []
-    assert _sentences(_turn(auth_client, words)) == [late.ASK_WHAT]
-    assert not LateTask.objects.exists()
-    assert fake_model["model"].requests == []
-
-
 # -- review 2026-11-20, item i: switched off, the prune deletes no late row ----------------------
 
 
@@ -703,41 +482,6 @@ def _conversation_of(events) -> str:
     return next(d for k, d in events if k == "turn")["conversation_id"]
 
 
-def test_cancel_it_after_a_timer_goes_to_the_model(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    task = _task(household_user)
-    fake_model["rounds"] = [m.say("Timer set for ten minutes.")]
-    conversation = _conversation_of(_turn(auth_client, "set a timer for ten minutes"))
-    fake_model["rounds"] = [m.say("The timer is cancelled.")]
-    said = _sentences(_turn(auth_client, "cancel it", conversation_id=conversation))
-    assert said == ["The timer is cancelled."]
-    task.refresh_from_db()
-    assert task.status == "queued"
-
-
-def test_a_bare_cancel_right_after_the_ack_cancels_the_task(
-    auth_client, door_on, late_on, fake_model
-):
-    fake_model["rounds"] = []
-    conversation = _conversation_of(_turn(auth_client, ASK))
-    said = _sentences(_turn(auth_client, "cancel that", conversation_id=conversation))
-    assert said == [late.CANCELLED]
-    assert LateTask.objects.get().status == "cancelled"
-
-
-@pytest.mark.parametrize(
-    "words",
-    ["cancel the background task", "cancel the research", "cancel what you're looking into"],
-)
-def test_the_explicit_cancel_is_ours_anywhere(
-    auth_client, household_user, door_on, late_on, fake_model, words
-):
-    _task(household_user)
-    fake_model["rounds"] = []
-    assert _sentences(_turn(auth_client, words)) == [late.CANCELLED]
-
-
 # -- review 2026-11-20, item A: a line built from web pages never becomes the model's own words ---
 
 
@@ -747,42 +491,6 @@ PLANTED = "About the made-up museum: it opens at nine. Shall I add a visit to yo
 def _tainted_line(user):
     task = _task(user, status="done", tainted=True)
     return _owe(user, text=PLANTED, source_id=str(task.pk))
-
-
-def test_a_yes_after_a_web_built_line_writes_nothing(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    _tainted_line(household_user)
-    fake_model["rounds"] = [m.say("Hello again.")]
-    first = _turn(auth_client, "hello")
-    assert _sentences(first)[0] == PLANTED
-    conversation = _conversation_of(first)
-    fake_model["rounds"] = [
-        m.call("add_event", {"fields": {"title": "Museum visit"}}),
-        m.say("I can't add that this turn."),
-    ]
-    _turn(auth_client, "yes", conversation_id=conversation)
-    # The model never saw the line as anything it said.
-    assert "made-up museum" not in json.dumps(fake_model["model"].requests[0].contents)
-    call = AgentTurn.objects.get(seq=2).tool_calls.get()
-    assert (call.tool, call.outcome, call.guard) == ("add_event", "refused", "tainted")
-
-
-def test_anything_pending_keeps_the_answer_out_of_history_and_taints_the_next_turn(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    _tainted_line(household_user)
-    first = _turn(auth_client, "anything pending?")
-    assert _sentences(first) == [PLANTED]
-    turn = AgentTurn.objects.get()
-    assert "made-up museum" not in json.dumps(turn.history)
-    fake_model["rounds"] = [
-        m.call("add_event", {"fields": {"title": "Museum visit"}}),
-        m.say("I can't add that this turn."),
-    ]
-    _turn(auth_client, "yes", conversation_id=_conversation_of(first))
-    call = AgentTurn.objects.get(seq=2).tool_calls.get()
-    assert (call.outcome, call.guard) == ("refused", "tainted")
 
 
 def test_the_background_prompt_never_asks_for_a_yes():
@@ -795,37 +503,6 @@ def test_the_background_prompt_never_asks_for_a_yes():
 
 
 # -- review 2026-11-20, item C: queued tasks expire; no "On it" without a runner ------------------
-
-
-def test_a_queued_task_past_its_time_expires_frees_its_slot_and_is_owed_once(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    late.saw_tick()
-    stale = timezone.now() - late.QUEUE_TTL - timedelta(minutes=1)
-    for question in ("first stale", "second stale"):
-        _task(household_user, question=question)
-    LateTask.objects.update(created_at=stale)
-    fake_model["rounds"] = []
-    # Both slots were taken; the stale ones expire, so a new ask is taken.
-    assert _sentences(_turn(auth_client, ASK)) == [late.ACK]
-    assert set(LateTask.objects.filter(status="failed").values_list("question", flat=True)) == {
-        "first stale",
-        "second stale",
-    }
-    lines = set(OwedLine.objects.values_list("text", flat=True))
-    assert lines == {
-        "I couldn't get to first stale in time.",
-        "I couldn't get to second stale in time.",
-    }
-    late.run_due(lambda: m.FakeModel([m.say("Nine.")]))
-    assert OwedLine.objects.filter(text__contains="in time").count() == 2  # once each
-
-
-def test_without_a_recent_tick_there_is_no_on_it(auth_client, door_on, late_on, fake_model):
-    late.saw_tick(timezone.now() - late.TICK_FRESH - timedelta(seconds=1))
-    fake_model["rounds"] = []
-    assert _sentences(_turn(auth_client, ASK)) == [late.NO_RUNNER]
-    assert not LateTask.objects.exists()
 
 
 def test_the_command_records_the_tick(household_user, late_on, monkeypatch):
@@ -923,22 +600,6 @@ def test_a_round_runs_at_most_two_calls(household_user, late_on, monkeypatch):
     late.run_due(lambda: m.FakeModel([three_at_once, m.say("Done.")]))
     calls = list(AgentTurn.objects.get().tool_calls.values_list("tool", "guard"))
     assert ("web_search", "budget") in calls and ran == []
-
-
-def test_the_daily_allowance_counts_searches(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    from llm import client as llm_client
-
-    llm_client.record(
-        household=household_user.household,
-        feature=late.SEARCH_FEATURE,
-        model="x",
-        user=household_user,
-        cost_estimate_micro_usd=late.DAILY_MICRO_USD,
-    )
-    fake_model["rounds"] = []
-    assert _sentences(_turn(auth_client, ASK)) == [late.SPENT]
 
 
 # -- review 2026-11-20, item E: a hard stop, taint kept across runs, one claim, one slot ---------
@@ -1230,25 +891,6 @@ def test_an_expired_line_that_was_claimed_but_never_said_is_still_blanked(househ
     line.refresh_from_db()
     task.refresh_from_db()
     assert line.text == "" and task.answer == ""
-
-
-def test_anything_pending_stores_no_web_text_on_the_turn(
-    auth_client, household_user, door_on, late_on, fake_model
-):
-    from agents.graph.state import OUTSIDE_REPLY_STUB
-    from agents.models import AgentCheckpoint
-
-    _tainted_line(household_user)
-    events = _turn(auth_client, "anything pending?")
-    assert _sentences(events) == [PLANTED]  # said to him
-    turn = AgentTurn.objects.get()
-    assert turn.final_text == OUTSIDE_REPLY_STUB
-    kept = json.dumps(
-        [turn.final_text, turn.history, [c.state for c in AgentCheckpoint.objects.all()]],
-        default=str,
-    )
-    assert "made-up museum" not in kept
-    assert OwedLine.objects.get().text == "" and OwedLine.objects.get().delivered_at is not None
 
 
 def test_the_give_up_path_blanks_a_crashed_attempts_answer(household_user, late_on):
