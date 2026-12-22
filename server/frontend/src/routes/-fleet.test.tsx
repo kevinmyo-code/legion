@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+import { formatDay } from '@/lib/figures'
 import { seedAspects } from '@/test/aspects-seed'
 import { createEngine } from '@/test/engine'
 import { renderApp } from '@/test/render-app'
@@ -51,7 +52,8 @@ describe('at workbench width', () => {
   })
 
   test('a seeded maintenance interval is called a guess and an estimate; a confirmed one is not', async () => {
-    renderApp('/fleet', engineWith())
+    const engine = engineWith()
+    renderApp('/fleet', engine)
     const schedule = await waitForSection('Maintenance schedule')
     const rotation = (await within(schedule).findByRole('cell', { name: 'Tire rotation' })).closest('tr') as HTMLElement
     expect(within(rotation).getByText('Every 7,500 miles')).toBeInTheDocument()
@@ -62,7 +64,9 @@ describe('at workbench width', () => {
     expect(within(oil).queryByText('estimate')).not.toBeInTheDocument()
     expect(within(oil).getByText('Confirmed by you')).toBeInTheDocument()
     // Matched by name against the vehicle's own history, never inferred.
-    expect(within(oil).getByText(/Aug|Sep|Oct|Jul/)).toBeInTheDocument()
+    const daily = engine.tables['fleet/vehicles'].find((row) => row.name === 'Daily')!
+    const service = engine.tables['fleet/service_history'].find((row) => row.vehicle_id === daily.id && row.service_name === 'Oil change')!
+    expect(within(oil).getByText(formatDay(String(service.service_date)))).toBeInTheDocument()
     const cabin = within(schedule).getByRole('cell', { name: 'Cabin air filter' }).closest('tr') as HTMLElement
     expect(within(cabin).getByText('Marked never done')).toBeInTheDocument()
   })
