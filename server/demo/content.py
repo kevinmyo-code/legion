@@ -133,9 +133,11 @@ _SECTION_MEDIA = _obj(
     {
         **_CLIP_FILES,
         "note": _STR,
+        # True puts the media right under the intro instead of after the parts.
+        "lead": {"type": "boolean"},
         "models": {"type": "array", "items": _MODEL_3D, "maxItems": MAX_MODELS},
     },
-    optional=("video", "poster", "captions", "note", "models"),
+    optional=("video", "poster", "captions", "note", "lead", "models"),
 )
 
 # The "Projects" strip near the top (Kevin, 2026-11-05): one line each. `href` is an anchor on
@@ -152,7 +154,7 @@ RESERVED_SECTION_IDS = (
 
 # The page's section palettes (Kevin, 2026-11-22: a different feel per section): the
 # page blends to a section's palette as it scrolls in. Named in `index.css` (`[data-theme]`).
-SECTION_THEMES = ("legion", "ledger", "midcon", "aw4", "shop")
+SECTION_THEMES = ("legion", "ledger", "midcon", "aw4", "shop", "otto")
 # A mark the orb takes on beside a section (Kevin, 2026-11-22: the orb becomes the finance voice
 # demo's Q at its section). Only a letter drawn from a system font: no logo file is shipped.
 # "larkspur": the made-up shop's own mark (a pine and a larkspur spike, drawn by the page).
@@ -162,31 +164,7 @@ ORB_MARKS = ("q", "larkspur")
 # says where it goes.
 SECTION_WIDGETS = ("store_rep",)
 
-# A project section below LEGION's (Kevin, 2026-11-05: the second project). The same shape as
-# `legion`, plus the `id` the strip's anchor points at, an optional media slot, an optional link
-# out to a live demo (https only: the page opens it in a new tab), a palette and an orb mark.
-_PROJECT_SECTION = _obj(
-    {
-        "id": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,39}$",
-            "not": {"enum": list(RESERVED_SECTION_IDS)},
-        },
-        "title": _STR,
-        "intro": _STR,
-        "diagram_svg": _STR,
-        "diagram_caption": _STR,
-        "parts": {"type": "array", "items": _TITLE_BODY},
-        "media": _SECTION_MEDIA,
-        "link": _obj({"href": {"type": "string", "pattern": r"^https://\S+\Z"}, "label": _STR}),
-        "theme": {"enum": list(SECTION_THEMES)},
-        "orb_mark": {"enum": list(ORB_MARKS)},
-        "widget": {"enum": list(SECTION_WIDGETS)},
-    },
-    optional=("diagram_svg", "diagram_caption", "media", "link", "theme", "orb_mark", "widget"),
-)
-
-# A part of the LEGION section: its words, and (optionally) the headings of the diagram boxes it is
+# A part of a section: its words, and (optionally) the headings of the diagram boxes it is
 # about, which the page lights as the part's step comes up (Kevin, 2026-11-22: the words move with
 # the diagram's highlights). A heading the diagram does not have lights nothing; the page then
 # falls back to the layer at the part's share of the way through.
@@ -201,9 +179,38 @@ _LIGHTS = {
 # (blind review D2, 2026-11-22).
 MAX_SHORT = 160
 _SHORT = {"type": "string", "minLength": 1, "maxLength": MAX_SHORT, "pattern": r"\S"}
-_LEGION_PART = _obj(
+_PART = _obj(
     {"title": _STR, "body": _STR, "lights": _LIGHTS, "short": _SHORT},
     optional=("lights", "short"),
+)
+
+# A project section below LEGION's (Kevin, 2026-11-05: the second project). The same shape as
+# `legion`, plus the `id` the strip's anchor points at, an optional media slot, an optional link
+# out to a live demo (https only: the page opens it in a new tab), a palette and an orb mark.
+_PROJECT_SECTION = _obj(
+    {
+        "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,39}$",
+            "not": {"enum": list(RESERVED_SECTION_IDS)},
+        },
+        "title": _STR,
+        # The section's word in the page's header line; without it, the header does not list it.
+        "nav": _STR,
+        "intro": _STR,
+        "diagram_svg": _STR,
+        "diagram_caption": _STR,
+        # Parts that name `lights` turn the diagram into the pinned stage LEGION's section uses.
+        "parts": {"type": "array", "items": _PART},
+        "media": _SECTION_MEDIA,
+        "link": _obj({"href": {"type": "string", "pattern": r"^https://\S+\Z"}, "label": _STR}),
+        "theme": {"enum": list(SECTION_THEMES)},
+        "orb_mark": {"enum": list(ORB_MARKS)},
+        "widget": {"enum": list(SECTION_WIDGETS)},
+    },
+    optional=(
+        "nav", "diagram_svg", "diagram_caption", "media", "link", "theme", "orb_mark", "widget",
+    ),  # fmt: skip
 )
 
 # "Quality for voice agents" inside the LEGION section (Kevin, 2026-11-22): a few figures and the
@@ -257,7 +264,7 @@ CONTENT_SCHEMA: dict = _obj(
                 "intro": _STR,
                 "diagram_svg": _STR,
                 "diagram_caption": _STR,
-                "parts": {"type": "array", "items": _LEGION_PART},
+                "parts": {"type": "array", "items": _PART},
                 "quality": _QUALITY,
             },
             optional=("diagram_svg", "diagram_caption", "quality"),

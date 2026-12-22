@@ -402,6 +402,18 @@
     --rc-glow-2: #d97706;
     --rc-glow-3: #9a3412;
 }
+/* "otto": the Otto app's own page, ink and jade call block, with its amber lamp as the glow.
+   Contrast (glow at 22%): ink 12:1, meta 5.8:1, accent 4.7:1. */
+.recruiter[data-page-theme="otto"] {
+    --rc-paper: #eaefec;
+    --rc-ink: #0f1513;
+    --rc-meta: #414c49;
+    --rc-rule: #d5ddd9;
+    --rc-accent: #14634e;
+    --rc-glow-1: #1e8469;
+    --rc-glow-2: #f5a524;
+    --rc-glow-3: #7fc4b0;
+}
 @media (prefers-reduced-motion: reduce) {
     .recruiter[data-page-theme] {
         transition-duration: 200ms;
