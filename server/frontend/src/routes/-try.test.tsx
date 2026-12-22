@@ -1011,6 +1011,31 @@ describe('/try: the Projects strip and project sections (Kevin, 2026-11-05)', ()
     expect(section.closest('.recruiter')).toHaveAttribute('data-page-theme', 'legion')
   })
 
+  test('a project section may lead with its video, move its diagram and join the header (Kevin, 2026-12-22)', async () => {
+    const engine = visitor()
+    const content = withProjects({ lead: true, video: 'fake.mp4', note: 'A fake clip.' })
+    delete content.legion
+    content.projects = [{ title: 'Fake two', line: 'A fake dashboard.', href: '#fake-two' }]
+    content.project_sections![0] = {
+      ...content.project_sections![0],
+      nav: 'Fake nav',
+      theme: 'otto',
+      diagram_svg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="10" y="10" width="80" height="40"/><text x="20" y="30">Fake box</text></svg>',
+      diagram_caption: 'A fake diagram.',
+      parts: [{ title: 'Fake refresh', body: 'Every fake minute.', lights: ['Fake box'] }],
+    }
+    engine.demo.content = content
+    renderApp('/try', engine, 'workbench')
+    const section = await screen.findByRole('region', { name: 'Fake two' })
+    expect(section).toHaveAttribute('data-theme', 'otto')
+    expect(section).toHaveAttribute('data-pinned', 'true')
+    expect(follows(within(section).getByText('A fake clip.'), within(section).getAllByText(/Every fake minute/)[0])).toBe(true)
+    const header = screen.getByRole('navigation', { name: 'On this page' })
+    expect(within(header).getByRole('link', { name: 'Fake nav' })).toHaveAttribute('href', '#fake-two')
+    expect(within(header).queryByRole('link', { name: 'LEGION' })).not.toBeInTheDocument()
+  })
+
   test("the LEGION section's quality block: figures as tiles, then the checks (Kevin, 2026-11-22)", async () => {
     const engine = visitor()
     const content = withProjects()

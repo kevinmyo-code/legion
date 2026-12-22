@@ -103,7 +103,7 @@ export function useOrbPlace(): OrbPlace {
   )
 }
 
-const THEMES: readonly SectionTheme[] = ['legion', 'ledger', 'midcon', 'aw4', 'shop']
+const THEMES: readonly SectionTheme[] = ['legion', 'ledger', 'midcon', 'aw4', 'shop', 'otto']
 
 /**
  * The palette and the orb's mark follow the section at the middle of the screen (each section has

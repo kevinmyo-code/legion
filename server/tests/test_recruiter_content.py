@@ -562,6 +562,26 @@ def test_a_project_section_may_hold_the_store_rep_with_its_mood_and_mark():
         assert found and found[0].startswith(f"project_sections/0/{key}"), (key, found)
 
 
+def test_a_project_section_may_lead_with_its_video_and_move_its_diagram():
+    """Kevin, 2026-12-22: Otto takes LEGION's place, so its section can do what LEGION's did."""
+    content = fake_content() | fake_projects()
+    section = content["project_sections"][0]
+    section.update(nav="Fake", theme="otto")
+    section["media"] = {"lead": True, "video": "fake.mp4", "poster": "fake.jpg"}
+    section["parts"][0].update(lights=["Fake engine"], short="Fewer fake words.")
+    assert problems(content) == []
+    for where, key, bad in (
+        (section, "nav", 3),
+        (section["media"], "lead", "yes"),
+        (section["parts"][0], "lights", "Fake engine"),
+        (section["parts"][0], "short", "x" * 161),
+    ):
+        good = where[key]
+        where[key] = bad
+        assert problems(content), key
+        where[key] = good
+
+
 def test_a_legion_part_may_name_the_diagram_boxes_it_lights():
     """Kevin, 2026-11-22: the words move with the diagram's highlights."""
     content = fake_content() | fake_projects()

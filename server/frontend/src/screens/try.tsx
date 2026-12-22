@@ -586,6 +586,7 @@ function Sections({ content, access, ask = true }: { content: DemoContent; acces
         <nav aria-label="On this page" className="rc-caps">
           {projects.length > 0 && <a href="#projects">Projects</a>}
           {content.legion && <a href="#legion">LEGION</a>}
+          {projectSections.map((section) => section.nav && <a key={section.id} href={`#${section.id}`}>{section.nav}</a>)}
           {hasPhone && <a href="#phone">Phone</a>}
           {work && <a href="#work">Work</a>}
           <a href="#experience">Experience</a>
@@ -849,8 +850,10 @@ function ProjectsStrip({ projects, side }: { projects: DemoProject[]; side?: Orb
 
 /** A project after LEGION's: the same parts as the LEGION section, plus its media slot. */
 function ProjectSection({ section, side }: { section: DemoProjectSection; side?: OrbSide }) {
+  const media = section.media && <Media media={section.media} title={section.title} />
+  const scene = Boolean(section.diagram_svg) && section.parts.some((part) => part.lights?.length)
   return (
-    <Section id={section.id} title={section.title} side={side} theme={section.theme} mark={section.orb_mark}>
+    <Section id={section.id} title={section.title} side={side} pinned={scene} theme={section.theme} mark={section.orb_mark}>
       <p>{section.intro}</p>
       {section.link && (
         <p className="rc-demo-link">
@@ -863,8 +866,14 @@ function ProjectSection({ section, side }: { section: DemoProjectSection; side?:
       {/* A live demo this page draws itself (Kevin, 2026-11-22: the store rep as its own section),
           right under the pitch so its control is the first thing to tap. */}
       {section.widget === 'store_rep' && <StoreRepSection />}
-      {section.diagram_svg && <Diagram svg={section.diagram_svg} caption={section.diagram_caption ?? ''} />}
-      {section.parts.length > 0 && (
+      {section.media?.lead && media}
+      {section.diagram_svg &&
+        (scene ? (
+          <LegionScene svg={section.diagram_svg} caption={section.diagram_caption ?? ''} parts={section.parts} lead={runIn} />
+        ) : (
+          <Diagram svg={section.diagram_svg} caption={section.diagram_caption ?? ''} />
+        ))}
+      {!scene && section.parts.length > 0 && (
         <div className="rc-runin">
           {section.parts.map((part) => (
             <p key={part.title}>
@@ -873,7 +882,7 @@ function ProjectSection({ section, side }: { section: DemoProjectSection; side?:
           ))}
         </div>
       )}
-      {section.media && <Media media={section.media} title={section.title} />}
+      {!section.media?.lead && media}
     </Section>
   )
 }
