@@ -933,11 +933,6 @@ def test_a_household_without_a_folder_records_not_set_up(
     assert entry["sentence"] == "The statements folder is not set up."
 
 
-def test_the_crontab_runs_drive_statements_every_six_hours():
-    crontab = Path(__file__).resolve().parents[2] / "deploy" / "crontab"
-    assert "0 */6 * * * python manage.py drive_statements" in crontab.read_text().splitlines()
-
-
 def test_the_gemini_key_is_a_cloud_run_secret():
     import importlib.util
 

@@ -18,14 +18,8 @@ import pytest
 from agents.voice import wait_lines as w
 from assistant import fillers
 
-CASCADE_KT = (
-    Path(__file__).resolve().parents[2]
-    / "app/src/main/java/com/kevin/legion/service/cascade"
-)
-TIMING_KT = CASCADE_KT / "FillerTiming.kt"
-WAIT_KT = CASCADE_KT / "WaitFillers.kt"
 # The fixed lines' one list (#521 T2a): the phone's `FixedLinesTest` pins its lists to it.
-LINES_JSON = Path(__file__).resolve().parents[2] / "app/src/main/assets/fixed_clips/lines.json"
+LINES_JSON = Path(__file__).resolve().parent / "fixtures/android/fixed_clips_lines.json"
 
 
 def _slot(name: str) -> tuple[str, ...]:
@@ -34,46 +28,7 @@ def _slot(name: str) -> tuple[str, ...]:
     return tuple(r["text"] for r in rows if r["slot"] == name)
 
 
-def _const(path: Path, name: str) -> int:
-    """`const val <name> = 1_234` from a Kotlin file, underscores dropped."""
-    found = re.search(rf"const val {name}\s*=\s*([\d_]+)", path.read_text(encoding="utf-8"))
-    assert found is not None, f"{name} is gone from {path.name}: the phone's rule moved"
-    return int(found.group(1).replace("_", ""))
-
-
 # ---- the phone is the source of these numbers --------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "ours,theirs",
-    [
-        (w.FIRST_GAP_MS, "FIRST_WAIT_GAP_MS"),
-        (w.NEXT_GAP_MS, "NEXT_WAIT_GAP_MS"),
-        (w.SPACING_MS, "SPACING_MS"),
-        (w.MAX_PER_TURN, "MAX_PER_TURN"),
-    ],
-)
-def test_every_timing_is_the_phones(ours, theirs):
-    assert ours == _const(TIMING_KT, theirs)
-
-
-@pytest.mark.parametrize(
-    "ours,theirs", [(w.MIN_CLIP_MS, "MIN_CLIP_MS"), (w.MAX_CLIP_MS, "MAX_CLIP_MS")]
-)
-def test_the_clip_window_is_the_phones(ours, theirs):
-    assert ours == _const(WAIT_KT, theirs)
-
-
-@pytest.mark.parametrize(
-    "ours,theirs",
-    [
-        (w.FIRST_AUDIO_MS, "CLOUD_FIRST_AUDIO_MS"),
-        (w.MAX_HOLD_MS, "MAX_HOLD_MS"),
-        (w.STALE_MS, "STALE_MS"),
-    ],
-)
-def test_the_hold_in_front_of_the_answer_is_the_phones(ours, theirs):
-    assert ours == _const(CASCADE_KT / "DeadAir.kt", theirs)
 
 
 def test_nothing_is_held_before_the_answers_speech_is_asked_for():
@@ -109,64 +64,6 @@ def test_the_acknowledgement_says_the_phones_backchannel_words():
     # nothing, which is why every turn of theirs can have one.
     assert _slot("ack"), "lines.json has no acknowledgements: the phone's words are the source"
     assert _slot("ack") == fillers.ACK
-
-
-def test_the_closing_chime_is_the_phones():
-    """The web's chime (`frontend/src/assistant/cascade-words.ts`) against the phone's
-    (`service/ListenCue.kt`). The web test cannot read a file (that project builds for a browser and
-    has no `@types/node`), so the drift guard lives here, where reading Kotlin is already the habit.
-    It was a single 150 ms 880 Hz tone at half gain until 2026-11-24."""
-    kt = (CASCADE_KT.parent / "ListenCue.kt").read_text(encoding="utf-8")
-    ts = (
-        Path(__file__).resolve().parents[1] / "frontend/src/assistant/cascade-words.ts"
-    ).read_text(encoding="utf-8")
-    notes = (
-        "CLOSE_HIGH_HZ",
-        "CLOSE_HIGH_SEC",
-        "CLOSE_GAP_SEC",
-        "CLOSE_LOW_HZ",
-        "CLOSE_LOW_SEC",
-        "CLOSE_EDGE_SEC",
-    )
-    for name in notes:
-        phone = re.search(rf"const val {name} = ([\d_.]+)", kt)
-        web = re.search(rf"const {name} = ([\d_.]+)", ts)
-        assert phone is not None, f"{name} is gone from ListenCue.kt: the phone's chime moved"
-        assert web is not None, f"{name} is gone from cascade-words.ts"
-        assert float(phone.group(1)) == float(web.group(1)), name
-    # The gain too: the phone's `EARCON_GAIN`, which the web spells the same. Compared as a NUMBER
-    # like the six above, so writing one side as 0.250 does not fail it for no reason.
-    phone_gain = re.search(r"private const val EARCON_GAIN = ([\d.]+)", kt)
-    web_gain = re.search(r"const EARCON_GAIN = ([\d.]+)", ts)
-    assert phone_gain is not None, "EARCON_GAIN is gone from ListenCue.kt"
-    assert web_gain is not None, "EARCON_GAIN is gone from cascade-words.ts"
-    assert float(phone_gain.group(1)) == float(web_gain.group(1))
-
-
-def test_the_goodbye_skip_knows_the_phones_farewell_words():
-    kt = (CASCADE_KT.parent / "Farewells.kt").read_text(encoding="utf-8")
-    found = re.search(r"val FAREWELLS: List<String> = listOf\((.*?)\n    \)", kt, re.S)
-    assert found is not None, "Farewells.FAREWELLS moved: the phone's words are the source"
-    assert tuple(re.findall(r'"([^"]+)"', found.group(1))) == fillers.FAREWELLS
-
-
-@pytest.mark.parametrize(
-    "ours,theirs",
-    [
-        (fillers._FILLER_LEADS, "FILLER_LEADS"),
-        (fillers._ASSENT_LEADS, "ASSENT_LEADS"),
-        (fillers._THANKS, "THANKS"),
-        (fillers._TAILS, "TAILS"),
-    ],
-)
-def test_the_courtesy_taken_off_a_goodbye_is_the_phones(ours, theirs):
-    # The lists `Farewells.withoutCourtesy` strips, not only the farewells themselves: holding one
-    # as a flat set of single words is what made "see you" lose its "you" and stop being a goodbye.
-    kt = (CASCADE_KT.parent / "Farewells.kt").read_text(encoding="utf-8")
-    # `[^)]*`, not `.*?\n    \)`: TAILS is written on one line and the rest over several.
-    found = re.search(rf"val {theirs}: List<String> = listOf\(([^)]*)\)", kt, re.S)
-    assert found is not None, f"Farewells.{theirs} moved: the phone's words are the source"
-    assert tuple(re.findall(r'"([^"]+)"', found.group(1))) == ours
 
 
 @pytest.mark.parametrize(

@@ -232,16 +232,3 @@ def test_a_past_chat_range_a_year_back_but_a_week_before_today_gets_the_turns_ye
 )
 def test_a_past_chat_range_that_is_not_plainly_a_year_slip_is_left_alone(args, words):
     assert d.past_chat_year(args, words, DEC_2) is None
-
-
-@pytest.mark.django_db
-def test_a_last_week_search_with_the_wrong_year_runs_on_the_turns_year_and_says_so(seeded):
-    # Tuesday 2026-03-10 locally: a week back is 2026-03-03. The model asked for 2025.
-    model = m.FakeModel(
-        [m.call("search_past_chats", {"since": "2025-03-03"}), m.say("Nothing yet.")]
-    )
-    seen = _turn(seeded, "what did we talk about last week", model)
-    assert seen[0]["name"] == "search_past_chats"
-    assert seen[0]["args"] == {"since": "2026-03-03"}
-    response = model.requests[1].contents[-1]["parts"][0]["functionResponse"]["response"]
-    assert "the year of today's date" in response["message"]

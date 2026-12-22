@@ -21,13 +21,9 @@ live in one `EngineTool` below; `/mcp`'s `tools/list` and `tools/call` read
   answers with 405.
 - **The legacy memory tables are excluded** from the generic record tools (ticket 06
   sub-question 2, Kevin 2026-10-02): `read_records` and `write_record` never touch `memories`,
-  `companion_memories` or `memory_audit`. **AMENDED 2026-11-05 (Kevin, ADR 0075):** *"centralized
-  memory"*, and *"claude can write too"*. Memory v2 (`member_memories`) IS reachable, through four
-  named tools only (`recall_memory`, `list_memories`, `remember`, `forget_memory`), each going
-  through `member_memory.service`, and their past chats through `search_past_chats` (issue #489,
-  `member_memory.past_chats`): the member's own private memories and the household's shared
-  ones, never another member's, never a recruiter, never the work laptop's token. The ID vault
-  has no tool at all (ADR 0076).
+  `companion_memories` or `memory_audit`. Memory v2's tools left with `member_memory` in the
+  demo-only prune (2026-12-16); its tables stay in the database, untouched. The ID vault has no
+  tool at all (ADR 0076).
 - **No ingestion tool** (ticket 07, Kevin 2026-10-02): nothing here submits a
   document to the gate, until the statement CSV format exists.
 - **No third-party content** (section 7): mail never reaches the server, so no
@@ -35,8 +31,8 @@ live in one `EngineTool` below; `/mcp`'s `tools/list` and `tools/call` read
 - **A write tool refuses a read-scoped token in words** before it runs
   (`household.permissions.write_refusal`), and so does every write tool for a
   recruiter (ADR 0068), whatever credential it carries.
-- **No write in a turn that read third-party text** (2026-11-13): after `web_search`,
-  `brief_latest` or `github_status` in the same turn, a write tool is refused in words and
+- **No write in a turn that read third-party text** (2026-11-13): after `web_search`
+  or `github_status` in the same turn, a write tool is refused in words and
   nothing changes (`assistant.read_through.write_refusal`), so an instruction planted in an
   issue title or a web page cannot delete a row. Reads still run. Every tool says `writes`;
   none defaults.
@@ -74,7 +70,6 @@ from diagrams.catalogue import ALL_VIEW_IDS as DIAGRAM_VIEW_IDS
 from diagrams.catalogue import HIGHLIGHT_MAX as DIAGRAM_HIGHLIGHT_MAX
 from diagrams.catalogue import VIEWS as DIAGRAM_VIEWS
 from diagrams.catalogue import view_words as diagram_view_words
-from engine_mcp import body_coach_tools as coach
 from engine_mcp import cards
 from engine_mcp.dispatch import RouteNotFound, call_route
 from engine_mcp.models import Outcome
@@ -1120,7 +1115,7 @@ ODOMETER_SOURCE_WORDS = {
 
 
 def _next_service(request, args) -> ToolResult:
-    from brief.maintenance import latest_odometer, schedule_status
+    from api.maintenance import latest_odometer, schedule_status
 
     try:
         today = _parse_day(args["date"], "date") if args.get("date") else _household_today(request)
@@ -1269,7 +1264,6 @@ def _since_words(a: dict) -> str:
     """", plus -$433.93 of bank-feed transactions since", or "" with none."""
     if not a["fact_since_count"]:
         return ""
-    from brief.compose import money
 
     kind = (
         "bank-feed transactions"
@@ -1277,24 +1271,23 @@ def _since_words(a: dict) -> str:
         else "verified transactions"
     )
     after = "dated after it" if a["anchor"] == "bank" else "since"
-    return f", plus {money(a['fact_since_cents'], a['currency'])} of {kind} {after}"
+    return f", plus {_dollars(a['fact_since_cents'], a['currency'])} of {kind} {after}"
 
 
 def _now_words(request, a: dict) -> str:
     """"Now: -$345.43 (statement balance $88.50 on Tue Oct 6, 2026, verified,
     plus -$433.93 of bank-feed transactions since)". The figure first, the
     anchor second. A credit account says what is owed."""
-    from brief.compose import money
 
     c = a["currency"]
     current = a["current_cents"]
     credit = a["anchor"] == "bank" and a["bank"]["type"] == "credit"
     if credit:
         figure = (
-            f"{money(-current, c)} owed" if current <= 0 else f"{money(current, c)} in credit"
+            f"{_dollars(-current, c)} owed" if current <= 0 else f"{_dollars(current, c)} in credit"
         )
     else:
-        figure = money(current, c)
+        figure = _dollars(current, c)
     # The anchor's own figure is repeated only when something moved since it;
     # otherwise it IS the Now figure and saying it twice invites a mix-up.
     moved = bool(a["fact_since_count"])
@@ -1306,28 +1299,27 @@ def _now_words(request, a: dict) -> str:
         if credit:
             source = "the bank's own figure"
             if moved:
-                source += f" of {money(bank['current_cents'], c)} owed"
+                source += f" of {_dollars(bank['current_cents'], c)} owed"
             source += f" {when}"
             if bank["available_cents"] is not None:
-                source += f", {money(bank['available_cents'], c)} of credit available"
+                source += f", {_dollars(bank['available_cents'], c)} of credit available"
         else:
             source = "the bank's own balance"
             if moved:
-                source += f" of {money(bank['current_cents'], c)}"
+                source += f" of {_dollars(bank['current_cents'], c)}"
             source += f" {when}"
             if bank["available_cents"] is not None:
-                source += f", {money(bank['available_cents'], c)} available"
+                source += f", {_dollars(bank['available_cents'], c)} available"
     else:
         source = "statement balance"
         if moved:
-            source += f" {money(a['statement_closing_cents'], c)}"
+            source += f" {_dollars(a['statement_closing_cents'], c)}"
         source += f" on {_long_date(a['statement_period_end'])}, verified"
     return f"Now: {figure} ({source}{_since_words(a)})"
 
 
 def _account_balances(request, args) -> ToolResult:
     from api.ledger_balances import account_balances
-    from brief.compose import money
 
     found = account_balances(request, args.get("account"))
     if not found:
@@ -1373,16 +1365,17 @@ def _account_balances(request, args) -> ToolResult:
             )
             said.append(
                 f"{since}, {a['unverified_since_count']} UNVERIFIED transaction(s) net "
-                f"{money(a['unverified_since_cents'], c)}: no gate checked them."
+                f"{_dollars(a['unverified_since_cents'], c)}: no gate checked them."
             )
         if a["pending_count"]:
             said.append(
                 f"{a['pending_count']} charge(s) logged by hand as pending, not confirmed by the "
-                f"bank, net {money(a['pending_cents'], c)}."
+                f"bank, net {_dollars(a['pending_cents'], c)}."
             )
         if anchored and (a["unverified_since_count"] or a["pending_count"]):
             said.append(
-                f"With those included the figure would be {money(a['with_unverified_cents'], c)}, "
+                "With those included the figure would be "
+                f"{_dollars(a['with_unverified_cents'], c)}, "
                 f"which is UNVERIFIED; say so whenever you say it."
             )
         elif not anchored and (a["unverified_since_count"] or a["pending_count"]):
@@ -1431,13 +1424,12 @@ REPLAY_AS = "replay_as"
 
 def net_cash_spoken(request, cash: dict) -> str:
     """The net cash figure as one spoken sentence, or "" when there is no figure to say."""
-    from brief.compose import money
 
     if not cash.get("available") or cash.get("net_cents") is None:
         return ""
     stale = cash.get("as_of") is not None and _now() - cash["as_of"] > NET_CASH_STALE
     said = (
-        f"Net cash is {money(cash['net_cents'], cash['currency'])}, "
+        f"Net cash is {_dollars(cash['net_cents'], cash['currency'])}, "
         f"{_bank_as_of_words(request, cash.get('as_of'))}."
     )
     return said + (" That is more than a day old." if stale else "")
@@ -1446,7 +1438,6 @@ def net_cash_spoken(request, cash: dict) -> str:
 def _net_cash_words(request, cash: dict) -> str:
     """The net cash lead for `account_balances`, or "" when nothing is linked
     to the bank feed (no checking or card record at all: nothing to say)."""
-    from brief.compose import money
 
     if not cash["parts"] and not cash["missing"]:
         return ""
@@ -1458,7 +1449,7 @@ def _net_cash_words(request, cash: dict) -> str:
     c = cash["currency"]
     as_of = cash["as_of"]
     said = [
-        f"Net cash now: {money(cash['net_cents'], c)} ({c}), "
+        f"Net cash now: {_dollars(cash['net_cents'], c)} ({c}), "
         f"{_bank_as_of_words(request, as_of)}. Asked how much he has, this is the figure to "
         f"give first, with its as-of time."
     ]
@@ -1470,7 +1461,7 @@ def _net_cash_words(request, cash: dict) -> str:
     )
     pending = cash["pending_cents"] or 0
     if pending:
-        said.append(f"Of which pending at the bank: {money(pending, c)}.")
+        said.append(f"Of which pending at the bank: {_dollars(pending, c)}.")
     said.append(
         "The per-account lines below are each bank's own balance; a card's owed figure there "
         "leaves out its pending charges, which net cash counts."
@@ -1484,7 +1475,6 @@ def _net_cash_words(request, cash: dict) -> str:
 
 
 def _grocery_spend(request, args) -> ToolResult:
-    from brief.compose import money
     from household.tenancy import scoped
     from legacy.models.pantry import Receipt
 
@@ -1539,12 +1529,12 @@ def _grocery_spend(request, args) -> ToolResult:
     for row in rows:
         c = row["currency"]
         text = (
-            f"{c}: {money(row['total_cents'], c)} across {row['receipts']} receipt(s), "
+            f"{c}: {_dollars(row['total_cents'], c)} across {row['receipts']} receipt(s), "
             f"{row['first'].isoformat()} to {row['last'].isoformat()}."
         )
         if row["unverified_receipts"]:
             text += (
-                f" {money(row['unverified_cents'], c)} of that, on {row['unverified_receipts']} "
+                f" {_dollars(row['unverified_cents'], c)} of that, on {row['unverified_receipts']} "
                 f"receipt(s), is UNVERIFIED: those receipts could not be checked against their "
                 f"own printed numbers. Say the total is not confirmed."
             )
@@ -1949,6 +1939,15 @@ def _monthly_spend(request, args) -> ToolResult:
 # =============================================================================
 
 
+def _dollars(cents: int, currency: str = "USD") -> str:
+    """Integer cents to words, with no float on the way (section 4 rule 3): "$1,234.56", or
+    "EUR 1,234.56" for another currency. Was `brief.compose.money`."""
+    sign = "-" if cents < 0 else ""
+    whole, part = divmod(abs(cents), 100)
+    symbol = "$" if currency == "USD" else f"{currency} "
+    return f"{sign}{symbol}{whole:,}.{part:02d}"
+
+
 def _money(cents: int, currency: str = "USD") -> str:
     sign = "-" if cents < 0 else ""
     cents = abs(cents)
@@ -2193,174 +2192,6 @@ def _budgets(request, args) -> ToolResult:
     return ok(" ".join(parts), structured=body, card=cards.safe(cards.budget_pace_card, body))
 
 
-def _canvas_grades(request, args) -> ToolResult:
-    """The member's own Canvas grades (`grades/service.py`): Canvas's totals as stated, and with a
-    course named, each assignment's score and the group weights."""
-    from grades import service
-
-    reason = service.refusal(request)
-    if reason:
-        return refused(reason)
-    course = args.get("course")
-    if course:
-        try:
-            row = service.find_course(request, course)
-        except service.NotFound as exc:
-            return refused(exc.message) if exc.message.startswith("Nothing") else ok(exc.message)
-        body = service.course_dict(request, row)
-        return ok(
-            service.grades_words([body], detail=True),
-            structured={"results": [body]},
-            card=cards.safe(cards.grades_card, [body], _household_zone(request)),
-        )
-    rows = list(service.my_courses(request))
-    if not rows:
-        return ok(
-            "No Canvas grades are on file for you. That is a real empty result, not a failure to "
-            "read: the Canvas read stores them on its next run once your Canvas login is "
-            "connected from your own account.",
-            structured={"results": []},
-        )
-    bodies = [service.course_dict(request, row, with_assignments=False) for row in rows]
-    return ok(
-        service.grades_words(bodies, detail=False),
-        structured={"results": bodies},
-        card=cards.safe(cards.grades_card, bodies, _household_zone(request)),
-    )
-
-
-def _what_i_need(request, args) -> ToolResult:
-    """`grades.calculator.what_i_need` over the member's own course: worked out here, never
-    Canvas's figure, and an ESTIMATE in words when a drop rule or a mismatch makes it one."""
-    from grades import service
-    from grades.calculator import Refusal
-
-    reason = service.refusal(request)
-    if reason:
-        return refused(reason)
-    try:
-        body = service.need(
-            request,
-            args.get("course"),
-            args["target"],
-            assignment=args.get("assignment"),
-            group=args.get("group"),
-            others_at=args.get("others_at"),
-        )
-    except service.NotFound as exc:
-        return refused(exc.message if exc.message.startswith("Nothing") else
-                       f"Nothing was worked out. {exc.message}")
-    except Refusal as exc:
-        return refused(exc.message)
-    return ok(body["words"], structured=body)
-
-
-def _greeting_facts(request, args) -> ToolResult:
-    """The facts pack (`greeting/facts.py`, ADR 0091): the only things a greeting or check-in
-    may mention, each source facts, empty or unreadable. Read only; the same pack
-    `GET /api/greeting/facts` serves."""
-    from greeting import facts, service
-
-    reason = service.refusal(request)
-    if reason:
-        return refused(reason)
-    body = facts.pack(request)
-    return ok(facts.words(body), structured=body)
-
-
-def _local_day_window(request) -> dict:
-    """The household's local today as a date and as the instants it starts and ends, plus the
-    UTC offset now (never a zone id: CLAUDE.md section 1)."""
-    zone = _household_zone(request)
-    local = datetime.now(UTC).astimezone(zone)
-    today = local.date()
-    return {
-        "today": today.isoformat(),
-        "today_start": datetime.combine(today, time.min, tzinfo=zone).isoformat(),
-        "today_end": datetime.combine(today, time.max, tzinfo=zone).isoformat(),
-        "utc_offset_minutes": int(local.utcoffset().total_seconds() // 60),
-    }
-
-
-def _brief_latest(request, args) -> ToolResult:
-    """The signed-in member's latest daily brief, as written by `brief/compose.py`: the same row
-    `GET /api/brief/latest` serves, never rebuilt here. News is web text (ruling 06 of the
-    procedures map keeps web text out of a run trace), so its lines are not repeated."""
-    from django.utils import timezone as dj_timezone
-
-    from brief.build import age_sentence
-    from brief.models import Brief
-    from household.tenancy import scoped
-
-    window = _local_day_window(request)
-    brief = (
-        scoped(Brief, request).filter(user=request.user).order_by("-built_at").first()
-        if getattr(request.user, "is_authenticated", False)
-        else None
-    )
-    if brief is None:
-        return ok(
-            "No daily brief has been built for you yet, so there is none to read. That is a real "
-            "empty result, not a failure to read: the 05:00 job builds one, or Refresh on the "
-            "Brief page.",
-            structured={**window, "brief": None},
-        )
-    stale = brief.brief_date.isoformat() != window["today"]
-    head = (
-        f"Your latest daily brief is for {_long_date(brief.brief_date)}. "
-        f"{age_sentence(brief, dj_timezone.now())}"
-    )
-    if stale:
-        head += " It is not today's brief: nothing has been built for today yet."
-    paragraphs = [head]
-    # The event occurrences today's brief said (its Canvas tasks), by row id and start, so
-    # `morning_briefing` does not say them again. A brief from another day said its own day's.
-    events_said = [
-        {"event_id": item["event_id"], "starts_at": item.get("starts_at")}
-        for sec in (brief.sections or [])
-        for item in (sec.get("lines") or [])
-        if not stale and item.get("event_id")
-    ]
-    for note in brief.notes or []:
-        paragraphs.append(str(note))
-    sections = []
-    for sec in brief.sections or []:
-        key = sec.get("key")
-        sections.append({"key": key, "status": sec.get("status")})
-        if key == "news":
-            # A built News section is web text and stays out. One that was not built has no
-            # lines, only the engine's own sentence saying why (`brief/news.py`): that is said.
-            if sec.get("status") != "ok" and not sec.get("lines"):
-                paragraphs.append(f"News: not built. {sec.get('note') or ''}".strip())
-            else:
-                paragraphs.append(
-                    "News: not repeated here, because it is text from the web; it is on the "
-                    "Brief page."
-                )
-            continue
-        said = []
-        for item in sec.get("lines") or []:
-            text = item.get("text", "")
-            said.append(f"{text} (UNVERIFIED)" if item.get("unverified") else text)
-        if sec.get("note"):
-            said.append(f"({sec['note']})")
-        paragraphs.append(f"{sec.get('title', key)}: " + " ".join(said))
-    return ok(
-        "\n".join(paragraphs),
-        structured={
-            **window,
-            "brief": {
-                "brief_date": brief.brief_date.isoformat(),
-                "built_at": brief.built_at.isoformat(),
-                "trigger": brief.trigger,
-                "is_today": not stale,
-                "sections": sections,
-            },
-            "events_said": events_said,
-        },
-    )
-
-
 # =============================================================================
 # legion_docs: how LEGION is built, from its own public docs (Kevin, 2026-11-03)
 #
@@ -2519,90 +2350,17 @@ def _web_search(request, args) -> ToolResult:
 
 
 # =============================================================================
-# check_conditions: rivers, weather alerts, tropical storms, road closures and
-# satellite fire detections around a point (round 5, Kevin 2026-11-10). Public
-# agency feeds, read through `conditions/`; nothing stored. The point is the
-# caller's coordinates, a saved place's label, or the place labelled "home".
-# =============================================================================
-
-
-def _conditions_point(request, args):
-    """(lat, lon, words) or (None, None, refusal)."""
-    from household.tenancy import scoped
-    from legacy.models.places import Place
-
-    lat, lon = args.get("lat"), args.get("lon")
-    if (lat is None) != (lon is None):
-        return None, None, "Nothing was read. Give both lat and lon, or a saved place's name."
-    if lat is not None:
-        return float(lat), float(lon), "the given point"
-    label = (args.get("place") or "").strip() or "home"
-    # Places carry no owner column: every row is the household's (ADR 0052), so `scoped`.
-    place = (
-        scoped(Place, request)
-        .filter(deleted_at__isnull=True, label__iexact=label)
-        .first()
-    )
-    if place is None:
-        named = "No point was given and no saved place is labelled home" if not args.get(
-            "place"
-        ) else f"No saved place is labelled {label!r}"
-        return None, None, (
-            f"Nothing was read. {named}, so there is no point to check conditions at. Give a "
-            f"location or a saved place's name."
-        )
-    return place.latitude, place.longitude, f"the saved place {place.label!r}"
-
-
-def _check_conditions(request, args) -> ToolResult:
-    from conditions import report
-
-    lat, lon, where = _conditions_point(request, args)
-    if lat is None:
-        return refused(where)
-    kinds = list(dict.fromkeys(args.get("kinds") or report.KINDS))
-    text, structured = report.check(
-        lat, lon, kinds, where, severe_only=bool(args.get("severe_only"))
-    )
-    if all(s["status"] in ("failed", "not_configured") for s in structured["sections"]):
-        return failed(f"Nothing was read. {text}")
-    return ok(text, structured, card=cards.safe(cards.conditions_card, structured))
-
-
-# =============================================================================
 # github_status: read-only answers about the household's own GitHub repos (round 5,
 # Kevin 2026-11-10: "did the build pass", "what's open on legion"). `engine_mcp/github_status.py`.
 # GET only; "not configured" until LEGION_GITHUB_TOKEN and LEGION_GITHUB_REPOS are set.
 # =============================================================================
 
 
-def _board_status(request, args) -> ToolResult:
-    from board.tool import board_status
-
-    return board_status(request, args)
-
-
-def _lab_status(request, args) -> ToolResult:
-    from board.tool import lab_status
-
-    return lab_status(request, args)
-
-
-def _add_backlog_idea(request, args) -> ToolResult:
-    from board.tool import add_backlog_idea
-
-    return add_backlog_idea(request, args)
-
-
-BOARD_TOOLS: frozenset[str] = frozenset({"board_status", "lab_status", "add_backlog_idea"})
-
-
 def dark_tools() -> frozenset[str]:
     """Registry tools left out of every tool list while their switch is off, so a dark feature
-    changes no declaration anyone is sent."""
-    from board.flags import board_enabled
-
-    return frozenset() if board_enabled() else BOARD_TOOLS
+    changes no declaration anyone is sent. None today: the board's tools left with the board
+    (demo-only prune, 2026-12-16)."""
+    return frozenset()
 
 
 def _github_status(request, args) -> ToolResult:
@@ -2639,254 +2397,6 @@ def _run_procedure(request, args) -> ToolResult:
 
 
 # =============================================================================
-
-
-# =============================================================================
-# Memory v2 (ADR 0075, memory-and-vault ticket 02). Kevin, 2026-11-05: "centralized memory",
-# and "claude can write too". These four are the ONLY door from a tool into what the assistant
-# remembers; the legacy tables stay out of `read_records`/`write_record` (EXCLUDED_ASPECTS).
-# They call `member_memory.service`, the one place the privacy rule, the vault filter and the
-# hard delete live, which REST calls too: a business rule once, as for a routed write.
-# =============================================================================
-
-RECALL_USE_NOTE = (
-    "Build the answer on these memories only, quoting what they say; anything beyond them is a "
-    "guess and must be said as one. A memory is what the person said at the time, dated; a newer "
-    "fact on file wins over an older one. A line ending in \"a review suggests\" is still the "
-    "fact on file: say it, and mention that a newer version waits on the Memory screen; never "
-    "treat the suggestion as fact."
-)
-
-
-def _memory_door(request) -> ToolResult | None:
-    from member_memory import service
-
-    reason = service.refusal(request)
-    return refused(reason) if reason else None
-
-
-# How the assistant came to know a memory, a few words per row (2026-11-09), so "you told me" is
-# said only of a memory the person gave it. Same words as the phone's `MemoryWording.provenance`.
-_PROVENANCE = {
-    "phone": "you asked me to keep this",
-    "web": "you told me this",
-    "manual": "you added this",
-    "claude": "Claude saved this",
-    "consolidation": "noted from a chat",
-}
-
-
-def provenance(row: dict) -> str:
-    if row.get("from_conversation"):
-        return _PROVENANCE["consolidation"]
-    return _PROVENANCE.get(row.get("source") or "", _PROVENANCE["phone"])
-
-
-def _say_memory(row: dict) -> str:
-    who = "shared with the household" if row["shared"] else "private"
-    about = "" if row["about_you"] else ", about another member"
-    said = (
-        f"[{row['id']}] ({row['created_at'][:10]}, {row['kind']}, {who}{about}, "
-        f"{provenance(row)}) {row['text']}"
-    )
-    flag = row.get("pending_review")
-    if flag:
-        # memory-review ruling 02: the recall flag, said only when this row is recalled.
-        said += f" (a review suggests: {flag['after']}; confirm on the Memory screen)"
-    return said
-
-
-def _recall_memory(request, args) -> ToolResult:
-    from member_memory import scoring, service
-
-    door = _memory_door(request)
-    if door:
-        return door
-    query = (args.get("query") or "").strip()
-    best = service.recall(request, query, args.get("limit") or scoring.RECALL_LIMIT_DEFAULT)
-    from member_memory.review import pending_flags
-
-    flags = pending_flags(request, [s.memory for s in best])
-    rows = [service.as_dict(s.memory, request, flags=flags) for s in best]
-    if not rows:
-        said = f" for {query!r}" if query else ""
-        return ok(
-            f"No memory on file matches{said}. This is a real empty result: nothing remembered "
-            "bears on it. Say so and ask; never guess.",
-            structured={"memories": []},
-        )
-    lines = "\n".join(_say_memory(row) for row in rows)
-    return ok(
-        f"{len(rows)} memories, best match first. {RECALL_USE_NOTE}\n{lines}",
-        structured={"memories": rows},
-    )
-
-
-def _list_memories(request, args) -> ToolResult:
-    from member_memory import service
-
-    door = _memory_door(request)
-    if door:
-        return door
-    rows = [
-        service.as_dict(row, request)
-        for row in service.listing(request, kind=args.get("kind"), limit=args.get("limit") or 20)
-    ]
-    if not rows:
-        return ok(
-            "Nothing is remembered about you yet (a real empty result).",
-            structured={"memories": []},
-        )
-    lines = "\n".join(_say_memory(row) for row in rows)
-    return ok(
-        f"{len(rows)} memories, newest first. Each id can be passed to forget_memory.\n{lines}",
-        structured={"memories": rows},
-        card=cards.safe(cards.memories_card, rows),
-    )
-
-
-# Issue #489: what a search of past chats may be used for, said beside the hits (as #452 says it
-# in the start-of-chat note): past conversations, never facts from the record.
-PAST_CHATS_USE_NOTE = (
-    "These describe past conversations, not facts from the record: use them to say what was "
-    "talked about, and still call the tool before stating an appointment, a figure or any other "
-    "fact. Quote only what they say. Pass a hit's session to open that chat's saved lines when "
-    "the summary does not hold the detail."
-)
-
-
-def _chat_stamp(stamp, zone) -> str:
-    local = stamp.astimezone(zone)
-    return f"{local:%a} {local:%b} {local.day}, {local:%I:%M %p}".replace(" 0", " ")
-
-
-def _search_past_chats(request, args) -> ToolResult:
-    from member_memory import past_chats, summaries
-
-    door = _memory_door(request)
-    if door:
-        return door
-    zone = _household_zone(request)
-    query = (args.get("query") or "").strip()
-    session = (args.get("session") or "").strip()
-    if session:
-        chat = past_chats.open_chat(request, session, query=query)
-        if chat is None:
-            return ok(
-                "No chat of yours has that session: it was never saved, was forgotten, or is not "
-                "yours. Nothing was read.",
-                structured={"chat": None},
-            )
-        head = ""
-        if chat.summary is not None:
-            head = f"({_chat_stamp(chat.summary.ended_at, zone)}) {chat.summary.text}\n"
-        clipped = " Only part of it is shown, the lines that match first." if chat.clipped else ""
-        lines = "\n".join(chat.lines) or "(no saved lines of it can be read)"
-        return ok(
-            f"One past chat, its saved lines in order.{clipped} {PAST_CHATS_USE_NOTE}\n{head}"
-            f"{lines}",
-            structured={
-                "chat": {
-                    "session": session,
-                    "summary": summaries.as_dict(chat.summary) if chat.summary else None,
-                    "lines": chat.lines,
-                    "clipped": chat.clipped,
-                }
-            },
-        )
-    try:
-        since = past_chats.bound(args.get("since"), zone, end=False)
-        until = past_chats.bound(args.get("until"), zone, end=True)
-    except ValueError as exc:
-        return refused(f"Nothing was searched. {exc}")
-    hits = past_chats.search(
-        request,
-        query=query,
-        since=since,
-        until=until,
-        limit=args.get("limit") or past_chats.SEARCH_LIMIT_DEFAULT,
-    )
-    if not hits:
-        return ok(
-            "No past chat matches. This is a real empty result: no saved chat summary bears on "
-            "it. Say so and ask; never guess.",
-            structured={"chats": []},
-        )
-    rows = [past_chats.as_hit_dict(hit) for hit in hits]
-    lines = "\n".join(
-        f"[{hit.row.session}] ({_chat_stamp(hit.row.ended_at, zone)}) {hit.row.text}"
-        for hit in hits
-    )
-    order = "best match first" if past_chats.words(query) else "newest first"
-    return ok(
-        f"{len(rows)} past chats, {order}. {PAST_CHATS_USE_NOTE}\n{lines}",
-        structured={"chats": rows},
-    )
-
-
-def _remember(request, args) -> ToolResult:
-    from member_memory import service
-    from member_memory.models import (
-        DECAY_DURABLE,
-        DECAY_EPISODIC,
-        IMPORTANCE_DEFAULT,
-        KIND_FACT,
-        SOURCE_CLAUDE,
-        SOURCE_WEB,
-    )
-
-    door = _memory_door(request)
-    if door:
-        return door
-    # Round 3: never in a turn that read web text, mirroring the phone's read-through gate
-    # (`assistant/read_through.py` says what a turn is on each door).
-    after_web = read_through.remember_refusal(request, args["text"])
-    if after_web:
-        return refused(after_web)
-    # The door the call came through: the web assistant's tool door, or `/mcp` (Claude Code).
-    source = SOURCE_WEB if request.path.startswith("/api/assistant") else SOURCE_CLAUDE
-    try:
-        row = service.create(
-            request,
-            text=args["text"],
-            source=source,
-            kind=args.get("kind") or KIND_FACT,
-            importance=args.get("importance") or IMPORTANCE_DEFAULT,
-            decay_class=DECAY_EPISODIC if args.get("durable") is False else DECAY_DURABLE,
-            shared=bool(args.get("shared")),
-            supersedes=args.get("supersedes"),
-        )
-    except service.MemoryRefused as exc:
-        return refused(exc.message)
-    out = service.as_dict(row, request)
-    who = "shared with the household" if row.shared else "private to you"
-    replaced = " It replaces the older memory it supersedes." if row.supersedes_id else ""
-    return ok(
-        f"Remembered, {who}: {row.text!r} (id {row.id}).{replaced} The engine committed it.",
-        structured={"memory": out},
-    )
-
-
-def _forget_memory(request, args) -> ToolResult:
-    from member_memory import service
-
-    door = _memory_door(request)
-    if door:
-        return door
-    try:
-        gone = service.forget(request, args["id"])
-    except service.MemoryRefused as exc:
-        return refused(exc.message)
-    if gone is None:
-        return refused(service.NOT_FOUND + " Recall or list memories for its id.")
-    older = gone.deleted - 1
-    also = f" and {older} older version{'s' if older != 1 else ''} of it" if older else ""
-    return ok(
-        # The words are not repeated: a tool result is stored with the turn's trace, and a forget
-        # that echoed them would write a new copy of what it just deleted (#552).
-        f"Forgotten: that memory{also}. It is gone from the engine, not hidden, and "
-        "will not be recalled again. Past chats that mention it stay until the person deletes them."
-    )
 
 
 @dataclass(frozen=True)
@@ -2929,19 +2439,6 @@ def _object(properties: dict, required: tuple[str, ...] = ()) -> dict:
 
 
 _UUID = {"type": "string", "format": "uuid"}
-_EQUIPMENT_LIST = {
-    "type": "array",
-    "items": {
-        "type": "string",
-        "enum": ["barbell", "dumbbell", "machine", "kettlebell", "bodyweight"],
-    },
-    "minItems": 1,
-}
-_JOINT_LIST = {
-    "type": "array",
-    "items": {"type": "string", "enum": ["shoulder", "knee", "lower_back"]},
-    "minItems": 1,
-}
 # The scope half is true of a device token only; the web door
 # (`assistant/surface.py`) drops it from what a browser session's model is told.
 WRITE_SCOPE_SENTENCE = (
@@ -3154,65 +2651,6 @@ TOOLS: tuple[EngineTool, ...] = (
         writes=False,
     ),
     EngineTool(
-        name="canvas_grades",
-        title="Canvas grades",
-        description=(
-            "The signed-in member's own Canvas course grades as Canvas states them (current and "
-            "final score and letter), from the last Canvas read. With `course` (words from its "
-            "name or code, or its Canvas id) it also gives each assignment's score and the "
-            "assignment-group weights. The totals are Canvas's own figures: repeat them as "
-            "Canvas's. A course where Canvas shows no total says so; never fill one in. An empty "
-            "result is a real empty result."
-        ),
-        input_schema=_object({"course": {"type": "string", "minLength": 1}}),
-        handler=_canvas_grades,
-        writes=False,
-    ),
-    EngineTool(
-        name="greeting_facts",
-        title="What a greeting may mention",
-        description=(
-            "The signed-in member's facts for a greeting or check-in, and nothing else: calendar "
-            "events that ended in the last 24 hours, today's remaining events, open to-dos and "
-            "Canvas work due within 24 hours, today's workout and the latest weigh-in date, and "
-            "each capped budget's spend against its cap and pace in cents (the month-end "
-            "projection is an ESTIMATE: say so). Each source is facts, empty (nothing on file) or "
-            "unreadable (could not be checked: say so, never that nothing is on). Topics already "
-            "raised are listed in `said`: never ask about them again. Mention nothing that is "
-            "not in this result."
-        ),
-        input_schema=_object({}),
-        handler=_greeting_facts,
-        writes=False,
-    ),
-    EngineTool(
-        name="what_i_need",
-        title="What do I need for a grade",
-        description=(
-            "What the signed-in member needs on the remaining ungraded work in a Canvas course "
-            "(or on one `assignment`, e.g. the final, or one assignment `group`) to finish at a "
-            "`target`: a percent (85) or a letter (B). Worked out by the engine from Canvas's "
-            "scores and assignment-group weights, so it is never a figure Canvas stated. Says "
-            "when the target is already guaranteed, or out of reach and the best reachable. A "
-            "letter uses the course's own grading scheme when on file, else a default scale it "
-            "names. When a group drops its lowest or highest score, or the worked-out total "
-            "disagrees with Canvas's, the answer is an ESTIMATE: say so. Optional `others_at`: "
-            "assume other ungraded work scores that percent."
-        ),
-        input_schema=_object(
-            {
-                "course": {"type": "string", "minLength": 1},
-                "target": {"type": ["string", "number"]},
-                "assignment": {"type": "string", "minLength": 1},
-                "group": {"type": "string", "minLength": 1},
-                "others_at": {"type": "number", "minimum": 0, "maximum": 200},
-            },
-            ("target",),
-        ),
-        handler=_what_i_need,
-        writes=False,
-    ),
-    EngineTool(
         name="account_balances",
         title="Account balances",
         description=(
@@ -3256,20 +2694,6 @@ TOOLS: tuple[EngineTool, ...] = (
         ),
         input_schema=_object({"vehicle": {"type": "string"}}),
         handler=_vehicle_recalls,
-        writes=False,
-    ),
-    EngineTool(
-        name="brief_latest",
-        title="The latest daily brief",
-        description=(
-            "The signed-in member's latest daily brief, exactly as the 05:00 build (or a "
-            "Refresh) wrote it: its Canvas, Money and Car sections, and how old it is. It is NOT "
-            "rebuilt here, so it can be from an earlier day: say its date when it is not today's. "
-            "Say UNVERIFIED wherever the result does. News is not repeated (it is web text); it "
-            "is on the Brief page. Also gives the household's today, for other lookups."
-        ),
-        input_schema=_object({}),
-        handler=_brief_latest,
         writes=False,
     ),
     EngineTool(
@@ -3646,40 +3070,6 @@ TOOLS: tuple[EngineTool, ...] = (
         writes=False,
     ),
     EngineTool(
-        name="check_conditions",
-        title="Conditions around a place",
-        description=(
-            "Public agency conditions around a point: `alerts` (National Weather Service "
-            "alerts), `rivers` (USGS gauge height and flow, NWS flood stage), `storms` "
-            "(National Hurricane Center), `roads` (DriveTexas closures and flooding, Texas) and "
-            "`fire` (NASA FIRMS satellite heat detections, not confirmed fires). Pass lat and "
-            "lon, or `place` (a saved place's name); with neither it uses the place labelled "
-            "home. Leave `kinds` out for all. Say each source and its time; a section that "
-            "could not be read means nothing is known, never that all is clear."
-        ),
-        input_schema=_object(
-            {
-                "lat": {"type": "number", "minimum": -90, "maximum": 90},
-                "lon": {"type": "number", "minimum": -180, "maximum": 180},
-                "place": {"type": "string", "maxLength": 60},
-                "kinds": {
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "enum": ["alerts", "rivers", "storms", "roads", "fire"],
-                    },
-                    "minItems": 1,
-                },
-                "severe_only": {
-                    "type": "boolean",
-                    "description": "Alerts only Severe, Extreme or a hurricane watch/warning.",
-                },
-            },
-        ),
-        handler=_check_conditions,
-        writes=False,
-    ),
-    EngineTool(
         name="github_status",
         title="GitHub status",
         description=(
@@ -3699,551 +3089,6 @@ TOOLS: tuple[EngineTool, ...] = (
         ),
         handler=_github_status,
         writes=False,
-    ),
-    # The factory board (`board/tool.py`): what is in flight on the member's laptop, spoken by
-    # code. DARK: left out of every list unless LEGION_BOARD=on (`dark_tools`).
-    EngineTool(
-        name="board_status",
-        title="Factory board",
-        description=(
-            "The laptop's factory board card by card: its column counts and the cards' own "
-            "titles. Code reads the board aloud and shows it; that is the answer and the turn "
-            "ends there. Say nothing about the board yourself: you are never shown it."
-        ),
-        input_schema=_object({}),
-        handler=_board_status,
-        writes=False,
-    ),
-    # The lab (LAB-517 T2, `board/lab.py`): per project, his Claude machines and GitHub counts,
-    # spoken by code with the Lab card. DARK with the board; never on `/mcp` (`engine_mcp.server`).
-    EngineTool(
-        name="lab_status",
-        title="Lab",
-        description=(
-            "Where are we: per project what is working and what waits on him, his Claude "
-            "machines, and GitHub builds and open counts. Code reads it aloud and shows the Lab "
-            "card; that is the answer and the turn ends there. Say nothing about it yourself: you "
-            "are never shown it. For the board card by card use board_status; for one repo's "
-            "titles use github_status."
-        ),
-        input_schema=_object({}),
-        handler=_lab_status,
-        writes=False,
-    ),
-    # Backlog intake (Kevin, 2026-11-22): "yes score each idea", "read it back first". Code reads
-    # the idea back with its score and the turn ends; only his yes in his NEXT turn saves it
-    # (`board/ideas.py`). DARK with the board; never on `/mcp` (`engine_mcp.server`).
-    EngineTool(
-        name="add_backlog_idea",
-        title="Add a backlog idea",
-        description=(
-            "Adds an idea to the member's backlog on his laptop board (\"add to the backlog\", "
-            "\"idea for LEGION\"). First call with text: the engine scores it and reads it back; "
-            "the turn ends. Only on his yes in his next turn call again with that id and "
-            "confirm true; on a no, confirm false. Nothing starts from an idea." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {
-                "text": {"type": "string", "minLength": 1, "maxLength": 2000},
-                "id": _UUID,
-                "confirm": {"type": "boolean"},
-            }
-        ),
-        handler=_add_backlog_idea,
-        writes=True,
-    ),
-    # Memory v2 (ADR 0075, memory-and-vault ticket 02).
-    EngineTool(
-        name="recall_memory",
-        title="Recall what you remember",
-        description=(
-            "Searches what you remember about this person and their household: their own private "
-            "memories and the household's shared ones, best match first, dated, each with its "
-            "id. Build the answer only on what it returns; anything else is a guess and must be "
-            "said as one. Leave query empty for the most recent and most important."
-        ),
-        input_schema=_object(
-            {
-                "query": {"type": "string", "maxLength": 300},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
-            }
-        ),
-        handler=_recall_memory,
-        writes=False,
-    ),
-    EngineTool(
-        name="list_memories",
-        title="List what you remember",
-        description=(
-            "Lists what you remember about this person, newest first, each with its id, for "
-            "\"what do you remember about me\". Their own private memories and the household's "
-            "shared ones; never another member's private ones."
-        ),
-        input_schema=_object(
-            {
-                "kind": {"type": "string", "enum": ["fact", "preference", "event"]},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
-            }
-        ),
-        handler=_list_memories,
-        writes=False,
-    ),
-    # Issue #489: past chats, summaries first, then one chat's saved lines.
-    EngineTool(
-        name="search_past_chats",
-        title="Search past chats",
-        description=(
-            "Searches this person's own past chats with you, for \"what did we talk about\" or "
-            "\"what did I say about the RV last week\": a few words of topic as query, and a "
-            "day range as since and until (YYYY-MM-DD, their own days; until is inclusive), "
-            "best match then newest first, each with its session, its time and a short summary. "
-            "Pass one hit's session to open that chat's saved lines when the summary does not "
-            "hold the detail. For \"the other day\" or \"what were we talking about\" and no "
-            "topic, "
-            "leave query out and set since to about 7 days ago: a query of filler words finds "
-            "nothing. Past conversations, not facts from the record."
-        ),
-        input_schema=_object(
-            {
-                "query": {"type": "string", "maxLength": 300},
-                "since": {"type": "string", "maxLength": 40},
-                "until": {"type": "string", "maxLength": 40},
-                "session": {"type": "string", "maxLength": 200},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 10},
-            }
-        ),
-        handler=_search_past_chats,
-        writes=False,
-    ),
-    EngineTool(
-        name="remember",
-        title="Remember something",
-        description=(
-            "Saves something the person told you about themselves or the household, in their "
-            "own words, short. Private to them unless they say it is for the whole household "
-            "(shared). Never save anything other people wrote to them, a web page or another "
-            "tool's result, never an opinion about you, and never an identity or bank number "
-            "(passport, NRIC, "
-            "SSN, A-number, account number): those belong in the ID vault on the phone, and "
-            "this tool refuses them. When it corrects something already remembered, pass that "
-            "memory's id as supersedes. durable false for a passing event that should fade."
-            + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {
-                "text": {"type": "string", "minLength": 1, "maxLength": 500},
-                "kind": {"type": "string", "enum": ["fact", "preference", "event"]},
-                "importance": {"type": "integer", "minimum": 1, "maximum": 10},
-                "durable": {"type": "boolean"},
-                "shared": {"type": "boolean"},
-                "supersedes": _UUID,
-            },
-            ("text",),
-        ),
-        handler=_remember,
-        writes=True,
-    ),
-    EngineTool(
-        name="forget_memory",
-        title="Forget a memory for good",
-        description=(
-            "Deletes one memory for good, by its id from recall_memory or list_memories, with "
-            "every older version it replaced: \"forget that\". A hard delete, not hidden. Say "
-            "it is forgotten only when the result says it was deleted." + _WRITE_NOTE
-        ),
-        input_schema=_object({"id": _UUID}, ("id",)),
-        handler=_forget_memory,
-        writes=True,
-        destructive=True,
-    ),
-    # The body coach (fat-loss ticket 08). Every one calls the routed view
-    # (`engine_mcp/body_coach_tools.py`); none is open to a recruiter.
-    EngineTool(
-        name="get_energy_estimate",
-        title="Energy estimate",
-        description=(
-            "Maintenance calories, the suggested daily target, protein, the current meal target "
-            "and any pending proposal, from the person's own numbers. Every figure is an "
-            "ESTIMATE and must be said as one; repeat the basis words. Names what is missing "
-            "instead of guessing it."
-        ),
-        input_schema=_object({}),
-        handler=coach.get_energy_estimate,
-        writes=False,
-    ),
-    EngineTool(
-        name="get_weight_trend",
-        title="Weight trend",
-        description=(
-            "The smoothed weight trend (lbs), its rate over 14 days against the 0.5 to 1.0% a "
-            "week band, goal progress and the waist log. The trend is an estimate; early water "
-            "loss is flagged, not projected."
-        ),
-        input_schema=_object({}),
-        handler=coach.get_weight_trend,
-        writes=False,
-    ),
-    EngineTool(
-        name="list_saved_meals",
-        title="Saved meals",
-        description=(
-            "The household's saved meals (\"usual breakfast\") with estimated kcal and protein, "
-            "each with its id."
-        ),
-        input_schema=_object({}),
-        handler=coach.list_saved_meals,
-        writes=False,
-    ),
-    EngineTool(
-        name="set_body_profile",
-        title="Set the body profile",
-        description=(
-            "Sets any of the person's own profile fields: height (height_cm or height_in), sex, "
-            "birth_year, activity_level, target_rate_pct (percent of bodyweight a week), "
-            "protein_g_per_kg, weekly_line_on, goal_weight_lbs (a goal or milestone weight). "
-            "\"Stop the weekly weight line\" is weekly_line_on false." + _WRITE_NOTE
-        ),
-        input_schema={
-            **_object(
-                {
-                    "height_cm": {"type": "number", "minimum": 100, "maximum": 250},
-                    "height_in": {"type": "number", "minimum": 40, "maximum": 98},
-                    "sex": {"type": "string", "enum": ["male", "female"]},
-                    "birth_year": {"type": "integer", "minimum": 1900, "maximum": 2100},
-                    "activity_level": {
-                        "type": "string",
-                        "enum": ["sedentary", "light", "moderate", "very"],
-                    },
-                    "target_rate_pct": {"type": "number", "minimum": 0.25, "maximum": 1.0},
-                    "protein_g_per_kg": {"type": "number", "minimum": 1.6, "maximum": 2.2},
-                    "weekly_line_on": {"type": "boolean"},
-                    "goal_weight_lbs": {"type": "number", "exclusiveMinimum": 0, "maximum": 999},
-                }
-            ),
-            "minProperties": 1,
-        },
-        handler=coach.set_body_profile,
-        writes=True,
-    ),
-    EngineTool(
-        name="log_waist",
-        title="Log a waist measurement",
-        description=(
-            "Logs a waist measurement in inches (waist_in) or cm (waist_cm); measured_on "
-            "(YYYY-MM-DD) defaults to today." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {
-                "waist_in": {"type": "number", "exclusiveMinimum": 0, "maximum": 118},
-                "waist_cm": {"type": "number", "exclusiveMinimum": 0, "maximum": 300},
-                "measured_on": {"type": "string", "format": "date"},
-            }
-        ),
-        handler=coach.log_waist,
-        writes=True,
-    ),
-    EngineTool(
-        name="save_meal",
-        title="Save a meal",
-        description=(
-            "Saves a named meal with its ESTIMATED calories_kcal and protein_g (carbs_g, fat_g "
-            "optional), or copies a logged meal's estimate with from_meal_log (its origin_guid). "
-            "Saving does not log it as eaten." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {
-                "name": {"type": "string", "minLength": 1, "maxLength": 80},
-                "description": {"type": "string", "maxLength": 500},
-                "calories_kcal": {"type": "integer", "minimum": 0, "maximum": 10000},
-                "protein_g": {"type": "number", "minimum": 0, "maximum": 1000},
-                "carbs_g": {"type": "number", "minimum": 0, "maximum": 2000},
-                "fat_g": {"type": "number", "minimum": 0, "maximum": 1000},
-                "from_meal_log": {"type": "string", "minLength": 1, "maxLength": 100},
-            },
-            ("name",),
-        ),
-        handler=coach.save_meal,
-        writes=True,
-    ),
-    EngineTool(
-        name="delete_saved_meal",
-        title="Delete a saved meal",
-        description=(
-            "Deletes a saved meal by id or name. Meals already logged from it stay." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {"id": _UUID, "name": {"type": "string", "minLength": 1, "maxLength": 80}}
-        ),
-        handler=coach.delete_saved_meal,
-        writes=True,
-        destructive=True,
-    ),
-    EngineTool(
-        name="log_saved_meal",
-        title="Log a saved meal",
-        description=(
-            "Logs a saved meal as eaten now (\"log my usual breakfast\"), by id or a loose name "
-            "match: one meal entry with its estimated macros." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {"id": _UUID, "name": {"type": "string", "minLength": 1, "maxLength": 80}}
-        ),
-        handler=coach.log_saved_meal,
-        writes=True,
-    ),
-    EngineTool(
-        name="accept_energy_proposal",
-        title="Accept the calorie proposal",
-        description=(
-            "Accepts the pending calorie-target proposal (or the one with this id): today's meal "
-            "target becomes the proposed calories. Only when the person says yes." + _WRITE_NOTE
-        ),
-        input_schema=_object({"id": _UUID}),
-        handler=coach.accept_energy_proposal,
-        writes=True,
-    ),
-    EngineTool(
-        name="dismiss_energy_proposal",
-        title="Dismiss the calorie proposal",
-        description=(
-            "Dismisses the pending calorie-target proposal (or the one with this id); the meal "
-            "target stays as it is." + _WRITE_NOTE
-        ),
-        input_schema=_object({"id": _UUID}),
-        handler=coach.dismiss_energy_proposal,
-        writes=True,
-    ),
-    # workouts (2026-11-06): the deterministic programme. Targets come from
-    # `body_coach/programme.py`; the model may explain or swap, never set a number.
-    EngineTool(
-        name="get_todays_workout",
-        title="Today's workout",
-        description=(
-            "Today's workout and the whole programme: each exercise of every day with sets x reps "
-            "@ weight from the programme's rules (\"your pick\" in a calibration session), what "
-            "is ticked, sessions a week, the next sessions in order (days are flexible, no "
-            "dates), and this week's sessions done of planned. Explain a target with its rule's "
-            "words; never invent or change one."
-        ),
-        input_schema=_object({}),
-        handler=coach.get_todays_workout,
-        writes=False,
-    ),
-    EngineTool(
-        name="start_workout",
-        title="Start the workout",
-        description=(
-            "Starts the next session (\"start my workout\"), or reports the one already running. "
-            "location home (\"I'm at home today\") builds it from kettlebell and bodyweight "
-            "variants, and rebuilds a running one with nothing ticked." + _WRITE_NOTE
-        ),
-        input_schema=_object({"location": {"type": "string", "enum": ["gym", "home"]}}),
-        handler=coach.start_workout,
-        writes=True,
-    ),
-    EngineTool(
-        name="tick_workout_set",
-        title="Tick a workout set",
-        description=(
-            "Ticks the next open set of an exercise in today's workout with what was done "
-            "(\"bench 135 for 8\": exercise bench, reps 8, weight_lbs 135). Starts the workout "
-            "if none is running." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {
-                "exercise": {"type": "string", "minLength": 1, "maxLength": 80},
-                "reps": {"type": "integer", "minimum": 0, "maximum": 1000},
-                "weight_lbs": {"type": "number", "minimum": 0, "maximum": 1999},
-            },
-            ("exercise", "reps"),
-        ),
-        handler=coach.log_workout_set_to_session,
-        writes=True,
-    ),
-    EngineTool(
-        name="swap_exercise",
-        title="Swap an exercise",
-        description=(
-            "Swaps a programme exercise for one of its listed alternatives (\"swap squats\"; "
-            "`to` names one, else the next). Its target comes from the rules." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {
-                "exercise": {"type": "string", "minLength": 1, "maxLength": 80},
-                "to": {"type": "string", "maxLength": 80},
-            },
-            ("exercise",),
-        ),
-        handler=coach.swap_exercise,
-        writes=True,
-    ),
-    EngineTool(
-        name="finish_workout",
-        title="Finish the workout",
-        description=("Finishes and logs today's workout." + _WRITE_NOTE),
-        input_schema=_object({}),
-        handler=coach.finish_workout,
-        writes=True,
-    ),
-    # body coach 2 (2026-11-06): change the plan by asking. The model maps what was said to
-    # CHOICES; the engine builds the programme from its templates and catalog (ADR 0078).
-    EngineTool(
-        name="get_exercise_alternatives",
-        title="Alternatives to an exercise",
-        description=(
-            "The alternatives to one programme exercise (\"what can I do instead of bench\"): "
-            "each with its equipment, the joints it loads, whether the programme's filters "
-            "allow it and whether its progress carries. Recommend only from these."
-        ),
-        input_schema=_object(
-            {"exercise": {"type": "string", "minLength": 1, "maxLength": 80}}, ("exercise",)
-        ),
-        handler=coach.get_exercise_alternatives,
-        writes=False,
-    ),
-    EngineTool(
-        name="propose_programme_change",
-        title="Propose a workout plan change",
-        description=(
-            "Proposes a change to the workout programme from what the person asked, as choices "
-            "only: sessions_per_week (\"4 sessions a week\"; days are flexible, never weekdays), "
-            "split (\"different split\" is other), without_equipment (\"no barbell\"), "
-            "with_equipment, "
-            "avoid (\"my shoulder hurts\"), clear_avoid (\"it's better\"), cardio (\"add "
-            "cardio\"), swap_exercise and swap_to (an alternative it lists). The engine builds "
-            "every exercise and number and stores it pending; nothing changes until "
-            "accept_programme_change. Read its words back and ask." + _WRITE_NOTE
-        ),
-        input_schema={
-            **_object(
-                {
-                    "sessions_per_week": {"type": "integer", "minimum": 2, "maximum": 4},
-                    "split": {"type": "string", "enum": ["full_body", "upper_lower", "other"]},
-                    "without_equipment": _EQUIPMENT_LIST,
-                    "with_equipment": _EQUIPMENT_LIST,
-                    "avoid": _JOINT_LIST,
-                    "clear_avoid": _JOINT_LIST,
-                    "cardio": {"type": "boolean"},
-                    "swap_exercise": {"type": "string", "minLength": 1, "maxLength": 80},
-                    "swap_to": {"type": "string", "minLength": 1, "maxLength": 80},
-                }
-            ),
-            "minProperties": 1,
-        },
-        handler=coach.propose_programme_change,
-        writes=True,
-    ),
-    EngineTool(
-        name="accept_programme_change",
-        title="Accept the workout plan change",
-        description=(
-            "Accepts the pending workout programme proposal (or the one with this id). Only when "
-            "the person says yes to the proposal just read." + _WRITE_NOTE
-        ),
-        input_schema=_object({"id": _UUID}),
-        handler=coach.accept_programme_change,
-        writes=True,
-    ),
-    EngineTool(
-        name="dismiss_programme_change",
-        title="Dismiss the workout plan change",
-        description=(
-            "Dismisses the pending workout programme proposal (or the one with this id); the "
-            "programme stays as it is." + _WRITE_NOTE
-        ),
-        input_schema=_object({"id": _UUID}),
-        handler=coach.dismiss_programme_change,
-        writes=True,
-    ),
-    # body coach 2 (2026-11-06): what to eat from what's left. The options ARE the result, so
-    # the model suggests from them; logging one recomputes its figures on the engine.
-    EngineTool(
-        name="suggest_meal",
-        title="What should I eat",
-        description=(
-            "\"What should I eat?\": kcal and protein left today, the time, and up to five "
-            "ranked options from saved meals and groceries bought in the last 14 days, each with "
-            "an option_id. Every figure is an ESTIMATE; grocery figures are for the whole item "
-            "as bought. Suggest only from the listed options; never push under 800 kcal or "
-            "toward skipping food."
-        ),
-        input_schema=_object({}),
-        handler=coach.suggest_meal,
-        writes=False,
-    ),
-    EngineTool(
-        name="log_meal_option",
-        title="Log a suggested meal",
-        description=(
-            "Logs one option from suggest_meal by its option_id (\"log that\", \"I'll have the "
-            "second one\"). The engine recomputes the figures; pass no numbers." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {"option_id": {"type": "string", "minLength": 3, "maxLength": 120}}, ("option_id",)
-        ),
-        handler=coach.log_meal_option,
-        writes=True,
-    ),
-    # body coach 2 (Kevin, 2026-11-06): "formulating a plan, working together with alfred, then
-    # locking it in and making adjustments as i go". The engine computes every figure.
-    EngineTool(
-        name="get_body_plan",
-        title="The body plan",
-        description=(
-            "The person's plan: the locked version (kcal and protein target, loss rate, training), "
-            "any draft waiting to be locked in, and the history with a reason per version "
-            "(\"what changed in my plan\"). Figures are estimates."
-        ),
-        input_schema=_object({}),
-        handler=coach.get_body_plan,
-        writes=False,
-    ),
-    EngineTool(
-        name="draft_body_plan",
-        title="Draft the body plan",
-        description=(
-            "Drafts the plan with Alfred's target (the engine's estimate) from choices only: the "
-            "programme's (as propose_programme_change), rate_pct (0.5 by rule for lean while "
-            "lifting), alfred_sets_target (\"let Alfred set it\"). Nothing is live until "
-            "lock_body_plan. Read the draft back and ask." + _WRITE_NOTE
-        ),
-        input_schema=_object(
-            {
-                "sessions_per_week": {"type": "integer", "minimum": 2, "maximum": 4},
-                "split": {"type": "string", "enum": ["full_body", "upper_lower", "other"]},
-                "without_equipment": _EQUIPMENT_LIST,
-                "with_equipment": _EQUIPMENT_LIST,
-                "avoid": _JOINT_LIST,
-                "clear_avoid": _JOINT_LIST,
-                "cardio": {"type": "boolean"},
-                "swap_exercise": {"type": "string", "minLength": 1, "maxLength": 80},
-                "swap_to": {"type": "string", "minLength": 1, "maxLength": 80},
-                "rate_pct": {"type": "number", "minimum": 0.25, "maximum": 1.0},
-                "alfred_sets_target": {"type": "boolean"},
-            }
-        ),
-        handler=coach.draft_body_plan,
-        writes=True,
-    ),
-    EngineTool(
-        name="lock_body_plan",
-        title="Lock in the body plan",
-        description=(
-            "Locks in the draft plan (or the one with this id): its target, rate and training go "
-            "live, replacing today's meal target. Only on the person's yes (\"lock it in\", "
-            "\"lock that in\"). Say what changed only from this result." + _WRITE_NOTE
-        ),
-        input_schema=_object({"id": _UUID}),
-        handler=coach.lock_body_plan,
-        writes=True,
-    ),
-    EngineTool(
-        name="discard_body_plan",
-        title="Discard the draft plan",
-        description=("Discards the draft plan; the locked plan stays as it is." + _WRITE_NOTE),
-        input_schema=_object({"id": _UUID}),
-        handler=coach.discard_body_plan,
-        writes=True,
     ),
     # procedures ticket 12 (ADR 0070). `writes=False` ON PURPOSE: `run_engine_tool`
     # checks the write fence on this STATIC flag before the handler, so `True`

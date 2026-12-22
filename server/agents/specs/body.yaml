@@ -1,5 +1,5 @@
 name: body
-version: 2
+version: 3
 # Sprint 3b T3 (ADR 0096): the body specialist, with goals (a goal is held here with the body
 # aspect) and the advice tools. The bare words body, energy, lifting, training, sleep, weight,
 # weigh, calories, protein, carbs, macros, meal and diet stay in the tool-less `body_vague` guard
@@ -12,36 +12,6 @@ model: gemini-3.5-flash-lite
 prompt: body.md
 tools:
   engine:
-    - get_energy_estimate
-    - get_weight_trend
-    - list_saved_meals
-    - set_body_profile
-    - log_waist
-    - save_meal
-    - delete_saved_meal
-    - log_saved_meal
-    - accept_energy_proposal
-    - dismiss_energy_proposal
-    - get_todays_workout
-    - start_workout
-    - tick_workout_set
-    - swap_exercise
-    - finish_workout
-    - get_exercise_alternatives
-    - propose_programme_change
-    - accept_programme_change
-    - dismiss_programme_change
-    - suggest_meal
-    - log_meal_option
-    - get_body_plan
-    - draft_body_plan
-    - lock_body_plan
-    - discard_body_plan
-    - list_goals
-    - set_goal
-    - close_goal
-    - recent_advice
-    - why_did_you_say_that
   relay: []
 writes: allowed
 confirm: []

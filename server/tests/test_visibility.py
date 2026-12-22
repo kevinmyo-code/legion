@@ -719,66 +719,9 @@ def test_the_database_refuses_a_private_purchase_owned_by_a_non_member(household
 # =============================================================================
 
 
-def test_a_body_profile_is_private_to_its_member(kevin_client, mia_client):
-    """`body_profiles.owner_user` is never null (`OWNER_PATHS`): each member reads and writes
-    their own profile only, and the estimate is built on the caller's own. Synthetic figures."""
-    from body_coach.models import BodyProfile
-
-    base = "/api/body/coach"
-    saved = kevin_client.put(
-        f"{base}/profile/",
-        {"height_cm": 178, "sex": "male", "activity_level": "moderate", "goal_weight_lbs": 190},
-        format="json",
-    )
-    assert saved.status_code == 200, saved.data
-    theirs = mia_client.get(f"{base}/profile/").data
-    assert theirs["exists"] is False
-    assert theirs["height_cm"] is None and theirs["goal_weight_lbs"] is None
-    assert mia_client.get(f"{base}/energy/").data["activity_level"] is None
-    mia_client.put(f"{base}/profile/", {"height_cm": 165, "sex": "female"}, format="json")
-    mine = kevin_client.get(f"{base}/profile/").data
-    assert mine["sex"] == "male" and mine["height_cm"] == 178.0 and mine["goal_weight_lbs"] == 190.0
-    assert BodyProfile.objects.count() == 2
-    assert mia_client.get(f"{base}/trend/").data["milestone"] is None
-
-
-def test_the_database_refuses_a_body_profile_owned_by_a_non_member(household_a, user_b):
-    from body_coach.models import BodyProfile
-
-    with pytest.raises(IntegrityError), transaction.atomic():
-        BodyProfile.objects.create(household=household_a, owner_user=user_b)
-
-
-
 # =============================================================================
 # open-loops map (ADR 0085): a proposed to-do is private to the member whose words it came from
 # =============================================================================
-
-
-def test_a_proposed_to_do_is_private_to_its_member(household_a, kevin, kevin_client, mia_client,
-                                                   settings):
-    """`open_loops.owner_user` is never null (`OWNER_PATHS`): `visible()` hands a member only his
-    own proposals, so the other member lists none and answers none (a 404, the shape of another
-    household's row). A made-up task."""
-    import datetime
-
-    from django.utils import timezone
-
-    from open_loops.models import OpenLoop
-
-    settings.LEGION_MEMORY_REVIEW = "shadow"
-    settings.LEGION_OPEN_LOOPS = "on"
-    row = OpenLoop.objects.create(
-        household=household_a, owner_user=kevin, title="Call the plumber", dedupe_key="k",
-        expires_at=timezone.now() + datetime.timedelta(days=14),
-    )
-    mine = kevin_client.get("/api/open-loops/").data["proposals"]
-    assert [p["id"] for p in mine] == [str(row.id)]
-    assert mia_client.get("/api/open-loops/").data["proposals"] == []
-    assert mia_client.post(f"/api/open-loops/{row.id}/track", {}, format="json").status_code == 404
-    assert mia_client.post(f"/api/open-loops/{row.id}/dismiss").status_code == 404
-    row.refresh_from_db()
-    assert row.status == "pending"
 
 
 # =============================================================================
@@ -786,67 +729,9 @@ def test_a_proposed_to_do_is_private_to_its_member(household_a, kevin, kevin_cli
 # =============================================================================
 
 
-def test_canvas_grades_are_private_to_their_member(household_a, kevin, kevin_client, mia_client):
-    """`canvas_course_grades.owner_user` is never null (`OWNER_PATHS`): `visible()` hands a member
-    only his own courses, so the other member lists none, and the course and its what-I-need are
-    a 404 for them, the shape of another household's row. A made-up course."""
-    from django.utils import timezone
-
-    from grades.models import CourseGrade
-
-    CourseGrade.objects.create(
-        household=household_a, owner_user=kevin, canvas_course_id=4242,
-        course_label="SECRET 1001 Private Course", current_score=88, current_grade="B+",
-        read_at=timezone.now(),
-    )
-    mine = kevin_client.get("/api/grades/").data["results"]
-    assert [c["canvas_course_id"] for c in mine] == [4242]
-    assert mia_client.get("/api/grades/").data == {"results": []}
-    assert mia_client.get("/api/grades/4242").status_code == 404
-    assert mia_client.get("/api/grades/4242/what-i-need?target=B").status_code == 404
-    assert kevin_client.get("/api/grades/4242").status_code == 200
-
-
-def test_the_database_refuses_a_canvas_grade_owned_by_a_non_member(household_a, user_b):
-    from django.utils import timezone
-
-    from grades.models import CourseGrade
-
-    with pytest.raises(IntegrityError), transaction.atomic():
-        CourseGrade.objects.create(
-            household=household_a, owner_user=user_b, canvas_course_id=1, course_label="x",
-            read_at=timezone.now(),
-        )
-
-
 # =============================================================================
 # Greeting topics (alfred-greets ticket 01, ADR 0091): private to the member they were raised with
 # =============================================================================
-
-
-def test_greeting_topics_and_facts_are_private_to_their_member(
-    household_a, kevin, kevin_client, mia, mia_client
-):
-    """`greeting_topics.owner_user` is never null (`OWNER_PATHS`): `visible()` hands a member only
-    his own topics, so another member's answered topic never closes his, and another member's
-    private event never reaches his facts. A made-up event."""
-    from greeting.models import GreetingTopic
-
-    ids = _private_world(kevin_client)
-    GreetingTopic.objects.create(
-        household=household_a, owner_user=kevin, topic_key="place:secret-town", state="answered"
-    )
-    assert kevin_client.get("/api/greeting/facts").data["closed"] == ["place:secret-town"]
-    mias = mia_client.get("/api/greeting/facts").data
-    assert mias["closed"] == [] and mias["said"] == []
-    assert "secret" not in str(mias)
-    recorded = mia_client.post(
-        "/api/greeting/topics", {"topic_key": f"event:{ids['event']}", "state": "silenced"},
-        format="json",
-    )
-    assert recorded.status_code == 200, recorded.data
-    assert GreetingTopic.objects.get(topic_key=f"event:{ids['event']}").owner_user_id == mia.pk
-    assert kevin_client.get("/api/greeting/facts").data["closed"] == ["place:secret-town"]
 
 
 # =============================================================================
@@ -889,25 +774,6 @@ def test_the_database_refuses_an_agent_row_owned_by_a_non_member(household_a, ke
     with pytest.raises(IntegrityError), transaction.atomic():
         AgentConversation.objects.filter(pk=row.pk).update(owner_user=user_b)
 
-
-def test_a_limb_is_private_to_its_member(kevin, kevin_client, mia, monkeypatch):
-    """engine-brain ticket 04 (E1): `agents_limb` carries `owner_user`, never null (`OWNER_PATHS`):
-    `visible()` hands Mia none of Kevin's devices. Invented device."""
-    from agents.evals.runner import member_request
-    from agents.legion.flags import TURN_ENV
-    from agents.models import Limb
-    from household.tenancy import visible
-
-    monkeypatch.setenv(TURN_ENV, "on")
-    body = {
-        "contract_version": 1,
-        "kind": "phone",
-        "app_version": "secret-version",
-        "tools": [{"name": "set_timer", "writes": True, "read_through": False, "actuates": False}],
-    }
-    assert kevin_client.post("/api/agents/limb", body, format="json").status_code == 200
-    assert visible(Limb, member_request(kevin)).count() == 1
-    assert not visible(Limb, member_request(mia)).exists()
 
 def test_the_database_refuses_a_limb_owned_by_a_non_member(household_a, kevin, user_b):
     """engine-brain ticket 04 (E1): `agents_limb` carries the same owner guard. Invented device."""
@@ -972,44 +838,3 @@ _RAISE = {
 }
 
 
-def test_advice_and_raises_are_private_to_their_member(kevin, kevin_client, mia, mia_client):
-    """`advisor_advice` and `proactive_raises` carry `owner_user`, never null (`OWNER_PATHS`):
-    the list, the batch door, a PUT on the same identity and the agent tools all hand a member
-    only their own rows. Made-up rows."""
-    from agents.evals.runner import member_request
-    from homes.models import AdvisorAdvice, ProactiveRaise
-    from homes.tools import RECENT_ADVICE, WHY_DID_YOU_SAY_THAT
-
-    assert kevin_client.put("/api/advisor/advice/adv-1/", _ADVICE, format="json").status_code == 200
-    assert kevin_client.put("/api/proactive/raises/r-1/", _RAISE, format="json").status_code == 200
-    for prefix in ("/api/advisor/advice/", "/api/proactive/raises/"):
-        assert len(kevin_client.get(prefix).data["results"]) == 1
-        assert mia_client.get(prefix).data["results"] == []
-    assert AdvisorAdvice.objects.get().owner_user_id == kevin.pk
-    assert ProactiveRaise.objects.get().owner_user_id == kevin.pk
-    # Mia naming Kevin's identity does not reach his row: hers would be a second row, which the
-    # household-unique identity refuses, in words, without touching his.
-    taken = mia_client.put("/api/advisor/advice/adv-1/", {**_ADVICE, "gist": "x"}, format="json")
-    assert taken.status_code == 400
-    assert AdvisorAdvice.objects.get().gist == "secret gist"
-    batch = mia_client.post("/api/proactive/raises/batch/", {"rows": []}, format="json")
-    assert batch.data["engine_count"] == 0
-    mias = member_request(mia)
-    assert "secret" not in RECENT_ADVICE.handler(mias, {}).text
-    assert "secret" not in WHY_DID_YOU_SAY_THAT.handler(mias, {}).text
-    assert "secret" in WHY_DID_YOU_SAY_THAT.handler(member_request(kevin), {}).text
-
-
-def test_the_database_refuses_advice_or_a_raise_owned_by_a_non_member(household_a, user_b):
-    from homes.models import AdvisorAdvice, ProactiveRaise
-
-    with pytest.raises(IntegrityError), transaction.atomic():
-        AdvisorAdvice.objects.create(
-            household=household_a, owner_user=user_b, origin_guid="g", aspect="a",
-            question_text="q", gist="g", advice_text="t", given_at="2026-01-01T00:00:00Z",
-        )
-    with pytest.raises(IntegrityError), transaction.atomic():
-        ProactiveRaise.objects.create(
-            household=household_a, owner_user=user_b, origin_guid="g", rule_id="r",
-            category="c", reason="x", spoken_at="2026-01-01T00:00:00Z",
-        )

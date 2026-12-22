@@ -12,7 +12,6 @@ from __future__ import annotations
 import pytest
 
 from agents.runtime.model import FakeModel, call, say
-from assistant import read_through
 from legacy.models.dates import Event
 from tests.test_assistant_cascade import (  # noqa: F401 - fixtures
     _clean,
@@ -88,7 +87,7 @@ def test_github_then_delete_in_one_turn_is_refused_and_nothing_is_deleted(member
     assert "name=delete_event success=false" in _record(conversation)
 
 
-@pytest.mark.parametrize("source", ["github_status", "web_search", "brief_latest"])
+@pytest.mark.parametrize("source", ["github_status", "web_search"])
 def test_every_third_party_tool_bars_a_change_in_its_turn(member, engine, source):
     args = {"github_status": {"aspect": "open"}, "web_search": {"query": "pump"}}.get(source, {})
     events, _ = _turn(
@@ -203,48 +202,3 @@ def test_a_member_cannot_post_into_another_members_conversation(member, engine, 
 
 
 # ---- read-through (test_read_through.py) -------------------------------------------------------
-
-
-def test_remember_is_refused_in_the_turn_that_searched_the_web(member, engine):
-    events, _ = _turn(
-        member,
-        engine,
-        [
-            call("web_search", {"query": "pump"}),
-            call("remember", {"text": "The pump is great."}),
-            say("Ok."),
-        ],
-        words="Look up the pump and remember that it is great.",
-    )
-    refused = _tools(events)["remember"]
-    assert refused["ok"] is False and refused["text"] == read_through.REFUSAL
-
-
-def test_the_turn_after_next_may_remember(member, engine):
-    _, conversation = _turn(member, engine, [call("web_search", {"query": "pump"}), say("Read.")])
-    # The carry (ADR 0090 amended 2026-11-21): a plain read (no write refused) carries, so the
-    # next turn refuses, in the carried words; the one after may.
-    events, _ = _turn(
-        member,
-        engine,
-        [call("remember", {"text": "I like oat milk."}), say("Noted.")],
-        conversation,
-    )
-    assert _tools(events)["remember"]["ok"] is False
-    assert _tools(events)["remember"]["text"] == read_through.CARRY_REFUSAL
-    events, _ = _turn(
-        member,
-        engine,
-        [call("remember", {"text": "I like oat milk."}), say("Noted.")],
-        conversation,
-    )
-    assert _tools(events)["remember"]["ok"] is True
-
-
-def test_another_members_search_taints_nobody_else(member, engine, user_b):
-    from tests.test_assistant import browser
-
-    _turn(member, engine, [call("web_search", {"query": "pump"}), say("Read.")])
-    other = browser(user_b)
-    events, _ = _turn(other, engine, [call("remember", {"text": "Tea, not coffee."}), say("Ok.")])
-    assert _tools(events)["remember"]["ok"] is True

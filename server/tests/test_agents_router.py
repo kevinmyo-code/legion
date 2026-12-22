@@ -353,9 +353,6 @@ def test_the_real_read_table_passes_the_loader():
         "read_calendar",
         "safe_to_spend",
         "next_service",
-        "get_todays_workout",
-        "get_weight_trend",
-        "list_memories",
     }
 
 
@@ -364,7 +361,18 @@ def test_the_real_read_table_passes_the_loader():
 # =============================================================================
 
 
-def test_one_model_round_answers_the_day_and_the_money_together(seeded):
+def test_one_model_round_answers_the_day_and_the_money_together(seeded, monkeypatch):
+    # `safe_to_spend` reads the household's own "today" (`_finance_today`), not
+    # `engine_mcp.tools._now`, so it ran on the real date. The seeded fixed bills
+    # count only when due before the next pay date, so the figure drifted with
+    # the calendar (7,550 in March, 8,750 by December). Pin it to TODAY, the
+    # date the seed and the calendar call already use.
+    from engine_mcp import tools as engine_tools
+
+    real_finance_today = engine_tools._finance_today
+    monkeypatch.setattr(
+        engine_tools, "_finance_today", lambda request: (TODAY, real_finance_today(request)[1])
+    )
     model = m.FakeModel([m.say("The dentist is at 3 pm. You can spend about 7,550 dollars.")])
     seen = []
     events, state, conversation = _turn(seeded, A25, model, observe=seen.append)

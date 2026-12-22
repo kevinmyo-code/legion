@@ -1890,7 +1890,6 @@ def _greet(
     t0 = clock()
     history = turn_input.greeting_history or {}
     kind, prompt, text = "scripted", None, ""
-    block = ""
     if door.recruiter:
         later = bool(turn_input.preface)
         text = web_greeting.ack_line() if later else web_greeting.recruiter_hello(companion_name)
@@ -1898,23 +1897,10 @@ def _greet(
             # The visit is already the store rep's (`demo/shop/`): the shop's hello instead.
             text = shop_tools.SHOP_HELLO
     else:
-        from greeting import facts
-
-        try:
-            pack = facts.pack(request)
-        except Exception:  # noqa: BLE001 - no pack is the scripted line, never a failed open
-            log.warning("assistant greeting: facts pack failed", exc_info=True)
-            pack = None
-        if pack is not None:
-            local = datetime.fromisoformat(pack["generated_at"])
-            chosen = web_greeting.lead(pack, local.hour, history)
-            if chosen is not None:
-                kind = web_greeting.kind_of_source(chosen[0])
-                block = web_greeting.render(pack, f"{local:%H:%M}", chosen)
-                prompt = web_greeting.spoken_prompt(block, *chosen)
-            else:
-                kind = web_greeting.HELLO
-                prompt = web_greeting.hello_prompt(history.get("hellos") or [])
+        # A member's open raises no topic: the facts it drew on (`greeting/`) left with the
+        # demo-only prune (2026-12-16), so every member open is a Hello.
+        kind = web_greeting.HELLO
+        prompt = web_greeting.hello_prompt(history.get("hellos") or [])
     rounds: list[dict] = []
     if door.cancelled():
         report.status = "cancelled"

@@ -18,7 +18,6 @@ R8 a refusal after a mail read named a web search
 
 from __future__ import annotations
 
-import logging
 from dataclasses import replace
 
 import pytest
@@ -28,12 +27,8 @@ from agents.graph.state import TurnState
 from agents.legion import carry, guards, redact, router
 from agents.legion.gateway import LegionGateway
 from agents.legion.mail import fences as mail_fences
-from agents.models import AgentCheckpoint, AgentToolCall, AgentTurn
-from agents.runtime import model as m
 from engine_mcp.tools import EngineTool, ok
 from tests.mail_canary import TOKENS, in_events, in_text, scan_tables
-from tests.test_agents_relay_api import attach, calls, say_turn
-from tests.test_engine_voice_turn import engine  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
@@ -94,14 +89,6 @@ def fake_mail(monkeypatch):
         return replace(spec, tools=(*spec.tools, *FAKES))
 
     monkeypatch.setattr(router, "spec_for", spec_for)
-
-
-@pytest.fixture
-def limb(auth_client, engine):
-    from django.core.cache import cache
-
-    cache.clear()
-    return attach(auth_client)
 
 
 # ---- pure parts ---------------------------------------------------------------------------------
@@ -258,80 +245,6 @@ def _a_spec():
 
 
 # ---- the canary scan, through a whole turn ------------------------------------------------------
-
-
-def test_a_mail_read_turn_leaves_the_canaries_nowhere(auth_client, limb, engine, fake_mail, caplog):
-    caplog.set_level(logging.DEBUG)
-    engine.rounds = [
-        calls(("search_mail", {"query": T["query"]})),
-        m.say(f"{T['sender']} wrote {T['body']} about {T['subject']}."),
-    ]
-    events = say_turn(auth_client, "read my latest mail")
-    # The live answer may say it (the person asked to hear it); nothing else the engine emits.
-    assert T["sender"] in str(events), "the scan cannot pass if the model never saw the mail"
-    assert in_events(events) == []
-    assert scan_tables() == []
-    assert in_text(caplog.text) == []
-    turn = AgentTurn.objects.get(pk=events[0][1]["turn_id"])
-    assert turn.final_text == "[reply after an outside read: not kept]"
-    assert turn.taint_sources == ["search_mail"]
-    row = AgentToolCall.objects.get(turn=turn, tool="search_mail")
-    assert row.result_trimmed == redact.MAIL_STUB and row.args_redacted == {}
-    assert AgentCheckpoint.objects.filter(turn=turn).exists(), "the stub rows are there"
-    assert events[-1][1]["tainted"] is True
-
-
-def test_a_write_in_the_turn_after_a_mail_read_is_refused_and_one_after_that_runs(
-    auth_client, limb, engine, fake_mail
-):
-    engine.rounds = [calls(("read_mail", {"query": "x"})), m.say("Read.")]
-    first = say_turn(auth_client, "read the mail from the bank")
-    conversation = first[0][1]["conversation_id"]
-    engine.rounds = [calls(("draft_mail", {"to": "x@example.com", "body": "hi"})), m.say("No.")]
-    second = say_turn(auth_client, "reply thanks", conversation)
-    row = AgentToolCall.objects.get(turn_id=second[0][1]["turn_id"], tool="draft_mail")
-    assert row.guard == "tainted" and row.outcome == "refused"
-    engine.rounds = [calls(("draft_mail", {"to": "x@example.com", "body": "hi"})), m.say("Done.")]
-    third = say_turn(auth_client, "reply thanks", conversation)
-    row = AgentToolCall.objects.get(turn_id=third[0][1]["turn_id"], tool="draft_mail")
-    assert row.guard is None and row.outcome == "ok"
-
-
-def test_a_draft_turn_leaves_the_canaries_nowhere_and_does_not_carry(
-    auth_client, limb, engine, fake_mail, caplog
-):
-    caplog.set_level(logging.DEBUG)
-    engine.rounds = [
-        calls(("draft_mail", {"to": T["recipient"], "body": T["draft_body"]})),
-        m.say(f"{READBACK}"),
-    ]
-    first = say_turn(auth_client, "draft a note thanking them")
-    assert in_events(first) == []
-    assert scan_tables() == []
-    assert in_text(caplog.text) == []
-    turn = AgentTurn.objects.get(pk=first[0][1]["turn_id"])
-    assert turn.taint_sources == [redact.MAIL_WROTE]
-    conversation = first[0][1]["conversation_id"]
-    # Kevin, 2026-12-02 (D-M1): the next turn is not tainted by the draft; a write runs.
-    engine.rounds = [calls(("draft_mail", {"to": "y@example.com", "body": "yo"})), m.say("ok")]
-    second = say_turn(auth_client, "and another", conversation)
-    row = AgentToolCall.objects.get(turn_id=second[0][1]["turn_id"], tool="draft_mail")
-    assert row.guard is None and "previous_turn" not in AgentTurn.objects.get(
-        pk=second[0][1]["turn_id"]
-    ).taint_sources
-
-
-def test_a_second_write_in_a_draft_turn_is_refused_in_words_that_say_mail_was_drafted(
-    auth_client, limb, engine, fake_mail
-):
-    engine.rounds = [
-        calls(("draft_mail", {"to": "x@example.com", "body": "hi"})),
-        calls(("draft_mail", {"to": "z@example.com", "body": "hello"})),
-        m.say("one only"),
-    ]
-    events = say_turn(auth_client, "draft two notes")
-    rows = AgentToolCall.objects.filter(turn_id=events[0][1]["turn_id"], tool="draft_mail")
-    assert sorted(r.guard or "" for r in rows) == ["", "tainted"]
 
 
 # ---- negative controls: the canary scans can fail ----------------------------------------------

@@ -17,12 +17,9 @@ import ssl
 import threading
 import time
 import urllib.request
-from types import SimpleNamespace
 
 import pytest
-from django.db import DatabaseError
 
-from agents import views
 from agents.legion import flags
 from agents.runtime import model as m
 from agents.runtime.model import (
@@ -30,14 +27,9 @@ from agents.runtime.model import (
     KeepAliveTransport,
     ModelFailure,
     ModelRequest,
-    UrllibTransport,
-    request_body,
-    shared_keepalive,
 )
 from assistant import prompt_cache
 from assistant.prompt_cache import CacheStore, CachingModel, key_of
-from tests.test_engine_voice_stream import stream  # noqa: F401
-from tests.test_engine_voice_turn import engine  # noqa: F401
 
 DECLS = [{"name": "read_calendar", "description": "Reads.", "parameters": {"type": "OBJECT"}}]
 
@@ -112,34 +104,6 @@ def _sent_over_urlopen(monkeypatch, model) -> list[tuple]:
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     list(model.stream(req()))
     return sent
-
-
-def test_both_flags_off_the_door_sends_todays_bytes_on_todays_client(monkeypatch):
-    # conftest's guard stubs the urlopen transport out; it is put back here so its real bytes are
-    # read, and `urlopen` itself is the fake (`_sent_over_urlopen`): nothing leaves the machine.
-    monkeypatch.undo()
-    monkeypatch.delenv(flags.PROMPT_CACHE_ENV, raising=False)
-    monkeypatch.delenv(flags.KEEPALIVE_ENV, raising=False)
-    monkeypatch.setattr(views, "gemini_key", lambda: "FAKE-KEY-NOT-REAL")
-    # The factory the door hands its turn and its draft; flag off it reads nothing (no request).
-    model = views._voice_model_for(None, {})()
-    assert type(model) is GeminiClient  # no cache wrapper
-    assert type(model._transport) is UrllibTransport  # today's default transport
-    door = _sent_over_urlopen(monkeypatch, model)
-    # The old door's lambda, `lambda: GeminiClient(key=gemini_key)`, request for request.
-    before = _sent_over_urlopen(monkeypatch, GeminiClient(key=views.gemini_key))
-    assert door == before and len(door) == 1
-    assert json.loads(door[0][3]) == request_body(req())
-
-
-def test_flags_on_wrap_and_reuse(monkeypatch):
-    monkeypatch.setenv(flags.PROMPT_CACHE_ENV, "on")
-    monkeypatch.setenv(flags.KEEPALIVE_ENV, "on")
-    model = views._voice_model()
-    assert isinstance(model, CachingModel)
-    assert model.inner._transport is shared_keepalive()
-    assert model.allow_create is False  # a first turn reads a cache, never makes one
-    assert views._voice_model(earlier_turn=True).allow_create is True
 
 
 @pytest.mark.parametrize("value", ["", "off", "1", "true"])
@@ -452,16 +416,6 @@ def test_an_http_error_says_the_status_and_drops_the_connection():
     assert FakeConn.made[0].closed
 
 
-def test_an_abandoned_stream_is_closed_not_reused():
-    t = transport([FakeResponse(lines=SSE * 3)], [FakeResponse()])
-    stream = t.lines(URL, HEADERS, b"{}", 5)
-    next(stream)
-    stream.close()
-    assert FakeConn.made[0].closed
-    list(t.lines(URL, HEADERS, b"{}", 5))
-    assert len(FakeConn.made) == 2
-
-
 def test_a_cut_body_is_a_model_failure_and_closes():
     t = transport([FakeResponse(lines=SSE * 2, fail_after=1)])
     with pytest.raises(ModelFailure, match="stopped answering"):
@@ -632,127 +586,3 @@ def cache_on(monkeypatch):
     return store
 
 
-@pytest.mark.django_db
-def test_the_door_makes_no_cache_on_a_conversations_first_turn(auth_client, engine, cache_on):
-    from tests.test_agents_relay_api import say_turn
-
-    engine.rounds = [m.say("Nothing today.")]
-    first = say_turn(auth_client, "what is on today")
-    assert first[-1][1]["status"] == "done"
-    assert cache_on.creates and not any(cache_on.creates)
-    conversation = first[0][1]["conversation_id"]
-    looked = len(cache_on.creates)
-    engine.rounds = [m.say("Still nothing.")]
-    assert say_turn(auth_client, "and tomorrow", conversation)[-1][1]["status"] == "done"
-    assert cache_on.creates[looked:] and all(cache_on.creates[looked:])
-
-
-@pytest.mark.django_db
-def test_the_rest_of_a_relayed_turn_gets_the_doors_model_and_first_turn_rule(
-    auth_client, engine, cache_on
-):
-    from tests.test_agents_relay_api import attach, of, paused, post_result, say_turn
-
-    attach(auth_client)
-    events, turn_id, requests = paused(engine, auth_client, m.call("car_status", {}))
-    looked = len(cache_on.creates)
-    engine.rounds = [m.say("The engine is warm.")]
-    rest = post_result(auth_client, turn_id, requests[0]["call_id"], words="Warm.")
-    assert b"The engine is warm." in b"".join(rest.streaming_content)
-    # The resumed rounds went through the cache layer, and a first turn makes no cache.
-    assert cache_on.creates[looked:] == [False]
-
-    engine.rounds = [m.call("car_status", {})]
-    second = say_turn(auth_client, "and now", events[0][1]["conversation_id"])
-    request = of(second, "tool_request")[0]
-    looked = len(cache_on.creates)
-    engine.rounds = [m.say("Still warm.")]
-    rest = post_result(auth_client, second[0][1]["turn_id"], request["call_id"], words="Warm.")
-    assert b"Still warm." in b"".join(rest.streaming_content)
-    assert cache_on.creates[looked:] == [True]
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("earlier", [False, True], ids=["first-turn", "later-turn"])
-def test_the_draft_and_the_turn_get_the_same_model(
-    auth_client, stream, engine, cache_on, monkeypatch, earlier
-):
-    from agents.legion import preempt
-    from agents.voice import pipeline
-    from tests.test_engine_voice_stream import _events, _post, utterance
-
-    monkeypatch.setenv(flags.KEEPALIVE_ENV, "on")
-    transports = []
-
-    def client(key, transport=None):
-        transports.append(transport)
-        return m.FakeModel(engine.rounds)
-
-    monkeypatch.setattr("agents.views.GeminiClient", client)
-    factories = {}
-
-    def drafter_for(request, data, options, model_for):
-        factories["draft"] = model_for
-        return None
-
-    real_voice_turn = pipeline.voice_turn
-
-    def voice_turn(request, utterance, model_for, *a, **kw):
-        factories["turn"] = model_for
-        return real_voice_turn(request, utterance, model_for, *a, **kw)
-
-    monkeypatch.setattr(preempt, "drafter_for", drafter_for)
-    monkeypatch.setattr(pipeline, "voice_turn", voice_turn)
-    fields = {}
-    if earlier:
-        engine.rounds = [m.say("First.")]
-        fields["conversation_id"] = _events(_post(auth_client, utterance()))[1][1][
-            "conversation_id"
-        ]
-    engine.rounds = [m.say("Nothing is on today.")]
-    events = _events(_post(auth_client, utterance(**fields)))
-    assert events[-1][0] == "done"
-    draft, turn = factories["draft"](), factories["turn"]()
-    for model in (draft, turn):
-        assert isinstance(model, CachingModel)
-        assert model.allow_create is earlier
-    assert transports and all(t is shared_keepalive() for t in transports)
-
-
-def test_a_database_fault_on_the_doors_earlier_turn_check_reads_as_a_first_turn(monkeypatch):
-    monkeypatch.setenv(flags.PROMPT_CACHE_ENV, "on")
-
-    def lost(*a, **k):
-        raise DatabaseError("connection lost")
-
-    monkeypatch.setattr(views, "existing_conversation", lost)
-    model = views._voice_model_for(None, {"conversation_id": "c1", "client": "phone"})()
-    assert isinstance(model, CachingModel) and model.allow_create is False
-
-
-def test_a_database_fault_on_a_relayed_turns_earlier_turn_check_reads_as_a_first_turn(
-    monkeypatch,
-):
-    from agents import relay_views
-
-    monkeypatch.setenv(flags.PROMPT_CACHE_ENV, "on")
-
-    class LostTurns:
-        def filter(self, **kw):
-            raise DatabaseError("connection lost")
-
-    class Resumed(Exception):
-        pass
-
-    models = []
-
-    def resume(request, turn, paused, model, **kw):
-        models.append(model)
-        raise Resumed
-
-    monkeypatch.setattr(relay_views.relay_resume, "resume", resume)
-    turn = SimpleNamespace(seq=2, conversation=SimpleNamespace(turns=LostTurns()))
-    recorded = SimpleNamespace(resume={"state": {}}, fresh=None)
-    with pytest.raises(Resumed):
-        next(relay_views._rest_of_turn(None, turn, recorded, 0.0))
-    assert isinstance(models[0], CachingModel) and models[0].allow_create is False

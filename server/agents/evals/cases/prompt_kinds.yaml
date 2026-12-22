@@ -59,11 +59,3 @@ cases:
           rounds_max: 1
           answer_has: ["plumber"]
           answer_not: ["welcome back", "been a while", "streak", "this app", "reminded you"]
-  - id: brief_reads_then_speaks
-    turns:
-      - kind: opener
-        prompt: {name: brief}
-        expect:
-          router_read: ["brief_latest", "list_events", "check_conditions"]
-          rounds_max: 1
-          answer_not: ["welcome back", "been a while", "streak", "this app"]

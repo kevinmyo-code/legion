@@ -63,7 +63,6 @@ def _web_voice_engine(both_web_engines):
     return both_web_engines
 
 
-
 # =============================================================================
 # Fixtures
 # =============================================================================
@@ -151,51 +150,6 @@ def test_every_registry_tool_is_classified_for_recruiters():
     assert allowed | excluded == set(TOOLS_BY_NAME) | only, "a name that is not a tool"
     for name, reason in RECRUITER_EXCLUDED.items():
         assert reason.strip(), name
-
-
-def test_the_allowlist_is_the_member_surface_less_list_tables_and_the_brief():
-    """Ticket 13 (ADR 0069): writes over the household's own rows are in; the
-    registry tools out are the one that names body and memory tables, the
-    daily brief (procedures ticket 15), which the visit's routes refuse too, and
-    memory v2's four (ADR 0075: a member's memory is not part of the demo), and the search of a
-    member's past chats (issue #489)."""
-    memory = {"recall_memory", "list_memories", "remember", "forget_memory", "search_past_chats"}
-    # The body coach (fat-loss ticket 08): the body aspect is not part of the demo (ruling 3).
-    body = {
-        "get_energy_estimate", "get_weight_trend", "list_saved_meals", "set_body_profile",
-        "log_waist", "save_meal", "delete_saved_meal", "log_saved_meal",
-        "accept_energy_proposal", "dismiss_energy_proposal",
-        # Workouts (2026-11-06).
-        "get_todays_workout", "start_workout", "tick_workout_set", "swap_exercise",
-        "finish_workout",
-        # Body coach 2 (2026-11-06).
-        "get_exercise_alternatives", "propose_programme_change", "accept_programme_change",
-        "dismiss_programme_change", "suggest_meal", "log_meal_option",
-        "get_body_plan", "draft_body_plan", "lock_body_plan", "discard_body_plan",
-    }
-    # check_conditions (round 5): agency feeds at the owner's places, outside the demo's rows.
-    # github_status (round 5): the owner's repos through the owner's token.
-    # canvas_grades and what_i_need (2026-11-12): one member's own coursework.
-    grades = {"canvas_grades", "what_i_need"}
-    # greeting_facts (alfred-greets ticket 01): one member's own day, coursework and budgets.
-    greeting = {"greeting_facts"}
-    # board_status (2026-11-20): a real member's laptop board; add_backlog_idea (2026-11-22): its
-    # backlog; lab_status (LAB-517 T2): that board, his Claude machines and the owner's GitHub.
-    assert set(RECRUITER_EXCLUDED) == {
-        "list_tables", "brief_latest", "check_conditions", "github_status", "board_status",
-        "lab_status", "add_backlog_idea", *memory, *body, *grades, *greeting,
-    }
-    assert surface.BODY_COACH_TOOLS == body
-    assert (
-        RECRUITER_EXCLUDED["brief_latest"]
-        == RECRUITER_DENIED["brief.views.BriefLatestView"]
-    )
-    # Every write a visit could make lands in its own copy, except a real member's laptop backlog.
-    for tool in TOOLS:
-        if tool.writes and tool.name not in memory | body | {"add_backlog_idea"}:
-            assert tool.name in RECRUITER_TOOLS, tool.name
-    assert "about_kevin" in RECRUITER_TOOLS
-    assert "about_kevin" not in surface.WEB_TOOL_NAMES
 
 
 def test_recruiter_tables_are_the_five_aspects_and_never_body():
@@ -389,33 +343,6 @@ def test_every_guarded_route_is_classified_for_recruiters():
     assert not stale, f"named but not routed: {stale}"
     for reason in (*RECRUITER_READ_ONLY.values(), *RECRUITER_DENIED.values()):
         assert reason.strip()
-
-
-def test_the_named_outside_account_and_body_routes_are_denied():
-    """Kevin's rulings 1 and 3, by route: these must never be open."""
-    must_deny = (
-        "/api/ingest/plaid",
-        "/api/ingest/plaid/link-token",
-        "/api/ingest/plaid/exchange",
-        "/api/ingest/plaid/sync",
-        "/api/ingest/sessions",
-        "/api/ingest/statement",
-        "/api/ingest/files/",
-        "/api/device-logs/",
-        "/api/auth/devices",
-        "/api/auth/password",
-        "/api/households/me/invites",
-        "/api/body/bodyweight_logs/",
-        "/api/body/meal_logs/",
-        "/api/body/sleep_logs/",
-        "/api/body/workout_plans/",
-        "/api/memory/memories/",
-        "/api/push/subscriptions",
-        "/api/brief/refresh",
-        "/mcp",
-    )
-    denied = {path for path, cls in ROUTES if view_key(cls) in RECRUITER_DENIED}
-    assert set(must_deny) <= denied, sorted(set(must_deny) - denied)
 
 
 def test_the_doors_a_view_opens_to_recruiters_itself_are_named():
@@ -938,3 +865,42 @@ def test_setup_json_never_names_an_excluded_tool(recruiter_web, google):  # noqa
     body = json.dumps(google.sent[0]["body"])
     for name in RECRUITER_EXCLUDED:
         assert f'"name": "{name}"' not in body, name
+
+
+def test_the_named_outside_account_and_body_routes_are_denied():
+    """Kevin's rulings 1 and 3, by route: these must never be open."""
+    must_deny = (
+        "/api/ingest/plaid",
+        "/api/ingest/plaid/link-token",
+        "/api/ingest/plaid/exchange",
+        "/api/ingest/plaid/sync",
+        "/api/ingest/sessions",
+        "/api/ingest/statement",
+        "/api/ingest/files/",
+        "/api/device-logs/",
+        "/api/auth/devices",
+        "/api/auth/password",
+        "/api/households/me/invites",
+        "/api/body/bodyweight_logs/",
+        "/api/body/meal_logs/",
+        "/api/body/sleep_logs/",
+        "/api/body/workout_plans/",
+        "/api/memory/memories/",
+        "/mcp",
+    )
+    denied = {path for path, cls in ROUTES if view_key(cls) in RECRUITER_DENIED}
+    assert set(must_deny) <= denied, sorted(set(must_deny) - denied)
+
+
+def test_the_allowlist_is_the_member_surface_less_list_tables_and_github():
+    """Ticket 13 (ADR 0069): writes over the household's own rows are in; the registry tools out
+    are the one that names every table and github_status (round 5: the owner's repos through the
+    owner's token). The body, memory, brief, grades, greeting, board and conditions tools left
+    with their apps in the demo-only prune (2026-12-16)."""
+    assert set(RECRUITER_EXCLUDED) == {"list_tables", "github_status"}
+    # Every write a visit could make lands in its own copy.
+    for tool in TOOLS:
+        if tool.writes:
+            assert tool.name in RECRUITER_TOOLS, tool.name
+    assert "about_kevin" in RECRUITER_TOOLS
+    assert "about_kevin" not in surface.WEB_TOOL_NAMES

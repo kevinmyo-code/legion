@@ -1,9 +1,10 @@
 """The demo visit's own morning briefing (`demo/procedures/morning_briefing.yaml`).
 
 Seeded into each recruiter visit's household when the visit is made, as that household's own
-procedure, so it shadows the built-in `morning_briefing` (which reads the daily brief, closed to
-a visit) for the visit only. Every tool step is in `RECRUITER_TOOLS`; ruling 07 is unchanged:
-`listing.recruiter_may_run` still checks it, and `run_procedure` still fences each step.
+procedure. (The built-in `morning_briefing` it once shadowed read the daily brief; it left with
+`brief/` in the demo-only prune, 2026-12-16.) Every tool step is in `RECRUITER_TOOLS`; ruling 07
+is unchanged: `listing.recruiter_may_run` still checks it, and `run_procedure` still fences each
+step.
 """
 
 from __future__ import annotations

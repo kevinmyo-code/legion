@@ -165,7 +165,7 @@ describe('a member with a full household', () => {
     expect(within(lists).getByText('Hardware store')).toBeInTheDocument()
   })
 
-  test('5 Around the house: groceries with an estimate, notes, places, books and body', async () => {
+  test('5 Around the house: groceries with an estimate, notes, places and body', async () => {
     renderApp('/', briefingEngine(), 'workbench')
     await ready()
     const house = section('Around the house')
@@ -175,7 +175,6 @@ describe('a member with a full household', () => {
     expect(within(groceries).getByText('Verified')).toBeInTheDocument()
     await waitFor(() => expect(within(house).getByRole('listitem', { name: 'Body' })).toHaveTextContent(/Slept/))
     expect(within(house).getByRole('listitem', { name: 'Places' })).toBeInTheDocument()
-    expect(within(house).getByRole('listitem', { name: 'Books' })).toBeInTheDocument()
     expect(screen.getByText(/^That is everything for this morning\./)).toBeInTheDocument()
   })
 })

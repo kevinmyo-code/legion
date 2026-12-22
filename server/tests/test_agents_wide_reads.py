@@ -142,12 +142,9 @@ WIDE = [
     ("how much have I spent this month?", "generalist", (), [("monthly_spend", {})]),
     ("how am I doing against my budget?", "generalist", (), [("budgets", {})]),
     ("what's my budget looking like", "generalist", (), [("budgets", {})]),
-    ("what pending charges have I logged?", "generalist", (), [("list_pending_transactions", {})]),
     ("what's my net worth", "generalist", (), [("net_worth", {})]),
     ("what's my runway", "generalist", (), [("runway", {})]),
     ("what's my cash flow this month", "generalist", (), [("cash_flow", {})]),
-    ("what are my goals", "generalist", (), [("list_goals", {})]),
-    ("what's in my memory", "generalist", (), [("list_memories", {})]),
     # a day follow-up after a calendar read
     ("and tomorrow?", "day", ("read_calendar",), [("read_calendar", TOMORROW)]),
     ("what about tomorrow?", "day", ("read_calendar",), [("read_calendar", TOMORROW)]),
@@ -262,11 +259,9 @@ def test_the_wide_table_passes_the_loader_and_names_its_reads():
         "read_list",
         "monthly_spend",
         "budgets",
-        "list_pending_transactions",
         "net_worth",
         "runway",
         "cash_flow",
-        "list_goals",
     }
     # Its GET can store a proposal (review r1): never run ahead of the model.
     assert "get_energy_estimate" not in wide
@@ -600,16 +595,6 @@ def test_a_day_follow_up_after_the_calendar_runs_the_next_days_read_and_one_roun
     asked = model.requests[0].contents[-2]["parts"][0]["functionCall"]
     assert asked == {"name": "read_calendar", "args": TOMORROW}
     assert [r.call_id for r in AgentToolCall.objects.filter(turn__seq=2)] == ["router-0"]
-
-
-@pytest.mark.django_db
-def test_a_money_read_is_run_by_the_router_and_answered_in_one_round(seeded, on):
-    model = m.FakeModel([m.say("Your coffee at the campus cafe is pending.")])
-    _, state, _ = _turn(seeded, "what pending charges have I logged?", model)
-    assert len(model.requests) == 1 and state.budget.rounds == 1
-    answered = model.requests[0].contents[-1]["parts"][0]["functionResponse"]
-    assert answered["name"] == "list_pending_transactions"
-    assert fixture.Facts.PENDING in json.dumps(answered)
 
 
 @pytest.mark.django_db

@@ -1,25 +1,21 @@
 """`POST /api/internal/tick/<task>`: Cloud Scheduler runs a frequent job on the warm service.
 
-Architecture review 2026-11-10, item 12. `push_dispatch` (every 5 minutes, 288 a day) and
-`evaluate_watches` (every 15) each started a whole Cloud Run Job execution: a container
-boot and a Django import to do a few queries. Called over HTTP they run on an instance
-that is usually already up.
+Architecture review 2026-11-10, item 12. A frequent job that started a whole Cloud Run Job
+execution paid a container boot and a Django import to do a few queries. Called over HTTP it
+runs on an instance that is usually already up.
 
-**Same code, same locks.** The endpoint runs the management command itself
-(`call_command`), so the command stays the one implementation: `push_dispatch` still goes
-through `ingest.jobs.run_job` per household, with its session advisory lock and its
-`ingest_runs` row, and the job-based schedule can run alongside during the switch without
-double work (a held lock records `skipped_locked`; `push_sent` dedupes a notification).
+**Same code, same locks.** The endpoint runs the management command itself (`call_command`),
+so the command stays the one implementation.
 
 **Who may call it.** Only a Google-signed OIDC ID token whose `email` is
 `LEGION_SCHEDULER_SA` (verified) and whose audience is `LEGION_TICK_AUDIENCE`. The service
 is `--allow-unauthenticated` (phones authenticate with their own tokens), so the check is
 here, not in IAM. Either setting unset: every call is a 404, as if the route did not exist.
 
-**Not the brief or the backups.** Only these three (`late_tasks` runs the late-answer path's
-background tasks, one a call, bounded at 45 s): they are short, frequent, and safe to
-retry. Long jobs (`backup_nightly`, `drive_statements`, `plaid_sync`) stay on the job,
-where a 300 s request ceiling cannot cut them off.
+**Not the backups.** Only `late_tasks` (the late-answer path's background tasks, one a call,
+bounded at 45 s): short, frequent, and safe to retry. `push_dispatch` and `evaluate_watches`
+left with `push/` and `watches/` (demo-only prune, 2026-12-16). Long jobs (`backup_nightly`)
+stay on the job, where a 300 s request ceiling cannot cut them off.
 """
 
 from __future__ import annotations
@@ -36,7 +32,7 @@ from django.views.decorators.http import require_POST
 logger = logging.getLogger(__name__)
 
 # `late_tasks` (late-answer path, design 2026-11-20): a no-op unless LEGION_LATE_ANSWERS=on.
-TASKS = frozenset({"push_dispatch", "evaluate_watches", "late_tasks"})
+TASKS = frozenset({"late_tasks"})
 GOOGLE_ISSUERS = frozenset({"accounts.google.com", "https://accounts.google.com"})
 
 

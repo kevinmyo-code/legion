@@ -587,48 +587,6 @@ def test_no_reply_at_all_says_so_in_the_phones_words(member, engine):
     assert _of(events, "sentence")[-1]["text"] == cascade.NO_TEXT + cascade.NOTHING_CHANGED
 
 
-def test_a_member_greeting_reads_their_facts_and_is_spoken(member, engine, monkeypatch):
-    from greeting import facts
-
-    pack = {
-        "generated_at": "2026-11-17T09:30:00-06:00",
-        "today": "2026-11-17",
-        "utc_offset": "UTC-06:00",
-        "zone_note": None,
-        "sources": {
-            "ended_events": {"state": "empty", "says": "None.", "items": [], "note": None},
-            "today_events": {"state": "empty", "says": "None.", "items": [], "note": None},
-            "due_soon": {
-                "state": "facts",
-                "says": "One due.",
-                "note": None,
-                "items": [{"topic": "due:abc", "raised": False, "says": "Essay due 5 PM."}],
-            },
-            "body": {"state": "unreadable", "says": "x", "reason": "No access.", "items": []},
-            "money": {"state": "empty", "says": "None.", "items": [], "note": None},
-        },
-        "said": [],
-        "closed": [],
-        "topics": {"state": "read", "reason": None},
-    }
-    monkeypatch.setattr(facts, "pack", lambda request: pack)
-    engine.model = FakeModel([say("That essay's still waiting, huh?")])
-    events = _events(_post(member, greet="true"))
-    assert _of(events, "greeting")[0]["kind"] == "due"
-    assert _of(events, "audio")
-    prompt = engine.model.requests[0].contents[-1]["parts"][-1]["text"]
-    assert "Essay due 5 PM. [LEAD]" in prompt
-    assert "COULD NOT BE READ" in prompt
-    # The greeting is on the record as the assistant's, and the next turn's history opens with
-    # the page's open, then the greeting.
-    conversation = _of(events, "turn")[0]["conversation_id"]
-    engine.model = FakeModel([say("Sure.")])
-    _events(_post(member, text="Remind me later.", conversation_id=conversation))
-    contents = engine.model.requests[0].contents
-    assert contents[0]["parts"][0]["text"] == views.OPENED_LINE
-    assert contents[1]["parts"][0]["text"] == "That essay's still waiting, huh?"
-
-
 def test_a_greeting_past_its_deadline_is_the_scripted_line(member, engine, monkeypatch):
     from assistant import web_greeting
 

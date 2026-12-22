@@ -6,9 +6,7 @@ import datetime as dt
 
 import pytest
 
-from brief.news import failed
 from ingest import egress
-from tests.conftest import _member
 
 
 @pytest.fixture(autouse=True)
@@ -172,66 +170,6 @@ def test_flush_is_a_no_op_inside_a_transaction_so_a_rollback_cannot_lose_counts(
 
 
 @pytest.mark.django_db
-def test_the_brief_gets_an_engine_section_only_for_the_operator_and_only_over_70(
-    monkeypatch, household_a
-):
-    from brief.engine_section import engine_section
-    from ingest.models import EgressDay
-
-    monkeypatch.setenv(egress.METER_ENV, "on")
-    member = _member(household_a, "owner@example.com")
-    monkeypatch.setattr("household.tenancy.resolve_default_household", lambda: household_a)
-    today = dt.date(2026, 12, 9)
-    assert engine_section(member, today) is None
-
-    EgressDay.objects.create(day=dt.date(2026, 12, 2), label="http:big", bytes=4 * egress.GIB)
-    section = engine_section(member, today)
-    assert section["key"] == "engine" and section["status"] == "ok"
-    assert "80 percent" in section["lines"][0]["text"]
-
-    EgressDay.objects.create(
-        day=dt.date(2026, 12, 3), label="http:big", bytes=int(0.5 * egress.GIB)
-    )
-    assert "90 percent" in engine_section(member, today)["lines"][0]["text"]
-
-    monkeypatch.setattr("household.tenancy.resolve_default_household", lambda: None)
-    assert engine_section(member, today) is None
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("gib, said", [(3.75, "75 percent"), (4.5, "90 percent")])
-def test_a_built_brief_renders_the_engine_section_for_a_member(monkeypatch, household_a, gib, said):
-    from brief.build import build_for_household
-    from brief.models import Trigger
-    from ingest.models import EgressDay
-
-    monkeypatch.setenv(egress.METER_ENV, "on")
-    monkeypatch.setattr("household.tenancy.resolve_default_household", lambda: household_a)
-    member = _member(household_a, "owner@example.com")
-    day = dt.datetime(2026, 12, 9, 12, tzinfo=dt.UTC)
-    EgressDay.objects.create(day=day.date(), label="http:big", bytes=round(gib * egress.GIB))
-
-    (brief,) = build_for_household(
-        household_a,
-        Trigger.SCHEDULED,
-        members=[member],
-        now=day,
-        news_builder=lambda today: failed("News was not built: test."),
-    )
-
-    engine = next(s for s in brief.sections if s["key"] == "engine")
-    assert said in engine["lines"][0]["text"]
-
-
-@pytest.mark.django_db
-def test_the_brief_says_nothing_new_while_the_meter_is_off(monkeypatch, household_a):
-    from brief.engine_section import engine_section
-
-    monkeypatch.setenv(egress.METER_ENV, "off")
-    assert engine_section(_member(household_a, "owner@example.com"), dt.date(2026, 12, 9)) is None
-
-
-@pytest.mark.django_db
 def test_a_real_query_through_the_connection_is_counted_by_the_wrapper(monkeypatch):
     """The wrapper must be installed on the live connection and size a real PGresult: a break
     there would leave the meter silently counting zero and never warning (review of #505)."""
@@ -252,12 +190,6 @@ def test_a_real_query_through_the_connection_is_counted_by_the_wrapper(monkeypat
     nbytes, queries = pending["job:probe"]
     assert 200_000 <= nbytes < 260_000
     assert queries == 1
-
-
-def test_the_brief_contract_names_the_engine_section():
-    from brief.models import SECTION_KEYS
-
-    assert "engine" in SECTION_KEYS
 
 
 @pytest.mark.django_db(transaction=True)

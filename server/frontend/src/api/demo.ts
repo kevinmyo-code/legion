@@ -60,7 +60,7 @@ export interface DemoQuality {
 }
 
 /** A section's palette (`index.css` `[data-theme]`); the page blends to it as it scrolls in. */
-export type SectionTheme = 'legion' | 'ledger' | 'midcon' | 'aw4' | 'shop'
+export type SectionTheme = 'legion' | 'ledger' | 'midcon' | 'aw4' | 'shop' | 'otto'
 
 /**
  * A clip slot that may not be filled yet: with `video` the page plays it, without one it says
@@ -94,12 +94,16 @@ export interface DemoModel3D {
 
 /** A project section's media: the clip slot plus up to four 3D models. */
 export interface DemoSectionMedia extends DemoMedia {
+  /** Shown right under the intro, not after the parts. */
+  lead?: boolean
   models?: DemoModel3D[]
 }
 
 /** A project section below LEGION's: the `legion` shape plus the anchor `id` and a media slot. */
 export interface DemoProjectSection extends DemoLegion {
   id: string
+  /** Its word in the page's header line; absent, the header does not list it. */
+  nav?: string
   media?: DemoSectionMedia
   /** A live demo to try, opened in a new tab (https only, the engine's schema). */
   link?: { href: string; label: string }

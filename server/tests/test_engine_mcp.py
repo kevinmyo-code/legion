@@ -200,7 +200,7 @@ def test_tools_list_is_the_registry_with_its_hints(mcp_read):
             # built-ins (procedures ticket 15). The rest is the registry's schema.
             schema = json.loads(json.dumps(listed["inputSchema"]))
             enum = schema["properties"]["name"].pop("enum")
-            assert enum == ["car_check", "money_check", "morning_briefing"]
+            assert enum == ["car_check", "money_check"]
             assert schema == tool.input_schema
         else:
             assert listed["inputSchema"] == tool.input_schema
@@ -320,9 +320,6 @@ def _write_calls(checklist_id, item_id, event_id, purchase_id):
         },
         "log_purchase": {"item": "shampoo", "date": "2026-10-02"},
         "delete_purchase": {"id": purchase_id},
-        # Memory v2 (ADR 0075).
-        "remember": {"text": "Kevin's gym is on Elm"},
-        "forget_memory": {"id": "00000000-0000-0000-0000-000000000001"},
         "create_checklist": {"name": "new list"},
         "untick_checklist_item": {
             "checklist_id": checklist_id,
@@ -333,27 +330,6 @@ def _write_calls(checklist_id, item_id, event_id, purchase_id):
         "archive_checklist": {"checklist_id": checklist_id},
         "rename_place": {"from": "home", "to": "cottage"},
         "skip_event_occurrence": {"id": event_id, "date": "2026-10-05"},
-        # The body coach (fat-loss ticket 08).
-        "set_body_profile": {"weekly_line_on": False},
-        "log_waist": {"waist_in": 34},
-        "save_meal": {"name": "usual breakfast", "calories_kcal": 500, "protein_g": 30},
-        "delete_saved_meal": {"name": "usual breakfast"},
-        "log_saved_meal": {"name": "usual breakfast"},
-        "accept_energy_proposal": {},
-        "dismiss_energy_proposal": {},
-        # Workouts (2026-11-06).
-        "start_workout": {},
-        "tick_workout_set": {"exercise": "bench", "reps": 8, "weight_lbs": 135},
-        "swap_exercise": {"exercise": "squat"},
-        "finish_workout": {},
-        # Body coach 2 (2026-11-06).
-        "propose_programme_change": {"sessions_per_week": 4},
-        "accept_programme_change": {},
-        "dismiss_programme_change": {},
-        "log_meal_option": {"option_id": "saved_meal:00000000-0000-0000-0000-000000000001"},
-        "draft_body_plan": {"sessions_per_week": 4},
-        "lock_body_plan": {},
-        "discard_body_plan": {},
     }
 
 
@@ -382,11 +358,7 @@ def test_every_write_tool_refuses_a_read_token_and_writes_nothing(mcp_read, auth
     calls = _write_calls(
         seeded["checklist"], seeded["item"], seeded["event"], seeded["purchase"]
     )
-    # A later-yes-only tool is never run over /mcp at all (`LATER_YES_ONLY_TOOLS`, refused before
-    # any token check; `test_tenancy.py` and `test_board_ideas.py` cover it).
-    from engine_mcp.server import LATER_YES_ONLY_TOOLS
-
-    assert set(calls) == {tool.name for tool in TOOLS if tool.writes} - LATER_YES_ONLY_TOOLS
+    assert set(calls) == {tool.name for tool in TOOLS if tool.writes}
 
     def everything():
         feed = dict(auth_client.get("/api/changes").data)
@@ -686,22 +658,19 @@ def test_a_tool_the_member_fence_refuses_is_neither_listed_nor_run(mcp_read, mon
     assert structured is None
 
 
-def test_a_dark_tool_is_refused_on_both_doors(mcp_read, household_user, settings, monkeypatch):
+def test_a_dark_tool_is_refused_on_both_doors(mcp_read, household_user, monkeypatch):
     """`dark_tools()` kept a switched-off tool out of the web's declarations; the doors refuse to
-    RUN one now, and `/mcp` reads the same list. The two board tools are also `NOT_ON_MCP`, so
-    the switch is pointed at an ordinary read here to exercise the fence end to end through
-    `/mcp` itself rather than through a stub."""
+    RUN one now, and `/mcp` reads the same list. No tool is dark since the board tools left in the
+    demo-only prune (2026-12-16), so the switch is pointed at an ordinary read here to exercise
+    the fence end to end through `/mcp` itself rather than through a stub."""
     import assistant.surface as surface
     from assistant.surface import DARK_REFUSAL, member_refusal, refusal_for
-    from engine_mcp.tools import BOARD_TOOLS, dark_tools
+    from engine_mcp.tools import dark_tools
 
-    settings.LEGION_BOARD = None
-    assert dark_tools() == BOARD_TOOLS
-    for name in BOARD_TOOLS:
-        assert member_refusal(name, household_user) == DARK_REFUSAL.format(name=name)
-        assert refusal_for(name, household_user) == DARK_REFUSAL.format(name=name)
-
+    assert dark_tools() == frozenset()
     monkeypatch.setattr(surface, "dark_tools", lambda: frozenset({"list_events"}))
+    assert member_refusal("list_events", household_user) == DARK_REFUSAL.format(name="list_events")
+    assert refusal_for("list_events", household_user) == DARK_REFUSAL.format(name="list_events")
     listed = {
         tool["name"] for tool in json.loads(rpc(mcp_read, "tools/list").content)["result"]["tools"]
     }

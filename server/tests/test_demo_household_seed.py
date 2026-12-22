@@ -186,19 +186,6 @@ def test_checklists_ticks_and_the_bought_log_are_seeded():
     assert newest.bought_on == (TODAY - dt.date(1970, 1, 1)).days - 2
 
 
-def test_the_car_has_a_maintenance_item_coming_due():
-    """Read the way the morning brief reads it, so "due" is the engine's
-    verdict and not the seed's own arithmetic."""
-    from brief.compose import Viewer, _maintenance_lines
-
-    demo = seed(today=TODAY).household
-    vehicle = Vehicle.objects.get(household=demo)
-    viewer = Viewer(user=SimpleNamespace(household=demo, pk=None))
-    lines = _maintenance_lines(viewer, vehicle, TODAY)
-    assert any(line.startswith("Oil change due") for line in lines), lines
-    assert any("Never logged as done: Brake fluid" in line for line in lines), lines
-
-
 # =============================================================================
 # Idempotency and reset
 # =============================================================================
@@ -495,3 +482,18 @@ def test_the_command_runs_twice_and_says_what_the_gate_did(capsys):
     assert "Refreshed demo household Demo" in out
     assert "The unbalanced receipt: QUARANTINED." in out
     assert "Reset kept (immutable, gated)" in out
+
+
+def test_the_car_has_a_maintenance_item_coming_due():
+    """Read the way `next_service` reads it (`api.maintenance.schedule_status`), so "due" is the
+    engine's verdict and not the seed's own arithmetic."""
+    from api.maintenance import schedule_status
+
+    demo = seed(today=TODAY).household
+    vehicle = Vehicle.objects.get(household=demo)
+    viewer = SimpleNamespace(user=SimpleNamespace(household=demo, pk=None))
+    items = {item.service_name: item for item in schedule_status(viewer, vehicle)}
+    oil = next(item for name, item in items.items() if name.lower().startswith("oil change"))
+    assert oil.due_on is not None or oil.due_at_miles is not None, oil
+    brake = next(item for name, item in items.items() if name.lower().startswith("brake fluid"))
+    assert brake.never_logged, brake

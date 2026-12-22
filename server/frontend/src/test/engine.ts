@@ -2,8 +2,6 @@ import { todayEpochDay } from '../lib/day'
 import type { components } from '../api/schema'
 import type { Changes, Checklist, ChecklistItem, ChecklistTick, Event, EventSkip, Purchase } from '../api/types'
 import { defaultAssistant, handleAssistant, type AssistantState } from './engine-assistant'
-import { defaultBooks, handleBooks, type BooksState } from './engine-books'
-import { defaultCoach, handleCoach, type CoachState } from './engine-body-coach'
 import {
   defaultDemo,
   handleDemo,
@@ -12,7 +10,6 @@ import {
   VISIT_OVER,
   type DemoState,
 } from './engine-demo'
-import { defaultGames, handleGames, type GamesState } from './engine-games'
 import { defaultProcedures, handleProcedures, type ProceduresState } from './engine-procedures'
 import { handleSettings, defaultSettings, type SettingsState } from './engine-settings'
 import { handleTables, type Row } from './engine-tables'
@@ -82,18 +79,10 @@ export interface EngineOptions {
   settings?: Partial<SettingsState>
   /** The web assistant's state (`engine-assistant.ts`); a Dorothy and no failures when absent. */
   assistant?: Partial<AssistantState>
-  /** Tetris races (`engine-games.ts`); nobody to race and no matches when absent. */
-  games?: Partial<GamesState>
-  /** Reading position and bookmark sync (`engine-books.ts`, books ticket 08's contract). */
-  books?: Partial<BooksState>
   /** The recruiter demo (`engine-demo.ts`): no visit, a sample page, when absent. */
   demo?: Partial<DemoState>
   /** Procedure runs and branch reports (`engine-procedures.ts`); none when absent. */
   procedures?: Partial<ProceduresState>
-  /** The Claude session's tasks, newest first (`GET /api/claude/tasks/`); none when absent. */
-  claude?: components['schemas']['ClaudeTaskRow'][]
-  /** The body coach (`engine-body-coach.ts`): no profile, no figures, when absent. */
-  coach?: Partial<CoachState>
 }
 
 export type Member = components['schemas']['HouseholdMember']
@@ -126,18 +115,10 @@ export interface Engine {
   settings: SettingsState
   /** The web assistant's answers (`engine-assistant.ts`): companion, mint, tools. */
   assistant: AssistantState
-  /** Tetris races (`engine-games.ts`). */
-  games: GamesState
-  /** Reading sync rows (`engine-books.ts`). */
-  books: BooksState
   /** The recruiter demo (`engine-demo.ts`). */
   demo: DemoState
   /** Procedure runs and branch reports (`engine-procedures.ts`). */
   procedures: ProceduresState
-  /** The Claude session's tasks (claude-session ticket 09). */
-  claude: components['schemas']['ClaudeTaskRow'][]
-  /** The body coach's answers (`engine-body-coach.ts`). */
-  coach: CoachState
   /** Awaited before a request is answered: hold one page back to see a screen
    * while a paged read is half done. Resolve to let it through. */
   delay?: (method: string, pathname: string, search: URLSearchParams) => Promise<void> | undefined
@@ -389,12 +370,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
     members: options.members ?? [],
     settings: { ...defaultSettings(), ...options.settings },
     assistant: { ...defaultAssistant(), ...options.assistant },
-    games: { ...defaultGames(), ...options.games },
-    books: { ...defaultBooks(), ...options.books },
     demo: { ...defaultDemo(), ...options.demo },
     procedures: { ...defaultProcedures(), ...options.procedures },
-    claude: options.claude ?? [],
-    coach: { ...defaultCoach(), ...options.coach },
     failingTables: new Set(),
     refusals: {},
     down: false,
@@ -737,21 +714,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
         return { status: 200, body: spendWithTargets(engine) }
       }
 
-      if (method === 'GET' && pathname === '/api/claude/tasks/') {
-        return { status: 200, body: engine.claude }
-      }
-
-      const coachReply = handleCoach(engine.coach, method, pathname, body)
-      if (coachReply) return coachReply
-
       const proceduresReply = handleProcedures(engine, method, pathname, search)
       if (proceduresReply) return proceduresReply
-
-      const booksReply = handleBooks(engine, method, pathname, search, body)
-      if (booksReply) return booksReply
-
-      const gamesReply = handleGames(engine, { user_id: ME.user_id, name: ME.name }, method, pathname, body)
-      if (gamesReply) return gamesReply
 
       const demoReply = handleDemo(engine, method, pathname, body)
       if (demoReply) return demoReply

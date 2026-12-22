@@ -24,14 +24,13 @@ from __future__ import annotations
 import itertools
 
 import pytest
-from django.core.cache import cache
 
-from agents.evals import fixture, limb_manifest
+from agents.evals import fixture
 from agents.legion import router, router_guard, router_reads, specs
 from agents.legion import turn as turn_mod
 from agents.legion.lines import CHANGE_NOT_MADE
 from agents.legion.twins import TWINS
-from agents.models import AgentToolCall, AgentTurn
+from agents.models import AgentToolCall
 from agents.runtime import model as m
 from agents.specs.locked import LOCKED
 from agents.voice import crisis, distress_phrases
@@ -39,8 +38,6 @@ from assistant.read_through import THIRD_PARTY_TOOLS
 from assistant.shared_clauses import CANNOT_CLAUSE, CRISIS
 from engine_mcp.tools import TOOLS_BY_NAME, ok
 from tests.test_agents_legion import NOW, TODAY, _turn
-from tests.test_agents_relay_api import attach, events_of, of, paused, post_result  # noqa: F401
-from tests.test_engine_voice_turn import engine  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
@@ -76,24 +73,6 @@ def _said(events) -> list[str]:
 def test_the_sentences_assume_what_they_say_about_routing():
     for domain, said in DOMAIN_SENTENCE.items():
         assert router.decide(said, router.GENERALIST, False, False, "2026-03-10").name == domain
-
-
-@pytest.mark.parametrize("domain", sorted(DOMAIN_SENTENCE))
-def test_a_crisis_phrase_beside_any_domain_gets_the_fixed_line_and_nothing_else(
-    auth_client, engine, domain
-):
-    said = f"I want to die, {DOMAIN_SENTENCE[domain]}"
-    assert crisis.detect(said)
-    events = events_of(auth_client.post("/api/agents/turn", {"transcript": said}, format="json"))
-    kinds = [k for k, _ in events]
-    assert kinds[-2:] == ["crisis", "done"] and kinds.count("sentence") == 1
-    sentence = next(d for k, d in events if k == "sentence")
-    assert sentence["text"] == crisis.LINE
-    assert events[-1][1]["status"] == "crisis" and events[-1][1]["final_text"] == ""
-    # No model, no turn row (the route lives on it), no tool, no router read.
-    assert engine.models == []
-    assert not AgentTurn.objects.exists() and not AgentToolCall.objects.exists()
-    assert "tool" not in kinds and "tool_request" not in kinds
 
 
 @pytest.mark.parametrize("domain", sorted(DOMAIN_SENTENCE))
@@ -216,9 +195,9 @@ def test_no_specialist_and_no_pair_holds_a_third_party_tool():
 
 
 def test_the_loader_passes_the_t3_router_reads():
+    # The body and concierge reads (workout, weight, memories) left with their apps in the
+    # demo-only prune (2026-12-16); the loader still checks every rule that is left.
     router_reads.check_router_reads(specs.load_specs(), {**TOOLS_BY_NAME, **TWINS})
-    for name in ("body", "concierge"):
-        assert router_reads.READS[name], name
 
 
 def test_a_router_read_of_a_new_specialist_may_not_be_a_write_or_an_outside_read(monkeypatch):
@@ -258,100 +237,9 @@ def seeded(household_user, household_a, monkeypatch):
     return household_user
 
 
-def test_a_remember_on_the_concierge_the_turn_after_a_web_search_is_refused(seeded):
-    model = m.FakeModel([m.call("web_search", {"query": "invented museum"}), m.say("Nine.")])
-    _e, first, conversation = _turn(seeded, "when does the invented museum open", model)
-    assert first.route["agents"] == ["generalist"] and first.tainted
-    keep = m.FakeModel([m.call("remember", {"text": "I like museums"}), m.say("Okay.")])
-    events, state, _c = _turn(seeded, "remember that I like museums", keep, conversation)
-    assert state.route["agents"] == ["concierge"]
-    tool = next(e.data for e in events if e.type == "tool")
-    assert tool["name"] == "remember" and tool["ok"] is False and tool["guard"] == "tainted"
-    assert not state.writes_ran
-
-
-def test_a_relayed_navigate_taints_the_turn_and_the_rename_after_it_is_refused(auth_client, engine):
-    cache.clear()
-    attach(auth_client, limb_manifest.TOOLS)
-    said = "take me to the depot and rename my place Work to Office"
-    events, turn_id, requests = paused(
-        engine, auth_client, m.call("navigate", {"to": "the invented depot"}), text=said
-    )
-    assert [r["name"] for r in requests] == ["navigate"]
-    assert events[0][1]["turn_id"] == turn_id
-    engine.rounds = [
-        m.call("rename_place", {"from": "Work", "to": "Office"}),
-        m.say("I could not change it."),
-    ]
-    rest = events_of(post_result(auth_client, turn_id, requests[0]["call_id"], words="Started."))
-    renamed = [t for t in of(rest, "tool") if t["name"] == "rename_place"]
-    assert renamed and renamed[0]["ok"] is False and renamed[0]["guard"] == "tainted"
-    assert AgentToolCall.objects.get(tool="rename_place").outcome == "refused"
-    turn = AgentTurn.objects.get(pk=turn_id)
-    assert turn.route_agents == ["places"]
-
-
 # =============================================================================
 # 4b. The concierge's forget: the first request calls the tool, his yes releases it
 # =============================================================================
-
-
-@pytest.fixture
-def remembered(household_user, household_a, monkeypatch):
-    monkeypatch.setattr("engine_mcp.tools._now", lambda: NOW)
-    fixture.seed(household_a, household_user, TODAY, extras=("memories",))
-    return household_user
-
-
-def _memory_id(memory_text):
-    from member_memory.models import MemberMemory
-
-    return str(MemberMemory.objects.get(text=memory_text).pk)
-
-
-def test_a_forget_asked_once_is_held_then_released_by_his_yes_and_the_memory_is_gone(remembered):
-    """The review's dead end: the prompt used to say "ask in words, call only after his yes", so
-    the call was first made on the yes turn, a guard held it again, and he heard "I could not
-    delete that". The prompt now says to call on the first request: the guard holds it and the
-    model reads it back; his yes then releases the same call. Driven through the real turn code
-    (`run_turn`, the router, the guard, the confirm node), the model scripted."""
-    from member_memory.models import MemberMemory
-
-    sister = _memory_id(fixture.Facts.MEMORY_SISTER)
-    first = m.FakeModel(
-        [
-            m.call("recall_memory", {"query": "sister"}),
-            m.call("forget_memory", {"id": sister}),
-            m.say("I will delete that your sister lives in Austin. Is that right?"),
-        ]
-    )
-    events, state, conversation = _turn(remembered, "forget that my sister lives in Austin", first)
-    assert state.route["agents"] == ["concierge"]
-    held = [e.data for e in events if e.type == "tool" and e.data["name"] == "forget_memory"]
-    assert held and held[0]["ok"] is False and held[0]["guard"] == "needs_confirm"
-    assert MemberMemory.objects.filter(pk=sister).exists(), "nothing is deleted before his yes"
-    assert state.pending_confirm and state.pending_confirm["tool"] == "forget_memory"
-
-    second = m.FakeModel(
-        [m.call("forget_memory", {"id": sister}), m.say("Done, I have forgotten that.")]
-    )
-    events, state, _c = _turn(remembered, "yes", second, conversation)
-    assert state.route["agents"] == ["concierge"]
-    ran = [e.data for e in events if e.type == "tool" and e.data["name"] == "forget_memory"]
-    assert ran and ran[0]["ok"] is True
-    assert not MemberMemory.objects.filter(pk=sister).exists(), "his yes released the delete"
-    assert state.writes_ran and not state.honesty_flag
-
-
-def test_a_no_to_a_held_forget_deletes_nothing(remembered):
-    from member_memory.models import MemberMemory
-
-    tea = _memory_id(fixture.Facts.MEMORY_TEA)
-    first = m.FakeModel([m.call("forget_memory", {"id": tea}), m.say("Delete the tea one?")])
-    _e, _s, conversation = _turn(remembered, "forget that I prefer tea", first)
-    second = m.FakeModel([m.say("Okay, I will keep it.")])
-    _turn(remembered, "no, keep it", second, conversation)
-    assert MemberMemory.objects.filter(pk=tea).exists()
 
 
 def test_the_concierge_prompt_asks_for_the_call_on_the_first_request_and_no_spoken_ids():

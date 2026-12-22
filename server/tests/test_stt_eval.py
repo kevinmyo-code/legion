@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import io
 import json
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -15,9 +14,8 @@ from django.core.management.base import CommandError
 from agents.evals.stt import feed
 from agents.evals.stt.score import normalise, score
 from agents.management.commands import stt_eval
-from agents.voice import live_stt, speech, streaming
+from agents.voice import live_stt, speech
 from tests.test_engine_voice_live_stt import DONE, FakeSocket, _final
-from tests.test_engine_voice_stream import audio, end, meta
 
 # ---- score ------------------------------------------------------------------------------------
 
@@ -119,22 +117,6 @@ def test_a_smart_final_replaces_the_transcript_rather_than_adding_to_it():
     session.open()
     session.feed(b"\x10\x00" * 3200)
     assert session.finish().text == "Add milk to the list."
-
-
-def test_the_instruction_echoed_back_is_still_no_words_on_the_stream_path(monkeypatch):
-    monkeypatch.setattr("agents.voice.speech.voiced_speech", lambda pcm: True)
-    monkeypatch.setattr("agents.voice.speech.LOUDNESS_GATE_RMS", 0)
-    echo = "Write down exactly what the speaker says in the audio, with ordinary punctuation."
-    monkeypatch.setattr(
-        streaming, "socket_for", lambda key: FakeSocket(after_end=[_final(echo), DONE])
-    )
-    pcm = b"\x10\x00" * 16_000
-    reader = streaming.FrameReader(io.BytesIO(meta() + audio(pcm) + end(len(pcm))))
-    reader.next()
-    streamed = streaming.take_utterance(
-        reader, key="k", max_audio_bytes=10**7, arrived_at=time.monotonic()
-    )
-    assert streamed.heard is not None and streamed.heard.text == "" and streamed.fallback == 0
 
 
 # ---- the command ------------------------------------------------------------------------------

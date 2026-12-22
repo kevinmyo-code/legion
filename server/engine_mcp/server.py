@@ -79,27 +79,7 @@ def _as_mcp_tool(tool) -> types.Tool:
 # (CLAUDE.md section 7).
 SCREEN_ONLY_TOOLS: frozenset[str] = frozenset({"show_diagram"})
 
-# Tools whose structured result carries text only code may speak (`board_status`: the factory
-# board's cards; `lab_status`: the lab's card titles and session names). A `/mcp` client's model
-# could read `structuredContent`, so `/mcp` neither lists nor runs them; the phone reads
-# `GET /api/board` and `GET /api/lab` instead.
-CODE_SPOKEN_ONLY_TOOLS: frozenset[str] = frozenset({"board_status", "lab_status"})
-# Tools that write only on the member's yes in a LATER turn (Kevin, 2026-11-22, "read it back
-# first": `add_backlog_idea`). `/mcp` cannot tell one of his turns from the next (a sub-agent may
-# call twice in one breath), so it neither lists nor runs them; the phone has its own gated path
-# (`claude_session` action `idea`, which calls `/api/board/ideas`).
-LATER_YES_ONLY_TOOLS: frozenset[str] = frozenset({"add_backlog_idea"})
-NOT_ON_MCP: frozenset[str] = SCREEN_ONLY_TOOLS | CODE_SPOKEN_ONLY_TOOLS | LATER_YES_ONLY_TOOLS
-
-CODE_SPOKEN_REFUSAL = (
-    "Nothing was read. {name} is spoken by LEGION's own voice and is not offered here; the "
-    "phone and the web read it themselves."
-)
-
-LATER_YES_REFUSAL = (
-    "Nothing was written. {name} saves only on a yes in the person's next turn, which this "
-    "client cannot tell apart; the phone and the web assistant offer it themselves."
-)
+NOT_ON_MCP: frozenset[str] = SCREEN_ONLY_TOOLS
 
 SCREEN_ONLY_REFUSAL = (
     "Nothing was read. Nothing was shown either: {name} draws a picture in LEGION's web app, "
@@ -153,10 +133,6 @@ async def _call_tool(ctx, params) -> types.CallToolResult:
     # reads, so neither door can be narrowed without the other.
     if params.name in SCREEN_ONLY_TOOLS:
         result = refused(SCREEN_ONLY_REFUSAL.format(name=params.name))
-    elif params.name in CODE_SPOKEN_ONLY_TOOLS:
-        result = refused(CODE_SPOKEN_REFUSAL.format(name=params.name))
-    elif params.name in LATER_YES_ONLY_TOOLS:
-        result = refused(LATER_YES_REFUSAL.format(name=params.name))
     else:
         fenced = await sync_to_async(_member_refusal, thread_sensitive=True)(
             request, params.name, params.arguments or {}

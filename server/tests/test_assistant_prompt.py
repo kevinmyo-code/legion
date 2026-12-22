@@ -28,7 +28,7 @@ from assistant.prompt import (
     time_fact,
     utc_offset_words,
 )
-from tests.kotlin_strings import ANDROID_SRC, read_constant, read_named_argument
+from tests.kotlin_strings import ANDROID_SRC
 
 ARIA_BRAIN = ANDROID_SRC / "ai" / "AriaBrain.kt"
 PERSONAS_KT = ANDROID_SRC / "ai" / "Personas.kt"
@@ -55,20 +55,6 @@ def test_the_generated_constants_are_the_source_clauses():
         assert getattr(shared_clauses, clause.name) == clause.text
 
 
-@pytest.mark.parametrize(
-    "name", [name for name, twin in shared_clauses.KOTLIN.items() if twin is not None]
-)
-def test_every_clause_matches_its_kotlin_twin(name):
-    assert ARIA_BRAIN.exists(), f"{ARIA_BRAIN} is missing; the drift check cannot run"
-    val, how = shared_clauses.KOTLIN[name]
-    kotlin = read_constant(ARIA_BRAIN, val)
-    clause = shared_clauses.CLAUSES[name]
-    if how == "whole":
-        assert kotlin == clause, f"{name} has drifted from AriaBrain.kt's {val}"
-    else:
-        assert clause.rstrip() in kotlin, f"{name} is no longer inside AriaBrain.kt's {val}"
-
-
 def test_the_frame_and_the_honesty_clause_are_whole_twins():
     """Ticket 07's brief names these two: reproduced verbatim, not paraphrased."""
     assert shared_clauses.KOTLIN["ASSISTANT_FRAME"] == ("ASSISTANT_FRAME", "whole")
@@ -86,22 +72,6 @@ def test_every_persona_is_phone_twinned_or_named_engine_only():
     keys = {p.key for p in personas.BUILT_IN_PERSONAS}
     assert ENGINE_ONLY_PERSONAS <= keys, "an engine-only persona was removed; drop it from the set"
     assert [p.key for p in PHONE_TWINNED] == ["alfred"]
-
-
-@pytest.mark.parametrize("persona", PHONE_TWINNED, ids=lambda p: p.key)
-def test_every_persona_copy_matches_personas_kt(persona):
-    obj = persona.key.upper()
-    for field, kotlin_arg in (
-        ("key", "key"),
-        ("default_name", "defaultName"),
-        ("suggested_voice", "suggestedVoice"),
-        ("clause", "clause"),
-        ("delivery", "delivery"),
-    ):
-        assert getattr(persona, field) == read_named_argument(PERSONAS_KT, obj, kotlin_arg), (
-            obj,
-            field,
-        )
 
 
 def test_the_source_refuses_what_would_not_join_cleanly():

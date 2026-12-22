@@ -50,7 +50,8 @@ FROZEN = (
 )
 # The dark switches: absent from the .env, the deploy plan, the live service and job, before and after.
 # Fixed here; the workflow input can only ADD names (review S5). LEGION_BOARD sat here until
-# milestone M2 (2026-12-03) moved it to SWITCHED_ON; its action records stay dark.
+# milestone M2 (2026-12-03) moved it to SWITCHED_ON; its action records stay dark (the board itself
+# left in the demo-only prune, 2026-12-16, and the list still only grows).
 SWITCHES = (
     "LEGION_BOARD_ACTIONS",
     "LEGION_JEEP_ASSISTANT",
@@ -74,19 +75,11 @@ SWITCHES = (
 # tools, mail on the engine (its OAuth client and member tokens stay in Secret Manager, read at
 # use, never mounted) and the read-only GitHub status allowlist. A value is one plain word, except
 # LEGION_GITHUB_REPOS: a comma list of `owner/name`, the one shape SWITCH_VALUE_FOR widens.
-SWITCHED_ON = {
-    "LEGION_AGENTS_TURN": "on",
-    "LEGION_BOARD": "on",
-    "LEGION_MAIL": "on",
-    "LEGION_GITHUB_REPOS": "kevinmyo-code/legion",
-    # The agents voice door's Gemini context cache (voice speed-ups approved 2026-12-04). Off path:
-    # set this value to off.
-    "LEGION_AGENTS_PROMPT_CACHE": "on",
-    # Streamed speech-to-text (approved 2026-12-04, probe stage skipped): the phone's turns are
-    # heard while he speaks. Any stream failure sends the held clip to the batch route with the same
-    # turn_id, so a turn runs once. Off path: set this value to off.
-    "LEGION_AGENTS_STREAM_STT": "on",
-}
+# Demo-only prune (2026-12-16): empty. The engine serves the recruiter page and nothing else, so
+# no switch is turned on by a ship: the engine brain, the board, mail, the door's context cache and
+# streamed speech-to-text served the phone and the household app, and GitHub status mounted a
+# token a demo-only engine does not carry. An empty table is the documented rollback shape.
+SWITCHED_ON: dict[str, str] = {}
 # A switched-on value's shape: SWITCH_VALUE for every name, unless SWITCH_VALUE_FOR names it. The
 # ship script (`switch_value_ok`) holds the same two patterns and refuses again at deploy time; a
 # test runs both against the same cases. A repo name may not start with a dot, so `..` cannot be
@@ -99,7 +92,7 @@ SWITCH_VALUE_FOR = {"LEGION_GITHUB_REPOS": re.compile(rf"^{_REPO}(,{_REPO})*$")}
 # and deploy_job.py mount it with `--set-secrets` as a reference to the secret, never a value. The
 # ship script lets exactly these names be added beside SWITCH_ON, stops unless the plan carries
 # each as a secret and never as plain env, and confirms each on the new revision and the job.
-SWITCHED_ON_SECRETS = {"LEGION_GITHUB_TOKEN": "LEGION_GITHUB_REPOS"}
+SWITCHED_ON_SECRETS: dict[str, str] = {}
 # Also unset on every ship (not switches: settings this deploy path must never carry).
 ALSO_UNSET = ("LEGION_SKIP_MIGRATE", "LEGION_WEB_EARLY_TRANSCRIPTS", "LEGION_WEB_AUDIO_FIRST_ROUND")
 # The live surfaces a ship must leave identical to the live code (review D1): the /try demo, the web app,
@@ -111,7 +104,6 @@ ALSO_UNSET = ("LEGION_SKIP_MIGRATE", "LEGION_WEB_EARLY_TRANSCRIPTS", "LEGION_WEB
 FROZEN_LIVE = (
     "server/demo",
     "server/frontend",
-    "server/greeting",
     "server/assistant/tour.py",
     "server/assistant/surface.py",
     "server/assistant/views.py",

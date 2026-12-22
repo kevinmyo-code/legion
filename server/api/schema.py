@@ -88,45 +88,6 @@ class DeviceTokenScheme(OpenApiAuthenticationExtension):
         }
 
 
-class HeadUnitTokenScheme(OpenApiAuthenticationExtension):
-    """`Authorization: Token hu1_<key>`: a head unit's own token (T3b), minted by the member's
-    phone while it pairs. Registered by import, like `DeviceTokenScheme` above."""
-
-    target_class = "headunit_signin.authentication.HeadUnitTokenAuthentication"
-    name = "headUnitToken"
-
-    def get_security_definition(self, auto_schema) -> dict:
-        return {
-            "type": "apiKey",
-            "in": "header",
-            "name": "Authorization",
-            "description": (
-                "A head unit's own token, sent as `Token hu1_<key>`. It reaches only the head "
-                "unit's voice turn, its own log and OBD uploads and its own refresh; every other "
-                "route refuses it. Minted by POST /api/auth/head-units from the member's phone."
-            ),
-        }
-
-
-class BoardWriterScheme(OpenApiAuthenticationExtension):
-    """`Authorization: Token bw1_<key>`: the laptop's board writer token. Registered by import."""
-
-    target_class = "board.authentication.BoardWriterAuthentication"
-    name = "boardWriterToken"
-
-    def get_security_definition(self, auto_schema) -> dict:
-        return {
-            "type": "apiKey",
-            "in": "header",
-            "name": "Authorization",
-            "description": (
-                "The laptop's board writer token, sent as `Token bw1_<key>`. It reaches only "
-                "PUT /api/board; every other route and method refuses it. Minted by "
-                "POST /api/board/writer from a member's signed-in session."
-            ),
-        }
-
-
 class DetailSerializer(serializers.Serializer):
     """`{"detail": "..."}` - the shape every hand-written refusal in this API
     uses, and the shape DRF itself uses for 401/403/404/405. The strings are
